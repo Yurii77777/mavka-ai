@@ -1,0 +1,70 @@
+model: 6.34M params, 6 layers, d=256, ctx=64 tokens, batch 64; vocab 6224; train 9.14M tokens
+     60s step 174 epochs 0.08 loss 6.294 nats/token, 11860 tokens/s
+    120s step 300 epochs 0.13 loss 5.732 nats/token, 10231 tokens/s
+    180s step 408 epochs 0.18 loss 5.422 nats/token, 9264 tokens/s
+    241s step 546 epochs 0.24 loss 5.031 nats/token, 9291 tokens/s
+    301s step 694 epochs 0.31 loss 4.906 nats/token, 9452 tokens/s
+    361s step 862 epochs 0.39 loss 4.828 nats/token, 9783 tokens/s
+    421s step 1037 epochs 0.46 loss 4.749 nats/token, 10090 tokens/s
+    481s step 1208 epochs 0.54 loss 4.790 nats/token, 10283 tokens/s
+    541s step 1361 epochs 0.61 loss 4.641 nats/token, 10297 tokens/s
+    601s step 1522 epochs 0.68 loss 4.509 nats/token, 10365 tokens/s
+    662s step 1680 epochs 0.75 loss 4.235 nats/token, 10400 tokens/s
+    722s step 1825 epochs 0.82 loss 4.330 nats/token, 10358 tokens/s
+    782s step 1974 epochs 0.88 loss 4.278 nats/token, 10340 tokens/s
+    842s step 2110 epochs 0.95 loss 4.269 nats/token, 10262 tokens/s
+    903s step 2220 epochs 1.00 loss 4.270 nats/token, 10070 tokens/s
+    964s step 2320 epochs 1.04 loss 4.169 nats/token, 9863 tokens/s
+   1024s step 2462 epochs 1.10 loss 4.240 nats/token, 9851 tokens/s
+   1084s step 2532 epochs 1.14 loss 4.134 nats/token, 9567 tokens/s
+   1144s step 2582 epochs 1.16 loss 4.157 nats/token, 9242 tokens/s
+   1205s step 2690 epochs 1.21 loss 4.246 nats/token, 9146 tokens/s
+   1265s step 2807 epochs 1.26 loss 4.047 nats/token, 9091 tokens/s
+   1325s step 2927 epochs 1.31 loss 4.025 nats/token, 9048 tokens/s
+   1386s step 3016 epochs 1.35 loss 4.030 nats/token, 8915 tokens/s
+   1446s step 3106 epochs 1.39 loss 4.048 nats/token, 8798 tokens/s
+   1506s step 3240 epochs 1.45 loss 4.098 nats/token, 8810 tokens/s
+   1567s step 3365 epochs 1.51 loss 4.075 nats/token, 8798 tokens/s
+   1627s step 3482 epochs 1.56 loss 3.997 nats/token, 8767 tokens/s
+   1687s step 3588 epochs 1.61 loss 3.986 nats/token, 8712 tokens/s
+   1747s step 3731 epochs 1.67 loss 3.856 nats/token, 8745 tokens/s
+   1808s step 3884 epochs 1.74 loss 3.855 nats/token, 8800 tokens/s
+   1868s step 4037 epochs 1.81 loss 4.002 nats/token, 8852 tokens/s
+   1928s step 4180 epochs 1.87 loss 3.896 nats/token, 8879 tokens/s
+   1988s step 4295 epochs 1.93 loss 3.932 nats/token, 8848 tokens/s
+   2048s step 4423 epochs 1.98 loss 3.867 nats/token, 8844 tokens/s
+   2109s step 4557 epochs 2.04 loss 3.834 nats/token, 8852 tokens/s
+   2169s step 4700 epochs 2.11 loss 3.859 nats/token, 8876 tokens/s
+   2229s step 4845 epochs 2.17 loss 3.737 nats/token, 8902 tokens/s
+   2289s step 4988 epochs 2.24 loss 3.927 nats/token, 8925 tokens/s
+   2350s step 5117 epochs 2.29 loss 3.851 nats/token, 8920 tokens/s
+   2410s step 5223 epochs 2.34 loss 3.761 nats/token, 8878 tokens/s
+   2470s step 5349 epochs 2.40 loss 3.803 nats/token, 8871 tokens/s
+   2530s step 5464 epochs 2.45 loss 3.649 nats/token, 8846 tokens/s
+   2590s step 5583 epochs 2.50 loss 3.741 nats/token, 8829 tokens/s
+   2650s step 5689 epochs 2.55 loss 3.791 nats/token, 8792 tokens/s
+   2711s step 5828 epochs 2.61 loss 3.727 nats/token, 8807 tokens/s
+   2771s step 5969 epochs 2.68 loss 3.737 nats/token, 8823 tokens/s
+   2831s step 6094 epochs 2.73 loss 3.826 nats/token, 8816 tokens/s
+   2892s step 6224 epochs 2.79 loss 3.872 nats/token, 8817 tokens/s
+   2952s step 6372 epochs 2.86 loss 3.679 nats/token, 8842 tokens/s
+   3012s step 6522 epochs 2.92 loss 3.682 nats/token, 8869 tokens/s
+   3072s step 6679 epochs 2.99 loss 3.790 nats/token, 8905 tokens/s
+   3132s step 6815 epochs 3.05 loss 3.824 nats/token, 8912 tokens/s
+   3192s step 6959 epochs 3.12 loss 3.727 nats/token, 8929 tokens/s
+   3253s step 7087 epochs 3.18 loss 3.681 nats/token, 8924 tokens/s
+   3313s step 7204 epochs 3.23 loss 3.641 nats/token, 8906 tokens/s
+   3373s step 7321 epochs 3.28 loss 3.760 nats/token, 8890 tokens/s
+   3434s step 7435 epochs 3.33 loss 3.557 nats/token, 8869 tokens/s
+   3494s step 7551 epochs 3.38 loss 3.525 nats/token, 8852 tokens/s
+   3555s step 7665 epochs 3.44 loss 3.785 nats/token, 8833 tokens/s
+trained 3600s, 7758 steps, 3.48 epochs
+test: 3.825 nats/token, perplexity 45.9, 0.957 bits/byte
+> Київ — це «проникність порожнини».   [275 tokens/s]
+> У 1991 році Україна (з 1972 р.) вперше виступила на концерті «   [344 tokens/s]
+> Тарас Шевченко народився (   [159 tokens/s]
+> Штучний інтелект «Україна № 345».   [315 tokens/s]
+> Після війни «Дніпропетровської» виїхав на батьківщину.   [328 tokens/s]
+> Річка — найбільша ірландська наслідок, що використовується для «копних» снігових, холодних і сортів.   [299 tokens/s]
+> Він був «   [210 tokens/s]
+> Село розташоване «Сільщина», яке стало одним із святителям «Оталд».   [339 tokens/s]
