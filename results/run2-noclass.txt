@@ -1,0 +1,19 @@
+model: 18 contexts x 2^21 lines, 2373 MB of tables; train 50.3 MB, test 2.6 MB
+  pass 1,   4.0 MB read: 1.284 bits/byte on text it had not seen yet
+  pass 1,   8.0 MB read: 1.177 bits/byte on text it had not seen yet
+  pass 1,  12.0 MB read: 1.150 bits/byte on text it had not seen yet
+  pass 1,  16.0 MB read: 1.136 bits/byte on text it had not seen yet
+  pass 1,  20.0 MB read: 1.127 bits/byte on text it had not seen yet
+  pass 1,  24.0 MB read: 1.118 bits/byte on text it had not seen yet
+  pass 1,  28.0 MB read: 1.115 bits/byte on text it had not seen yet
+  pass 1,  32.0 MB read: 1.110 bits/byte on text it had not seen yet
+  pass 1,  36.0 MB read: 1.106 bits/byte on text it had not seen yet
+  pass 1,  40.0 MB read: 1.102 bits/byte on text it had not seen yet
+  pass 1,  44.0 MB read: 1.101 bits/byte on text it had not seen yet
+  pass 1,  48.0 MB read: 1.102 bits/byte on text it had not seen yet
+  pass 1,  50.3 MB read: 1.101 bits/byte on text it had not seen yet
+train: 73.7 s, 0.68 MB/s on one core
+test (frozen): 1.111 bits/byte, 2.004 bits/char, perplexity per char 4.01; 0.99 MB/s
+
+> x мист�
+  [10 bytes, 999900 bytes/s]

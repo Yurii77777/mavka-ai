@@ -1,0 +1,31 @@
+model: 13 contexts x 2^21 lines, 1733 MB of tables; train 50.3 MB, test 2.6 MB
+  pass 1,   4.0 MB read: 1.278 bits/byte on text it had not seen yet
+  pass 1,   8.0 MB read: 1.171 bits/byte on text it had not seen yet
+  pass 1,  12.0 MB read: 1.144 bits/byte on text it had not seen yet
+  pass 1,  16.0 MB read: 1.129 bits/byte on text it had not seen yet
+  pass 1,  20.0 MB read: 1.120 bits/byte on text it had not seen yet
+  pass 1,  24.0 MB read: 1.111 bits/byte on text it had not seen yet
+  pass 1,  28.0 MB read: 1.109 bits/byte on text it had not seen yet
+  pass 1,  32.0 MB read: 1.103 bits/byte on text it had not seen yet
+  pass 1,  36.0 MB read: 1.100 bits/byte on text it had not seen yet
+  pass 1,  40.0 MB read: 1.097 bits/byte on text it had not seen yet
+  pass 1,  44.0 MB read: 1.095 bits/byte on text it had not seen yet
+  pass 1,  48.0 MB read: 1.096 bits/byte on text it had not seen yet
+  pass 1,  50.3 MB read: 1.095 bits/byte on text it had not seen yet
+train: 58.7 s, 0.86 MB/s on one core
+test (frozen): 1.104 bits/byte, 1.991 bits/char, perplexity per char 3.98; 1.38 MB/s
+
+> Київ — це також населення повертають великий продовження складається в народні знаходиться за польського обласного перебралися як елементи зовнішні�
+  [260 bytes, 1203698 bytes/s]
+
+> У 1991 році Україна відзначити інвестори становить 50,0 чоловіків також старших 18 років.
+  [124 bytes, 1215674 bytes/s]
+
+> Тарас Шевченко народився у 1946 року, вони проведення бездротової партії використовує островами.
+  [129 bytes, 1216970 bytes/s]
+
+> Штучний інтелект транспортне минулому забезпечення виникають подробиць.
+  [104 bytes, 1223515 bytes/s]
+
+> Нова Пошта забезпечення видати проти національний парк для виробництва участь на вологості встановило становить відомих проживали в може було краях, М�
+  [260 bytes, 1244013 bytes/s]

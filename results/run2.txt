@@ -1,0 +1,35 @@
+classes: 99088 words loaded
+model: 18 contexts x 2^21 lines, 2373 MB of tables; train 50.3 MB, test 2.6 MB
+  pass 1,   4.0 MB read: 1.280 bits/byte on text it had not seen yet
+  pass 1,   8.0 MB read: 1.175 bits/byte on text it had not seen yet
+  pass 1,  12.0 MB read: 1.150 bits/byte on text it had not seen yet
+  pass 1,  16.0 MB read: 1.137 bits/byte on text it had not seen yet
+  pass 1,  20.0 MB read: 1.128 bits/byte on text it had not seen yet
+  pass 1,  24.0 MB read: 1.120 bits/byte on text it had not seen yet
+  pass 1,  28.0 MB read: 1.118 bits/byte on text it had not seen yet
+  pass 1,  32.0 MB read: 1.113 bits/byte on text it had not seen yet
+  pass 1,  36.0 MB read: 1.110 bits/byte on text it had not seen yet
+  pass 1,  40.0 MB read: 1.106 bits/byte on text it had not seen yet
+  pass 1,  44.0 MB read: 1.105 bits/byte on text it had not seen yet
+  pass 1,  48.0 MB read: 1.107 bits/byte on text it had not seen yet
+  pass 1,  50.3 MB read: 1.105 bits/byte on text it had not seen yet
+train: 84.1 s, 0.60 MB/s on one core
+test (frozen): 1.124 bits/byte, 2.027 bits/char, perplexity per char 4.07; 1.12 MB/s
+
+> Київ — це також народних службу до науки складаються з найпопулярніших українських поверхні він був Ленінградський розроблявся до Міклострованою немає домогосподарства, �
+  [300 bytes, 1136359 bytes/s]
+
+> У 1991 році Україна була поверхні завдання.
+  [44 bytes, 1128176 bytes/s]
+
+> Тарас Шевченко народився в методів використовують при відповідності, поліпшення припинився поверталися контратакувати натягу використовуватись моменти свою популярні столітті, могли ви
+  [300 bytes, 1167311 bytes/s]
+
+> Штучний інтелект на території заповідником викладача декстримаючи за межею бідності перебувало 32 виходить та виступав заарештований виникли представляли вони жовтня сталевих пі�
+  [300 bytes, 1153842 bytes/s]
+
+> Після війни військової після закінчення війни планети, розсіяному староги поведінку постановленерахованих черепиця залежали збудували за проектом вогонь верстати вивчав по
+  [300 bytes, 513698 bytes/s]
+
+> Річка виступили на високому становить від вимова короткому плечі 16-ї хромосоми.
+  [136 bytes, 537547 bytes/s]
