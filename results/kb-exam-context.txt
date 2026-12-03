@@ -40,3 +40,7 @@ exam 7: 15/24, facts 11, wrong 5
 exam 8: 21/26, facts 15, wrong 2
 exam 9: 21/26, facts 15, wrong 3
 lessons 176/223 (129, 6); old exam 109/134 (89, 3); new exam 28/39 (19, 2)
+== after rule 8 (the name as written) and the dash of a life in the brackets
+exam 6: 23/26 (16, 2); exam 7: 16/24 (11, 4); exam 8: 21/26 (15, 2); exam 9: 23/26 (13, 1)
+exam 10, fresh, one run: main 3/26 (16, 13); LIVE=1 SPREAD=0 7/26 (12, 7); LIVE=1 22/26 (18, 2)
+lessons 176/223 (129, 6); old exam 109/134 (89, 3); new exam 28/39 (19, 2)

@@ -1,8 +1,8 @@
 # spread.py - association. A question lights the things it names; the light runs along the links; the answer is where the lights meet.
 #
 # One model, no rule per question and no list of stop words:
-#   1. Sources. A stretch of the question that people use as a name (the book of names, all the forms of a name together)
-#      is a source.
+#   1. Sources. A stretch of the question that people use as a name (the book of names) is a source: the name as it is
+#      written, or, when nobody writes it so, all the forms of the name together.
 #   2. Senses. A name may mean several things; each gets the share that people give it (the book of names).
 #   3. One step. From a named thing the light goes to the things it links to, by the share of its links that go there,
 #      and to the things that link to it, by how much of each of them is about it. Half of the light each way.
@@ -54,7 +54,9 @@ class Spread:
             for m in range(1, min(SPAN, n - i) + 1):
                 st = [stem(w) for w in ws[i:i + m]]
                 if not all(st): continue
-                rows = s.meant(" ".join(st)); tot = sum(r[1] for r in rows)
+                # the name as it is written, when people write it so ("Стефаник" is not "Стефан"); else all the forms of the name together
+                rows = s.names.execute("select art, n from name where name = ?", (" ".join(ws[i:i + m]).lower(),)).fetchall(); tot = sum(r[1] for r in rows)
+                if tot < SEEN: rows = s.meant(" ".join(st)); tot = sum(r[1] for r in rows)
                 if tot < SEEN: continue
                 share = tot / (max(s.uses(st), tot) + 1.0)
                 if share < TINY: continue                                         # a stretch that is a name less than once in a thousand uses changes nothing; it is left out to save the work

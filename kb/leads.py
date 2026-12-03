@@ -18,27 +18,36 @@ TPL = re.compile(r"\{\{\s*([^|{}\n]{1,40})\|([^{}]*)\}\}"); rows = []; n = 0; se
 MONTH = "січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня"
 DATE = re.compile(r"\[\[(\d{1,2} (?:%s))(?:\|[^\]]*)?\]\],?\s*\[\[(\d{3,4})(?:\|[^\]]*)?\]\]" % MONTH)
 def first(text):                                     # the first sentence: the first line that begins with the name in bold and stands in no template (a card has bold lines too)
-    depth = 0
+    depth = 0; got = None
     for line in text.split("\n"):
-        if depth <= 0 and line.startswith("'''"): return line
+        if got is not None:                          # a note in a template may break the sentence over lines: it goes on until the template is closed
+            got.append(line); depth += line.count("{{") - line.count("}}")
+            if depth <= 0 or len(got) > 30: return " ".join(got)
+            continue
+        if depth <= 0 and line.startswith("'''"):
+            depth = line.count("{{") - line.count("}}")
+            if depth <= 0: return line
+            got = [line]; continue
         depth += line.count("{{") - line.count("}}")
-    return None
+    return " ".join(got) if got else None
 def brackets(lead):                                  # the linked dates in the brackets before the dash of the definition: -> the first, the one after a dash
-    x = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<ref.*", "", lead[:1500]); dates = []
+    x = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<ref.*", "", lead[:4000]); dates = []
     x = DATE.sub(lambda m: dates.append(m.group(1) + " " + m.group(2)) or "\x01", x)
     while True:
         y = re.sub(r"\{\{[^{}]*\}\}", "", x)
         if y == x: break
         x = y
-    x = re.sub(r"\[\[[^\]]*\]\]", "", x).replace("&nbsp;", " "); depth = 0; n = 0; one = two = None; dash = False
+    x = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", x).replace("&nbsp;", " "); depth = 0; n = 0; one = two = None; dash = num = False
     for ch in x:
-        if ch == "(": depth += 1
+        if ch == "(": depth += 1; num = False
         elif ch == ")": depth -= 1
+        elif ch == ";": num = False                  # another part of the brackets ("in the documents - Jan Mazepa; 20 March 1639 - ...")
+        elif ch.isdigit() or ch == "?": num = True
         elif ch in "—–":
             if depth <= 0: break                     # the dash of the definition: the brackets of the name are over
-            dash = one is not None
+            dash = dash or num or one is not None    # the dash of a life stands after a date or a number, not after words
         elif ch == "\x01":
-            if depth > 0 and one is None: one = dates[n]
+            if depth > 0 and not dash and one is None: one = dates[n]       # "(бл. 1096 - [[25 жовтня]] [[1154]])": a date after the dash is never the first
             elif depth > 0 and dash and two is None: two = dates[n]
             n += 1
     return one, two
