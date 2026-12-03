@@ -1,0 +1,79 @@
+# leads.py - what the first sentence of an article says in a typed way. People who write the encyclopedia put the dates of
+# a life into templates: "{{ДН|27|8|1856}}" is the date of birth, "{{ДС|28|5|1916}}" the date of death. The cleaned text
+# of the store lost them ("Іван Франко (, Нагуєвичі ..."), so they are read here from the raw dump.
+# The other way people write them is the brackets after the name, with the day and the year as links:
+# "Руаль Амундсен ([[16 липня]] [[1872]] - [[18 червня]] [[1928]]) - норвезький ...". The first linked date in the brackets
+# is the field "(1)", the linked date after the dash is the field "(2)".
+# Which template or place speaks for which concept is said in the textbook (kb/textbook.tsv): a field written as {{name}}, (1), (2).
+# Output: table lead(art, field, val) - field is "{{name}}", "(1)" or "(2)"; val is what stands there.
+# usage: python3 -I kb/leads.py data/kb data/wiki/ukwiki-raw.xml.bz2 kb/textbook.tsv
+import sys, re, bz2, html, time, sqlite3, collections
+d, src, book = sys.argv[1:4]; t0 = time.time(); c = sqlite3.connect(d + "/kb.sqlite"); ids = {t: a for a, t in c.execute("select id, title from art")}
+want = set()                                         # the templates the textbook names
+for l in open(book, encoding="utf-8"):
+    if l.strip() and not l.startswith("#"):
+        fs = l.rstrip("\n").split("\t")[-1].split("|"); want.update(f[2:-2].strip().lower() for f in fs if f.startswith("{{") and f.endswith("}}")); want.update(f for f in fs if f in ("(1)", "(2)"))
+if not want: sys.exit("the textbook names no template of the first sentence (a field written as {{name}})")
+TPL = re.compile(r"\{\{\s*([^|{}\n]{1,40})\|([^{}]*)\}\}"); rows = []; n = 0; seen = collections.Counter()
+MONTH = "січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня"
+DATE = re.compile(r"\[\[(\d{1,2} (?:%s))(?:\|[^\]]*)?\]\],?\s*\[\[(\d{3,4})(?:\|[^\]]*)?\]\]" % MONTH)
+def first(text):                                     # the first sentence: the first line that begins with the name in bold and stands in no template (a card has bold lines too)
+    depth = 0
+    for line in text.split("\n"):
+        if depth <= 0 and line.startswith("'''"): return line
+        depth += line.count("{{") - line.count("}}")
+    return None
+def brackets(lead):                                  # the linked dates in the brackets before the dash of the definition: -> the first, the one after a dash
+    x = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<ref.*", "", lead[:1500]); dates = []
+    x = DATE.sub(lambda m: dates.append(m.group(1) + " " + m.group(2)) or "\x01", x)
+    while True:
+        y = re.sub(r"\{\{[^{}]*\}\}", "", x)
+        if y == x: break
+        x = y
+    x = re.sub(r"\[\[[^\]]*\]\]", "", x).replace("&nbsp;", " "); depth = 0; n = 0; one = two = None; dash = False
+    for ch in x:
+        if ch == "(": depth += 1
+        elif ch == ")": depth -= 1
+        elif ch in "—–":
+            if depth <= 0: break                     # the dash of the definition: the brackets of the name are over
+            dash = one is not None
+        elif ch == "\x01":
+            if depth > 0 and one is None: one = dates[n]
+            elif depth > 0 and dash and two is None: two = dates[n]
+            n += 1
+    return one, two
+def take(title, text):
+    a = ids.get(title)
+    if a is None: return
+    lead = first(text)
+    if not lead: return
+    if "(1)" in want or "(2)" in want:
+        for field, val in zip(("(1)", "(2)"), brackets(lead)):
+            if val and field in want: rows.append((a, field, val)); seen[field] += 1
+    lead = lead[:900]; got = set()
+    for m in TPL.finditer(lead):
+        name = m.group(1).strip().lower()
+        if name in want and name not in got:
+            got.add(name); val = " ".join(x.strip() for x in m.group(2).split("|") if x.strip() and "=" not in x)
+            if val: rows.append((a, "{{" + name + "}}", val)); seen[name] += 1
+t = None; ns = None; buf = None
+with bz2.open(src, "rt", encoding="utf-8", errors="replace") as f:
+    for line in f:
+        if buf is not None:
+            buf.append(line)
+            if "</text>" in line:
+                if ns == "0": n += 1; take(t, html.unescape("".join(buf)))
+                buf = None
+            continue
+        s = line.strip()
+        if s.startswith("<title>"): t = html.unescape(s[7:-8])
+        elif s.startswith("<ns>"): ns = s[4:-5]
+        elif s.startswith("<text"):
+            body = line[line.find(">") + 1:]
+            if "</text>" in body:
+                if ns == "0": n += 1; take(t, html.unescape(body))
+            else: buf = [body]
+c.executescript("create table if not exists lead(art integer, field text, val text); delete from lead;"); c.executemany("insert into lead values (?,?,?)", rows)
+c.execute("create index if not exists lead_art on lead(art)"); c.commit()
+print(f"first sentences: {n} articles read, {len(rows)} typed values for {len({r[0] for r in rows})} things [{time.time()-t0:.0f} s]")
+for k, v in seen.most_common(): print(f"  {k if k[0] == '(' else '{{' + k + '}}'}: {v}")

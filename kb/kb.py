@@ -10,6 +10,8 @@ from common import Tok, stems, stem, WORD
 QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
 PLACE = set("в у на с м села селі село місті місто міста містечку містечко поблизу біля хуторі".split())
 YEAR = re.compile(r"\b\d{3,4}\b"); NUM = re.compile(r"\d")
+def spread_on():                                       # association (kb/spread.py) is a part of the living graph: LIVE=1 turns it on, SPREAD=0 turns it off
+    v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
 class KB:
     def __init__(s, d, tokp):
         s.d = d; s.c = sqlite3.connect(d + "/kb.sqlite"); s.c.execute("pragma cache_size=-200000")
@@ -78,20 +80,28 @@ class KB:
                     got[a] = sum(s.idf(x) for x in hit) - 2.0 * len(ts - T) + 0.8 * math.log(1 + npass[a]); s._cov[a] = sum(s.idf(x) for x in hit) / tot
         s._wide = sorted(got, key=lambda a: -got[a])[:8]; return s._wide[:3]
     def thing(s, fa, rk, pr, tstems):                   # the answer is a thing, not a word: the words the reader likes are names of the things the subject links to
-        if not fa or pr is None: return None
+        A = getattr(s, "_as", None) if getattr(s, "_aq", None) is not None and spread_on() else None; lit = {a: v for a, v, _ in A["things"]} if A else {}
+        if (not fa and not lit) or pr is None: return None
         if not hasattr(s, "_g"):
             f = s.d + "/links/off.i64"; s._g = (np.fromfile(f, np.int64), np.memmap(s.d + "/links/dst.i32", dtype=np.int32, mode="r")) if os.path.exists(f) else None
         if s._g is None: return None
         off, dst = s._g; w = {k: float(pr[i]) for i, k in enumerate(rk)}; w = dict(sorted(w.items(), key=lambda x: -x[1])[:10]); top = rk[0]; sc = {}
-        for f in fa:
-            for x in dst[int(off[f]):int(off[f + 1])]:
-                x = int(x); ts = set(tstems.get(x, ()))
-                m = [t for t in ts if t in w]
-                if m and x not in fa: sc[x] = (sum(w[t] for t in m) * len(m) / len(ts), top in m)      # the votes of all its names, by the share of the name they make
+        near = {int(x) for f in fa for x in dst[int(off[f]):int(off[f + 1])]} | set(lit)                 # the things the subject links to, and the things the question brings to mind
+        for x in near:
+            ts = set(tstems.get(x, ())); m = [t for t in ts if t in w]
+            if m and x not in fa: sc[x] = (sum(w[t] for t in m) * len(m) / len(ts), top in m, lit.get(x, -1e9))      # the votes of all its names, by the share of the name they make
         if not sc: return None
-        o = sorted(sc, key=lambda x: -sc[x][0])
-        if not sc[o[0]][1] or (len(o) > 1 and sc[o[1]][0] >= sc[o[0]][0] * 0.999): return None           # the reader's own first word must be one of its names, and no other thing may tie
+        o = sorted(sc, key=lambda x: (-sc[x][0], -sc[x][2]))
+        if not sc[o[0]][1] or (len(o) > 1 and sc[o[1]][0] >= sc[o[0]][0] * 0.999 and sc[o[1]][2] >= sc[o[0]][2]): return None     # the reader's own first word must be one of its names; of equal things the more associated one; a full tie is no answer
         return re.sub(r"\s*\(.*?\)", "", s.c.execute("select title from art where id = ?", (o[0],)).fetchone()[0])
+    def assoc(s, q):                                    # association (kb/spread.py): the senses of the names in context, the things where the lights meet
+        if not spread_on(): return None
+        if getattr(s, "_aq", None) != q:
+            if not hasattr(s, "_sp"):
+                from spread import Spread
+                s._sp = Spread(s) if os.path.exists(s.d + "/links/names.sqlite") else None
+            s._aq = q; s._as = s._sp.think(q, top=300) if s._sp else None
+        return s._as
     def graph(s):
         if not hasattr(s, "_gr"):
             f = s.d + "/graph.sqlite"; s._gr = sqlite3.connect(f) if os.path.exists(f) else None
@@ -99,15 +109,19 @@ class KB:
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
         if not hasattr(s, "_names"):
             f = s.d + "/links/names.sqlite"; s._names = sqlite3.connect(f) if os.path.exists(f) else None
-        s._one = False; s._lit = None
+        s._one = False; s._lit = None; s._cands = None
         if s._names is None: return s._wide[:3]
-        ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None
-        for n in range(min(4, len(ws)), 0, -1):                                    # the longest name wins; a name has a capital letter past the first word
+        ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None; near = {}; A = s.assoc(q)
+        for n in range(min(4, len(ws)), 0, -1):                                    # a name written as a name: a capital letter past the first word; the longest wins
             for i in range(len(ws) - n + 1):
                 if not any(w[:1].isupper() for j, w in enumerate(ws[i:i + n]) if i + j > 0): continue
                 rows = s._names.execute("select art, n from name where name = ?", (" ".join(ws[i:i + n]).lower(),)).fetchall(); tot = sum(r[1] for r in rows)
-                if tot >= 5 and (best is None or tot > best[0]): best = (tot, rows); span = " ".join(ws[i:i + n])
+                if tot >= 5 and (best is None or tot > best[0]): best = (tot, rows); span = " ".join(ws[i:i + n]); at = set(range(i, i + n))
             if best: break
+        if A and A["senses"]:                          # association (kb/spread.py)
+            if best:                                   # the senses of that name in the context of the other names of the question
+                for sp_, _, ss in A["senses"]:
+                    if sp_ == span.lower(): near = {a: v for v, a, _ in ss}
         if not best: return s._wide[:3]
         # The layer of context: of the things that carry the name, the one that the other words of the question point at.
         # A thing with a namesake has the bonds "це" (kb/graph.py): the words of its own definition and title, each with its witnesses.
@@ -115,8 +129,24 @@ class KB:
         if g is not None and len(rows) > 1:
             ctx = set(stems(q)) - set(stems(span))
             for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = 'це'", (a,)) if key in ctx)
-        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -r[1]))][:3]; s._lit = lit
+        # where its own words do not tell the things apart, the links to the other names of the question do (near, from the association)
+        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._lit = lit
         v = sorted(lit.values(), reverse=True); s._one = len(rows) == 1 or (len(v) > 1 and v[0] > v[1])     # the name has one thing, or the context chose it: a bond of a namesake is then an answer about another thing
+        if A and A["senses"]:
+            # A question may name several things ("Шевченко, який грав за «Мілан»"). Each name gets its sense in the context of the
+            # others (the association); which of the things is the subject is decided by the bond that is asked: the club has no date of birth.
+            # Another thing of the question is read by the same rule as the subject: a stretch written as a name, the longest wins,
+            # and it shares no word with a name already read ("Михайло" inside "Михайло Коцюбинський" is not another man).
+            mine = {a for a, k in rows}; first = named[:1] if s._one else named; taken = set(at); other = []; share = {}
+            for (i, m, sp_, kk, _), (_, _, ss) in sorted(zip(A["sources"], A["senses"]), key=lambda x: (-x[0][1], -x[0][3])):
+                here = set(range(i, i + m))
+                if not ss or here & taken or not any(ws[j][:1].isupper() for j in here if j > 0): continue
+                taken |= here
+                # every sense of the name comes, with its share in the context: of them the asked bond takes the likeliest that has it
+                # ("народився Вашингтон": the city is the likeliest sense, but a city has no date of birth)
+                for v, a, _ in ss:
+                    if a not in mine and a not in share: share[a] = v; other.append(a)
+            s._cands = list(dict.fromkeys(first + other))[:3 + 16]; s._nfirst = len(first); s._share = share
         for a in named: s._cov.setdefault(a, 1.0)
         s._wide = named + [a for a in s._wide if a not in named]; return s._wide[:3]
     def key(s, q, snt):                                                 # what in the answer is new against the question
@@ -264,10 +294,22 @@ class KB:
         known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
         qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None
         npass = s.titleindex()[2]; big = max((math.log(2 + npass[a]) for a in s._wide[:3]), default=1.0)
-        for rank, a in enumerate(s._wide[:1 if live and getattr(s, "_one", False) else 3]):
+        cands = getattr(s, "_cands", None) if live else None
+        # How strongly a word speaks for a concept is judged among the concepts of one shape: "помер" stands near the cause of death
+        # (a word) more often than near the date (a year), but of the years it means the date of death and nothing else.
+        top = {}
+        if cands:
+            for f, words in cw.items():
+                for t in qst:
+                    if t in words: top[(t, shp[f])] = max(top.get((t, shp[f]), 0.0), words[t])
+        for rank, a in enumerate(cands or s._wide[:1 if live and getattr(s, "_one", False) else 3]):
             rest = [t for t in qst if t not in tstems[a]]
             if not rest: continue
             known_ = 0.5 + 0.5 * math.log(2 + npass[a]) / big      # of namesakes, the long article is the known one
+            # A thing of another name of the question ("Франко" next to «Захар Беркут») is no namesake in doubt: the association chose its
+            # sense. It is the subject only when the question names a bond it has ("помер" - the story has no date of death).
+            guest = bool(cands) and rank >= s._nfirst
+            if guest: known_ = 1.0; rank = 0
             # what the question asks for: its first word says it ("коли" - a year), and so do its other words ("довжина" stands near numbers)
             hint = [wsh[t] for t in rest if t in wsh]; ask2 = {}; firm = max(ask.values()) if ask else 0.0      # "хто" asks for a name and nothing else; "яка" asks for anything, there the other words decide
             for sh in ("year", "num", "name", "word"):
@@ -279,10 +321,11 @@ class KB:
                 if s._fact: rows += [(f, v, v, pr, None) for f, v, pr in s.c.execute("select concept, val, prec from fact where art = ?", (a,))]     # the cards the store wrote itself (kb/fill.py)
             for f, val, key, sure_, bond in rows:
                 words = cw.get(f, {}); named = any(t in cname[f] for t in rest)                 # the question names the concept itself ("довжина Дунаю")
-                lex = own if named else max((words.get(t, 0.0) for t in rest), default=0.0)     # or uses a word that the text uses about it
+                lex = own if named else max((words.get(t, 0.0) / (top.get((t, shp[f])) or 1.0) for t in rest), default=0.0)     # or uses a word that the text uses about it
                 if lex <= 0: continue
                 v = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_ - 0.05 * rank
                 if bond: v += 1e-6 * bond[1]                 # of two bonds of one kind, the one with more witnesses
+                if guest: v += 1e-3 * s._share.get(a, 0.0)   # of two senses of one name, the likelier in the context
                 if best is None or v > best[0]: best = (v, f, val, a, key, bond)
         if not best or best[0] < floor: return None
         s._bond = best[5]; return best[1], best[4], best[3], best[2]
@@ -295,6 +338,7 @@ class KB:
         V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
         if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
         LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms); LEARN = (bool(os.environ.get("LEARN")) or LIVE) and not raw
+        s._aq = None; s.assoc(q)
         if os.environ.get("NAMES") or LIVE: fa = s.byname(q)
         if LEARN:                                           # the cards are read by what was learned, not by the hand-written tables
             bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)), float(os.environ.get("OWN", 1.0)), LIVE)

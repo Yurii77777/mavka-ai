@@ -10,6 +10,7 @@
 #   card    - a card of the encyclopedia says it (kb/teach.py)
 #   text    - the text of the article says it: the value stands in the text, or a reading rule of the school read it there (kb/fill.py)
 #   link    - the article links to the thing (kb/links.py): the people who wrote the article pointed at it
+#   lead    - the first sentence of the article says it in a typed template: "{{ДН|27|8|1856}}" (kb/leads.py, named in the textbook)
 #   title   - the title of the article says it in brackets: "Чорна рада (фільм)"
 #   teacher - the teacher said it (a typed file, see kb/teacher.tsv); the teacher's word alone is a fact
 #
@@ -18,7 +19,7 @@
 # When a question says a name that several things carry, the other words of the question choose the thing (kb/kb.py, byname).
 #
 # The stages (each can be built again or taken back; the bonds of the things it touched are computed anew):
-#   school        - the facts of the school with their witnesses card, text, link
+#   school        - the facts of the school with their witnesses card, text, link, lead
 #   marks         - the bonds "це" of the things that have a namesake: the words of the title's brackets and of the lead paragraph
 #   teacher:FILE  - what the teacher said in FILE; the file is the truth of its stage: edit the file and teach it again
 #
@@ -32,7 +33,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB
 from common import stems
-IS = "це"; WHO = ("card", "text", "link", "title", "teacher"); NP = 8; RIVAL = 0.05; SEEN = 5
+IS = "це"; WHO = ("card", "text", "link", "lead", "title", "teacher"); NP = 8; RIVAL = 0.05; SEEN = 5
 def opened(d):
     g = sqlite3.connect(d + "/graph.sqlite")
     g.executescript("""create table if not exists say(src integer, concept text, obj text, key text, val text, who text, stage text, sign integer);
@@ -100,7 +101,36 @@ def build(d, tokp):
             cur = a; items = []; things += 1
         items.append((concept, val, key, card))
     if cur is not None: one(cur, items)
-    touched = restage(g, "school", rows); tot = sum(stat.values())
+    # the first sentences: a typed template is a witness of its own; the textbook says which concept a template speaks for
+    of = {}; book = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textbook.tsv"); nlead = 0
+    for l in open(book, encoding="utf-8"):
+        if l.strip() and not l.startswith("#"):
+            p = l.rstrip("\n").split("\t"); of.update({f.strip().lower(): p[0] for f in p[-1].split("|") if f.startswith("{{") or f in ("(1)", "(2)")})
+    try: leads = c.execute("select art, field, val from lead").fetchall()
+    except sqlite3.OperationalError: leads = []
+    # a place in the brackets is believed only for a thing whose owner has the concept; the owner is told as the school tells it
+    # (kb/fill.py): by the concepts of the card, or by the words of the first sentence
+    from teach import guess, ownerof
+    from common import stem, WORD
+    OW = {}; kw = {}; whose = {}
+    for c_, o in c.execute("select concept, owner from owner"): OW.setdefault(c_, []).append(o)
+    for x, o, lp in c.execute("select stem, owner, lp from kindword"): kw.setdefault(x, {})[o] = lp
+    prior = dict(c.execute("select owner, lp from kindprior")); tst = kb.titleindex()[1]
+    def owner(a):
+        if a not in whose:
+            mine = [f for f, in c.execute("select concept from know where art = ?", (a,)) if f in OW]; who = ownerof(mine, OW) if mine else None
+            if who is None:
+                p0 = c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; x = (kb.sents(p0) or [""])[0]
+                o, pr = guess(set([stem(y) for y in WORD.findall(x)][:40]) - set(tst[a]), kw, prior); who = o if pr >= 0.8 else ""
+            whose[a] = who
+        return whose[a]
+    for a, field, val in leads:
+        concept = of.get(field)
+        if not concept or shape.get(concept) != "year": continue
+        if field[0] == "(" and owner(a) not in OW.get(concept, ()): continue
+        m = re.search(r"(?<!\d)(\d{4})(?!\d)", val) or re.search(r"(?<!\d)(\d{3})(?!\d)", val)
+        if m: rows.append((a, concept, obj(None, m.group(1)), m.group(1), val, "lead", "school", 1)); nlead += 1
+    touched = restage(g, "school", rows); tot = sum(stat.values()); print(f"  typed values of the first sentences taken as witnesses: {nlead}")
     print(f"stage school: {tot} bonds of {things} things, {len(rows)} testimonies [{time.time()-t0:.0f} s]")
     for sh in ("name", "word"): print(f"  values of the shape '{sh}' that became a thing: {res[(sh, True)]} of {res[(sh, True)] + res[(sh, False)]}")
     for w in (1, 2, 3): print(f"  bonds with {w} witness(es): {sum(v for k, v in stat.items() if sum(k) == w)}")

@@ -1,8 +1,9 @@
-stage school: 2955983 bonds of 825898 things, 5459994 testimonies [105 s]
+  typed values of the first sentences taken as witnesses: 244271
+stage school: 2955983 bonds of 825898 things, 5704265 testimonies [177 s]
   values of the shape 'name' that became a thing: 1138338 of 1544878
   values of the shape 'word' that became a thing: 182333 of 220131
   bonds with 1 witness(es): 1215937
   bonds with 2 witness(es): 976081
   bonds with 3 witness(es): 763965
-stage marks: 271869 things have a namesake, 4437639 testimonies [120 s]
-graph: 7216943 bonds, 1916725 of them facts [133 s]
+stage marks: 271869 things have a namesake, 4437639 testimonies [201 s]
+graph: 7306981 bonds, 1962311 of them facts [214 s]

@@ -17,13 +17,18 @@
 #               date of birth). It does not forbid an answer: like concepts of different owners ("дата народження" of
 #               a person, "рік заснування" of a town) stay separate lines, and a question finds the one the article has.
 #   4  fields   the names of this concept in the raw cards, split by |; a raw field belongs to one concept only
+#               A name in {{ }} is not a field of a card but a template of the first sentence of an article:
+#               "Іван Франко ({{ДН|27|8|1856}}, Нагуєвичі ...". It is read by kb/leads.py and is a witness of its own (lead).
+#               (1) and (2) are places in the brackets after the name in the first sentence: the first date written as links
+#               "([[16 липня]] [[1872]] - [[18 червня]] [[1928]])" and the date after the dash. A place is not typed as a template is,
+#               so it is believed only for an article whose owner has this concept (a battle has no date of birth).
 #
 # TO ADD KNOWLEDGE: add a line in this form (or a raw field to a line), then run the school again:
 #   python3 -I kb/teach.py data/kb data/tok.json kb/textbook.tsv kb/lessons.tsv     (about 2 minutes)
 #   python3 -I kb/fill.py data/kb data/tok.json                                     (about 2 minutes)
 # A new owner is added to OWNERS in kb/teach.py. The school refuses a textbook that breaks the template and says which line is wrong.
-дата народження	year	людина	дата народження|дата-народження|birth date|народився
-дата смерті	year	людина	дата смерті|дата-смерті|death date|помер
+дата народження	year	людина	дата народження|дата-народження|birth date|народився|{{дн}}|{{дн2}}|{{дата народження}}|(1)
+дата смерті	year	людина	дата смерті|дата-смерті|death date|помер|{{дс}}|{{дс2}}|{{дата смерті}}|(2)
 місце народження	name	людина	місце народження|місце-народження|birth place
 місце смерті	name	людина	місце смерті|місце-смерті|death place
 місце поховання	name	людина	поховання|місце поховання|похований
