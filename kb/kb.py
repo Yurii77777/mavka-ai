@@ -194,6 +194,52 @@ class KB:
                         r = s.c.execute("select card.art from card join art on art.id = card.art where what = 'capital_of' and val = ? order by np desc limit 1", (f"{t} {rank}",)).fetchone()
                         if r: return what, s.c.execute("select title from art where id = ?", (r[0],)).fetchone()[0].split(" (")[0], r[0]
         return None
+    # What the store learned at school (kb/teach.py): the words that the text uses near every field of the cards, and what
+    # a question word asks for. With it the field is found without a rule: "написав" points to "автор" because the texts say so.
+    def school(s):
+        if not hasattr(s, "_sch"):
+            s._sch = None
+            try:
+                cw = {}
+                for f, x, w in s.c.execute("select concept, stem, w from cword"): cw.setdefault(f, {})[x] = w
+                top = {}
+                for d_ in cw.values():                      # a word belongs to the concept it stands near most; to the others by their share of that
+                    for x, w in d_.items(): top[x] = max(top.get(x, 0.0), w)
+                for d_ in cw.values():
+                    for x in d_: d_[x] /= top[x]
+                sh = dict(s.c.execute("select name, shape from concept")); qs = {}
+                for w, k, pr in s.c.execute("select word, shape, p from qshape"): qs.setdefault(w, {})[k] = pr
+                wsh = {x: dict(zip(("year", "num", "name", "word"), v)) for x, *v in s.c.execute("select stem, year, num, name_, word from wshape")}
+                s._sch = (cw, sh, qs, wsh, {f: set(stems(f)) for f in sh}); s._fact = False
+                try: s.c.execute("select 1 from fact limit 1"); s._fact = not os.environ.get("NOFACT")
+                except sqlite3.OperationalError: pass
+            except sqlite3.OperationalError: pass
+        return s._sch
+    def learned(s, q, floor=0.8, own=1.0):
+        sch = s.school()
+        if not sch: return None
+        cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); ask = qs.get(ws[0]) if ws else None
+        known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
+        qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None
+        npass = s.titleindex()[2]; big = max((math.log(2 + npass[a]) for a in s._wide[:3]), default=1.0)
+        for rank, a in enumerate(s._wide[:3]):
+            rest = [t for t in qst if t not in tstems[a]]
+            if not rest: continue
+            known_ = 0.5 + 0.5 * math.log(2 + npass[a]) / big      # of namesakes, the long article is the known one
+            # what the question asks for: its first word says it ("коли" - a year), and so do its other words ("довжина" stands near numbers)
+            hint = [wsh[t] for t in rest if t in wsh]; ask2 = {}; firm = max(ask.values()) if ask else 0.0      # "хто" asks for a name and nothing else; "яка" asks for anything, there the other words decide
+            for sh in ("year", "num", "name", "word"):
+                pa = ask[sh] if ask else 0.25; ask2[sh] = firm * pa + (1 - firm) * sum(h[sh] for h in hint) / len(hint) if hint else pa
+            rows = [(f, v, k, 1.0) for f, v, k in s.c.execute("select concept, val, key from know where art = ?", (a,))]
+            if s._fact: rows += [(f, v, v, pr) for f, v, pr in s.c.execute("select concept, val, prec from fact where art = ?", (a,))]     # the cards the store wrote itself (kb/fill.py)
+            for f, val, key, sure_ in rows:
+                words = cw.get(f, {}); named = any(t in cname[f] for t in rest)                 # the question names the concept itself ("довжина Дунаю")
+                lex = own if named else max((words.get(t, 0.0) for t in rest), default=0.0)     # or uses a word that the text uses about it
+                if lex <= 0: continue
+                v = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_ - 0.05 * rank
+                if best is None or v > best[0]: best = (v, f, val, a, key)
+        if not best or best[0] < floor: return None
+        return best[1], best[4], best[3], best[2]
     LOW = 0.3
     def answer(s, q, sure=0.6, raw=False):
         terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
@@ -202,12 +248,19 @@ class KB:
             if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
         V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
         if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
-        fa = s.focus(terms); bx = None if raw or os.environ.get("NOCARDS") else s.box(q, kind, s._wide[:3], terms)
+        fa = s.focus(terms); LEARN = bool(os.environ.get("LEARN")) and not raw
+        if LEARN:                                           # the cards are read by what was learned, not by the hand-written tables
+            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)), float(os.environ.get("OWN", 1.0)))
+            if bx:
+                field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]
+                return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97, "level": "sure", "confirmed": key, "others": [], "passages": 1,
+                        "forms": {key: 1}, "kind": kind, "card": "box:" + field}
+        bx = None if raw or LEARN or os.environ.get("NOCARDS") else s.box(q, kind, s._wide[:3], terms)
         if bx:
             field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]
             return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97, "level": "sure", "confirmed": key, "others": [], "passages": 1,
                     "forms": {key: 1}, "kind": kind, "card": "box:" + field}
-        cd = None if raw or os.environ.get("NOCARDS") else s.card(q, kind, s._wide, terms)
+        cd = None if raw or LEARN or os.environ.get("NOCARDS") else s.card(q, kind, s._wide, terms)
         if cd:
             what, val, a = cd; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lead = (s.sents(p0) or [""])[0]
             return {"key": val, "answer": lead, "source": s.title(p0), "articles": 1, "conf": 0.95, "level": "sure", "confirmed": val, "others": [], "passages": 1,

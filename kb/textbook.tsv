@@ -1,0 +1,102 @@
+# textbook.tsv - the textbook, written by the teacher. The school (kb/teach.py) teaches the store on it and on nothing else.
+# The raw cards of Wikipedia have 24 849 names of fields: one thing under many names ("дата народження", "дата-народження",
+# "birth date") and technical ones (coordinates, pictures, codes). Here they are brought to clean concepts.
+#
+# THE TEMPLATE. One line is one concept. Four columns, split by a tab. Every line has the same form:
+#   1  concept  the name of the concept in Ukrainian, in the words people ask with; one name, used once
+#   2  type     the type of the value, one of four:
+#                 year  a date; the year is the value            "9 березня 1814"   -> 1814
+#                 num   a number; the unit is not kept           "2061 м"           -> 2061
+#                 name  a proper name, starts with a capital     "Микола Лисенко"
+#                 word  a common word or words                   "гривня"
+#   3  owner    who or what has this concept; one or more, split by |, from the list:
+#                 людина, твір, держава, місце, водойма, небесне тіло, речовина, виріб, організація
+#               An article that has none of these owners (an animal, an event, an idea) is "інше": the school learns to
+#               tell it too, and reads nothing from its text.
+#               The owner is a soft sign. It tells the school where a fact may be read from the text (a village has no
+#               date of birth). It does not forbid an answer: like concepts of different owners ("дата народження" of
+#               a person, "рік заснування" of a town) stay separate lines, and a question finds the one the article has.
+#   4  fields   the names of this concept in the raw cards, split by |; a raw field belongs to one concept only
+#
+# TO ADD KNOWLEDGE: add a line in this form (or a raw field to a line), then run the school again:
+#   python3 -I kb/teach.py data/kb data/tok.json kb/textbook.tsv kb/lessons.tsv     (about 2 minutes)
+#   python3 -I kb/fill.py data/kb data/tok.json                                     (about 2 minutes)
+# A new owner is added to OWNERS in kb/teach.py. The school refuses a textbook that breaks the template and says which line is wrong.
+дата народження	year	людина	дата народження|дата-народження|birth date|народився
+дата смерті	year	людина	дата смерті|дата-смерті|death date|помер
+місце народження	name	людина	місце народження|місце-народження|birth place
+місце смерті	name	людина	місце смерті|місце-смерті|death place
+місце поховання	name	людина	поховання|місце поховання|похований
+повне ім'я	name	людина	повне ім'я|повне-ім'я|ім'я при народженні
+прізвисько	name	людина	прізвисько
+батько	name	людина	батько
+мати	name	людина	мати|матір
+дружина	name	людина	дружина
+чоловік	name	людина	чоловік
+діти	name	людина	діти
+національність	word	людина	національність
+громадянство	word	людина	громадянство
+рід діяльності	word	людина	рід діяльності|професія
+освіта	name	людина	alma mater|освіта|заклад
+нагороди	word	людина	нагороди
+партія	name	людина	партія
+посада	word	людина	посада
+звання	word	людина	звання
+титул	name	людина	титул
+династія	name	людина	династія
+попередник	name	людина	попередник
+наступник	name	людина	наступник
+причина смерті	word	людина	причина смерті
+зріст	num	людина	зріст
+автор	name	твір	автор|author|автори|автор пісні
+режисер	name	твір	режисер|director|режисери
+сценарист	name	твір	сценарист
+композитор	name	твір	композитор|composer|композитори
+продюсер	name	твір	продюсер
+актори	name	твір	актори
+художник	name	твір	художник
+виконавець	name	твір	виконавець
+жанр	word	твір	жанр|genre|жанри
+мова твору	word	твір	мова оригіналу|мова|мова творів
+видавництво	name	твір	видавництво|видавець|publisher
+кінокомпанія	name	твір	кінокомпанія
+лейбл	name	твір	лейбл
+дата виходу	year	твір	дата виходу|дата релізу|released|випущено
+тривалість	num	твір	тривалість
+столиця	name	держава	столиця|capital
+валюта	word	держава	валюта|currency
+офіційна мова	word	держава	офіційна мова|оф мова
+гімн	name	держава	national anthem
+президент	name	держава	президент|president
+прем'єр-міністр	name	держава	прем'єр-міністр
+мер	name	місце	мер
+голова	name	місце|організація	голова
+релігія	word	держава|людина	релігія|конфесія
+населення	num	місце|держава	населення|population total|population
+площа	num	місце|держава|водойма	площа|area total km2|area|загальна площа|area total
+густота населення	num	місце|держава	густота|густота населення|щільність
+висота	num	місце	висота|висота над рівнем моря|elevation m|elevation-m|elevation
+довжина	num	водойма	довжина|length|протяжність
+глибина	num	водойма	глибина|максимальна глибина|depth|max-depth
+країна	name	місце|організація|твір|водойма	країна|country
+область	name	місце	область
+район	name	місце	район
+регіон	name	місце|водойма	регіон
+адміністративний центр	name	місце	центр
+рік заснування	year	місце|організація	засновано|заснований|заснована|засноване|заснування|рік заснування|дата заснування|датазаснування|founded|established|foundation|established date|утворена
+засновник	name	місце|організація	засновник|засновники
+перша згадка	year	місце	перша згадка
+гирло	name	водойма	гирло
+витік	word	водойма	витік
+басейн	name	водойма	басейн
+дата відкриття	year	небесне тіло	дата відкриття|відкрито|відкритий
+відкривач	name	небесне тіло	відкривач|першовідкривач
+сузір'я	name	небесне тіло	сузір'я
+хімічна формула	name	речовина	хімічна формула
+символ	name	речовина	символ|symbol
+густина	num	речовина	густина
+розробник	name	виріб	розробник
+виробник	name	виріб	виробник
+власник	name	організація	власник
+тренер	name	організація	головний тренер
+стадіон	name	організація	стадіон
