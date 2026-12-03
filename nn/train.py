@@ -1,7 +1,8 @@
 # train.py - a small token-level transformer trained from scratch on the CPU only (MLX, cpu device).
 # usage: python3 -I nn/train.py data/tok <seconds> <weights.safetensors> [d] [layers] [ctx] [batch]
 # sample: python3 -I nn/train.py data/tok 0 <weights> d layers ctx batch -- "prompt" ...
-import sys, time, math, json, re
+import sys, time, math, json, re, os
+TEMP = float(os.environ.get("TEMP", "0.7")); TOPK = int(os.environ.get("TOPK", "40"))   # sampling: temperature and top-k
 import mlx.core as mx, mlx.nn as nn, mlx.optimizers as optim
 from mlx.utils import tree_flatten
 mx.set_default_device(mx.cpu)
@@ -81,8 +82,8 @@ mx.random.seed(7)
 for pr in prompts:
     seq = [1] + encode(pr); t0 = time.time(); n0 = len(seq)
     while len(seq) - n0 < 60:
-        lg = model(mx.array([seq[-CTX:]]))[0, -1] / 0.7
-        kth = mx.sort(lg)[-40]; lg = mx.where(lg < kth, -1e9, lg)
+        lg = model(mx.array([seq[-CTX:]]))[0, -1] / TEMP
+        kth = mx.sort(lg)[-TOPK]; lg = mx.where(lg < kth, -1e9, lg)
         t = int(mx.random.categorical(lg).item())
         if t == 1: break
         seq.append(t)
