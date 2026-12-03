@@ -1,0 +1,20 @@
+vec: 318M words, 1074229 in the vocabulary, 22.5 pieces a word, table 1.28 GB, 100 numbers a word, 2 passes, 6 threads
+  epoch 1: 0% of all, 17 thousand words a second, step 0.0500
+  epoch 1: 6% of all, 434 thousand words a second, step 0.0470
+  epoch 1: 13% of all, 530 thousand words a second, step 0.0434
+  epoch 1: 20% of all, 545 thousand words a second, step 0.0401
+  epoch 1: 26% of all, 582 thousand words a second, step 0.0371
+  epoch 1: 32% of all, 598 thousand words a second, step 0.0340
+  epoch 1: 38% of all, 608 thousand words a second, step 0.0309
+  epoch 1: 44% of all, 618 thousand words a second, step 0.0278
+  epoch 1: 50% of all, 619 thousand words a second, step 0.0250
+  epoch 2: 54% of all, 623 thousand words a second, step 0.0228
+  epoch 2: 60% of all, 625 thousand words a second, step 0.0198
+  epoch 2: 67% of all, 634 thousand words a second, step 0.0163
+  epoch 2: 74% of all, 623 thousand words a second, step 0.0129
+  epoch 2: 80% of all, 625 thousand words a second, step 0.0100
+  epoch 2: 86% of all, 634 thousand words a second, step 0.0069
+  epoch 2: 92% of all, 635 thousand words a second, step 0.0038
+  epoch 2: 97% of all, 632 thousand words a second, step 0.0016
+  epoch 2: 99% of all, 622 thousand words a second, step 0.0004
+vec: learned in 1045 s on 6 threads, 608 thousand words a second; wv.f32 0.43 GB, ng.f32 0.42 GB

@@ -1,0 +1,32 @@
+model: 6.34M params, 6 layers, d=256, ctx=64 tokens, batch 64; vocab 6224; train 9.80M tokens
+     60s step 125 epochs 0.05 loss 3.897 nats/token, 8502 tokens/s
+    120s step 268 epochs 0.11 loss 3.816 nats/token, 9129 tokens/s
+    180s step 417 epochs 0.17 loss 3.660 nats/token, 9476 tokens/s
+    241s step 556 epochs 0.23 loss 3.606 nats/token, 9468 tokens/s
+    301s step 689 epochs 0.29 loss 3.664 nats/token, 9375 tokens/s
+    361s step 829 epochs 0.35 loss 3.466 nats/token, 9399 tokens/s
+    421s step 981 epochs 0.41 loss 3.527 nats/token, 9536 tokens/s
+    482s step 1125 epochs 0.47 loss 3.440 nats/token, 9566 tokens/s
+    542s step 1276 epochs 0.53 loss 3.384 nats/token, 9646 tokens/s
+    602s step 1433 epochs 0.60 loss 3.252 nats/token, 9751 tokens/s
+    662s step 1600 epochs 0.67 loss 3.277 nats/token, 9899 tokens/s
+    722s step 1766 epochs 0.74 loss 3.335 nats/token, 10016 tokens/s
+    782s step 1928 epochs 0.81 loss 3.378 nats/token, 10096 tokens/s
+    842s step 2090 epochs 0.87 loss 3.220 nats/token, 10162 tokens/s
+    902s step 2246 epochs 0.94 loss 3.241 nats/token, 10193 tokens/s
+    963s step 2396 epochs 1.00 loss 3.149 nats/token, 10193 tokens/s
+   1023s step 2564 epochs 1.07 loss 3.179 nats/token, 10267 tokens/s
+   1083s step 2726 epochs 1.14 loss 3.185 nats/token, 10309 tokens/s
+   1143s step 2853 epochs 1.19 loss 3.242 nats/token, 10223 tokens/s
+   1203s step 2988 epochs 1.25 loss 3.170 nats/token, 10171 tokens/s
+   1264s step 3134 epochs 1.31 loss 3.130 nats/token, 10159 tokens/s
+   1324s step 3282 epochs 1.37 loss 3.057 nats/token, 10156 tokens/s
+   1384s step 3433 epochs 1.43 loss 3.169 nats/token, 10162 tokens/s
+   1444s step 3585 epochs 1.50 loss 3.114 nats/token, 10170 tokens/s
+   1504s step 3742 epochs 1.56 loss 3.098 nats/token, 10191 tokens/s
+   1564s step 3898 epochs 1.63 loss 3.093 nats/token, 10208 tokens/s
+   1624s step 4059 epochs 1.70 loss 3.215 nats/token, 10236 tokens/s
+   1684s step 4216 epochs 1.76 loss 3.039 nats/token, 10253 tokens/s
+   1745s step 4369 epochs 1.83 loss 3.156 nats/token, 10258 tokens/s
+trained 1800s, 4509 steps, 1.88 epochs
+test: 3.261 nats/token, perplexity 26.1, 0.876 bits/byte

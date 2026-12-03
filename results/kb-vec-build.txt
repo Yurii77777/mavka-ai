@@ -1,0 +1,9 @@
+  titles of 1267177 articles as vectors  [21s]
+  0 passages  [22s]
+  2000000 passages  [70s]
+  4000000 passages  [116s]
+  6000000 passages  [165s]
+  8000000 passages  [214s]
+  10000000 passages  [265s]
+passage vectors: 10457029 passages, 100 numbers each, pv.i8 1.05 GB, 301 s
+index: 4096 cells, a cell holds 2553 passages (the largest 11574), 211 s

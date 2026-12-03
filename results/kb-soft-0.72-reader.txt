@@ -1,0 +1,17 @@
+  year: 57 questions have the right fact among the candidates, 1 do not  [11s]
+  name: 51 questions have the right fact among the candidates, 9 do not  [26s]
+  any: 65 questions have the right fact among the candidates, 4 do not  [43s]
+  place: 21 questions have the right fact among the candidates, 0 do not  [47s]
+  num: 13 questions have the right fact among the candidates, 2 do not  [49s]
+  year: on 18 questions it did not learn from: hand formula 14 right, learned reader 16 right
+  name: on 16 questions it did not learn from: hand formula 13 right, learned reader 14 right
+  any: on 20 questions it did not learn from: hand formula 15 right, learned reader 17 right
+  place: on 7 questions it did not learn from: hand formula 2 right, learned reader 2 right
+  num: too few questions, the hand formula stays
+  confidence >= 0.9: 29 answers, 28 right (97%)
+  confidence >= 0.8: 37 answers, 34 right (92%)
+  confidence >= 0.7: 41 answers, 38 right (93%)
+  confidence >= 0.6: 48 answers, 44 right (92%)
+  confidence >= 0.5: 52 answers, 45 right (87%)
+  confidence >= 0.4: 54 answers, 46 right (85%)
+saved data/kb/reader.npz; sure from confidence 0.9

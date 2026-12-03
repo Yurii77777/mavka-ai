@@ -1,0 +1,1 @@
+cards: 1267177 articles read, 453691 facts in 83 s: author 18845, born 214317, born_at 117787, capital 319, capital_of 1553, died 82025, genre 18845

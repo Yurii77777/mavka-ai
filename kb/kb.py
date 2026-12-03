@@ -1,0 +1,339 @@
+# kb.py - the knowledge store at work: search it, answer a question from it, check the answer against it.
+# Nothing here is learned. The knowledge is the encyclopedia on disk; this file only knows how to look things up.
+#   pass 1  search the whole store with the words of the question, take the best sentence
+#   pass 2  find the article the question is about (its title is inside the question), read that article for the fact
+#   check   the answer must be of the right kind (a year for "when") and must be confirmed by a second, different passage
+import os, re, math, sqlite3, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+from common import Tok, stems, stem, WORD
+QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
+PLACE = set("в у на с м села селі село місті місто міста містечку містечко поблизу біля хуторі".split())
+YEAR = re.compile(r"\b\d{3,4}\b"); NUM = re.compile(r"\d")
+class KB:
+    def __init__(s, d, tokp):
+        s.c = sqlite3.connect(d + "/kb.sqlite"); s.c.execute("pragma cache_size=-200000")
+        s.c.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
+        s.tok = np.memmap(d + "/tok.u16", dtype=np.uint16, mode="r"); s.P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)
+        s.np = len(s.P); s.tk = Tok(tokp); s._df = {}
+    def df(s, t):
+        if t not in s._df: r = s.c.execute("select doc from temp.fv where term = ?", (t,)).fetchone(); s._df[t] = r[0] if r else 0
+        return s._df[t]
+    def idf(s, t): d = s.df(t); return math.log(1 + (s.np - d + 0.5) / (d + 0.5))
+    def toks(s, p): a = int(s.P[p, 0]); b = int(s.P[p + 1, 0]) if p + 1 < s.np else len(s.tok); return s.tok[a:b]
+    def sents(s, p): return [x for x in s.tk.decode(s.toks(p)).split("\n") if x]
+    def title(s, p): return s.c.execute("select title from art where id = ?", (int(s.P[p, 1]),)).fetchone()[0]
+    def qterms(s, q):
+        ts = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP]
+        keep = [t for t in ts if 0 < s.df(t) < 0.03 * s.np]              # a word in more than 3% of passages finds nothing
+        return keep or [t for t in ts if s.df(t) > 0]
+    def search(s, terms, n=40, col=None, require=()):
+        q = " OR ".join(f'"{t}"' for t in terms)
+        if require: q = " AND ".join(f'"{t}"' for t in require) + (f" AND ({q})" if terms else "")
+        elif not terms: return []
+        if col: q = f"{col} : ({q})"
+        try: return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]
+        except sqlite3.OperationalError: return []
+    def count(s, terms, limit=50):                                      # passages that hold all the terms
+        q = " AND ".join(f'"{t}"' for t in terms)
+        return [r[0] - 1 for r in s.c.execute("select rowid from f where f match ? limit ?", (q, limit))]
+    def kind(s, q):
+        ql = q.lower()
+        if re.search(r"\bколи\b|як(ому|ого) ро", ql): return "year"
+        if re.search(r"\bскільки\b|\bвисот|\bтемператур|\bшвидкіст|\bдовжин|\bплощ", ql): return "num"
+        return "any"
+    def cands(s, q, terms, passages, focus=(), top=10):
+        kind = s.kind(q); out = []
+        for rank, (p, sc) in enumerate(passages):
+            art = int(s.P[p, 1]); tst = set(stems(s.title(p))); infocus = art in focus
+            fact = [t for t in terms if t not in tst] if infocus else terms       # inside the article in question its title goes without saying
+            for snt in s.sents(p):
+                ss = set(stems(snt)); v = sum(s.idf(t) for t in terms if t in ss or (infocus and t in tst)) + (0 if infocus else 0.6 * sum(s.idf(t) for t in terms if t not in ss and t in tst))
+                if fact and not any(t in ss for t in fact): v *= 0.5
+                ok = (kind == "year" and YEAR.search(snt)) or (kind == "num" and NUM.search(snt)) or kind == "any"
+                if not ok: v *= 0.4
+                if infocus: v *= 1.15 + 0.25 / (1 + rank)                          # the opening of an article defines its subject
+                else: v -= 0.01 * rank
+                v -= 0.002 * max(0, len(snt) - 200)
+                out.append((v, p, snt))
+        out.sort(key=lambda x: -x[0]); return out[:top]
+    def titleindex(s):                                  # stem of a title word -> the articles whose title has it
+        if not hasattr(s, "_ti"):
+            import pickle; f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "titleindex.pkl")
+            if os.path.exists(f): s._ti = pickle.load(open(f, "rb"))
+            else:
+                idx = {}; ts = {}; npass = {}
+                for a, t, n in s.c.execute("select id, title, np from art"):
+                    st = tuple(dict.fromkeys(stems(t))); ts[a] = st; npass[a] = n
+                    for x in st: idx.setdefault(x, []).append(a)
+                s._ti = (idx, ts, npass); pickle.dump(s._ti, open(f, "wb"))
+        return s._ti
+    def focus(s, terms):                                # articles whose title is inside the question (one extra word allowed for two-word matches)
+        idx, tst, npass = s.titleindex(); got = {}; T = set(terms); s._cov = {}; tot = sum(s.idf(t) for t in T) or 1
+        for t in sorted(T, key=lambda t: len(idx.get(t, ())))[:3]:
+            for a in idx.get(t, ())[:200000]:
+                if a in got: continue
+                ts = set(tst[a]); hit = ts & T
+                if ts <= T or (len(hit) >= 2 and len(ts - T) <= 1):
+                    got[a] = sum(s.idf(x) for x in hit) - 2.0 * len(ts - T) + 0.8 * math.log(1 + npass[a]); s._cov[a] = sum(s.idf(x) for x in hit) / tot
+        s._wide = sorted(got, key=lambda a: -got[a])[:8]; return s._wide[:3]
+    def key(s, q, snt):                                                 # what in the answer is new against the question
+        kind = s.kind(q); qs = set(stems(q))
+        if kind == "year": return [m for m in YEAR.findall(snt) if stem(m) not in qs][:3]
+        if kind == "num": return [stem(m) for m in re.findall(r"\d+", snt) if stem(m) not in qs][:3]
+        return list(dict.fromkeys(stem(w) for w in WORD.findall(snt)[1:] if w[0].isupper() and stem(w) not in qs))[:4]
+    def support(s, terms, k):                                           # how many passages hold the subject of the question and this fact together
+        anchor = sorted(terms, key=lambda t: -s.idf(t))[:3]
+        return len(s.count(anchor + [k], 30))
+    def ask(s, q, passes=2, check=True):
+        terms = s.qterms(q); found = s.search(terms, 40); c = s.cands(q, terms, found)
+        if passes > 1:
+            fa = s.focus(terms)
+            for a in fa:
+                p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone()
+                c += s.cands(q, terms, [(p, 0) for p in range(p0, p0 + min(n, 300))], set(fa))
+            c = sorted(c, key=lambda x: -x[0])[:10]
+        if not c: return None
+        if check:                                                       # a vote: the fact that most passages agree on wins
+            best = None; memo = {}
+            for v, p, snt in c[:8]:
+                for k in s.key(q, snt):
+                    if k not in memo: memo[k] = s.support(terms, k)
+                    if memo[k] >= 3 and (best is None or v > best[0]): best = (v, p, snt, k, memo[k])
+            if best: return {"answer": best[2], "source": s.title(best[1]), "confirmed": f"{best[3]} ({best[4]} абзаців)", "score": best[0], "top": [x[2] for x in c], "found": found}
+        v, p, snt = c[0]; return {"answer": snt, "source": s.title(p), "confirmed": None, "score": v, "top": [x[2] for x in c], "found": found}
+    # The reader. It does not pick a sentence, it picks a fact: every word that could be the answer collects votes from
+    # the sentences that hold the words of the question; one article gives one vote; the closer to those words, the stronger.
+    # The same count is the check: an answer that few independent articles agree on is given as "not sure".
+    def kind2(s, q):
+        ql = q.lower()
+        if re.search(r"\bколи\b|як(ому|ого) ро", ql): return "year"
+        if re.search(r"\bскільки\b|^\s*як\w+ (висот|температур|швидкіст|довжин|площ)", ql): return "num"
+        if re.search(r"^\s*де\b", ql): return "place"
+        if re.search(r"^\s*хто\b|\bяке місто\b", ql): return "name"
+        return "any"
+    def vec(s):                                         # the vectors (kb/vec.py), when they are built
+        if not hasattr(s, "_vec"):
+            d = os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]); s._vec = None
+            if os.path.exists(d + "/pvc.i8") and not os.environ.get("NOVEC"):
+                from vec import Vec; s._vec = Vec(d)
+        return s._vec
+    def qvec(s, q):                                     # the question as a place among the passages: its words without the question words
+        V = s.vec(); ws = [w for w in WORD.findall(q) if stem(w) not in QSTOP]
+        return V.place(V.text(ws)) if ws else None
+    def qtype(s, q):                                    # "Яка найдовша річка ..." asks for a river: the noun after the question word
+        m = re.match(r"(?i)^\s*як(?:а|ий|е|і)\s+(?:най\w+\s+)?(\w+)", q)
+        return m.group(1) if m and not re.search(r"(ий|ій|ша|ще|ші|на|не|ні|ва|ве)$", m.group(1)) else None
+    def reader(s):
+        if not hasattr(s, "_rd"):
+            f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "reader.npz")
+            s._rd = dict(np.load(f, allow_pickle=True)) if os.path.exists(f) and not os.environ.get("NOREADER") else None
+            if s._rd: s._rd["w"] = s._rd["w"].item(); s._rd["sure"] = float(s._rd["sure"])
+        return s._rd
+    # The card index (kb/cards.py): ready facts read from the first lines of the articles when the store was built.
+    CARD = (("year", r"народи", "born"), ("year", r"помер|смерт|загину", "died"), ("place", r"народи", "born_at"),
+            ("name", r"написа|автор|створи|намалюва|зня|склав|склала", "author"), ("any", r"столиц", "capital"))
+    # Cards from the infobox of an article (kb/boxes.py): field = value. The field is found by the words of the question:
+    # "висота Говерли" -> the article "Говерла", the field "висота". A few verbs point to a field with another name.
+    SYN = {"помер": "смерт", "загин": "смерт", "народи": "народж", "написа": "автор", "зня": "режис", "намалю": "автор художн", "похова": "похован", "заснув": "заснов",
+           "столиц": "capital", "валют": "currency", "площ": "area", "висот": "elevation", "мов": "languages"}
+    def box(s, q, kind, fa, terms):
+        try: s.c.execute("select 1 from box limit 1")
+        except sqlite3.OperationalError: return None
+        idx, tstems, _ = s.titleindex()
+        for a in fa:
+            fact = [t for t in terms if t not in tstems[a]]
+            if not fact: continue
+            want = set()
+            for t in fact: want.add(t[:5]); want.update(x[:5] for x in s.SYN.get(t, "").split())
+            best = None
+            for field, val in s.c.execute("select field, val from box where art = ?", (a,)):
+                fs = [x[:5] for x in stems(field)]; hit = sum(x in want for x in fs)
+                if not hit: continue
+                if kind == "year":
+                    m = re.search(r"\b(\d{4})\b", val) or re.search(r"\b(\d{3})\b", val)
+                    if not m or "місце" in field: continue
+                    key = m.group(1)
+                elif kind == "place":
+                    if "місце" not in field and "розташ" not in field: continue
+                    key = re.split(r"[,(;]", val)[0].strip()
+                elif kind == "num":
+                    m = re.search(r"\d[\d  ]*(?:[.,]\d+)?", val)
+                    if not m: continue
+                    key = m.group(0).strip()
+                else:
+                    if "дата" in field or "місце" in field: continue
+                    key = re.split(r"[,(;/]", val)[0].strip()
+                    if kind == "name" and (not key[:1].isupper() or re.search(r"\d", key)): continue      # "who" is answered by a name, not by a date
+                if not key or len(key) > 60: continue
+                v = hit - 0.01 * len(field)
+                if best is None or v > best[0]: best = (v, field, key, val)
+            if best: return best[1], best[2], a, best[3]
+        return None
+    def card(s, q, kind, fa, terms):
+        try: s.c.execute("select 1 from card limit 1")
+        except sqlite3.OperationalError: return None
+        qs = " ".join(stems(q)); T = set(terms); get = lambda a, w: s.c.execute("select val from card where art = ? and what = ?", (a, w)).fetchone()
+        for k, pat, what in s.CARD:
+            if k != kind or not re.search(pat, qs): continue
+            if what == "author":                            # of several works with one name, the question names the kind: a novel is written, a film is shot
+                best = None
+                for i, a in enumerate(fa):
+                    r = get(a, "author"); g = get(a, "genre")
+                    if not r: continue
+                    v = (3 if g and g[0] in T else 0) + (2 if g and ((g[0] in ("фільм", "кінофі")) == bool(re.search(r"зня", qs))) and ((g[0] == "картин") == bool(re.search(r"намалюва", qs))) else 0) - 0.1 * i
+                    if best is None or v > best[0]: best = (v, r[0], a)
+                if best: return what, best[1], best[2]
+                continue
+            for a in fa:
+                r = get(a, what)
+                if r: return what, r[0], a
+            if what == "capital":                           # no card on the country: the card of the city names the country
+                for rank in range(4):
+                    for t in terms:
+                        r = s.c.execute("select card.art from card join art on art.id = card.art where what = 'capital_of' and val = ? order by np desc limit 1", (f"{t} {rank}",)).fetchone()
+                        if r: return what, s.c.execute("select title from art where id = ?", (r[0],)).fetchone()[0].split(" (")[0], r[0]
+        return None
+    LOW = 0.3
+    def answer(s, q, sure=0.6, raw=False):
+        terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
+        top = sorted(terms, key=lambda t: -s.idf(t)); ps = dict.fromkeys(p for p, _ in s.search(terms, 60))
+        for n in sorted({len(top), 3, 2}, reverse=True):
+            if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
+        V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
+        if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
+        fa = s.focus(terms); bx = None if raw or os.environ.get("NOCARDS") else s.box(q, kind, s._wide[:3], terms)
+        if bx:
+            field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]
+            return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97, "level": "sure", "confirmed": key, "others": [], "passages": 1,
+                    "forms": {key: 1}, "kind": kind, "card": "box:" + field}
+        cd = None if raw or os.environ.get("NOCARDS") else s.card(q, kind, s._wide, terms)
+        if cd:
+            what, val, a = cd; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lead = (s.sents(p0) or [""])[0]
+            return {"key": val, "answer": lead, "source": s.title(p0), "articles": 1, "conf": 0.95, "level": "sure", "confirmed": val, "others": [], "passages": 1,
+                    "forms": {val: 1}, "kind": kind, "card": what}
+        for a in fa:
+            p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); ps.update(dict.fromkeys(range(p0, p0 + min(n, 80))))
+        # a common word of the question ("was born", "died") finds nothing in the search, but it tells which fact is asked
+        terms = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP and s.df(t) > 0] or terms; T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
+        # A soft match: a sentence that says "похований" speaks of what "помер" asks. Only the common words of the question
+        # are widened (a name has namesakes, not synonyms); a near word counts for as much as it is near.
+        soft = {}; TAU = float(os.environ.get("SOFT", 0.72)); SK = int(os.environ.get("SOFTK", 8))
+        if V is not None and TAU > 0:
+            for w in WORD.findall(q):
+                t = stem(w)
+                if not w[0].islower() or w[0].isdigit() or t in QSTOP or t not in T: continue
+                for w2, c in V.close(w, SK, TAU):
+                    t2 = stem(w2)
+                    if t2 not in T and t2 not in QSTOP and c > soft.get(t2, (None, 0))[1]: soft[t2] = (t, c)
+        votes = {}; best = {}; shown = {}; forms = {}; sig = {}; p0s = {a: s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0] for a in fa}
+        idx, tstems, _ = s.titleindex(); fact = T - set().union(*[set(tstems[a]) for a in fa]) if fa else set()
+        size = {a: math.log(2 + s.c.execute("select np from art where id = ?", (a,)).fetchone()[0]) for a in fa}       # of namesakes, the long article is the known one
+        size = {a: v / max(size.values()) for a, v in size.items()}
+        for p in ps:
+            art = int(s.P[p, 1]); tst = set(stems(s.title(p))) & T if art in fa else set()
+            for snt in s.sents(p):
+                words = WORD.findall(snt); st = [stem(w) for w in words]; sst = set(st)
+                hit = {t: 1.0 for t in terms if t in sst or t in tst}
+                for x in sst & soft.keys() if soft else ():
+                    t, c = soft[x]
+                    if c > hit.get(t, 0): hit[t] = c
+                cov = sum(s.idf(t) * c for t, c in hit.items()) / tot
+                if cov < 0.5: continue
+                here = {x for x in sst if x in fact or (x in soft and soft[x][0] in fact)}
+                said = not fact or bool(here)                               # does the sentence say what is asked, or does it only name the subject?
+                pos = [i for i, x in enumerate(st) if x in (here or T)]; w = cov * cov * (1 if said else 0.3)
+                for i, (wd, x) in enumerate(zip(words, st)):
+                    if x in qs or x in QSTOP or x in soft or len(wd) < 2: continue
+                    if kind == "year":
+                        if not (wd.isdigit() and 3 <= len(wd) <= 4): continue
+                    elif kind == "num":
+                        if not wd[0].isdigit(): continue
+                    elif kind in ("name", "place"):
+                        if not wd[0].isupper() or len(wd) < 3 or s.df(x) > (0.001 if i == 0 else 0.02) * s.np: continue   # the first word of a sentence is a name only when it is rare
+                        if re.search(r"(ович|евич|йович|івна|ївна)[а-яіїє]{0,2}$", wd) or x in tst: continue                   # a patronymic or the subject itself is not the answer
+                        if kind == "place" and not (i > 0 and words[i - 1].lower() in PLACE or i > 1 and words[i - 2].lower() in PLACE): continue
+                    elif len(wd) < 3 or wd[0].isdigit() or s.df(x) > 0.03 * s.np: continue
+                    if kind == "num" and (wd[0] == "0" or (i > 0 and words[i - 1].isdigit() and len(wd) == 3)): continue           # a tail of "1 055" is not a number of its own
+                    d = min((abs(i - j) for j in pos), default=3)
+                    v = w / (1 + d / 4) * (2 if kind == "any" and wd[0].isupper() and i > 0 else 1) * (1 + 3 * s._cov.get(art, 0) * size.get(art, 1) if art in fa else 1)
+                    va = votes.setdefault(x, {}); fx = forms.setdefault(x, {}); fx[wd] = fx.get(wd, 0) + 1
+                    g = sig.setdefault(x, [0.0, 0.0, 0, 9.0, 0.0, 0.0])        # focus vote, near and said, full sentences, least distance, lead of the focus article, plain vote
+                    if art in fa: g[0] = max(g[0], v); g[4] = max(g[4], 1.0 / (1 + p - p0s[art]))
+                    if said and d <= 2: g[1] = max(g[1], w)
+                    if cov > 0.99: g[2] += 1
+                    g[3] = min(g[3], d); g[5] = max(g[5], w / (1 + d / 4))
+                    if v > va.get(art, 0): va[art] = v
+                    if v > best.get(x, (0,))[0]: best[x] = (v, p, snt); shown[x] = wd
+        if not votes: return None
+        sc = {k: sum(sorted(v.values(), reverse=True)[:10]) * s.idf(k) for k, v in votes.items()}
+        keys = sorted(sc, key=lambda k: -sc[k])[:40]; tots = sum(sc[k] for k in keys) or 1.0
+        F = np.array([[math.log(1e-6 + sc[k] / s.idf(k)), sc[k] / tots, math.log(1 + len(votes[k])), s.idf(k), sig[k][0], sig[k][1], math.log(1 + sig[k][2]), sig[k][3],
+                       sig[k][4], sig[k][5], max(votes[k].values()), 1.0 if fa else 0.0, float(i == 0), 1.0 / (1 + i)] for i, k in enumerate(keys)])
+        if V is not None and not os.environ.get("NOVECSIGN"):          # two signs from the vectors: is the sentence about the question, is the fact of the asked sort
+            tw = s.qtype(q); tx = V.word(tw)[0] if tw else None
+            F = np.hstack([F, np.array([[float(V.place(V.text(best[k][2])) @ qv) if qv is not None else 0.0, float(V.word(shown[k])[0] @ tx) if tx is not None else 0.0] for k in keys])])
+        if raw: return keys, F, shown
+        R = s.reader()
+        if R is not None:                                   # the learned reader: a few dozen numbers weigh the signs of every candidate
+            z = ((F - R["mu"]) / R["sd"]) @ R["w"][kind]; pr = np.exp(z - z.max()); pr /= pr.sum(); o = np.argsort(-pr)
+            rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]
+        else:
+            rk = keys; k = rk[0]; conf = sc[k] / (sc[k] + (sc[rk[1]] if len(rk) > 1 else 0))
+        # Three levels of knowing. Sure: the vote is clear and two articles or more agree. Doubt: there is a best guess.
+        # None: the guess is as good as a coin lost (measured on the lessons: confidence under 0.3 or one article only -> 1 right of 20).
+        ok = conf >= sure and len(votes[k]) >= 2; level = "sure" if ok else "none" if conf < s.LOW or len(votes[k]) < 2 else "doubt"
+        return {"key": shown[k], "answer": best[k][2], "source": s.title(best[k][1]), "articles": len(votes[k]), "conf": conf, "level": level,
+                "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind}
+    # Saying it. The question is turned into a statement and the fact is put in. Nothing is generated: the words are
+    # the user's own, the fact is the reader's. The fact is given in its dictionary form: of all the forms seen in the
+    # store, the one that titles of articles use most (a title stands in the nominative).
+    def titlewords(s):                                  # stem -> {first word of a title: in how many titles}
+        if not hasattr(s, "_tw"):
+            import pickle; f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "titlefirst.pkl")
+            if os.path.exists(f): s._tw = pickle.load(open(f, "rb"))
+            else:
+                s._tw = {}
+                for (t,) in s.c.execute("select title from art"):
+                    w = WORD.findall(t)
+                    if w: d = s._tw.setdefault(stem(w[0]), {}); d[w[0]] = d.get(w[0], 0) + 1
+                pickle.dump(s._tw, open(f, "wb"))
+        return s._tw
+    def lemma(s, forms):                                # a title begins with its head word in the nominative
+        tw = s.titlewords().get(stem(next(iter(forms))), {}); low = {w.lower(): (c, w) for w, c in tw.items()}
+        seen = [(low[f.lower()][0], forms[f], f) for f in forms if f.lower() in low]
+        if seen and len(forms) > 1: return max(seen)[2]     # a card gives one form only, often not the nominative: then the titles decide
+        if tw and max(tw.values()) >= 3:
+            top = max(tw.values()); w = min((x for x in tw if tw[x] * 4 >= top), key=lambda x: (len(x), -tw[x]))    # of the common ones, the shortest: the nominative
+            return w if next(iter(forms))[0].isupper() else w.lower()
+        return max(forms, key=lambda f: (forms[f], -len(f)))
+    def say(s, q, r):
+        t = q.strip().rstrip("?").strip(); kind = r["kind"]; cap = lambda x: x[:1].upper() + x[1:]
+        k = r["key"] if kind in ("year", "num") or str(r.get("card", "")).startswith("box:") else s.lemma(r["forms"])
+        if kind == "num":                                   # a number goes with its unit when the source gives one
+            m = re.search(re.escape(r["key"]) + r"\s?(%|°\s?[CС]|[а-яіїє]{1,3}\b\.?)", r["answer"]); k = m.group(0) if m else k
+        m = re.match(r"(?i)^(?:коли|[ув] якому році|якого року)\s+(.+)$", t)
+        if m and kind == "year": return f"{cap(m.group(1))} у {k} році."
+        m = re.match(r"(?i)^хто\s+(.+)$", t)
+        if m:
+            rest = m.group(1); verb = re.match(r"(?i)^(є|був|була|\w+(?:в|ла|ло|ли|вся|лася|лись|ує|ає|ить))\b", rest)
+            return f"{k} {rest}." if verb else f"{cap(rest)} — {k}."
+        m = re.match(r"(?i)^де\s+(.+)$", t)
+        if m and kind == "place": return f"{k} — там {m.group(1)}."
+        m = re.match(r"(?i)^скільки\s+(.+)$", t)
+        if m and kind == "num": return f"{cap(m.group(1))} — {k}."
+        m = re.match(r"(?i)^як(?:а|ий|е|і)\s+(\w+)\s+є\s+(.+)$", t)
+        if m: return f"{cap(k)} є {m.group(2)}."
+        m = re.match(r"(?i)^як(?:а|ий|е|і)\s+(.+)$", t)
+        if m:
+            rest = m.group(1).split()
+            if len(rest) == 2 and re.search(r"(ий|ій|ша|ще|ші)$", rest[1]): rest = rest[::-1]      # "океан найбільший" -> "найбільший океан"
+            return f"{cap(' '.join(rest))} — {k}."
+        return None
+if __name__ == "__main__":
+    import time
+    kb = KB("data/kb", "data/tok.json")
+    for q in sys.argv[1:]:
+        t0 = time.time(); r = kb.answer(q); dt = time.time() - t0
+        if not r: print(f"? {q}\n  нічого не знайдено"); continue
+        print(f"? {q}\n  {r['key']}{'' if r['confirmed'] else '  (не впевнена)'}\n  {r['answer']}\n  [стаття: {r['source']}; голосів від статей: {r['articles']}; впевненість {r['conf']:.2f}; інші варіанти: {', '.join(r['others'])}; {dt*1000:.0f} мс]")

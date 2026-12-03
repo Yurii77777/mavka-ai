@@ -1,0 +1,4 @@
+kb/questions.tsv: 70 questions, the right fact in 40 passages: words 61, vec 62, vec exact 63, both 67, only vec 6, only words 5; a question takes 485 ms by words, 6.0 ms by vectors
+kb/questions2.tsv: 32 questions, the right fact in 40 passages: words 30, vec 31, vec exact 31, both 32, only vec 2, only words 1; a question takes 284 ms by words, 2.8 ms by vectors
+kb/questions3.tsv: 32 questions, the right fact in 40 passages: words 27, vec 28, vec exact 28, both 31, only vec 4, only words 3; a question takes 181 ms by words, 2.0 ms by vectors
+kb/lessons.tsv: 223 questions, the right fact in 40 passages: words 181, vec 188, vec exact 192, both 209, only vec 28, only words 21; a question takes 145 ms by words, 1.8 ms by vectors

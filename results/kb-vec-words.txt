@@ -1,0 +1,12 @@
+  0 passages, 1M words, 78192 different  [1s]
+  1000000 passages, 33M words, 1071244 different  [21s]
+  2000000 passages, 64M words, 1600077 different  [41s]
+  3000000 passages, 94M words, 2018984 different  [60s]
+  4000000 passages, 123M words, 2396775 different  [78s]
+  5000000 passages, 153M words, 2778220 different  [95s]
+  6000000 passages, 184M words, 3130306 different  [107s]
+  7000000 passages, 213M words, 3437355 different  [123s]
+  8000000 passages, 241M words, 3767885 different  [138s]
+  9000000 passages, 273M words, 4079052 different  [155s]
+  10000000 passages, 304M words, 4370044 different  [173s]
+words: 318M words in 10457029 passages; 4494185 different, 1074229 seen 5+ times cover 98.4%; 184 s

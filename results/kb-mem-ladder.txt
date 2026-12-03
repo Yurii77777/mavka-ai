@@ -1,0 +1,12 @@
+store: 9M tokens; memory answered 299968 questions in 2.6s (9 microseconds each)
+  mean length of the longest match 3.23 tokens; the true token is among what the memory saw next in 49.9% of positions
+second half (149984 tokens):
+  network alone      : 4.010 nats/token = 1.071 bits/byte; gain over the network 0.0%
+  network + table gate: 3.844 nats/token = 1.027 bits/byte; gain over the network 4.2%
+  network + learned gate: 3.813 nats/token = 1.019 bits/byte; gain over the network 4.9%
+store: 50M tokens; memory answered 299968 questions in 4.0s (13 microseconds each)
+  mean length of the longest match 3.79 tokens; the true token is among what the memory saw next in 52.1% of positions
+second half (149984 tokens):
+  network alone      : 4.010 nats/token = 1.071 bits/byte; gain over the network 0.0%
+  network + table gate: 3.714 nats/token = 0.992 bits/byte; gain over the network 7.4%
+  network + learned gate: 3.622 nats/token = 0.968 bits/byte; gain over the network 9.7%

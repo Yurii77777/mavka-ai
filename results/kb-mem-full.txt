@@ -1,0 +1,16 @@
+[heavy] mavka: waiting — lw-np-labels-rev2 runs «docker compose -p lw-np-labels-rev2 -f docker-compose.dev.yml -f .git-review-art», 1 in the queue
+test: 299968 tokens of held-out articles, 5.40 bytes/token; network alone 4.015 nats/token = 1.073 bits/byte  [24s]
+store: 760M tokens; memory answered 299968 questions in 18.9s (63 microseconds each)
+  mean length of the longest match 6.28 tokens; the true token is among what the memory saw next in 61.8% of positions
+second half (149984 tokens):
+  network alone      : 4.010 nats/token = 1.071 bits/byte; gain over the network 0.0%
+  network + table gate: 2.994 nats/token = 0.800 bits/byte; gain over the network 25.4%
+  network + learned gate: 2.846 nats/token = 0.760 bits/byte; gain over the network 29.0%
+  learned gate, mean weights: network 0.41, longest match 0.31, match seen 8+ times 0.28
+  longest match 1..1:   0.3% of tokens, network 4.06 -> mix 3.93 nats, weight of memory 0.46
+  longest match 2..2:   6.6% of tokens, network 4.06 -> mix 3.59 nats, weight of memory 0.45
+  longest match 3..3:  16.3% of tokens, network 4.15 -> mix 3.60 nats, weight of memory 0.47
+  longest match 4..5:  33.2% of tokens, network 4.17 -> mix 3.50 nats, weight of memory 0.50
+  longest match 6..8:  20.3% of tokens, network 3.99 -> mix 3.03 nats, weight of memory 0.57
+  longest match 9..12:   7.1% of tokens, network 3.63 -> mix 1.97 nats, weight of memory 0.72
+  longest match 13..16:  16.3% of tokens, network 3.72 -> mix 0.59 nats, weight of memory 0.94

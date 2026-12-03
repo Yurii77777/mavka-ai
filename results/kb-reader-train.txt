@@ -1,0 +1,14 @@
+questions cut from the store: year 500, name 500, any 112  [18s]
+  year: 493 questions have the right fact among the candidates, 7 do not  [55s]
+  name: 390 questions have the right fact among the candidates, 110 do not  [114s]
+  any: 106 questions have the right fact among the candidates, 6 do not  [122s]
+  year: on 99 questions it did not learn from: hand formula 47 right, learned reader 64 right
+  name: on 78 questions it did not learn from: hand formula 35 right, learned reader 48 right
+  any: on 22 questions it did not learn from: hand formula 14 right, learned reader 21 right
+  confidence >= 0.9: 48 answers, 47 right (98%)
+  confidence >= 0.8: 62 answers, 61 right (98%)
+  confidence >= 0.7: 77 answers, 74 right (96%)
+  confidence >= 0.6: 99 answers, 89 right (90%)
+  confidence >= 0.5: 133 answers, 104 right (78%)
+  confidence >= 0.4: 146 answers, 113 right (77%)
+saved data/kb/reader.npz; sure from confidence 0.7

@@ -30,6 +30,7 @@ class LM(nn.Module):
         for b in s.blocks: h = b(h, m)
         return s.ln(h) @ s.emb.weight.T                      # the output layer shares the embedding table
 model = LM(); mx.eval(model.parameters())
+if os.environ.get("INIT"): model.load_weights(os.environ["INIT"])            # start from trained weights instead of a blank sheet
 nparam = sum(v.size for _, v in tree_flatten(model.parameters()))
 def evaluate(te, nbytes):
     nll = 0.0; cnt = 0
