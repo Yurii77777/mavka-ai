@@ -1,0 +1,19 @@
+network alone on 200000 test tokens: 3.819 nats/token  [8s]
+  k=1: 100.0% of positions have a match; memory is right with p>0 in  92.7% of them  [10s]
+  k=2:  92.7% of positions have a match; memory is right with p>0 in  66.5% of them  [12s]
+  k=3:  61.7% of positions have a match; memory is right with p>0 in  56.6% of them  [14s]
+  k=4:  34.9% of positions have a match; memory is right with p>0 in  51.2% of them  [16s]
+  k=5:  17.9% of positions have a match; memory is right with p>0 in  54.5% of them  [18s]
+  k=6:   9.7% of positions have a match; memory is right with p>0 in  63.3% of them  [20s]
+  k=7:   6.2% of positions have a match; memory is right with p>0 in  73.4% of them  [22s]
+  k=8:   4.5% of positions have a match; memory is right with p>0 in  81.2% of them  [25s]
+second half (100000 tokens): network 3.808 nats/token, network + memory 3.693 nats/token, gain 3.0%
+  in bits/byte (5.77 bytes/token): 0.952 -> 0.923
+  longest match k=1:   7.3% of tokens, network 3.65 -> mix 3.59 nats, mean weight of memory 0.15
+  longest match k=2:  30.9% of tokens, network 3.92 -> mix 3.83 nats, mean weight of memory 0.14
+  longest match k=3:  26.7% of tokens, network 3.99 -> mix 3.88 nats, mean weight of memory 0.13
+  longest match k=4:  17.1% of tokens, network 3.99 -> mix 3.88 nats, mean weight of memory 0.13
+  longest match k=5:   8.2% of tokens, network 3.89 -> mix 3.75 nats, mean weight of memory 0.16
+  longest match k=6:   3.6% of tokens, network 3.70 -> mix 3.54 nats, mean weight of memory 0.18
+  longest match k=7:   1.6% of tokens, network 3.36 -> mix 3.16 nats, mean weight of memory 0.20
+  longest match k=8:   4.6% of tokens, network 1.62 -> mix 1.39 nats, mean weight of memory 0.34
