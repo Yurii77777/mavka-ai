@@ -34,3 +34,9 @@
 уроки: правильних 176/223, каже як факт 129, з них хибно 6
 старий іспит: правильних 109/134, каже як факт 89, з них хибно 3
 новий іспит: правильних 28/39, каже як факт 19, з них хибно 2
+== LIVE=1 after the layers agree (rule 7), second run of exams 8 and 9
+exam 6: 24/26, facts 16, wrong 1
+exam 7: 15/24, facts 11, wrong 5
+exam 8: 21/26, facts 15, wrong 2
+exam 9: 21/26, facts 15, wrong 3
+lessons 176/223 (129, 6); old exam 109/134 (89, 3); new exam 28/39 (19, 2)

@@ -137,13 +137,23 @@ class KB:
             # others (the association); which of the things is the subject is decided by the bond that is asked: the club has no date of birth.
             # Another thing of the question is read by the same rule as the subject: a stretch written as a name, the longest wins,
             # and it shares no word with a name already read ("Михайло" inside "Михайло Коцюбинський" is not another man).
-            mine = {a for a, k in rows}; first = named[:1] if s._one else named; taken = set(at); other = []; share = {}
+            mine = {a for a, k in rows}; first = named[:1] if s._one else named; taken = set(at); other = []; share = {}; lit1 = None
+            if s._one and len(rows) > 1 and s._sp:
+                x, w = s._sp.step(first[0]); lit1 = {}
+                for a_, w_ in zip(x.tolist(), w.tolist()): lit1[a_] = lit1.get(a_, 0.0) + w_
             for (i, m, sp_, kk, _), (_, _, ss) in sorted(zip(A["sources"], A["senses"]), key=lambda x: (-x[0][1], -x[0][3])):
                 here = set(range(i, i + m))
                 if not ss or here & taken or not any(ws[j][:1].isupper() for j in here if j > 0): continue
                 taken |= here
                 # every sense of the name comes, with its share in the context: of them the asked bond takes the likeliest that has it
                 # ("народився Вашингтон": the city is the likeliest sense, but a city has no date of birth)
+                # The two layers agree: when the words of the question have chosen the sense of the subject ("роману «Петро Перший»" is
+                # the novel, not the tsar), the senses of the other names are judged again by the light of that very thing.
+                if lit1 is not None:
+                    # a rare sense of the name comes too when the subject itself leads to it (the novel links to its author)
+                    all_ = s._sp.meant(" ".join(stem(w) for w in sp_.split())); tot_ = sum(n_ for _, n_ in all_) or 1.0; have_ = {a for _, a, _ in ss}
+                    ss = list(ss) + [(n_ / tot_, a, n_ / tot_) for a, n_ in all_ if a in lit1 and a not in have_]
+                    z = sum(v * (1.0 + lit1.get(a, 0.0)) for v, a, _ in ss) or 1.0; ss = sorted(((v * (1.0 + lit1.get(a, 0.0)) / z, a, p_) for v, a, p_ in ss), reverse=True)
                 for v, a, _ in ss:
                     if a not in mine and a not in share: share[a] = v; other.append(a)
             s._cands = list(dict.fromkeys(first + other))[:3 + 16]; s._nfirst = len(first); s._share = share
