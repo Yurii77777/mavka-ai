@@ -12,7 +12,7 @@ PLACE = set("в у на с м села селі село місті місто �
 YEAR = re.compile(r"\b\d{3,4}\b"); NUM = re.compile(r"\d")
 class KB:
     def __init__(s, d, tokp):
-        s.c = sqlite3.connect(d + "/kb.sqlite"); s.c.execute("pragma cache_size=-200000")
+        s.d = d; s.c = sqlite3.connect(d + "/kb.sqlite"); s.c.execute("pragma cache_size=-200000")
         s.c.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = np.memmap(d + "/tok.u16", dtype=np.uint16, mode="r"); s.P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}
@@ -77,6 +77,48 @@ class KB:
                 if ts <= T or (len(hit) >= 2 and len(ts - T) <= 1):
                     got[a] = sum(s.idf(x) for x in hit) - 2.0 * len(ts - T) + 0.8 * math.log(1 + npass[a]); s._cov[a] = sum(s.idf(x) for x in hit) / tot
         s._wide = sorted(got, key=lambda a: -got[a])[:8]; return s._wide[:3]
+    def thing(s, fa, rk, pr, tstems):                   # the answer is a thing, not a word: the words the reader likes are names of the things the subject links to
+        if not fa or pr is None: return None
+        if not hasattr(s, "_g"):
+            f = s.d + "/links/off.i64"; s._g = (np.fromfile(f, np.int64), np.memmap(s.d + "/links/dst.i32", dtype=np.int32, mode="r")) if os.path.exists(f) else None
+        if s._g is None: return None
+        off, dst = s._g; w = {k: float(pr[i]) for i, k in enumerate(rk)}; w = dict(sorted(w.items(), key=lambda x: -x[1])[:10]); top = rk[0]; sc = {}
+        for f in fa:
+            for x in dst[int(off[f]):int(off[f + 1])]:
+                x = int(x); ts = set(tstems.get(x, ()))
+                m = [t for t in ts if t in w]
+                if m and x not in fa: sc[x] = (sum(w[t] for t in m) * len(m) / len(ts), top in m)      # the votes of all its names, by the share of the name they make
+        if not sc: return None
+        o = sorted(sc, key=lambda x: -sc[x][0])
+        if not sc[o[0]][1] or (len(o) > 1 and sc[o[1]][0] >= sc[o[0]][0] * 0.999): return None           # the reader's own first word must be one of its names, and no other thing may tie
+        return re.sub(r"\s*\(.*?\)", "", s.c.execute("select title from art where id = ?", (o[0],)).fetchone()[0])
+    def graph(s):
+        if not hasattr(s, "_gr"):
+            f = s.d + "/graph.sqlite"; s._gr = sqlite3.connect(f) if os.path.exists(f) else None
+        return s._gr
+    def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
+        if not hasattr(s, "_names"):
+            f = s.d + "/links/names.sqlite"; s._names = sqlite3.connect(f) if os.path.exists(f) else None
+        s._one = False; s._lit = None
+        if s._names is None: return s._wide[:3]
+        ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None
+        for n in range(min(4, len(ws)), 0, -1):                                    # the longest name wins; a name has a capital letter past the first word
+            for i in range(len(ws) - n + 1):
+                if not any(w[:1].isupper() for j, w in enumerate(ws[i:i + n]) if i + j > 0): continue
+                rows = s._names.execute("select art, n from name where name = ?", (" ".join(ws[i:i + n]).lower(),)).fetchall(); tot = sum(r[1] for r in rows)
+                if tot >= 5 and (best is None or tot > best[0]): best = (tot, rows); span = " ".join(ws[i:i + n])
+            if best: break
+        if not best: return s._wide[:3]
+        # The layer of context: of the things that carry the name, the one that the other words of the question point at.
+        # A thing with a namesake has the bonds "це" (kb/graph.py): the words of its own definition and title, each with its witnesses.
+        tot, rows = best; rows = [(a, k) for a, k in rows if k / tot >= 0.05]; lit = {}; g = s.graph()
+        if g is not None and len(rows) > 1:
+            ctx = set(stems(q)) - set(stems(span))
+            for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = 'це'", (a,)) if key in ctx)
+        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -r[1]))][:3]; s._lit = lit
+        v = sorted(lit.values(), reverse=True); s._one = len(rows) == 1 or (len(v) > 1 and v[0] > v[1])     # the name has one thing, or the context chose it: a bond of a namesake is then an answer about another thing
+        for a in named: s._cov.setdefault(a, 1.0)
+        s._wide = named + [a for a in s._wide if a not in named]; return s._wide[:3]
     def key(s, q, snt):                                                 # what in the answer is new against the question
         kind = s.kind(q); qs = set(stems(q))
         if kind == "year": return [m for m in YEAR.findall(snt) if stem(m) not in qs][:3]
@@ -215,14 +257,14 @@ class KB:
                 except sqlite3.OperationalError: pass
             except sqlite3.OperationalError: pass
         return s._sch
-    def learned(s, q, floor=0.8, own=1.0):
+    def learned(s, q, floor=0.8, own=1.0, live=False):
         sch = s.school()
         if not sch: return None
         cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); ask = qs.get(ws[0]) if ws else None
         known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
         qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None
         npass = s.titleindex()[2]; big = max((math.log(2 + npass[a]) for a in s._wide[:3]), default=1.0)
-        for rank, a in enumerate(s._wide[:3]):
+        for rank, a in enumerate(s._wide[:1 if live and getattr(s, "_one", False) else 3]):
             rest = [t for t in qst if t not in tstems[a]]
             if not rest: continue
             known_ = 0.5 + 0.5 * math.log(2 + npass[a]) / big      # of namesakes, the long article is the known one
@@ -230,16 +272,20 @@ class KB:
             hint = [wsh[t] for t in rest if t in wsh]; ask2 = {}; firm = max(ask.values()) if ask else 0.0      # "хто" asks for a name and nothing else; "яка" asks for anything, there the other words decide
             for sh in ("year", "num", "name", "word"):
                 pa = ask[sh] if ask else 0.25; ask2[sh] = firm * pa + (1 - firm) * sum(h[sh] for h in hint) / len(hint) if hint else pa
-            rows = [(f, v, k, 1.0) for f, v, k in s.c.execute("select concept, val, key from know where art = ?", (a,))]
-            if s._fact: rows += [(f, v, v, pr) for f, v, pr in s.c.execute("select concept, val, prec from fact where art = ?", (a,))]     # the cards the store wrote itself (kb/fill.py)
-            for f, val, key, sure_ in rows:
+            if live:                                        # the living graph (kb/graph.py): a bond with its witnesses
+                rows = [(f, v, k, 1.0, (b, n, fc)) for f, b, v, k, n, fc in s.graph().execute("select concept, dst, val, key, n, fact from edge where src = ? and concept != 'це'", (a,))]
+            else:
+                rows = [(f, v, k, 1.0, None) for f, v, k in s.c.execute("select concept, val, key from know where art = ?", (a,))]
+                if s._fact: rows += [(f, v, v, pr, None) for f, v, pr in s.c.execute("select concept, val, prec from fact where art = ?", (a,))]     # the cards the store wrote itself (kb/fill.py)
+            for f, val, key, sure_, bond in rows:
                 words = cw.get(f, {}); named = any(t in cname[f] for t in rest)                 # the question names the concept itself ("довжина Дунаю")
                 lex = own if named else max((words.get(t, 0.0) for t in rest), default=0.0)     # or uses a word that the text uses about it
                 if lex <= 0: continue
                 v = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_ - 0.05 * rank
-                if best is None or v > best[0]: best = (v, f, val, a, key)
+                if bond: v += 1e-6 * bond[1]                 # of two bonds of one kind, the one with more witnesses
+                if best is None or v > best[0]: best = (v, f, val, a, key, bond)
         if not best or best[0] < floor: return None
-        return best[1], best[4], best[3], best[2]
+        s._bond = best[5]; return best[1], best[4], best[3], best[2]
     LOW = 0.3
     def answer(s, q, sure=0.6, raw=False):
         terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
@@ -248,13 +294,17 @@ class KB:
             if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
         V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
         if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
-        fa = s.focus(terms); LEARN = bool(os.environ.get("LEARN")) and not raw
+        LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms); LEARN = (bool(os.environ.get("LEARN")) or LIVE) and not raw
+        if os.environ.get("NAMES") or LIVE: fa = s.byname(q)
         if LEARN:                                           # the cards are read by what was learned, not by the hand-written tables
-            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)), float(os.environ.get("OWN", 1.0)))
+            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)), float(os.environ.get("OWN", 1.0)), LIVE)
             if bx:
-                field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]
-                return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97, "level": "sure", "confirmed": key, "others": [], "passages": 1,
-                        "forms": {key: 1}, "kind": kind, "card": "box:" + field}
+                field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lv = "sure"; wit = None
+                if LIVE:                                    # the answer is the thing the bond leads to; one witness alone is a doubt, not a fact
+                    b, wit, fc = s._bond; lv = "sure" if fc else "doubt"
+                    if b is not None: key = re.sub(r"\s*\(.*?\)", "", s.c.execute("select title from art where id = ?", (b,)).fetchone()[0])
+                return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97 if lv == "sure" else 0.6, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
+                        "forms": {key: 1}, "kind": kind, "card": "box:" + field, "witnesses": wit}
         bx = None if raw or LEARN or os.environ.get("NOCARDS") else s.box(q, kind, s._wide[:3], terms)
         if bx:
             field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]
@@ -263,6 +313,7 @@ class KB:
         cd = None if raw or LEARN or os.environ.get("NOCARDS") else s.card(q, kind, s._wide, terms)
         if cd:
             what, val, a = cd; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lead = (s.sents(p0) or [""])[0]
+            if os.environ.get("THINGS") and kind not in ("year", "num"): val = s.thing([a], [stem(w) for w in WORD.findall(val)], np.ones(len(WORD.findall(val))), s.titleindex()[1]) or val
             return {"key": val, "answer": lead, "source": s.title(p0), "articles": 1, "conf": 0.95, "level": "sure", "confirmed": val, "others": [], "passages": 1,
                     "forms": {val: 1}, "kind": kind, "card": what}
         for a in fa:
@@ -333,9 +384,11 @@ class KB:
             rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]
         else:
             rk = keys; k = rk[0]; conf = sc[k] / (sc[k] + (sc[rk[1]] if len(rk) > 1 else 0))
+        thing = s.thing(fa, rk, pr if R is not None else None, tstems) if os.environ.get("THINGS") and kind not in ("year", "num") else None
         # Three levels of knowing. Sure: the vote is clear and two articles or more agree. Doubt: there is a best guess.
         # None: the guess is as good as a coin lost (measured on the lessons: confidence under 0.3 or one article only -> 1 right of 20).
         ok = conf >= sure and len(votes[k]) >= 2; level = "sure" if ok else "none" if conf < s.LOW or len(votes[k]) < 2 else "doubt"
+        if thing: shown = dict(shown); shown[k] = thing
         return {"key": shown[k], "answer": best[k][2], "source": s.title(best[k][1]), "articles": len(votes[k]), "conf": conf, "level": level,
                 "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind}
     # Saying it. The question is turned into a statement and the fact is put in. Nothing is generated: the words are

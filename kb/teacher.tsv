@@ -1,0 +1,15 @@
+# teacher.tsv - what the teacher says to the graph by hand. One line is one testimony about one bond.
+# The school reads it with: python3 -I kb/graph.py data/kb data/tok.json teach kb/teacher.tsv
+# The file is the truth of its stage: change a line or delete it, teach the file again, and the graph follows.
+# To take the whole file back: python3 -I kb/graph.py data/kb data/tok.json retract teacher:teacher.tsv
+#
+# The template: 4 columns, a TAB between them. The school refuses a line that breaks it and names the line.
+#   thing     the exact title of the article
+#   concept   a concept of the textbook (kb/textbook.tsv), or "це" - a word that tells the thing from its namesakes
+#   value     for a year or a number: digits; for a name: words (the book of names finds the thing); for "це": one word
+#   + or -    "+" it is so (the teacher's word alone makes the bond a fact); "-" it is not so (the bond is torn)
+#
+# A second file (teacher-2027.tsv, physics.tsv) is a stage of its own and is taught the same way.
+# Never put here an answer to a question of an exam: the exam must measure the model, not the teacher's memory.
+#
+# thing	concept	value	+ or -

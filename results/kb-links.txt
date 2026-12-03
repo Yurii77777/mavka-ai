@@ -1,0 +1,3 @@
+links read: 47690230, redirects: 1106674 [368 s]
+links between things: 26025743 from 1230689 things [405 s]
+book of names: links that lead to a thing of the store 41189547, to nothing 6500683; pairs name-thing 4865734; names 4032687 [506 s]
