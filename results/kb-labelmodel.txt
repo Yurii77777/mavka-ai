@@ -90,6 +90,7 @@ the check half, the voice alone: 0.1937
   the other patterns added to the voice, prior width 0.2: fitted 0.1611; the check half 0.1911
   the other patterns added to the voice, prior width 0.4: fitted 0.1617; the check half 0.1913
 
+== 7-9. an intermediate state (up to 4000 fresh cards, no learned structure yet); the final state is in 10-12
 == 7. the school of reading after the change (kb/read.py learn): the voices are checked on cards outside the sample too
   the voices: 113829 cards outside the school were read as well; 36254 readings measure, 36463 check  [222s]
   the patterns as voices of the text: 584 of 669 spoke; the belief alone is worth 1.6 checks; 409 are believed less than alone, 178 of them less than a half
@@ -133,3 +134,56 @@ kb/questions15.tsv: правильних 50/98, каже як факт 34, з н
 == зошити 2-4
 поріг 0.7 частка 1.2: правильних 333/454, каже як факт 245, з них хибно 14; позичених ланок 232
 two answers broke: «Де народився Адам Міцкевич?» (Заосся -> Берестейська область), «У якій країні розташований Грац?» (Австрія -> Штирія); nothing was tuned to them
+
+== 10. the structure is learned in the school (kb/read.py learn, the final state): which patterns are one witness; up to 20000 fresh cards for a concept
+  the voices: 356486 cards outside the school were read as well; 86232 readings measure, 86938 check  [130s]
+  which patterns are one witness (the votes of two patterns tied at least so; witnesses in a concept, the median; the log score on the part that did not measure):
+    0.00     1   0.1599
+    0.05     1   0.1601
+    0.10     1   0.1624
+    0.20     1   0.1654
+    0.30     2   0.1724
+    0.50     3   0.1821
+    0.80     4   0.2287
+    1.00     8   0.4241
+  the tie that stays: 0.0; 40 witnesses for 40 concepts
+  the patterns as voices of the text: 605 of 669 spoke; the belief alone is worth 1.3 checks; 443 are believed less than alone, 206 of them less than a half
+  the check of the whole reading on articles that taught nothing (the value believed most against the card):
+    believed      readings   right           the beliefs promised
+    0.0 - 0.1         426      60 = 0.141   0.070
+    0.1 - 0.2         782     135 = 0.173   0.125
+    0.2 - 0.3         793     276 = 0.348   0.267
+    0.3 - 0.4         576     287 = 0.498   0.354
+    0.4 - 0.5         690     380 = 0.551   0.458
+    0.5 - 0.6         630     356 = 0.565   0.547
+    0.6 - 0.7        1250     908 = 0.726   0.663
+    0.7 - 0.8        2045    1669 = 0.816   0.767
+    0.8 - 0.9        6143    5420 = 0.882   0.863
+    0.9 - 1.0       73603   72073 = 0.979   0.974
+    all             86938   81564 = 0.938   0.927
+    concept: right / readings (the beliefs promised); of the cards that have it; the text said two things
+    дата народження: 11737/12329 = 95% (92%); of 13987; 744
+
+== 11. groups of tied patterns, measured before it was built in (36,254 readings measure, 36,463 check)
+see docs/labelmodel.md: one group 0.1804; every pattern alone 0.4896; a group = one cue 0.2310; tied above 0.05/0.1/0.2/0.3/0.5/0.8 (votes alone): 0.1812/0.1830/0.1857/0.1939/0.2110/0.2746; the best tie picked for every concept on the check itself: 0.1778
+
+== 12. the final state: the graph and the questions
+  the measured copies: 56524 values; right 0.9918, the beliefs promised 0.9910; the logarithmic score 0.0440 (less is better)
+== іспит 16
+kb/questions16.tsv: правильних 72/89, каже як факт 58, з них хибно 3
+== іспит 17
+kb/questions17.tsv: правильних 72/104, каже як факт 68, з них хибно 10
+== іспит 13
+kb/questions13.tsv: правильних 118/170, каже як факт 93, з них хибно 9
+== іспит 15
+kb/questions15.tsv: правильних 50/98, каже як факт 33, з них хибно 5
+== усі старі набори
+уроки: правильних 178/223, каже як факт 143, з них хибно 4
+старий іспит: правильних 106/134, каже як факт 79, з них хибно 4
+новий іспит: правильних 32/39, каже як факт 22, з них хибно 0
+іспит 11: правильних 37/50, каже як факт 36, з них хибно 7
+іспит 12 свіжий: правильних 55/76, каже як факт 37, з них хибно 3
+контекст 6-10: правильних 107/128, каже як факт 117, з них хибно 15
+== зошити 2-4
+поріг 0.7 частка 1.2: правильних 332/454, каже як факт 246, з них хибно 14; позичених ланок 232
+answers that changed against the state before the finding: broke - Міцкевич (місце народження), Грац (країна), «Франкенштейн» (автор), «Машина часу» (автор); mended - Сава (куди впадає). Nothing was tuned to them.

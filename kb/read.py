@@ -35,7 +35,7 @@
 #        python3 -I kb/read.py data/kb data/tok.json read            every article -> table readfact and the stage "read"
 #        python3 -I kb/read.py data/kb data/tok.json patterns        the patterns that were kept, by concept
 #        python3 -I kb/read.py data/kb data/tok.json why "Гладіатор (фільм)"   what was read about a thing, and by which pattern
-import sys, os, re, time, random, sqlite3, collections
+import sys, os, re, time, random, sqlite3, collections, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import stem
@@ -45,7 +45,8 @@ TOKEN = re.compile(r"\d+(?:[.,]\d+)?|\w+|[()—–]")
 MARKS = ("(", "—")                                   # the marks of a sentence that may be a cue
 REACH = (1, 2, 4, 8)                                 # how far from the cue a value may stand
 PREC = 0.9                                           # a pattern is kept when it is believed at least so much on both parts
-MORE = 4000                                          # cards of a concept outside the sample of the school that only check the voices
+MORE = 20000                                         # cards of a concept outside the sample of the school that only check the voices
+TIES = (0.0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0)     # how tied the votes of two patterns must be to make them one witness: the school picks one (see learn)
 NPAR = 4                                             # how many paragraphs of an article are read (as in the first school)
 KIND = 0.1                                           # a kind of thing is right for a concept when a tenth of the card values are of it
 SURE = 0.8                                           # how sure the owner of an article must be when the card does not tell it
@@ -100,6 +101,29 @@ def how(c, a, f, val=None):                          # by which pattern the conc
 def alike(val, key, sh):                             # one value in two writings: the same number, or the same name in another case
     if sh in ("year", "num"): return kstems(val, sh) == kstems(key, sh)
     return samename(val, key)
+# The label model of the reading (docs/labelmodel.md). The patterns of a concept are witnesses of a value, and they depend
+# on one another: many read the same sentence. Two patterns whose votes are tied (the correlation of their votes over the
+# values, no card is looked at) are one witness; so the patterns fall into groups. Inside a group one pattern speaks, the
+# one believed most alone. The groups are independent witnesses: their weights add up (kb/belief.py).
+def groups(votes, qs, tie):                          # votes: the patterns that took a value, for every value of a concept; qs: its patterns -> {pattern: group}
+    ix = {q: i for i, q in enumerate(qs)}; m = len(qs); par = list(range(m)); C = np.zeros((m, m))
+    if votes and m > 1:
+        L = np.zeros((len(votes), m), np.float32)
+        for n, ps in enumerate(votes): L[n, [ix[q] for q in ps]] = 1
+        with np.errstate(all="ignore"): C = np.abs(np.nan_to_num(np.corrcoef(L.T)))     # a pattern that never voted is tied with nobody
+    def find(x):
+        while par[x] != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for i in range(m):
+        for j in range(i + 1, m):
+            if C[i, j] >= tie: par[find(i)] = find(j)
+    return {q: find(ix[q]) for q in qs}
+def voices(ps, grp, alone):                          # of the patterns ps that took a value, the one that speaks for every group
+    top = {}
+    for q in ps:
+        g = grp[q]
+        if g not in top or alone[q] > alone[top[g]]: top[g] = q
+    return list(top.values())
 class School:
     def __init__(s, d, tokp):
         from kb import KB
@@ -161,9 +185,16 @@ class School:
                 else: vs.append([val, b, st, [p]])
         return got
     def decide(s, a, ask, P, kinds, want):           # read the concepts ask of the article a -> {concept: [(belief, value, thing, pattern)]}, the most believed first
-        # the patterns read one text, so they are one witness: for a value speaks the most believed of the patterns that took it (kb/belief.py)
-        # and of the patterns that took a value, the one believed most alone; what it says weighs its belief as a voice (see learn)
-        return {c_: sorted(((q[7], v[0], v[1], q) for v in vs for q in [max(v[3], key=lambda q: q[9])]), key=lambda v: -v[0]) for c_, vs in s.values(a, ask, P, kinds, want).items()}
+        # for a value speak the groups of the patterns that took it, each by its voice; the beliefs of the voices add up as
+        # independent witnesses do. What a voice says weighs its belief as a voice (see learn). The pattern told is the strongest voice.
+        out = {}
+        for c_, vs in s.values(a, ask, P, kinds, want).items():
+            res = []
+            for v in vs:
+                vo = voices(v[3], {q: q[11] for q in v[3]}, {q: q[9] for q in v[3]})
+                res.append((vo[0][7] if len(vo) == 1 else B.posterior({0: sum(B.weight(q[7]) for q in vo)}, exclusive=False)[0], v[0], v[1], max(vo, key=lambda q: q[7])))
+            out[c_] = sorted(res, key=lambda v: -v[0])
+        return out
     def learn(s, cap=3000):
         t0 = time.time(); c = s.c; random.seed(1); byc = {}; key = {}
         for a, f, k in c.execute("select art, concept, key from know"):
@@ -221,9 +252,6 @@ class School:
         # A voice is worth its checks, and the fifth that did not teach gives a voice five of them (the median). So the cards
         # the school did not take (up to MORE for a concept) are read too: they teach no pattern, they only check the voices.
         # One half of them measures, the other half checks, as above.
-        # Why one voice and not all of them: docs/labelmodel.md. The patterns of a concept read one sentence, so their
-        # votes are not independent; added up, they promise 0.988 where 0.925 is right. What the other patterns add to the
-        # voice was measured with the cards: 0.003 of a log score of 0.194.
         P = collections.defaultdict(list)
         for q in kept: P[q[:3]].append(q)
         want = set(P); part = [[], []]; of = collections.Counter()
@@ -244,19 +272,45 @@ class School:
                     sh = s.SH[f]; k = key[(a, f)]; kb_ = s.nm.thing(a, k, k, s.linked(a))[0] if sh in ("name", "word") else None
                     part[h].append((f, [(same(st, kstems(k, sh), sh) or (sh in ("name", "word") and ((b is not None and b == kb_) or samename(val, k))), [q[:7] for q in ps]) for val, b, st, ps in vs]))
         print(f"  the voices: {more} cards outside the school were read as well; {len(part[0])} readings measure, {len(part[1])} check  [{time.time()-t0:.0f}s]", flush=True)
-        alone = {q[:7]: q[7] for q in kept}; use = collections.Counter(); ok_ = collections.Counter()
+        # Which patterns are one witness is learned, not assumed. The votes that measure are split in two: for every tie of
+        # TIES the groups are made from the votes alone, the voices are measured on one part and judged on the other (the log
+        # score of the judgement against the card), and back. The tie with the best score stays. Tie 0 is one witness for a
+        # concept, tie 1 leaves apart all the patterns that do not vote always together.
+        alone = {q[:7]: q[7] for q in kept}; votes = collections.defaultdict(list); qsof = collections.defaultdict(list)
+        for q in alone: qsof[q[0]].append(q)
         for f, vs in part[0]:
-            for r_, ps in vs: q = max(ps, key=alone.get); use[q] += 1; ok_[q] += r_
-        m = B.shrink([(ok_[q], use[q], alone[q]) for q in alone if use[q]])
-        bel = {q: B.rate(ok_[q], use[q], prior=(m * alone[q], m * (1 - alone[q]))) for q in alone}
-        kept = [q[:7] + (bel[q[:7]], q[8], q[7], use[q[:7]]) for q in kept]
-        c.executescript("drop table if exists pattern; create table pattern(concept text, cue text, side integer, reach integer, first integer, br integer, link integer, prec real, n integer, alone real, spoke integer);"
+            for r_, ps in vs: votes[f].append(ps)
+        def measure(rows, grp):                      # the belief of every pattern where it speaks
+            use = collections.Counter(); ok_ = collections.Counter()
+            for f, vs in rows:
+                for r_, ps in vs:
+                    for q in voices(ps, grp, alone): use[q] += 1; ok_[q] += r_
+            m = B.shrink([(ok_[q], use[q], alone[q]) for q in alone if use[q]])
+            return {q: B.rate(ok_[q], use[q], prior=(m * alone[q], m * (1 - alone[q]))) for q in alone}, m, use
+        def judged(vs, grp, bel): return B.judge([(i, q, bel[q], 1) for i, (r_, ps) in enumerate(vs) for q in voices(ps, grp, alone)])
+        def score(rows, grp, bel):                   # the log score of the judgements: the card's value, or "none of them"
+            t = 0.0
+            for f, vs in rows:
+                b_ = judged(vs, grp, bel); hit = [b_[i] for i, (r_, _) in enumerate(vs) if r_]; t -= math.log(max(1e-6, sum(hit) if hit else 1 - sum(b_.values())))
+            return t / max(1, len(rows))
+        halves = (part[0][0::2], part[0][1::2]); best = None
+        print("  which patterns are one witness (the votes of two patterns tied at least so; witnesses in a concept, the median; the log score on the part that did not measure):")
+        for tie in TIES:
+            grp = {q: (f, g) for f, qs in qsof.items() for q, g in groups(votes[f], qs, tie).items()}
+            sc = (score(halves[1], grp, measure(halves[0], grp)[0]) + score(halves[0], grp, measure(halves[1], grp)[0])) / 2
+            print(f"    {tie:4.2f}   {int(np.median([len({grp[q] for q in qs}) for qs in qsof.values()])):3d}   {sc:.4f}", flush=True)
+            if best is None or sc < best[0]: best = (sc, tie, grp)
+        _, tie, grp = best; bel, m, use = measure(part[0], grp); num = {}
+        for q in sorted(grp): num.setdefault(grp[q], len(num))
+        print(f"  the tie that stays: {tie}; {len(num)} witnesses for {len(qsof)} concepts")
+        kept = [q[:7] + (bel[q[:7]], q[8], q[7], use[q[:7]], num[grp[q[:7]]]) for q in kept]
+        c.executescript("drop table if exists pattern; create table pattern(concept text, cue text, side integer, reach integer, first integer, br integer, link integer, prec real, n integer, alone real, spoke integer, grp integer);"
                         "drop table if exists valkind; create table valkind(concept text, kind text); drop table if exists patuse;")
-        c.executemany("insert into pattern values (?,?,?,?,?,?,?,?,?,?,?)", kept); c.executemany("insert into valkind values (?,?)", [(f, k) for f, ks_ in kinds.items() for k in ks_]); c.commit()
+        c.executemany("insert into pattern values (?,?,?,?,?,?,?,?,?,?,?,?)", kept); c.executemany("insert into valkind values (?,?)", [(f, k) for f, ks_ in kinds.items() for k in ks_]); c.commit()
         print(f"  the patterns as voices of the text: {sum(1 for q in kept if q[10])} of {len(kept)} spoke; the belief alone is worth {m:.1f} checks; {sum(1 for q in kept if q[7] < q[9] - 0.05)} are believed less than alone, {sum(1 for q in kept if q[7] < 0.5)} of them less than a half")
         said = collections.Counter(); right_ = collections.Counter(); hope = collections.Counter(); two = collections.Counter(); bins = collections.defaultdict(lambda: [0, 0, 0.0])
         for f, vs in part[1]:
-            b_ = B.judge([(i, "body", bel[max(ps, key=alone.get)], 1) for i, (r_, ps) in enumerate(vs)]); i = max(b_, key=b_.get); r_ = vs[i][0]
+            b_ = judged(vs, grp, bel); i = max(b_, key=b_.get); r_ = vs[i][0]
             said[f] += 1; right_[f] += r_; hope[f] += b_[i]; two[f] += len(vs) > 1
             bn = bins[min(9, int(b_[i] * 10))]; bn[0] += 1; bn[1] += r_; bn[2] += b_[i]
         c.executescript("drop table if exists readcheck; create table readcheck(concept text, said integer, right integer, hoped real, of integer, two integer);")
@@ -272,7 +326,7 @@ class School:
         s.patterns()
     def pats(s):
         P = collections.defaultdict(list)
-        for p in s.c.execute("select concept, cue, side, reach, first, br, link, prec, n, alone, spoke from pattern"): P[p[:3]].append(p)
+        for p in s.c.execute("select concept, cue, side, reach, first, br, link, prec, n, alone, spoke, grp from pattern"): P[p[:3]].append(p)
         kinds = {}
         for f, k in s.c.execute("select concept, kind from valkind"): kinds.setdefault(f, set()).add(k)
         return P, kinds
