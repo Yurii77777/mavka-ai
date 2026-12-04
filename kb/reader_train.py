@@ -62,11 +62,14 @@ def fit(rows, steps=300, lr=0.05):
 confs = []
 for kind, rows in data.items():
     if len(rows) < 15: print(f"  {kind}: too few questions, the hand formula stays"); continue
-    rnd.shuffle(rows); cut = int(len(rows) * 0.7); tr, va = rows[:cut], rows[cut:]; w = fit(tr)
-    hand = sum(y == 0 for F, y in va); ok = 0
-    for F, y in va:
-        z = ((F - mu) / sd) @ w; p = np.exp(z - z.max()); p /= p.sum(); ok += int(p.argmax() == y); confs.append((float(p.max()), p.argmax() == y))
-    print(f"  {kind}: on {len(va)} questions it did not learn from: hand formula {hand} right, learned reader {ok} right")
+    # how sure the reader may be is measured on questions it did not learn from: five parts, each read by a reader fitted on the other four,
+    # so every question is such a question once and the measure does not hang on one lucky cut
+    hand = sum(y == 0 for F, y in rows); ok = 0
+    for k in range(5):
+        w = fit([r for i, r in enumerate(rows) if i % 5 != k])
+        for F, y in rows[k::5]:
+            z = ((F - mu) / sd) @ w; p = np.exp(z - z.max()); p /= p.sum(); ok += int(p.argmax() == y); confs.append((float(p.max()), p.argmax() == y))
+    print(f"  {kind}: on {len(rows)} questions, each read by a reader that did not learn from it: hand formula {hand} right, learned reader {ok} right")
     W[kind] = fit(rows)
 for k in ("year", "num", "name", "place", "any"):
     W.setdefault(k, W.get({"num": "year", "place": "name"}.get(k, "any"), np.zeros(len(mu))))
