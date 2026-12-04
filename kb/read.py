@@ -289,12 +289,12 @@ class School:
                     o = G.obj(b, val)
                     if b is None: o = next((o2 for o2, k in known[c_] if alike(val, k, sh)), o)        # the same value in another writing is the same value, not a rival
                     rows.append((a, c_, val, prec) + p[1:7]); stat[c_] += 1
-                    say.append((a, c_, o, val, val, "text", "read", 1, prec))
+                    say.append((a, c_, o, val, val, "text", "read", 1, prec, "read"))
             if len(rows) > 200000: c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); rows = []
         c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); c.execute("create index readfact_art on readfact(art)"); c.commit()
         print(f"read in {time.time()-t0:.0f}s: {sum(stat.values())} testimonies about {nart} articles of {len(arts)}", flush=True)
         for f, k in stat.most_common(): print(f"  {f}: {k}")
-        touched = G.restage(g, "read", say); G.bonds(g, touched)
+        touched = G.restage(g, "read", say); G.depend(g, quiet=False); G.bonds(g)          # a new reading: who copies whom is measured anew, and every bond with it
         print(f"the stage read: {len(say)} lines in the log, the bonds of {len(touched)} things computed anew  [{time.time()-t0:.0f}s]")
     def why(s, title):
         for a, t in s.c.execute("select id, title from art where title = ?", (title,)).fetchall():

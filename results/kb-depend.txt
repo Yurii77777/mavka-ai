@@ -1,0 +1,162 @@
+# Who copies whom (kb/belief.py point 6, kb/graph.py depend). Dong, Berti-Equille, Srivastava, PVLDB 2009.
+
+$ python3 kb/belief.py
+belief: the mathematics holds
+
+$ python3 -I kb/graph.py data/kb data/tok.json build      (the lines of the first sentences and of the measuring)
+  typed values of the first sentences taken as witnesses: 244405
+    the first sentence, (1): the year of the card in 74591 of 75256, reliability 0.991
+    the first sentence, (2): the year of the card in 27173 of 27325, reliability 0.994
+    the first sentence, {{дн}}: the year of the card in 17924 of 17998, reliability 0.996
+    the first sentence, {{дс}}: the year of the card in 9101 of 9159, reliability 0.994
+    the first sentence, {{дата народження}}: the year of the card in 2011 of 2034, reliability 0.988
+    the first sentence, (1) by a template: the year of the card in 5 of 1432, reliability 0.004
+    the first sentence, {{дата смерті}}: the year of the card in 711 of 714, reliability 0.994
+    the first sentence, {{дн2}}: the year of the card in 136 of 136, reliability 0.993
+    the first sentence, {{дс2}}: the year of the card in 22 of 22, reliability 0.958
+    the first sentence, (2) by a template: the year of the card in 1 of 3, reliability 0.400
+  round 1: 36 pairs of witnesses, 2 false values, the largest move of a share 0.9750  [8 s]
+  round 2: 36 pairs of witnesses, 2 false values, the largest move of a share 0.0001  [10 s]
+graph: 3638971 bonds, 2933426 of them facts (believed at 0.95 or more) [124 s]
+
+$ python3 -I kb/graph.py data/kb data/tok.json copies
+measured in 2 rounds (the last one moved a share by 0.0001); false values to choose from: 2
+  the prior that a pair of one origin is dependent: 0.256; a pair never seen together copies 0.064
+  the prior that a pair of two origins is dependent: 0.808; a pair never seen together copies 0.202
+  lead:(1) ~ text:read: seen together 115492 times; lead:(1) copies 0.000 of its words from text:read, text:read copies 0.975 from lead:(1)
+  lead:(1) by a template ~ text:read: seen together 1171 times; lead:(1) by a template copies 0.000 of its words from text:read, text:read copies 0.825 from lead:(1) by a template
+  text:read ~ text:rule: seen together 253944 times; text:read copies 0.000 of its words from text:rule, text:rule copies 0.625 from text:read
+  card ~ lead:{{дн}}: seen together 17998 times; card copies 0.006 of its words from lead:{{дн}}, lead:{{дн}} copies 0.616 from card
+  card ~ lead:{{дс}}: seen together 9159 times; card copies 0.606 of its words from lead:{{дс}}, lead:{{дс}} copies 0.003 from card
+  lead:(2) ~ text:read: seen together 53850 times; lead:(2) copies 0.000 of its words from text:read, text:read copies 0.574 from lead:(2)
+  card ~ lead:{{дата смерті}}: seen together 714 times; card copies 0.462 of its words from lead:{{дата смерті}}, lead:{{дата смерті}} copies 0.236 from card
+  card ~ lead:{{дс2}}: seen together 22 times; card copies 0.429 of its words from lead:{{дс2}}, lead:{{дс2}} copies 0.177 from card
+  card ~ lead:{{дата народження}}: seen together 2034 times; card copies 0.404 of its words from lead:{{дата народження}}, lead:{{дата народження}} copies 0.035 from card
+  card ~ lead:{{дн2}}: seen together 136 times; card copies 0.371 of its words from lead:{{дн2}}, lead:{{дн2}} copies 0.290 from card
+  card ~ lead:(2): seen together 27325 times; card copies 0.003 of its words from lead:(2), lead:(2) copies 0.306 from card
+  lead:(2) by a template ~ text:read: seen together 2 times; lead:(2) by a template copies 0.215 of its words from text:read, text:read copies 0.080 from lead:(2) by a template
+  card ~ lead:(1): seen together 75256 times; card copies 0.000 of its words from lead:(1), lead:(1) copies 0.148 from card
+  lead:(2) ~ text:rule: seen together 7017 times; lead:(2) copies 0.000 of its words from text:rule, text:rule copies 0.143 from lead:(2)
+  card ~ lead:(2) by a template: seen together 3 times; card copies 0.066 of its words from lead:(2) by a template, lead:(2) by a template copies 0.105 from card
+  card ~ text:read: seen together 595784 times; card copies 0.000 of its words from text:read, text:read copies 0.075 from card
+  lead:{{дн2}} ~ text:rule: seen together 17 times; lead:{{дн2}} copies 0.014 of its words from text:rule, text:rule copies 0.016 from lead:{{дн2}}
+  lead:{{дс2}} ~ text:rule: seen together 2 times; lead:{{дс2}} copies 0.013 of its words from text:rule, text:rule copies 0.013 from lead:{{дс2}}
+  lead:(2) by a template ~ lead:{{дс}}: seen together 4 times; lead:(2) by a template copies 0.012 of its words from lead:{{дс}}, lead:{{дс}} copies 0.008 from lead:(2) by a template
+  lead:{{дата народження}} ~ lead:{{дн}}: seen together 3 times; lead:{{дата народження}} copies 0.008 of its words from lead:{{дн}}, lead:{{дн}} copies 0.008 from lead:{{дата народження}}
+  lead:{{дата народження}} ~ text:rule: seen together 529 times; lead:{{дата народження}} copies 0.000 of its words from text:rule, text:rule copies 0.001 from lead:{{дата народження}}
+  lead:{{дс2}} ~ text:read: seen together 20 times; lead:{{дс2}} copies 0.001 of its words from text:read, text:read copies 0.001 from lead:{{дс2}}
+  lead:(1) by a template ~ lead:{{дн2}}: seen together 44 times; lead:(1) by a template copies 0.000 of its words from lead:{{дн2}}, lead:{{дн2}} copies 0.000 from lead:(1) by a template
+  lead:{{дн2}} ~ text:read: seen together 105 times; lead:{{дн2}} copies 0.000 of its words from text:read, text:read copies 0.000 from lead:{{дн2}}
+  lead:{{дата смерті}} ~ text:rule: seen together 106 times; lead:{{дата смерті}} copies 0.000 of its words from text:rule, text:rule copies 0.000 from lead:{{дата смерті}}
+  lead:{{дн}} ~ text:rule: seen together 3038 times; lead:{{дн}} copies 0.000 of its words from text:rule, text:rule copies 0.000 from lead:{{дн}}
+  lead:(1) by a template ~ text:rule: seen together 297 times; lead:(1) by a template copies 0.000 of its words from text:rule, text:rule copies 0.000 from lead:(1) by a template
+  lead:(1) ~ text:rule: seen together 17415 times; lead:(1) copies 0.000 of its words from text:rule, text:rule copies 0.000 from lead:(1)
+  lead:(1) by a template ~ lead:{{дата народження}}: seen together 176 times; lead:(1) by a template copies 0.000 of its words from lead:{{дата народження}}, lead:{{дата народження}} copies 0.000 from lead:(1) by a template
+  lead:{{дата смерті}} ~ text:read: seen together 602 times; lead:{{дата смерті}} copies 0.000 of its words from text:read, text:read copies 0.000 from lead:{{дата смерті}}
+  lead:{{дс}} ~ text:rule: seen together 620 times; lead:{{дс}} copies 0.000 of its words from text:rule, text:rule copies 0.000 from lead:{{дс}}
+  lead:{{дата народження}} ~ text:read: seen together 1479 times; lead:{{дата народження}} copies 0.000 of its words from text:read, text:read copies 0.000 from lead:{{дата народження}}
+  card ~ lead:(1) by a template: seen together 1432 times; card copies 0.000 of its words from lead:(1) by a template, lead:(1) by a template copies 0.000 from card
+  lead:(1) by a template ~ lead:{{дн}}: seen together 2183 times; lead:(1) by a template copies 0.000 of its words from lead:{{дн}}, lead:{{дн}} copies 0.000 from lead:(1) by a template
+  lead:{{дс}} ~ text:read: seen together 4112 times; lead:{{дс}} copies 0.000 of its words from text:read, text:read copies 0.000 from lead:{{дс}}
+  lead:{{дн}} ~ text:read: seen together 10387 times; lead:{{дн}} copies 0.000 of its words from text:read, text:read copies 0.000 from lead:{{дн}}
+
+$ python3 -I kb/graph.py data/kb data/tok.json check
+  round 1: 36 pairs of witnesses, 2 false values, the largest move of a share 0.9750  [5 s]
+  round 2: 36 pairs of witnesses, 2 false values, the largest move of a share 0.0001  [6 s]
+the check on the other half: the things where a card and two more witnesses speak; the card is hidden  [3 s]
+  all independent: 56524 values; right 0.9922, the beliefs promised 0.9965; the logarithmic score 0.0499 (less is better)
+      believed 0.1 - 0.2:       1 values, right 1.000, promised 0.123
+      believed 0.4 - 0.5:       9 values, right 0.778, promised 0.481
+      believed 0.5 - 0.6:       5 values, right 0.600, promised 0.540
+      believed 0.6 - 0.7:      24 values, right 0.875, promised 0.628
+      believed 0.7 - 0.8:      35 values, right 0.771, promised 0.756
+      believed 0.8 - 0.9:     439 values, right 0.907, promised 0.846
+      believed 0.9 - 1.0:   56011 values, right 0.993, promised 0.998
+  the strongest of an origin: 56524 values; right 0.9917, the beliefs promised 0.9895; the logarithmic score 0.0441 (less is better)
+      believed 0.5 - 0.6:       2 values, right 1.000, promised 0.598
+      believed 0.6 - 0.7:      24 values, right 0.875, promised 0.634
+      believed 0.7 - 0.8:      34 values, right 0.824, promised 0.758
+      believed 0.8 - 0.9:     618 values, right 0.854, promised 0.839
+      believed 0.9 - 1.0:   55846 values, right 0.993, promised 0.991
+  the measured copies: 56524 values; right 0.9917, the beliefs promised 0.9910; the logarithmic score 0.0437 (less is better)
+      believed 0.4 - 0.5:       1 values, right 1.000, promised 0.417
+      believed 0.5 - 0.6:       3 values, right 1.000, promised 0.590
+      believed 0.6 - 0.7:      20 values, right 0.700, promised 0.647
+      believed 0.7 - 0.8:      53 values, right 0.642, promised 0.768
+      believed 0.8 - 0.9:     597 values, right 0.871, promised 0.841
+      believed 0.9 - 1.0:   55850 values, right 0.993, promised 0.993
+
+# The first measuring, before the way "(1)" was split in two: the measured copies lost to the plain sum.
+#   all independent 0.0474, the strongest of an origin 0.0531, the measured copies 0.0517 (the logarithmic score)
+#   lead:(1) and text:read of one birth date, with the card: without a typed template 70839 shared true, 435 shared false; next to a template 4 shared true, 589 shared false
+
+# The questions (right / said as a fact / wrong among them); before = the branch of Bayes
+== іспит 16
+kb/questions16.tsv: правильних 72/89, каже як факт 58, з них хибно 3
+== іспит 17
+kb/questions17.tsv: правильних 74/104, каже як факт 71, з них хибно 10
+== іспит 13
+kb/questions13.tsv: правильних 118/170, каже як факт 96, з них хибно 9
+== іспит 15
+kb/questions15.tsv: правильних 50/98, каже як факт 33, з них хибно 5
+== усі старі набори
+уроки: правильних 178/223, каже як факт 142, з них хибно 4
+старий іспит: правильних 106/134, каже як факт 78, з них хибно 3
+новий іспит: правильних 32/39, каже як факт 21, з них хибно 0
+іспит 11: правильних 37/50, каже як факт 35, з них хибно 6
+іспит 12 свіжий: правильних 55/76, каже як факт 37, з них хибно 3
+контекст 6-10: правильних 107/128, каже як факт 118, з них хибно 15
+== зошити 2-4
+поріг 0.7 частка 1.2: правильних 333/454, каже як факт 250, з них хибно 13; позичених ланок 232
+the only answer that changed: «Коли народився Антонов, авіаконструктор, творець літака «Мрія»?» 1906 -> 1986 (a namesake: Антонов Олексій Геннадійович)
+
+# A source is poured into the living graph and measured: how reliable it is, and how much it copies.
+
+$ python3 -I kb/graph.py data/kb data/tok.json source довідник довідник
+the source «довідник» of the origin «довідник»: it will be weighed against the cards when it is poured
+
+$ python3 -I kb/graph.py data/kb data/tok.json pour довідник kb/source-demo.tsv
+stage довідник:source-demo.tsv: 9 testimonies (0 denials)
+  the source «довідник» agrees with the cards in 6 of 7: its reliability is 0.778
+  «довідник» and card spoke of the same 7 times: «довідник» copies 0.190 of its words from card
+  «довідник» and text:read spoke of the same 5 times: «довідник» copies 0.193 of its words from text:read
+  «довідник» and lead:(1) spoke of the same 2 times: «довідник» copies 0.254 of its words from lead:(1)
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Львів рік заснування
+Львів
+  рік заснування
+    1256: 0.996 (a fact)
+        for: card (origin card, stage school): right in 0.995, weighs +5.24, 0.88 of it is its own word: counts +4.59
+        for: довідник (origin довідник, stage довідник:source-demo.tsv): right in 0.778, weighs +1.25, 0.81 of it is its own word: counts +1.02
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Мюнхен країна
+Мюнхен
+  країна
+    Німеччина: 0.673 (a doubt)
+        for: довідник (origin довідник, stage довідник:source-demo.tsv): right in 0.778, weighs +1.25, 0.81 of it is its own word: counts +1.01
+        for: text:read (origin body, stage read): right in 0.416, weighs -0.34, 0.85 of it is its own word: counts -0.29
+
+$ python3 -I kb/graph.py data/kb data/tok.json retract довідник:source-demo.tsv
+stage довідник:source-demo.tsv is taken back: 9 testimonies, the bonds of 9 things are computed anew
+
+$ sqlite3 data/kb/graph.sqlite "select count(*) from copies where a = 'довідник' or b = 'довідник'"
+0
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Йоганн Себастьян Бах дата народження
+Йоганн Себастьян Бах
+  дата народження
+    1685: 0.996 (a fact)
+        for: lead:{{дн}} (origin body, stage school): right in 0.996, weighs +5.48
+    1750: 0.000 (a doubt)
+        for: text:read (origin body, stage read): right in 0.460, weighs -0.16, 0.18 of it is its own word: counts -0.03
+        for: lead:(1) by a template (origin body, stage school): right in 0.004, weighs -5.47
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Маланюк Євген Филимонович дата народження
+Маланюк Євген Филимонович
+  дата народження
+    1897: 0.999 (a fact)
+        for: lead:{{дн}} (origin body, stage school): right in 0.996, weighs +5.48, 0.38 of it is its own word: counts +2.10
+        for: card (origin card, stage school): right in 0.995, weighs +5.24, 0.99 of it is its own word: counts +5.21
+    1968: 0.000 (a doubt)
+        for: text:read (origin body, stage read): right in 0.460, weighs -0.16, 0.18 of it is its own word: counts -0.03
+        for: lead:(1) by a template (origin body, stage school): right in 0.004, weighs -5.47

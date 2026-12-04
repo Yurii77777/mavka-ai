@@ -15,11 +15,11 @@
 #    A witness right in 90% weighs 2.2, in 99% weighs 4.6, in 50% weighs nothing.
 #
 # 3. How testimonies add up: pool().
-#    Witnesses of different origins (a card, the text of the article, another source) are taken as independent given the
-#    truth, so their weights add (naive Bayes). A testimony against subtracts its weight.
-#    Witnesses of ONE origin are not independent: four patterns that took one word from one sentence are one witness.
-#    Of the testimonies of one origin for one value only the strongest counts. This is the one assumption about
-#    dependence, and it errs to the careful side: the truth lies between "the strongest" and "the sum".
+#    Witnesses that are independent given the truth add their weights (naive Bayes). A testimony against subtracts.
+#    A witness that repeats itself is one witness: of its testimonies for one value the strongest counts.
+#    Witnesses are not always independent: two readers of one sentence, a source that rewrites another. What a witness
+#    copied is not its own word. Its weight counts by the share that is its own: the product of (1 - the share it copies
+#    from w0) over the other witnesses w0 that stand by the same value. The shares are measured: see 6.
 #
 # 4. What is believed: posterior().
 #    The hypotheses are: one of the candidate values is true, or none of them is (the null, of score 0).
@@ -30,6 +30,27 @@
 #
 # 5. A certain witness (reliability 1: the teacher) is not evidence but an observation: what it says holds, what it
 #    denies does not, whatever the others say. Two certain witnesses that contradict each other share the belief.
+#
+# 6. Who copies whom: dependence().
+#    X. L. Dong, L. Berti-Equille, D. Srivastava, "Integrating Conflicting Data: The Role of Source Dependence", PVLDB 2009
+#    (the model Accu, equations 12-17, with the truth taken as a probability as in AccuPR, 29-33).
+#    Two witnesses speak of the same things. Of one thing they say the same value or different ones. If they are
+#    independent, with accuracies a1 and a2 and n false values to choose from:
+#        the same true value  a1 * a2;   the same false value  (1 - a1) * (1 - a2) / n;   different values  the rest.
+#    If witness 1 copies a share c of its words from witness 2, a copied word is true as often as witness 2 is:
+#        the same true value  a2 * c + a1 * a2 * (1 - c);   the same false value  (1 - a2) * c + ... * (1 - c);
+#        different values  the rest * (1 - c).
+#    A shared false value is all but impossible for independent witnesses and usual for a copier: this is the signal.
+#    A shared true value says little. A different value speaks for independence.
+#    Whether a shared value is true is not known for certain: it is the probability pi that the other witnesses give
+#    it (0.5 when nobody else speaks), and both cases are summed. So the witnesses need no key of right answers.
+#    Three hypotheses are compared by Bayes: independent; 1 copies from 2; 2 copies from 1. The share c is not chosen:
+#    it is summed out over a uniform prior. What pool() takes is the expected share: P(1 copies from 2) * E(c).
+#    The prior of dependence (alpha) and n are not chosen either: alpha is learned from all the pairs of a kind (pairs
+#    of one origin, pairs of different origins) as the rate of the pairs found dependent, and n is the one under which
+#    all the observations are most likely (empirical Bayes). A pair that was never seen together gets the prior.
+#    Read the share, not P(dependent): a copier of a share next to nothing cannot be told from an independent witness,
+#    and need not be - what it copies weighs next to nothing.
 #
 # usage: python3 kb/belief.py     checks the mathematics on the examples above
 import math, collections
@@ -51,34 +72,74 @@ def shrink(checks):                                  # checks: (right, total, ex
 def weight(p):                                       # the weight of evidence of a witness of reliability p, in nats
     if not 0.0 < p < 1.0: raise ValueError(f"a reliability must lie strictly between 0 and 1, got {p}")
     return math.log(p / (1.0 - p))
-def pool(said):                                      # said: (value, origin, reliability, sign) -> ({value: score}, values held for certain, values denied for certain)
-    best = collections.defaultdict(float); sure = set(); denied = set(); seen = set()
-    for value, origin, p, sign in said:
+def own(witness, others, copied):                    # the share of a testimony that is the witness's own word, given who else says the same
+    k = 1.0
+    for w in others:
+        if w != witness: k *= 1.0 - copied(witness, w)
+    return k
+def pool(said, copied=None):                         # said: (value, witness, reliability, sign) -> ({value: score}, values held for certain, values denied for certain)
+    best = {}; sure = set(); denied = set(); seen = set()             # copied(w, w0): the share of its words that w copies from w0; None = nobody copies
+    for value, witness, p, sign in said:
         seen.add(value)
+        if witness is None: continue                 # a value that is only named, to be judged with the others: nobody stands by it
         if p >= CERTAIN: (sure if sign > 0 else denied).add(value); continue
-        k = (value, origin, sign > 0); w = weight(p)
+        k = (value, witness, sign > 0); w = weight(p)
         if k not in best or w > best[k]: best[k] = w
-    score = dict.fromkeys(seen, 0.0)
-    for (value, origin, pro), w in best.items(): score[value] += w if pro else -w
+    score = dict.fromkeys(seen, 0.0); pros = collections.defaultdict(list)
+    for (value, witness, pro), w in best.items():
+        if pro: pros[value].append(witness)
+    for (value, witness, pro), w in best.items(): score[value] += (w * own(witness, pros[value], copied) if copied else w) if pro else -w
     return score, sure - denied, denied
 def posterior(score, exclusive=True):                # {value: score} -> {value: probability}
     if not exclusive: return {v: 1.0 / (1.0 + math.exp(-s)) for v, s in score.items()}
     m = max(max(score.values(), default=0.0), 0.0); z = math.exp(-m) + sum(math.exp(s - m) for s in score.values())
     return {v: math.exp(s - m) / z for v, s in score.items()}
-def judge(said, exclusive=True):                     # all of it: testimonies -> {value: probability}
-    score, sure, denied = pool(said)
+def judge(said, exclusive=True, copied=None):        # all of it: testimonies -> {value: probability}
+    score, sure, denied = pool(said, copied)
     if exclusive and sure: return {v: (1.0 / len(sure) if v in sure else 0.0) for v in score}
     out = posterior({v: s for v, s in score.items() if v not in denied and v not in sure}, exclusive)
     out.update(dict.fromkeys(sure, 1.0)); out.update(dict.fromkeys(denied, 0.0)); return out
+SHARES = [(i + 0.5) / 20 for i in range(20)]         # the share c a copier copies: summed out over these, a uniform prior
+FALSE = [10.0 ** (i / 4.0) for i in range(1, 25)]    # how many false values there may be to choose from: two ... a million
+def chance(a1, a2, n, c=0.0):                        # what two witnesses say of one thing -> P(the same true value), P(the same false value), P(different values); c: the share witness 1 copies from witness 2
+    t = a1 * a2; f = (1.0 - a1) * (1.0 - a2) / n; d = 1.0 - t - f
+    return a2 * c + t * (1.0 - c), (1.0 - a2) * c + f * (1.0 - c), d * (1.0 - c)
+def watched(obs, n):                                 # obs: {(a1, a2, pi): times}; pi = P(the shared value is true) by the others, None = the values differ
+    l0 = 0.0; l1 = [0.0] * len(SHARES); l2 = [0.0] * len(SHARES)    # -> ln P(obs | independent), [ln P(obs | 1 copies c from 2)], [ln P(obs | 2 copies c from 1)]
+    for (a1, a2, pi), k in obs.items():
+        t, f, d = chance(a1, a2, n)
+        if pi is None: free = d; c1 = c2 = 0.0       # a likelihood is linear in c: c * (the copied word) + (1 - c) * (two free words)
+        else: free = t * pi + f * (1.0 - pi); c1 = a2 * pi + (1.0 - a2) * (1.0 - pi); c2 = a1 * pi + (1.0 - a1) * (1.0 - pi)
+        l0 += k * math.log(free)
+        for i, c in enumerate(SHARES): l1[i] += k * math.log(c * c1 + (1.0 - c) * free); l2[i] += k * math.log(c * c2 + (1.0 - c) * free)
+    return l0, l1, l2
+def copying(like, alpha):                            # -> P(dependent), the expected share 1 copies from 2, the share 2 copies from 1, ln P(obs)
+    l0, l1, l2 = like; m = max(l0, max(l1), max(l2)); k = alpha / 2.0 / len(SHARES)
+    e0 = (1.0 - alpha) * math.exp(l0 - m); e1 = [k * math.exp(x - m) for x in l1]; e2 = [k * math.exp(x - m) for x in l2]; z = e0 + sum(e1) + sum(e2)
+    return (sum(e1) + sum(e2)) / z, sum(c * e for c, e in zip(SHARES, e1)) / z, sum(c * e for c, e in zip(SHARES, e2)) / z, m + math.log(z)
+def unseen(alpha): return alpha / 2.0 * sum(SHARES) / len(SHARES)       # the share a witness is taken to copy from one it was never seen with: the prior alone
+def dependence(pairs):                               # pairs: {pair: (kind, obs)} -> n, {kind: alpha}, {pair: (P(dependent), share 1 from 2, share 2 from 1)}
+    best = None; kinds = {k for k, _ in pairs.values()}
+    for n in FALSE:
+        like = {pr: watched(obs, n) for pr, (_, obs) in pairs.items()}; alpha = dict.fromkeys(kinds, 0.5)
+        for _ in range(500):                         # alpha of a kind: the rate of its pairs found dependent (EM; the uniform prior of rate() keeps it off 0 and 1)
+            got = collections.defaultdict(list)
+            for pr, (kind, _) in pairs.items(): got[kind].append(copying(like[pr], alpha[kind])[0])
+            new = {k: rate(sum(v), len(v)) for k, v in got.items()}; far = max((abs(new[k] - alpha[k]) for k in new), default=0.0); alpha = new
+            if far < 1e-9: break
+        out = {pr: copying(like[pr], alpha[kind]) for pr, (kind, _) in pairs.items()}
+        total = sum(o[3] for o in out.values()) + sum(math.log(a * (1.0 - a)) for a in alpha.values())
+        if best is None or total > best[0]: best = (total, n, alpha, {pr: o[:3] for pr, o in out.items()})
+    return best[1:]
 def check():
     near = lambda a, b: abs(a - b) < 5e-4
     assert near(rate(10, 10), 0.9167) and near(rate(1000, 1000), 0.9990) and near(rate(0, 0), 0.5)
     assert near(weight(0.5), 0.0) and near(weight(0.9), 2.1972)
     assert shrink([(9, 10, 0.9)] * 50) > 1000 and shrink([(0, 10, 0.9), (10, 10, 0.9)] * 25) < 1                 # the new checks agree with the old belief; or they do not
     assert near(judge([("a", "card", 0.9, 1)])["a"], 0.9)                                          # one witness: its own reliability
-    assert near(judge([("a", "card", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 81 / 82)               # two origins agree
-    assert near(judge([("a", "text", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 0.9)                   # one origin twice is one witness
-    assert near(judge([("a", "text", 0.9, 1), ("a", "text", 0.97, 1)])["a"], 0.97)                 # ... and the strongest of them counts
+    assert near(judge([("a", "card", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 81 / 82)               # two independent witnesses agree
+    assert near(judge([("a", "text", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 0.9)                   # a witness that repeats itself is one witness
+    assert near(judge([("a", "text", 0.9, 1), ("a", "text", 0.97, 1)])["a"], 0.97)                 # ... and its strongest word counts
     j = judge([("a", "card", 0.97, 1), ("b", "text", 0.9, 1)]); assert near(j["a"], 0.7638) and near(j["b"], 0.2126)     # a conflict
     assert near(judge([("a", "card", 0.9, 1), ("a", "text", 0.9, -1)])["a"], 0.5)                  # for and against of one strength
     j = judge([("a", "card", 0.99, 1), ("a", "text", 0.99, 1), ("a", "teacher", CERTAIN, -1), ("b", "text", 0.9, 1)])
@@ -86,5 +147,30 @@ def check():
     j = judge([("a", "card", 0.99, 1), ("b", "teacher", CERTAIN, 1)]); assert j == {"a": 0.0, "b": 1.0}                  # a certain word holds
     j = judge([("a", "card", 0.9, 1), ("b", "text", 0.9, 1)], exclusive=False); assert near(j["a"], 0.9) and near(j["b"], 0.9)   # several values may hold at once
     assert near(sum(judge([(v, "o%d" % i, 0.6 + 0.03 * i, 1) for i, v in enumerate("abcdefgh")]).values()) + 1 / (1 + sum(math.exp(weight(0.6 + 0.03 * i)) for i in range(8))), 1.0)
+    # a copier: what it copied is not its own word
+    two = [("a", "x", 0.9, 1), ("a", "y", 0.9, 1)]
+    assert near(judge(two, copied=lambda w, w0: 0.0)["a"], 81 / 82)                                # nobody copies: the weights add
+    assert near(judge(two, copied=lambda w, w0: 1.0 if w == "y" else 0.0)["a"], 0.9)               # y copies all from x: one witness is left
+    assert near(judge(two, copied=lambda w, w0: 0.5 if w == "y" else 0.0)["a"], 27 / 28)           # y copies half: it counts by half, 9 * 3 to 1
+    assert near(judge(two + [("b", "z", 0.9, 1)], copied=lambda w, w0: 1.0 if w == "y" else 0.0)["b"], 9 / 19)   # a copier does not outvote the third
+    assert near(judge([("a", "x", 0.9, 1), ("b", None, 0.5, 1)], copied=lambda w, w0: 1.0)["b"], 1 / 11)          # a value nobody stands by is judged too, and copies from nobody
+    assert near(sum(chance(0.9, 0.8, 100)), 1.0) and near(sum(chance(0.9, 0.8, 100, 0.3)), 1.0) and near(chance(0.9, 0.8, 100, 1.0)[0], 0.8)
+    # who copies whom is found from what the witnesses say, without a key of right answers
+    import random
+    def world(c, a1=0.8, a2=0.9, a3=0.9, things=3000, n=50, seed=1):     # witness 1 copies the share c of its words from witness 2; witness 3 is on its own
+        r = random.Random(seed); says = lambda a: 0 if r.random() < a else r.randint(1, n); obs = collections.Counter()
+        for _ in range(things):
+            v2 = says(a2); v1 = v2 if r.random() < c else says(a1); v3 = says(a3)
+            obs[(a1, a2, round(judge([(v3, "3", a3, 1), (v1, None, 0.5, 1)])[v1], 3) if v1 == v2 else None)] += 1
+        return obs
+    free = world(0.0); half = world(0.5); n, alpha, got = dependence({"free": ("p", free), "half": ("p", half), "free2": ("p", world(0.0, seed=2)), "half2": ("p", world(0.5, seed=3))})
+    assert got["free"][1] + got["free"][2] < 0.02 and got["free2"][1] + got["free2"][2] < 0.02    # independent witnesses: nothing is taken as copied
+    assert got["half"][0] > 0.99 and abs(got["half"][1] - 0.5) < 0.05 and got["half"][2] < 0.1     # the copier is found, with its share and its direction
+    assert abs(got["half2"][1] - 0.5) < 0.05 and n in FALSE and 0.3 < alpha["p"] < 0.7             # two pairs of four copy
+    assert near(unseen(0.5), 0.125)
+    truth = lambda pi: 0.999 if pi > 0.5 else 0.001                                               # the signal of the paper, with the truth known
+    lie = copying(watched({(0.9, 0.9, truth(0)): 10}, 100), 0.5); fact = copying(watched({(0.9, 0.9, truth(1)): 10}, 100), 0.5)
+    assert lie[0] > 0.999 and fact[0] < 0.7 and fact[1] + fact[2] < lie[1] + lie[2]                                                       # ten shared false values: a copier for sure; ten shared true values say little
+    apart = copying(watched({(0.9, 0.9, None): 10}, 100), 0.5); assert apart[0] < 0.1 and apart[1] + apart[2] < 0.01      # ten different values: nothing is copied
     print("belief: the mathematics holds")
 if __name__ == "__main__": check()

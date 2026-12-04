@@ -56,7 +56,7 @@ class Exp:
     def bond(s, p, sign, stage):                     # a line of the witness "experience" for a bond of the graph
         a, f, b = p["thing"], p["concept"], p["bond"][0]; o = G.obj(b, p["key"])
         if s.g.execute("select 1 from say where who = 'experience' and stage = ? and src = ? and concept = ? and obj = ? and sign = ?", (stage, a, f, o, sign)).fetchone(): return 0     # a stage says a thing once
-        s.g.execute("insert into say values (?,?,?,?,?,?,?,?,?)", (a, f, o, p["key"], p["val"], "experience", stage, sign, None)); s.touched.add(a); return 1
+        s.g.execute("insert into say values (?,?,?,?,?,?,?,?,?,?)", (a, f, o, p["key"], p["val"], "experience", stage, sign, None, None)); s.touched.add(a); return 1
     def tell(s, q, verdict, right, name):            # -> (the answer, was it good, how many lines were written)
         kb = s.kb; stage = "exp:" + name; kb._paths = []; kb._best = None; kb._cands = None; r = kb.answer(q); used = kb._best; s.touched = set(); n = 0
         good = s.hit(r["key"], right) if right and r else verdict == "good"
@@ -124,10 +124,10 @@ class Exp:
         for _, vals in G.explain(s.g, p["thing"], f):
             for o2, key, bel, ws in vals:
                 print(f"      {s.keyof(G.thing(o2), key)}: {bel:.3f}")
-                for who, origin, r, sign, stage in ws:
-                    how_ = "certain" if r is not None and r >= 1.0 else "not checked, weighs nothing" if r is None else f"right in {r:.3f}"
+                for who, origin, r, sign, stage, mine in ws:
+                    how_ = "certain" if r is not None and r >= 1.0 else "not checked, weighs nothing" if r is None else f"right in {r:.3f}" + (f", {mine:.2f} of it its own word" if mine < 0.9995 else "")
                     told_ = ""
-                    if who == "text" and stage == "read":
+                    if who == "text:read":
                         from read import how
                         told_ = "; the pattern: " + (how(kb.c, p["thing"], f, key) or "?")
                     print(f"          {'for' if sign > 0 else 'against'}: {who} ({stage}), {how_}{told_}")
