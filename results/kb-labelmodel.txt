@@ -1,0 +1,135 @@
+The label model for the patterns of reading (Snorkel: Bach 2017, Varma 2019, Ratner 2019): what was measured, 2026-12-04.
+The votes: every value the kept patterns took on the fifth of the school that taught nothing; the truth is the card.
+Scores are log scores (less is better) of the whole judgement of a reading: the card's value, or 'none of them'.
+
+== 1. how the patterns vote together (the fifth of the school that taught nothing; 33,332 readings, 669 patterns)
+readings 33332 candidates 35811 patterns 669
+how many patterns took one value: [(1, 4218), (2, 5086), (3, 3427), (4, 2399), (5, 1711), (6, 5495), (7, 2706), (8, 10769)]
+concepts 40 ; distinct sets of patterns per concept (top): [('дата народження', 7027, 325, 54), ('дата смерті', 4159, 100, 23), ('місце народження', 2595, 30, 9), ('режисер', 1969, 436, 61), ('дата виходу', 1616, 559, 46), ('область', 1607, 47, 29), ('країна', 1559, 105, 45), ('район', 1409, 74, 47)]
+all independent: a value: right 0.8854 promised 0.9914 score 0.5518 | the most believed value of a reading: right 0.9257 promised 0.9804 score 0.3495
+pairs that vote together at least 30 times: 5110 ; of them with overlap > 0.9: 710 > 0.5: 1631
+pairs of one cue and side: 988 of 5110
+  1.00 1124 ('головн', 1, 8, 1, 0, 0) | ('пояс', 1, 8, 0, 0, 0)
+  1.00 317 ('об', 1, 8, 0, 0, 1) | ('єднан', 1, 4, 0, 0, 1)
+  1.00 224 ('орган', 1, 8, 1, 0, 0) | ('самовр', 1, 8, 1, 0, 0)
+  1.00 213 ('орган', 1, 4, 1, 0, 0) | ('самовр', 1, 2, 1, 0, 0)
+  1.00 168 ('орган', 1, 8, 1, 0, 1) | ('самовр', 1, 8, 1, 0, 1)
+
+== 2. are the patterns independent given the truth (the truth is the card)
+concept | values | true share | patterns that voted 30+ | groups left when patterns tied given the truth are joined (|r| > 0.3 / > 0.1) | the largest group | cues
+дата народження | 7817 | 0.847 | 54 | 15 / 1 | 6 / 54 | 16
+дата смерті | 4377 | 0.864 | 21 | 6 / 3 | 8 / 16 | 8
+місце народження | 2652 | 0.943 | 9 | 2 / 1 | 7 / 9 | 5
+режисер | 2418 | 0.873 | 58 | 6 / 1 | 47 / 58 | 21
+дата виходу | 1728 | 0.892 | 43 | 6 / 1 | 33 / 43 | 24
+область | 1660 | 0.943 | 23 | 2 / 1 | 21 / 23 | 3
+країна | 1621 | 0.874 | 45 | 1 / 1 | 45 / 45 | 13
+район | 1445 | 0.936 | 47 | 2 / 1 | 45 / 47 | 11
+виконавець | 1375 | 0.801 | 63 | 7 / 1 | 53 / 63 | 20
+дата відкриття | 1335 | 0.932 | 27 | 7 / 1 | 14 / 27 | 13
+місце смерті | 1212 | 0.892 | 17 | 4 / 1 | 11 / 17 | 6
+регіон | 1185 | 0.894 | 31 | 1 / 1 | 31 / 31 | 7
+площа | 1128 | 0.848 | 9 | 1 / 1 | 9 / 9 | 6
+довжина | 1119 | 0.931 | 3 | 1 / 1 | 3 / 3 | 2
+
+== 3. four ways to join the patterns that took one value (voices measured on a % 10 == 0, checked on a % 10 == 5; 16,675 readings)
+the voice (one pattern speaks, the one believed most alone): right 0.9252, promised 0.9173; score 0.2043
+all independent (the weights of all the patterns add up): right 0.9252, promised 0.9877; score 0.5091
+Snorkel without the cards (the conditionally independent generative model, EM on the votes alone): right 0.9195, promised 0.6360; score 3.1730
+the same model with the cards (logistic in the votes, Newton, the best prior width of 5): score 0.2567
+the same, added to the voice (the voice is the prior belief):
+WITH the voice as the prior | the check half with no weights at all: 0.2043
+  prior width 0.03: inside the fitting half, held out 0.1685; fitted 0.1681; the check half 0.2011
+  prior width 0.1: inside the fitting half, held out 0.1679; fitted 0.1675; the check half 0.2005
+  prior width 0.2: inside the fitting half, held out 0.1685; fitted 0.1672; the check half 0.2003
+  prior width 0.3: inside the fitting half, held out 0.1692; fitted 0.1683; the check half 0.2017
+  prior width 0.5: inside the fitting half, held out 0.1706; fitted 0.1686; the check half 0.2024
+  prior width 1.0: inside the fitting half, held out 0.1728; fitted 0.1694; the check half 0.2040
+
+
+== 4. Ratner 2019, Algorithm 1: the accuracies from the inverse covariance of the votes, the dependency structure GIVEN from the cards
+
+(an edge when two votes are tied given the truth at |r| > 0.1; the share of true values given as well: the best case the method can have)
+concept | patterns | pairs with no edge | accuracy: true mean, recovered mean | mean error of the recovered accuracy | of the guess "every pattern is as right as the average value"
+  дата народження | 54 | 1283 of 1431 | 0.942, 0.890 | 0.065 | 0.095
+  дата смерті | 21 | 150 of 210 | 0.957, 0.873 | 0.093 | 0.093
+  місце народження | 9 | 6 of 36 | 0.955, 0.962 | 0.068 | 0.020
+  режисер | 58 | 973 of 1653 | 0.953, 0.960 | 0.049 | 0.080
+  дата виходу | 43 | 439 of 903 | 0.952, 0.861 | 0.120 | 0.059
+  область | 23 | 26 of 253 | 0.982, 0.937 | 0.045 | 0.038
+  країна | 45 | 22 of 990 | 0.974, 0.814 | 0.169 | 0.100
+  район | 43 | 98 of 903 | 0.966, 0.924 | 0.080 | 0.035
+  виконавець | 63 | 1188 of 1953 | 0.956, 0.866 | 0.107 | 0.155
+  дата відкриття | 26 | 175 of 325 | 0.982, 0.948 | 0.057 | 0.052
+  місце смерті | 17 | 74 of 136 | 0.952, 0.878 | 0.079 | 0.060
+  регіон | 30 | 0: every pattern depends on every other, nothing to solve
+(the misfit of the rank-one equation stayed large: the solver is a plain least squares of mine with a ridge of 1e-4, not the authors' code)
+
+== 5. more checks for a voice (39,385 readings of cards outside the sample of the school; the same check half as in 3)
+the voice as stored: right 0.9252, promised 0.9173; score of the whole judgement 0.2043
+the voice measured on the fitting half (prior worth 1.6 checks; median checks of a voice 5; voices with under 10 checks 493): right 0.9252, promised 0.9172; score of the whole judgement 0.2042
+the voice measured on fresh articles (prior worth 1.6 checks; median checks of a voice 11; voices with under 10 checks 390): right 0.9259, promised 0.9220; score of the whole judgement 0.2014
+the voice measured on the fitting half and fresh (prior worth 1.3 checks; median checks of a voice 12.0; voices with under 10 checks 341): right 0.9263, promised 0.9162; score of the whole judgement 0.1937
+    believed 0.0 - 0.1:     86, right 0.151, promised 0.074
+    believed 0.1 - 0.2:    180, right 0.183, promised 0.132
+    believed 0.2 - 0.3:    103, right 0.417, promised 0.254
+    believed 0.3 - 0.4:    118, right 0.525, promised 0.343
+    believed 0.4 - 0.5:    188, right 0.457, promised 0.456
+    believed 0.5 - 0.6:    145, right 0.538, promised 0.541
+    believed 0.6 - 0.7:    160, right 0.706, promised 0.658
+    believed 0.7 - 0.8:    572, right 0.776, promised 0.763
+    believed 0.8 - 0.9:   1558, right 0.904, promised 0.867
+    believed 0.9 - 1.0:  13565, right 0.971, promised 0.968
+the voice as stored, checked on fresh: right 0.9340, promised 0.9279; score of the whole judgement 0.1915
+the voice measured on both old halves, checked on fresh: right 0.9345, promised 0.9235; score of the whole judgement 0.1797
+
+== 6. the ceiling: the other patterns added to the voice, when both are fitted on the fitting half and the fresh readings (56,042)
+the check half, the voice alone: 0.1937
+  the other patterns added to the voice, prior width 0.05: fitted 0.1601; the check half 0.1909
+  the other patterns added to the voice, prior width 0.1: fitted 0.1601; the check half 0.1903
+  the other patterns added to the voice, prior width 0.2: fitted 0.1611; the check half 0.1911
+  the other patterns added to the voice, prior width 0.4: fitted 0.1617; the check half 0.1913
+
+== 7. the school of reading after the change (kb/read.py learn): the voices are checked on cards outside the sample too
+  the voices: 113829 cards outside the school were read as well; 36254 readings measure, 36463 check  [222s]
+  the patterns as voices of the text: 584 of 669 spoke; the belief alone is worth 1.6 checks; 409 are believed less than alone, 178 of them less than a half
+  the check of the whole reading on articles that taught nothing (the value believed most against the card):
+    believed      readings   right           the beliefs promised
+    0.0 - 0.1          84      19 = 0.226   0.064
+    0.1 - 0.2         359      55 = 0.153   0.135
+    0.2 - 0.3         244      62 = 0.254   0.254
+    0.3 - 0.4         365     190 = 0.521   0.346
+    0.4 - 0.5         383     183 = 0.478   0.453
+    0.5 - 0.6         348     187 = 0.537   0.552
+    0.6 - 0.7         485     367 = 0.757   0.661
+    0.7 - 0.8        1113     862 = 0.774   0.763
+    0.8 - 0.9        4489    4099 = 0.913   0.872
+    0.9 - 1.0       28593   27900 = 0.976   0.973
+    all             36463   33924 = 0.930   0.919
+    concept: right / readings (the beliefs promised); of the cards that have it; the text said two things
+    дата народження: 4984/5292 = 94% (90%); of 5967; 426
+
+== 8. the whole graph after the reading was done anew (kb/graph.py check; before: score 0.0437, right 0.9917, promised 0.9910)
+  all independent: 56524 values; right 0.9921, the beliefs promised 0.9965; the logarithmic score 0.0508 (less is better)
+  the strongest of an origin: 56524 values; right 0.9917, the beliefs promised 0.9890; the logarithmic score 0.0443 (less is better)
+  the measured copies: 56524 values; right 0.9918, the beliefs promised 0.9915; the logarithmic score 0.0436 (less is better)
+
+== 9. the questions after (before: exam 16 72/89, exam 17 74/104, exam 13 118/170, exam 15 50/98; notebooks 333/454, facts 250, wrong 13)
+== іспит 16
+kb/questions16.tsv: правильних 72/89, каже як факт 56, з них хибно 3
+== іспит 17
+kb/questions17.tsv: правильних 72/104, каже як факт 68, з них хибно 10
+== іспит 13
+kb/questions13.tsv: правильних 118/170, каже як факт 94, з них хибно 9
+== іспит 15
+kb/questions15.tsv: правильних 50/98, каже як факт 34, з них хибно 5
+== усі старі набори
+уроки: правильних 178/223, каже як факт 142, з них хибно 4
+старий іспит: правильних 106/134, каже як факт 79, з них хибно 4
+новий іспит: правильних 32/39, каже як факт 21, з них хибно 0
+іспит 11: правильних 37/50, каже як факт 35, з них хибно 6
+іспит 12 свіжий: правильних 55/76, каже як факт 37, з них хибно 3
+контекст 6-10: правильних 107/128, каже як факт 117, з них хибно 15
+== зошити 2-4
+поріг 0.7 частка 1.2: правильних 333/454, каже як факт 245, з них хибно 14; позичених ланок 232
+two answers broke: «Де народився Адам Міцкевич?» (Заосся -> Берестейська область), «У якій країні розташований Грац?» (Австрія -> Штирія); nothing was tuned to them

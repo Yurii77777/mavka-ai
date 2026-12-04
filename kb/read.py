@@ -45,6 +45,7 @@ TOKEN = re.compile(r"\d+(?:[.,]\d+)?|\w+|[()—–]")
 MARKS = ("(", "—")                                   # the marks of a sentence that may be a cue
 REACH = (1, 2, 4, 8)                                 # how far from the cue a value may stand
 PREC = 0.9                                           # a pattern is kept when it is believed at least so much on both parts
+MORE = 4000                                          # cards of a concept outside the sample of the school that only check the voices
 NPAR = 4                                             # how many paragraphs of an article are read (as in the first school)
 KIND = 0.1                                           # a kind of thing is right for a concept when a tenth of the card values are of it
 SURE = 0.8                                           # how sure the owner of an article must be when the card does not tell it
@@ -217,6 +218,12 @@ class School:
         # is measured exactly where it is used.
         # The other half checks the mathematics: the value believed most is compared with the card. If the beliefs are
         # honest, of the readings believed at 0.9 nine of ten are right.
+        # A voice is worth its checks, and the fifth that did not teach gives a voice five of them (the median). So the cards
+        # the school did not take (up to MORE for a concept) are read too: they teach no pattern, they only check the voices.
+        # One half of them measures, the other half checks, as above.
+        # Why one voice and not all of them: docs/labelmodel.md. The patterns of a concept read one sentence, so their
+        # votes are not independent; added up, they promise 0.988 where 0.925 is right. What the other patterns add to the
+        # voice was measured with the cards: 0.003 of a log score of 0.194.
         P = collections.defaultdict(list)
         for q in kept: P[q[:3]].append(q)
         want = set(P); part = [[], []]; of = collections.Counter()
@@ -227,6 +234,16 @@ class School:
             for f, vs in s.values(a, mine, P, kinds, want).items():
                 sh = s.SH[f]; k = key[(a, f)]; kb_ = s.nm.thing(a, k, k, s.linked(a))[0] if sh in ("name", "word") else None
                 part[h].append((f, [(same(st, kstems(k, sh), sh) or (sh in ("name", "word") and ((b is not None and b == kb_) or samename(val, k))), [q[:7] for q in ps]) for val, b, st, ps in vs]))
+        took = set(sample); rnd = random.Random(7); more = 0
+        for f in sorted({q[0] for q in kept}):
+            rest = [a for a in byc[f] if a not in took]
+            for a in rnd.sample(rest, min(MORE, len(rest))):
+                if s.owner(a) not in s.OW.get(f, ()): continue
+                h = a % 2; of[f] += h; more += 1
+                for f_, vs in s.values(a, {f}, P, kinds, want).items():
+                    sh = s.SH[f]; k = key[(a, f)]; kb_ = s.nm.thing(a, k, k, s.linked(a))[0] if sh in ("name", "word") else None
+                    part[h].append((f, [(same(st, kstems(k, sh), sh) or (sh in ("name", "word") and ((b is not None and b == kb_) or samename(val, k))), [q[:7] for q in ps]) for val, b, st, ps in vs]))
+        print(f"  the voices: {more} cards outside the school were read as well; {len(part[0])} readings measure, {len(part[1])} check  [{time.time()-t0:.0f}s]", flush=True)
         alone = {q[:7]: q[7] for q in kept}; use = collections.Counter(); ok_ = collections.Counter()
         for f, vs in part[0]:
             for r_, ps in vs: q = max(ps, key=alone.get); use[q] += 1; ok_[q] += r_
