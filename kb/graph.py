@@ -23,6 +23,7 @@
 #   school        - the facts of the school with their witnesses card, text, link, lead
 #   marks         - the bonds "це" of the things that have a namesake: the words of the title's brackets and of the lead paragraph
 #   teacher:FILE  - what the teacher said in FILE; the file is the truth of its stage: edit the file and teach it again
+#   read          - what the school of reading read from the sentences of the articles (kb/read.py), the witness text
 #   exp:NAME      - what the model was told about its own answers (kb/exp.py)
 #
 # usage: python3 -I kb/graph.py data/kb data/tok.json build              the stages school and marks, from the store

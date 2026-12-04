@@ -121,6 +121,10 @@ class Exp:
         print(f"  the ask link «{kb._w0}» -> {p['shape']}: strength now {p['ask']:.2f}; right in {E['ask'].get((kb._w0, p['shape']), 0)} different questions that began so")
         print(f"  the score of the path: {p['v']:.2f} (the graph answers from 0.80)")
         print(f"  the bond: witnesses {b[3]}, {'a fact' if b[2] else 'a doubt'}")
+        if b[3] == "text":                           # the bond stands on one reading of the text (kb/read.py): say by which pattern
+            from read import how
+            h = how(kb.c, p["thing"], f)
+            if h: print(f"      read from the text of the article: {h}")
         for st, pos, neg in s.g.execute("select stage, sum(sign > 0), sum(sign < 0) from say where who = 'experience' and src = ? and concept = ? and obj = ? group by stage", (p["thing"], f, o)):
             print(f"      {st}: told good {pos} times, bad {neg} times (it counts as a witness from {OFTEN})")
     def retract(s, name):
