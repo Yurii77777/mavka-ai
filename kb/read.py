@@ -18,7 +18,8 @@
 # parts; its rate on the checking part is how much it is believed.
 # When the patterns of a concept take different values in one article, the text said two things: the school keeps silent.
 # The reading as a whole is checked once more on the fifth part, as if the cards did not give the concept: a pattern is
-# judged by the answers it gave as the last word of a reading, and one that is right in less than PREC of them stays silent.
+# judged by the readings it took part in, and one that is right in less than PREC of them does not count. A reading is kept
+# when at least one of the patterns that took its value holds.
 #
 # Then every article is read (read): its owner first (a person, a work, a place - as kb/fill.py tells it), then the patterns
 # of the concepts such an owner has, where the graph holds nothing yet from any other witness. What is read becomes
@@ -142,7 +143,7 @@ class School:
                             b, link = s.nm.thing(a, e[0], e[0], lk)
                             if b is not None and c_ in kinds and s.owner(b) not in kinds[c_]: continue      # a thing of a wrong kind, or of a kind nobody can tell ("XVII століття")
                         yield c_, t, side, e[2], first, BR[i], link, e[0], e[1], b
-    def decide(s, a, ask, P, kinds, want):           # read the concepts ask of the article a -> ({concept: (how sure, value, thing, pattern)}, concepts where the text said two things)
+    def decide(s, a, ask, P, kinds, want):           # read the concepts ask of the article a -> ({concept: (how sure, value, thing, the best pattern, all the patterns that took the value)}, concepts where the text said two things)
         got = {}; used = set()
         for c_, t, side, far, first, br, link, val, st, b in s.fires(a, ask, kinds, want):
             sh = s.SH[c_]
@@ -152,11 +153,12 @@ class School:
                 vs = got.setdefault(c_, [])
                 for v in vs:                         # the same value again: the same thing, the same number, the same name in another form
                     if (b is not None and b == v[2]) or (sh in ("year", "num") and st == v[4]) or (sh in ("name", "word") and v[2] is None and b is None and samename(val, v[1])):
+                        v[5].add(p)
                         if p[7] > v[0]: v[0] = p[7]; v[3] = p
                         break
-                else: vs.append([p[7], val, b, p, st])
+                else: vs.append([p[7], val, b, p, st, {p}])
         # when the patterns take different values, the text said two things and the school keeps silent
-        return {c_: tuple(vs[0][:4]) for c_, vs in got.items() if len(vs) == 1}, [c_ for c_, vs in got.items() if len(vs) > 1]
+        return {c_: tuple(vs[0][:4]) + (vs[0][5],) for c_, vs in got.items() if len(vs) == 1}, [c_ for c_, vs in got.items() if len(vs) > 1]
     def learn(s, cap=3000):
         t0 = time.time(); c = s.c; random.seed(1); byc = {}; key = {}
         for a, f, k in c.execute("select art, concept, key from know"):
@@ -209,26 +211,28 @@ class School:
         c.executemany("insert into pattern values (?,?,?,?,?,?,?,?,?)", kept); c.executemany("insert into valkind values (?,?)", [(f, k) for f, ks_ in kinds.items() for k in ks_]); c.commit()
         # The whole reading is checked once more on the articles that did not teach: every concept of the card is read as if
         # the card did not give it. A concept is read later only when the reading as a whole is right in PREC of its answers.
-        P, _ = s.pats(); want = set(P); said = collections.Counter(); ok_ = collections.Counter(); of = collections.Counter(); two = collections.Counter(); use = collections.Counter(); useok = collections.Counter()
+        P, _ = s.pats(); want = set(P); said = collections.Counter(); ok_ = collections.Counter(); of = collections.Counter(); two = collections.Counter(); use = collections.Counter(); useok = collections.Counter(); seen = []
         for a in sample:
             if a % 5: continue
             who = s.owner(a); mine = {f for f in s.have.get(a, ()) if who in s.OW.get(f, ())}
             got, conflict = s.decide(a, mine, P, kinds, want)
             for f in mine: of[f] += 1
             for f in conflict: two[f] += 1
-            for f, (prec, val, b, p) in got.items():
-                sh = s.SH[f]; k = key[(a, f)]; said[f] += 1; use[p] += 1
+            for f, (prec, val, b, p, sup) in got.items():
+                sh = s.SH[f]; k = key[(a, f)]; said[f] += 1
                 r_ = same(kstems(val, sh) if sh in ("year", "num") else [stem(w) for w in re.findall(r"\w+", val)], kstems(k, sh), sh) or (sh in ("name", "word") and ((b is not None and b == s.nm.thing(a, k, k, s.linked(a))[0]) or samename(val, k)))
-                ok_[f] += r_; useok[p] += r_
-        # a pattern is judged once more as it is used: by the answers it gave as the last word of a reading
+                ok_[f] += r_; seen.append((f, sup, r_))
+                for q in sup: use[q] += 1; useok[q] += r_
+        # a pattern is judged once more as it is used: by the readings it took part in, where the text did not say two things
         good = {p for p in use if use[p] >= CHECKED and useok[p] >= PREC * use[p]}
         c.executescript("drop table if exists readcheck; create table readcheck(concept text, said integer, right integer, of integer, two integer);"
                         "drop table if exists patuse; create table patuse(concept text, cue text, side integer, reach integer, first integer, br integer, link integer, said integer, right integer, good integer);")
         c.executemany("insert into readcheck values (?,?,?,?,?)", [(f, said[f], ok_[f], of[f], two[f]) for f in said])
         c.executemany("insert into patuse values (?,?,?,?,?,?,?,?,?,?)", [p[:7] + (use[p], useok[p], int(p in good)) for p in use]); c.commit()
         gs = collections.Counter(); go = collections.Counter()
-        for p in good: gs[p[0]] += use[p]; go[p[0]] += useok[p]
-        print(f"  the whole reading on the checking part: {len(good)} of {len(use)} patterns hold as the last word of a reading")
+        for f, sup, r_ in seen:                      # a reading is kept when one of its patterns holds
+            if sup & good: gs[f] += 1; go[f] += r_
+        print(f"  the whole reading on the checking part: {len(good)} of {len(use)} patterns hold in the readings they took part in")
         print(f"    concept: right / said by all the patterns -> by those that hold (of the cards that have the concept); the text said two things")
         for f in sorted(said, key=lambda f: -said[f]): print(f"    {f}: {ok_[f]}/{said[f]} = {ok_[f]/said[f]:.0%} -> " + (f"{go[f]}/{gs[f]} = {go[f]/gs[f]:.0%}" if gs[f] else "nothing") + f" (of {of[f]}); {two[f]}")
         cs = collections.Counter(p[0] for p in kept); old = {f for (f,) in c.execute("select distinct concept from rule")}
@@ -265,7 +269,9 @@ class School:
             ask = {f for f in bycon if who in s.OW.get(f, ()) and (a, f) not in old}
             if not ask: continue
             got, conflict = s.decide(a, ask, P, kinds, want); silent += len(conflict)
-            got = {c_: v for c_, v in got.items() if v[3][:7] in good}       # a pattern that did not hold as the last word of a reading: silence
+            # a reading is kept when one of the patterns that took the value holds; it is told by the best of them
+            got = {c_: (v, max((q for q in v[4] if q[:7] in good), key=lambda q: q[7], default=None)) for c_, v in got.items()}
+            got = {c_: (q[7], v[1], v[2], q) for c_, (v, q) in got.items() if q is not None}
             if not got: continue
             nart += 1
             for c_, (prec, val, b, p) in got.items():
