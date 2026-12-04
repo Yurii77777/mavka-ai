@@ -187,3 +187,6 @@ kb/questions15.tsv: правильних 50/98, каже як факт 33, з н
 == зошити 2-4
 поріг 0.7 частка 1.2: правильних 332/454, каже як факт 246, з них хибно 14; позичених ланок 232
 answers that changed against the state before the finding: broke - Міцкевич (місце народження), Грац (країна), «Франкенштейн» (автор), «Машина часу» (автор); mended - Сава (куди впадає). Nothing was tuned to them.
+
+== 13. the school prints it at every learn: the accuracies learned with no card against the cards (86,938 readings)
+  the accuracies learned with no card (the patterns taken as independent): the beliefs promise 0.651, the log score 3.4336; with the cards: 0.927, 0.1578

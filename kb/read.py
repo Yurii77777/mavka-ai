@@ -124,6 +124,19 @@ def voices(ps, grp, alone):                          # of the patterns ps that t
         g = grp[q]
         if g not in top or alone[q] > alone[top[g]]: top[g] = q
     return list(top.values())
+def blind(votes, qs, rounds=300):                    # the accuracies of the patterns learned with no card (Snorkel's generative model, the patterns independent given the truth)
+    # A value is true or false, nobody says which. A pattern votes for a true value at one rate and for a false one at
+    # another; the rates and the share of true values are those under which the votes seen are most likely (EM).
+    # -> a function: the patterns that took a value -> the probability that it is true
+    ix = {q: i for i, q in enumerate(qs)}; L = np.zeros((len(votes), len(qs)))
+    for n, ps in enumerate(votes): L[n, [ix[q] for q in ps]] = 1
+    mu = L.mean(0); a = np.clip(mu * 1.5, 0.02, 0.98); b = np.clip(mu * 0.5, 0.01, 0.97); pi = 0.7           # the start: a true value draws more votes than a false one
+    for _ in range(rounds):
+        la = np.log(pi) + L @ np.log(a) + (1 - L) @ np.log(1 - a); lb = np.log(1 - pi) + L @ np.log(b) + (1 - L) @ np.log(1 - b)
+        g = 1 / (1 + np.exp(np.clip(lb - la, -50, 50))); pi = min(0.999, max(0.001, float(g.mean())))
+        a = np.clip((g @ L + 1) / (g.sum() + 2), 1e-3, 1 - 1e-3); b = np.clip(((1 - g) @ L + 1) / ((1 - g).sum() + 2), 1e-3, 1 - 1e-3)
+    up = np.log(a) - np.log(b); dn = np.log(1 - a) - np.log(1 - b); b0 = math.log(pi / (1 - pi)) + float(dn.sum())
+    return lambda ps: 1 / (1 + math.exp(-max(-30.0, min(30.0, b0 + sum(float(up[ix[q]] - dn[ix[q]]) for q in ps)))))
 class School:
     def __init__(s, d, tokp):
         from kb import KB
@@ -304,6 +317,15 @@ class School:
         for q in sorted(grp): num.setdefault(grp[q], len(num))
         print(f"  the tie that stays: {tie}; {len(num)} witnesses for {len(qsof)} concepts")
         kept = [q[:7] + (bel[q[:7]], q[8], q[7], use[q[:7]], num[grp[q[:7]]]) for q in kept]
+        # Could the school do without the cards? The same votes, the accuracies learned blind, judged on the part that checks.
+        # It is printed, not used: where the patterns of a concept are one witness, nothing tells its accuracy but a key.
+        see = {f: blind(votes[f], qs) for f, qs in qsof.items() if votes[f]}; t = [0.0, 0.0]; hp = [0.0, 0.0]; nb = 0
+        for f, vs in part[1]:
+            if f not in see: continue
+            nb += 1
+            for j, b_ in enumerate((judged(vs, grp, bel), B.judge([(i, "body", min(0.999999, max(1e-6, see[f](ps))), 1) for i, (r_, ps) in enumerate(vs)]))):
+                hit = [b_[i] for i, (r_, _) in enumerate(vs) if r_]; t[j] -= math.log(max(1e-6, sum(hit) if hit else 1 - sum(b_.values()))); hp[j] += max(b_.values())
+        print(f"  the accuracies learned with no card (the patterns taken as independent): the beliefs promise {hp[1]/max(1, nb):.3f}, the log score {t[1]/max(1, nb):.4f}; with the cards: {hp[0]/max(1, nb):.3f}, {t[0]/max(1, nb):.4f}", flush=True)
         c.executescript("drop table if exists pattern; create table pattern(concept text, cue text, side integer, reach integer, first integer, br integer, link integer, prec real, n integer, alone real, spoke integer, grp integer);"
                         "drop table if exists valkind; create table valkind(concept text, kind text); drop table if exists patuse;")
         c.executemany("insert into pattern values (?,?,?,?,?,?,?,?,?,?,?,?)", kept); c.executemany("insert into valkind values (?,?)", [(f, k) for f, ks_ in kinds.items() for k in ks_]); c.commit()
