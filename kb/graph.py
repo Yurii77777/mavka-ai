@@ -109,6 +109,15 @@ def opened(d):
         g.execute("alter table say add column way text"); g.execute("update say set way = case stage when 'read' then 'read' else 'rule' end where who = 'text' and stage in ('read', 'school')")
     g.executemany("insert or ignore into source(who, origin, p, how) values (?, ?, ?, ?)", DECLARED); g.commit()
     return g
+def templates(c):                                    # what the typed templates of the first sentences give -> {(article, concept): the template's value}
+    of = {}; book = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textbook.tsv")
+    for l in open(book, encoding="utf-8"):
+        if l.strip() and not l.startswith("#"):
+            p = l.rstrip("\n").split("\t"); of.update({f.strip().lower(): p[0] for f in p[-1].split("|") if f.startswith("{{")})
+    try: return {(a, of[field]): val for a, field, val in c.execute("select art, field, val from lead") if field.startswith("{{") and of.get(field)}
+    except sqlite3.OperationalError: return {}
+def year(val):                                       # the year of a typed date
+    m = re.search(r"(?<!\d)(\d{4})(?!\d)", val) or re.search(r"(?<!\d)(\d{3})(?!\d)", val); return m.group(1) if m else None
 def obj(dst, key): return "#%d" % dst if dst is not None else re.sub(r"\s+", " ", key).strip().lower()
 def thing(o): return int(o[1:]) if re.fullmatch(r"#\d+", o) else None       # the thing a value of the log names, if it names one ("#перелік" is a word)
 def measured(g, who, origin, right, total, how):     # a witness that was checked: its reliability is the rate of the checks
@@ -358,15 +367,15 @@ def build(d, tokp):
     # next to one: there the template holds the date of birth, and the first plain date is the date of death. These are
     # two ways of saying, and each is measured apart. (The measuring of the copies showed it: the first date in the
     # brackets was right in 99 of 100 sentences without a template and in 1 of 300 next to one.)
-    typed = {(a, of[field]) for a, field, val in leads if field.startswith("{{") and of.get(field)}
+    typed = set(templates(c))
     for a, field, val in leads:
         concept = of.get(field)
         if not concept or shape.get(concept) != "year": continue
         if field[0] == "(" and owner(a) not in OW.get(concept, ()): continue
-        m = re.search(r"(?<!\d)(\d{4})(?!\d)", val) or re.search(r"(?<!\d)(\d{3})(?!\d)", val)
-        if m:
+        y = year(val)
+        if y:
             if field[0] == "(" and (a, concept) in typed: field += " by a template"
-            o = obj(None, m.group(1)); said_.append((len(rows), field)); rows.append((a, concept, o, m.group(1), val, "lead", "school", 1, None, field)); nlead += 1
+            o = obj(None, y); said_.append((len(rows), field)); rows.append((a, concept, o, y, val, "lead", "school", 1, None, field)); nlead += 1
             if (a, concept) in cards: both[field] += 1; agree[field] += cards[(a, concept)] == o
     # The first sentence speaks in several ways: a typed template of a date, or the first date in the brackets. Each way is
     # measured apart, by how often it gives the year of the card, and every line carries the reliability of its way.

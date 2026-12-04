@@ -190,3 +190,66 @@ answers that changed against the state before the finding: broke - Міцкев�
 
 == 13. the school prints it at every learn: the accuracies learned with no card against the cards (86,938 readings)
   the accuracies learned with no card (the patterns taken as independent): the beliefs promise 0.651, the log score 3.4336; with the cards: 0.927, 0.1578
+
+== 14. a witness that owes nothing to the reading and is not the card: the typed date templates (before the two settings)
+readings of all concepts: 1401704 ; with a card: 616604 ; with a typed template: 20402 ; with a template and no card: 9305
+  дата народження, with a card: 8511 readings; the most believed value agrees with the template 0.6392; the beliefs promised 0.8748; agrees with the card 0.6407; the template agrees with the card 0.9939
+  дата народження, no card: 6335 readings; the most believed value agrees with the template 0.5324; the beliefs promised 0.8253
+  дата смерті, with a card: 2586 readings; the most believed value agrees with the template 0.2015; the beliefs promised 0.3614; agrees with the card 0.2022; the template agrees with the card 0.9911
+  дата смерті, no card: 2970 readings; the most believed value agrees with the template 0.1650; the beliefs promised 0.3222
+
+== 15. the final state: a voice has two settings; the school, the store, the graph, the questions
+  the voices: 356486 cards outside the school were read as well, and 47757 sentences with a typed template and no card read here; 94904 readings measure, 95642 check; in the setting of a template: 10158 and 10244  [137s]
+  which patterns are one witness (the votes of two patterns tied at least so; witnesses in a concept, the median; the log score on the part that did not measure):
+    0.00     1   0.1560
+    0.05     1   0.1562
+    0.10     1   0.1575
+    0.20     1   0.1617
+    0.30     2   0.1652
+    0.50     3   0.1769
+    0.80     4   0.2383
+    1.00     8   0.3823
+  the tie that stays: 0.0; 40 witnesses for 40 concepts
+  the accuracies learned with no card (the patterns taken as independent): the beliefs promise 0.714, the log score 3.4913; with the cards: 0.888, 0.1555
+  the patterns as voices of the text: 605 of 669 spoke; the belief alone is worth 1.0 checks; 441 are believed less than alone, 268 of them less than a half
+  the check of the whole reading on articles that taught nothing (the value believed most against the card):
+    believed      readings   right           the beliefs promised
+    0.0 - 0.1        4862     287 = 0.059   0.045
+    0.1 - 0.2         884     209 = 0.236   0.147
+    0.2 - 0.3         619     237 = 0.383   0.273
+    0.3 - 0.4         711     355 = 0.499   0.350
+    0.4 - 0.5         731     399 = 0.546   0.469
+    0.5 - 0.6        1180     666 = 0.564   0.541
+    0.6 - 0.7        1073     800 = 0.746   0.668
+    0.7 - 0.8        1855    1517 = 0.818   0.764
+    0.8 - 0.9        6914    6099 = 0.882   0.862
+    0.9 - 1.0       76813   75412 = 0.982   0.978
+    all             95642   85981 = 0.899   0.888
+    the setting, no typed template: 85398 readings, right 0.947, the beliefs promised 0.936
+    the setting, a typed template: 10244 readings, right 0.502, the beliefs promised 0.490 (one belief for both settings would promise 0.719)
+    concept: right / readings (the beliefs promised); of the cards that have it; the text said two things
+    дата народження: 15720/18788 = 84% (82%); of 13987; 2023
+    дата смерті: 9636/12286 = 78% (77%); of 12565; 707
+  дата народження, with a card: 8511 readings; the most believed value agrees with the template 0.6651; the beliefs promised 0.6564; agrees with the card 0.6663; the template agrees with the card 0.9939
+  дата народження, no card: 6335 readings; the most believed value agrees with the template 0.5425; the beliefs promised 0.5417
+  дата смерті, with a card: 2586 readings; the most believed value agrees with the template 0.2022; the beliefs promised 0.1837; agrees with the card 0.2030; the template agrees with the card 0.9911
+  дата смерті, no card: 2970 readings; the most believed value agrees with the template 0.1660; the beliefs promised 0.1652
+  the measured copies: 56524 values; right 0.9918, the beliefs promised 0.9919; the logarithmic score 0.0438 (less is better)
+== іспит 16
+kb/questions16.tsv: правильних 72/89, каже як факт 58, з них хибно 3
+== іспит 17
+kb/questions17.tsv: правильних 72/104, каже як факт 68, з них хибно 10
+== іспит 13
+kb/questions13.tsv: правильних 118/170, каже як факт 93, з них хибно 9
+== іспит 15
+kb/questions15.tsv: правильних 50/98, каже як факт 33, з них хибно 5
+== усі старі набори
+уроки: правильних 178/223, каже як факт 143, з них хибно 4
+старий іспит: правильних 106/134, каже як факт 79, з них хибно 4
+новий іспит: правильних 32/39, каже як факт 22, з них хибно 0
+іспит 11: правильних 37/50, каже як факт 36, з них хибно 7
+іспит 12 свіжий: правильних 55/76, каже як факт 37, з них хибно 3
+контекст 6-10: правильних 107/128, каже як факт 120, з них хибно 18
+== зошити 2-4
+поріг 0.7 частка 1.2: правильних 332/454, каже як факт 246, з них хибно 14; позичених ланок 232
+old set 'контекст 6-10': three wrong answers turned from a doubt into a fact (Лисенко 1921, Пікассо 1937, Гете 1480): the wrong thing is picked, the bond itself is true
