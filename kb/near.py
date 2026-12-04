@@ -19,7 +19,7 @@
 # So a stage taken back takes its lent links with it.
 #
 # The switch: NEAR=0 turns the neighbours off (the links of experience stay, each on its own word).
-#   python3 -I kb/near.py data/kb build            count the neighbours of every stem (once, about a minute)
+#   python3 -I kb/near.py data/kb build [TOP]      count the neighbours of every stem (once, about a minute)
 #   python3 -I kb/near.py data/kb of слово ...     the neighbours of a word, to look at them
 import sys, os, time, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -57,11 +57,11 @@ class Near:
                 if links.get((b, f), 1.0) <= 0: continue    # the word was judged for this very concept and it did not hold: its own "no" stands
                 e = out.setdefault((b, f), [0.0, []]); e[0] += v * x * SHARE; e[1].append((a, x, v))
         return {k: (max(-1.0, min(1.0, v)), sorted(src, key=lambda z: -abs(z[1] * z[2]))) for k, (v, src) in out.items()}
-def build(d):
+def build(d, top=TOP):
     import numpy as np
     t0 = time.time(); ws = []; cn = []
     for i, l in enumerate(open(d + "/vocab.tsv", encoding="utf-8")):
-        if i >= TOP: break
+        if i >= top: break
         w, c = l.rstrip("\n").split("\t"); ws.append(w); cn.append(int(c))
     V = sum(1 for _ in open(d + "/vocab.tsv", encoding="utf-8")); wv = np.memmap(d + "/wv.f32", dtype=np.float32, mode="r").reshape(V, -1)
     M = np.asarray(wv[:len(ws)]); M = M / (np.linalg.norm(M, axis=1, keepdims=True) + 1e-9)
@@ -75,7 +75,7 @@ def build(d):
     S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-9; names = list(ids); print(f"  {len(names)} stems of the {len(ws)} most read words  [{time.time()-t0:.0f}s]", flush=True)
     f = d + "/near.sqlite"; tmp = f + ".new"
     if os.path.exists(tmp): os.remove(tmp)
-    c = sqlite3.connect(tmp); c.execute("create table near(a text, b text, sim real)"); n = 0; B = 2000
+    c = sqlite3.connect(tmp); c.execute("create table near(a text, b text, sim real)"); n = 0; B = max(100, 200_000_000 // len(names))      # a block of the table of cosines stays under a gigabyte
     for p in range(0, len(names), B):
         C = S[p:p + B] @ S.T; C[np.arange(len(C)), np.arange(p, p + len(C))] = -1.0          # a stem is not its own neighbour
         top = np.argpartition(-C, K, axis=1)[:, :K]; out = []
@@ -87,7 +87,7 @@ def build(d):
     print(f"  {n} neighbours kept (the {K} nearest, not farther than {FLOOR}); saved {f}  [{time.time()-t0:.0f}s]")
 if __name__ == "__main__":
     d, cmd = sys.argv[1:3]
-    if cmd == "build": build(d)
+    if cmd == "build": build(d, int(sys.argv[3]) if len(sys.argv) > 3 else TOP)
     elif cmd == "of":
         nr = Near(d)
         for w in sys.argv[3:]:
