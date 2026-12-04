@@ -338,7 +338,7 @@ class KB:
             known_ = 0.5 + 0.5 * math.log(2 + npass[a]) / big      # of namesakes, the long article is the known one
             # A thing of another name of the question ("Франко" next to «Захар Беркут») is no namesake in doubt: the association chose its
             # sense. It is the subject only when the question names a bond it has ("помер" - the story has no date of death).
-            guest = bool(cands) and rank >= s._nfirst
+            guest = bool(cands) and rank >= s._nfirst; place = "guest" if guest else str(min(rank, 2))     # which sense of the name this is: the first, the second, a later one, or a thing of another name
             if guest: known_ = 1.0; rank = 0
             # what the question asks for: its first word says it ("коли" - a year), and so do its other words ("довжина" stands near numbers)
             hint = [wsh[t] for t in rest if t in wsh]; ask2 = {}; firm = max(ask.values()) if ask else 0.0      # "хто" asks for a name and nothing else; "яка" asks for anything, there the other words decide
@@ -358,7 +358,7 @@ class KB:
                 v = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_ - 0.05 * rank
                 if bond: v += 1e-6 * bond[1]                 # of two bonds of one kind, the one with more witnesses
                 if guest: v += 1e-3 * s._share.get(a, 0.0)   # of two senses of one name, the likelier in the context
-                s._paths.append({"v": v, "concept": f, "val": val, "thing": a, "key": key, "bond": bond, "word": by, "named": named, "guest": guest, "lex": lex, "shape": shp[f], "ask": ask2[shp[f]], "known": known_})     # the path of this answer, link by link
+                s._paths.append({"v": v, "concept": f, "val": val, "thing": a, "key": key, "bond": bond, "word": by, "named": named, "guest": guest, "lex": lex, "shape": shp[f], "ask": ask2[shp[f]], "known": known_, "place": place})     # the path of this answer, link by link
                 if best is None or v > best[0]: best = (v, f, val, a, key, bond); top1 = s._paths[-1]
         if not best or best[0] < floor: return None
         s._bond = best[5]; s._best = top1; return best[1], best[4], best[3], best[2]

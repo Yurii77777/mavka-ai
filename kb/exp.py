@@ -92,6 +92,7 @@ class Exp:
             if not wrote: break
         s.refit()
     def refit(s):                                    # the reader learns from the same feedback: fitted again on every question that was told with its right answer
+        if os.environ.get("NOREFIT"): return           # several stages are taken back in a row: fit once, after the last
         rows = s.g.execute("select q, min(right) from told group by q order by min(rowid)").fetchall(); out = s.d + "/reader-exp.npz"
         if len(rows) < 100:                          # too little to fit a reader on: the reader of the school is used
             if os.path.exists(out): os.remove(out)
