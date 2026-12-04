@@ -1,0 +1,253 @@
+The measure (kb/mark.py), the exam with the table of losses (kb/exam.py), experience fed again. 2026-12-04.
+
+== 1. the unseen exams 13, 15, 16, 17 (kb/exam.py; every answer: results/kb-exam-answers.tsv)
+kb/questions13.tsv: right 119/170; said as a fact 98, wrong of them 8; weak keys 1
+  where the 51 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             1   (0 / 1; the reader had it: 0)
+    name in part        8   (3 / 5; the reader had it: 3)
+    no bond            22   (3 / 19; the reader had it: 10)
+    thing cut           3   (0 / 3; the reader had it: 2)
+    thing not tried     3   (1 / 2; the reader had it: 2)
+    other concept       1   (0 / 1; the reader had it: 0)
+    under the floor    13   (1 / 12; the reader had it: 9)
+kb/questions15.tsv: right 51/98; said as a fact 35, wrong of them 6; weak keys 1
+  where the 47 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond            18   (2 / 16; the reader had it: 8)
+    thing cut           1   (0 / 1; the reader had it: 1)
+    thing not tried     1   (1 / 0; the reader had it: 0)
+    no word            16   (3 / 13; the reader had it: 5)
+    other concept       1   (0 / 1; the reader had it: 1)
+    other thing         1   (0 / 1; the reader had it: 0)
+    under the floor     9   (0 / 9; the reader had it: 6)
+kb/questions16.tsv: right 72/89; said as a fact 59, wrong of them 3; weak keys 0
+  where the 17 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             1   (0 / 1; the reader had it: 0)
+    name in part        2   (0 / 2; the reader had it: 1)
+    no bond             7   (2 / 5; the reader had it: 4)
+    thing cut           2   (0 / 2; the reader had it: 2)
+    thing not tried     1   (0 / 1; the reader had it: 1)
+    bond weak           1   (0 / 1; the reader had it: 1)
+    under the floor     3   (1 / 2; the reader had it: 3)
+kb/questions17.tsv: right 79/104; said as a fact 68, wrong of them 5; weak keys 0
+  where the 25 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             3   (3 / 0; the reader had it: 0)
+    name in part        1   (0 / 1; the reader had it: 1)
+    no bond             8   (1 / 7; the reader had it: 5)
+    thing cut           2   (0 / 2; the reader had it: 1)
+    bond weak           2   (0 / 2; the reader had it: 0)
+    under the floor     9   (1 / 8; the reader had it: 8)
+all: right 321/461; said as a fact 260, wrong of them 22; weak keys 2
+  where the 140 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             5   (3 / 2; the reader had it: 0)
+    name in part       11   (3 / 8; the reader had it: 5)
+    no bond            55   (8 / 47; the reader had it: 27)
+    thing cut           8   (0 / 8; the reader had it: 6)
+    thing not tried     5   (2 / 3; the reader had it: 3)
+    bond weak           3   (0 / 3; the reader had it: 1)
+    no word            16   (3 / 13; the reader had it: 5)
+    other concept       2   (0 / 2; the reader had it: 1)
+    other thing         1   (0 / 1; the reader had it: 0)
+    under the floor    34   (3 / 31; the reader had it: 26)
+
+== 2. the notebooks 2-4 (the lessons experience learned from)
+kb/lessons2.tsv: right 110/142; said as a fact 89, wrong of them 1; weak keys 1
+  where the 32 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond            13   (1 / 12; the reader had it: 6)
+    thing cut           3   (0 / 3; the reader had it: 2)
+    thing not tried     4   (0 / 4; the reader had it: 2)
+    bond weak           2   (0 / 2; the reader had it: 2)
+    other concept       1   (0 / 1; the reader had it: 0)
+    under the floor     9   (0 / 9; the reader had it: 7)
+kb/lessons3.tsv: right 110/148; said as a fact 88, wrong of them 4; weak keys 1
+  where the 38 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             2   (0 / 2; the reader had it: 0)
+    name in part        4   (0 / 4; the reader had it: 2)
+    no bond            12   (1 / 11; the reader had it: 2)
+    thing cut           3   (1 / 2; the reader had it: 2)
+    thing not tried     3   (0 / 3; the reader had it: 1)
+    bond weak           2   (0 / 2; the reader had it: 0)
+    other thing         2   (1 / 1; the reader had it: 0)
+    under the floor    10   (1 / 9; the reader had it: 5)
+kb/lessons4.tsv: right 114/164; said as a fact 93, wrong of them 7; weak keys 2
+  where the 50 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             1   (0 / 1; the reader had it: 0)
+    name in part        7   (2 / 5; the reader had it: 1)
+    no bond            18   (2 / 16; the reader had it: 8)
+    thing cut           5   (1 / 4; the reader had it: 3)
+    thing not tried     4   (1 / 3; the reader had it: 2)
+    bond weak           1   (0 / 1; the reader had it: 0)
+    other concept       2   (1 / 1; the reader had it: 1)
+    other thing         1   (0 / 1; the reader had it: 0)
+    under the floor    11   (0 / 11; the reader had it: 2)
+all: right 334/454; said as a fact 270, wrong of them 12; weak keys 4
+  where the 120 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             3   (0 / 3; the reader had it: 0)
+    name in part       11   (2 / 9; the reader had it: 3)
+    no bond            43   (4 / 39; the reader had it: 16)
+    thing cut          11   (2 / 9; the reader had it: 7)
+    thing not tried    11   (1 / 10; the reader had it: 5)
+    bond weak           5   (0 / 5; the reader had it: 2)
+    other concept       3   (1 / 2; the reader had it: 1)
+    other thing         3   (1 / 2; the reader had it: 0)
+    under the floor    30   (1 / 29; the reader had it: 14)
+
+== 3. the old sets (lessons 1, exams 1-3, 5-12)
+kb/lessons.tsv: right 179/223; said as a fact 148, wrong of them 7; weak keys 1
+  where the 44 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name            11   (1 / 10; the reader had it: 6)
+    name in part        2   (1 / 1; the reader had it: 1)
+    no bond            23   (4 / 19; the reader had it: 14)
+    thing cut           2   (0 / 2; the reader had it: 0)
+    bond weak           2   (1 / 1; the reader had it: 0)
+    other concept       1   (0 / 1; the reader had it: 1)
+    under the floor     3   (0 / 3; the reader had it: 2)
+kb/questions.tsv: right 51/70; said as a fact 36, wrong of them 2; weak keys 1
+  where the 19 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             7   (0 / 7; the reader had it: 5)
+    no bond            10   (1 / 9; the reader had it: 8)
+    thing cut           1   (0 / 1; the reader had it: 1)
+    said wrong          1   (1 / 0; the reader had it: 0)
+kb/questions2.tsv: right 29/32; said as a fact 24, wrong of them 1; weak keys 1
+  where the 3 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             3   (1 / 2; the reader had it: 3)
+kb/questions3.tsv: right 27/32; said as a fact 23, wrong of them 1; weak keys 0
+  where the 5 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             1   (0 / 1; the reader had it: 1)
+    no bond             3   (0 / 3; the reader had it: 2)
+    bond weak           1   (1 / 0; the reader had it: 0)
+kb/questions5.tsv: right 32/39; said as a fact 22, wrong of them 0; weak keys 2
+  where the 7 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             4   (0 / 4; the reader had it: 3)
+    no bond             3   (0 / 3; the reader had it: 1)
+kb/questions6.tsv: right 23/26; said as a fact 26, wrong of them 3; weak keys 0
+  where the 3 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond             1   (1 / 0; the reader had it: 1)
+    thing cut           1   (1 / 0; the reader had it: 0)
+    other thing         1   (1 / 0; the reader had it: 0)
+kb/questions7.tsv: right 17/24; said as a fact 22, wrong of them 6; weak keys 0
+  where the 7 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond             5   (4 / 1; the reader had it: 1)
+    thing not tried     1   (1 / 0; the reader had it: 0)
+    other thing         1   (1 / 0; the reader had it: 0)
+kb/questions8.tsv: right 22/26; said as a fact 25, wrong of them 3; weak keys 0
+  where the 4 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no word             1   (1 / 0; the reader had it: 0)
+    other thing         3   (2 / 1; the reader had it: 0)
+kb/questions9.tsv: right 24/26; said as a fact 25, wrong of them 2; weak keys 0
+  where the 2 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond             2   (2 / 0; the reader had it: 0)
+kb/questions10.tsv: right 22/26; said as a fact 25, wrong of them 3; weak keys 0
+  where the 4 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             1   (0 / 1; the reader had it: 0)
+    no bond             2   (2 / 0; the reader had it: 1)
+    no word             1   (1 / 0; the reader had it: 1)
+kb/questions11.tsv: right 41/50; said as a fact 37, wrong of them 3; weak keys 0
+  where the 9 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond             8   (3 / 5; the reader had it: 3)
+    thing cut           1   (0 / 1; the reader had it: 1)
+kb/questions12.tsv: right 55/76; said as a fact 38, wrong of them 3; weak keys 0
+  where the 21 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name             1   (0 / 1; the reader had it: 1)
+    name in part        1   (0 / 1; the reader had it: 0)
+    no bond             8   (2 / 6; the reader had it: 2)
+    thing cut           2   (0 / 2; the reader had it: 1)
+    thing not tried     2   (1 / 1; the reader had it: 0)
+    bond weak           1   (0 / 1; the reader had it: 1)
+    no word             1   (0 / 1; the reader had it: 0)
+    other concept       1   (0 / 1; the reader had it: 0)
+    under the floor     4   (0 / 4; the reader had it: 3)
+all: right 522/650; said as a fact 451, wrong of them 34; weak keys 5
+  where the 128 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no name            28   (2 / 26; the reader had it: 19)
+    name in part        3   (1 / 2; the reader had it: 1)
+    no bond            65   (19 / 46; the reader had it: 33)
+    thing cut           7   (1 / 6; the reader had it: 3)
+    thing not tried     3   (2 / 1; the reader had it: 0)
+    bond weak           4   (2 / 2; the reader had it: 1)
+    no word             3   (2 / 1; the reader had it: 1)
+    other concept       2   (0 / 2; the reader had it: 1)
+    other thing         5   (4 / 1; the reader had it: 0)
+    under the floor     7   (0 / 7; the reader had it: 5)
+    said wrong          1   (1 / 0; the reader had it: 0)
+
+== 4. what the measure alone changed: the same saved answers of the unseen exams
+the old measure (a substring; a number by its leading digits), the old keys:        right 312, facts 256, wrong facts 28
+the new measure, the number keys rewritten as full numbers and ranges (102 keys):   right 313, facts 257, wrong facts 27
+  wrong -> right: «Абсент» Деґа, «Володар мух» Ґолдінгу, «Нейромант» Вільям Ґібсон;  right -> wrong: the area of Norway "385", of Greece "131"
++ 22 keys got another spelling of the same name (Полянський, Вербінскі, Адам, Аронофскі, Текерей ...):   right 321, facts 257, wrong facts 21
++ experience fed again by the new measure:                                           right 321, facts 260, wrong facts 22
+the notebooks 2-4, by the keys of today: before the feeding right 332, facts 255, wrong facts 20; after: right 334, facts 270, wrong facts 12
+
+== 5. experience by the old measure: bonds made certain by a chance match (8 bonds, 35 lines)
+Польща --площа--> 312 6853; Німеччина --площа--> 357; Одеса --населення--> 01.01; Дніпро --населення--> 19.01;
+Австралія --площа--> 7; Чернівці --густота населення--> 1742 (asked: the population); Вінниця --населення--> 337,2
+after the feeding by the new measure: 326 lines for a bond, 0 of them not right by a key of their notebook; a verdict against weighs 0.930 (19 of 265)
+
+== 6. the feeding
+== retract lessons
+stage exp:lessons taken back: 66 lines about shared links, 33 about bonds, 40 told questions; the bonds of 24 things computed anew
+== feed lessons
+  time 1: right 177/223, lines written 341 [192 s]
+  time 2: right 177/223, lines written 6 [241 s]
+  time 3: right 177/223, lines written 0 [268 s]
+  the reader: fitted again on 223 told questions; saved data/kb/reader-exp.npz; sure from confidence 0.9
+== feed lessons2
+  time 1: right 100/142, lines written 278 [124 s]
+  time 2: right 105/142, lines written 11 [162 s]
+  time 3: right 105/142, lines written 0 [179 s]
+  the reader: fitted again on 365 told questions; saved data/kb/reader-exp.npz; sure from confidence 0.9
+== feed lessons3
+  time 1: right 104/148, lines written 263 [160 s]
+  time 2: right 110/148, lines written 15 [211 s]
+  time 3: right 110/148, lines written 0 [229 s]
+  the reader: fitted again on 513 told questions; saved data/kb/reader-exp.npz; sure from confidence 0.8
+== feed lessons4
+  time 1: right 111/164, lines written 310 [139 s]
+  time 2: right 113/164, lines written 3 [172 s]
+  time 3: right 113/164, lines written 2 [252 s]
+  time 4: right 114/164, lines written 0 [379 s]
+  the reader: fitted again on 677 told questions; saved data/kb/reader-exp.npz; sure from confidence 0.9
+== stages
+exp:lessons: 114 lines about 8 ask links (114 for, 0 against)
+exp:lessons: 125 lines about 27 word links (124 for, 1 against)
+exp:lessons2: 89 lines about 13 ask links (89 for, 0 against)
+exp:lessons2: 121 lines about 50 word links (115 for, 6 against)
+exp:lessons3: 81 lines about 9 ask links (81 for, 0 against)
+exp:lessons3: 121 lines about 44 word links (111 for, 10 against)
+exp:lessons4: 92 lines about 10 ask links (92 for, 0 against)
+exp:lessons4: 133 lines about 39 word links (118 for, 15 against)
+exp:lessons: 108 lines about bonds (107 for, 1 against)
+exp:lessons2: 79 lines about bonds (74 for, 5 against)
+exp:lessons3: 76 lines about bonds (68 for, 8 against)
+exp:lessons4: 90 lines about bonds (77 for, 13 against)
+exp:lessons: 223 questions told with their right answers
+exp:lessons2: 142 questions told with their right answers
+exp:lessons3: 148 questions told with their right answers
+exp:lessons4: 164 questions told with their right answers
+experience (origin experience): certain, against 0.930, 19 of 265; declared: the teacher's verdict on an answer of the model
+
+== 7. the belief after the correction of layer 2 (graph.py check)
+  round 1: 22 pairs of witnesses, 2 false values, the largest move of a share 0.8250  [11 s]
+  round 2: 22 pairs of witnesses, 2 false values, the largest move of a share 0.0000  [12 s]
+the check on the other half: the things where a card and two more witnesses speak; the card is hidden  [4 s]
+  one layer, all independent: 56524 values; right 0.9921, the beliefs promised 0.9974; the logarithmic score 0.0542 (less is better)
+      believed 0.0 - 0.1:       2 values, right 1.000, promised 0.025
+      believed 0.2 - 0.3:       1 values, right 1.000, promised 0.265
+      believed 0.5 - 0.6:      16 values, right 0.688, promised 0.541
+      believed 0.6 - 0.7:      26 values, right 0.731, promised 0.668
+      believed 0.7 - 0.8:     237 values, right 0.764, promised 0.754
+      believed 0.8 - 0.9:     123 values, right 0.935, promised 0.886
+      believed 0.9 - 1.0:   56119 values, right 0.993, promised 0.999
+  two layers, the extractors of an origin independent: 56524 values; right 0.9922, the beliefs promised 0.9938; the logarithmic score 0.0424 (less is better)
+      believed 0.3 - 0.4:       1 values, right 1.000, promised 0.398
+      believed 0.4 - 0.5:       1 values, right 0.000, promised 0.498
+      believed 0.5 - 0.6:      29 values, right 0.862, promised 0.545
+      believed 0.6 - 0.7:       5 values, right 0.800, promised 0.660
+      believed 0.7 - 0.8:       1 values, right 1.000, promised 0.796
+      believed 0.8 - 0.9:     124 values, right 0.645, promised 0.858
+      believed 0.9 - 1.0:   56363 values, right 0.993, promised 0.994
+  two layers, the measured copies: 56524 values; right 0.9918, the beliefs promised 0.9923; the logarithmic score 0.0421 (less is better)
+      believed 0.3 - 0.4:       1 values, right 1.000, promised 0.400
+      believed 0.7 - 0.8:      16 values, right 0.125, promised 0.783
+      believed 0.8 - 0.9:     203 values, right 0.690, promised 0.864
+      believed 0.9 - 1.0:   56304 values, right 0.993, promised 0.993

@@ -138,7 +138,7 @@ class KB:
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
         if not hasattr(s, "_names"):
             f = s.d + "/links/names.sqlite"; s._names = sqlite3.connect(f) if os.path.exists(f) else None
-        s._one = False; s._lit = None; s._cands = None
+        s._one = False; s._lit = None; s._cands = None; s._name = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
         if s._names is None: return s._wide[:3]
         ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None; near = {}; A = s.assoc(q)
         for n in range(min(4, len(ws)), 0, -1):                                    # a name written as a name: a capital letter past the first word; the longest wins
@@ -154,7 +154,7 @@ class KB:
         if not best: return s._wide[:3]
         # The layer of context: of the things that carry the name, the one that the other words of the question point at.
         # A thing with a namesake has the bonds "це" (kb/graph.py): the words of its own definition and title, each with its witnesses.
-        tot, rows = best; rows = [(a, k) for a, k in rows if k / tot >= 0.05]; lit = {}; g = s.graph()
+        tot, rows = best; every = rows; rows = [(a, k) for a, k in rows if k / tot >= 0.05]; lit = {}; g = s.graph(); s._name = (span, every, rows)
         if g is not None and len(rows) > 1:
             ctx = set(stems(q)) - set(stems(span))
             for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = 'це'", (a,)) if key in ctx)
@@ -345,7 +345,8 @@ class KB:
             for f, words in cw.items():
                 for t in qst:
                     if t in words: top[(t, shp[f])] = max(top.get((t, shp[f]), 0.0), words[t])
-        for rank, a in enumerate(cands or s._wide[:1 if live and getattr(s, "_one", False) else 3]):
+        s._tried = list(cands or s._wide[:1 if live and getattr(s, "_one", False) else 3])     # the things whose bonds are tried as the answer
+        for rank, a in enumerate(s._tried):
             rest = [t for t in qst if t not in tstems[a]]
             if not rest: continue
             known_ = 0.5 + 0.5 * math.log(2 + npass[a]) / big      # of namesakes, the long article is the known one

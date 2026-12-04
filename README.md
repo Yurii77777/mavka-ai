@@ -232,6 +232,7 @@ python3 -I kb/build.py data/kb && build/sa data/kb/tok.u16 data/kb/sa.u32 4
 python3 -I kb/kb.py "Коли народився Іван Франко?"
 python3 -I kb/eval.py data/tok.json data/nn-6m.safetensors data/kb/heldout.txt data/kb/tok.u16 data/kb/sa.u32
 python3 -I kb/qa_eval.py data/kb data/tok.json kb/questions2.tsv -v
+python3 -I kb/exam.py data/kb data/tok.json kb/questions13.tsv   # іспит: скільки правих і на якому етапі загублено решту (docs/exam.md)
 python3 -I kb/complete.py data/kb data/tok.json data/nn-6m.safetensors "Тарас Шевченко народився"
 python3 -I kb/wdata.py data/train.txt data/tok.json data/w/w.train.u16      # уроки для письменника
 INIT=data/nn-6m.safetensors python3 -I nn/train.py data/w/w 1800 data/w/writer.safetensors

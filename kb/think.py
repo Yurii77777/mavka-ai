@@ -8,6 +8,7 @@
 import sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import stems, stem, WORD
+import mark
 RANK = {"sure": 2, "doubt": 1, "none": 0}
 PERSON = set(stems("людина письменник письменниця поет поетеса автор авторка режисер вчений композитор художник винахідник президент"))
 UP = ("область", "район", "регіон", "країна", "розташування", "штат", "провінція", "земля", "адміністративна одиниця")       # fields that lead from a place to the larger place
@@ -101,9 +102,9 @@ if __name__ == "__main__":
             t = T.think(a); print(f"? {a}\n  " + (show(t) if t else "це питання про один факт, не про зв'язок")); continue
         qs = [l.rstrip("\n").split("\t") for l in open(a, encoding="utf-8") if l.strip()]; n = {"sure": [0, 0], "doubt": [0, 0], "none": [0, 0]}; lines = []; plain = 0
         for q, g in qs:
-            t = T.think(q) or {"reply": "", "key": "", "steps": [], "level": "none"}; ok = bool(t["key"]) and any(x.strip().lower() in t["key"].lower() for x in g.split("|"))
+            t = T.think(q) or {"reply": "", "key": "", "steps": [], "level": "none"}; ok = mark.right(t["key"], g)
             n[t["level"]][0] += 1; n[t["level"]][1] += ok; lines.append(f"  {'+' if ok else '-'}{t['level'][0]} {q} -> " + (show(t) if t["steps"] else "не розібрала питання"))
-            r = kb.answer(q); plain += bool(r) and r["level"] != "none" and any(x.strip().lower() in r["key"].lower() for x in g.split("|"))
+            r = kb.answer(q); plain += bool(r) and r["level"] != "none" and mark.right(r["key"], g)
         print(f"{a}: {len(qs)} questions that need several facts")
         print(f"  the reader alone (one fact): right {plain}/{len(qs)}")
         print(f"  with links: sure {n['sure'][0]} (right {n['sure'][1]}), in doubt {n['doubt'][0]} (right {n['doubt'][1]}), does not know {n['none'][0]}")

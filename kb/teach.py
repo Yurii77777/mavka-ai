@@ -13,6 +13,7 @@
 import sys, os, re, math, random, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import stems, stem, WORD
+import mark
 JUNK = re.compile(r"\d+px|\.svg|\.jpe?g|\.png|\.gif|https?:|www\.|\{\{|\}\}|\[\[|<", re.I); YEARRE = re.compile(r"\b1\d{3}\b|\b20\d{2}\b")
 SHAPES = ("year", "num", "name", "word")
 def shape(v):                                        # what a value looks like
@@ -187,7 +188,7 @@ if __name__ == "__main__":
     qs = {}
     for l in open(lessons, encoding="utf-8"):
         if not l.strip(): continue
-        q, g = l.rstrip("\n").split("\t"); w = WORD.findall(q.lower())[0]; sh = shape(g.split("|")[0]); qs.setdefault(w, {}); qs[w][sh] = qs[w].get(sh, 0) + 1
+        q, g = l.rstrip("\n").split("\t"); w = WORD.findall(q.lower())[0]; way = g.split("|")[0]; sh = "num" if mark.kind(way) == "range" else shape(way); qs.setdefault(w, {}); qs[w][sh] = qs[w].get(sh, 0) + 1
     c.executescript("drop table if exists field; drop table if exists fieldword; drop table if exists concept; drop table if exists cword; drop table if exists rule;"
                     "drop table if exists wshape; drop table if exists qshape; drop table if exists fact; drop table if exists kindword; drop table if exists kindprior; drop table if exists owner;"
                     "create table kindword(stem text, owner text, lp real); create table kindprior(owner text primary key, lp real); create table owner(concept text, owner text);"

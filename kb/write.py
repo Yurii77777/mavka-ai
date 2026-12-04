@@ -10,6 +10,7 @@ import sys, os, re, time, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, mlx.core as mx, mlx.nn as nn
 from common import stems, stem, WORD
+import mark
 from net import load_net, CTX
 from kb import KB, QSTOP
 from wdata import lesson
@@ -62,7 +63,7 @@ if rest and rest[0] == "--eval":
         t = ([1] + tk.encode(text) + [1])[:CTX + 1]; lp = nn.log_softmax(base(mx.array([t[:-1]])), axis=-1)
         return float(-mx.take_along_axis(lp, mx.array([t[1:]])[..., None], axis=-1).mean().item())
     t0 = time.time(); res = [(q, g, write(q)) for q, g in qs]; dt = (time.time() - t0) / len(qs)
-    strict = lambda r, gold: bool(r) and any(g.strip().lower() in r["key"].lower() or (len(r["key"]) > 2 and r["key"].lower() in g.lower()) for g in gold.split("|"))
+    strict = lambda r, gold: bool(r) and mark.right(r["key"], gold)
     ok = [strict(r, g) for q, g, r in res]; wr = [bool(r and r["written"]) for q, g, r in res]
     full = [o and bool(r) and len(set(kb.qterms(q)) & set(stems(r["text"]))) >= max(1, len(kb.qterms(q)) // 2) for (q, g, r), o in zip(res, ok)]
     print(f"{rest[1]}: {len(qs)} questions, {dt:.1f} s per question")

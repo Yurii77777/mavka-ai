@@ -40,12 +40,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
 from kb import KB
 import graph as G
+import mark
 class Exp:
     def __init__(s, d, tokp):
         G.opened(d).close(); s.kb = KB(d, tokp); s.g = s.kb.graph(); s.g.execute("create table if not exists feel(kind text, a text, b text, sign integer, q text, stage text)")
         s.g.execute("create index if not exists feel_stage on feel(stage)"); s.g.execute("create table if not exists told(q text, right text, stage text)"); s.g.commit(); s.d = d; s.tokp = tokp; s.T = lambda a: s.kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0]
     def keyof(s, b, key): return re.sub(r"\s*\(.*?\)", "", s.T(b)) if b is not None else key
-    def hit(s, key, right): return any(x.strip() and x.strip().lower() in key.lower() for x in right.split("|"))
+    def hit(s, key, right): return mark.right(key, right)        # the one measure of the project (kb/mark.py)
     def link(s, kind, a, b, sign, q, stage):         # a line for a shared link: one question speaks once for a link, or changes its mind
         if a is None or (kind == "ask" and sign < 0): return 0
         had = s.g.execute("select coalesce(sum(sign), 0) from feel where kind = ? and a = ? and b = ? and q = ?", (kind, a, b, q)).fetchone()[0]

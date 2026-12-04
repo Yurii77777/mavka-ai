@@ -4,8 +4,9 @@
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB
+import mark
 kb = KB(sys.argv[1], sys.argv[2]); V = kb.vec(); N = 40
-has = lambda ps, g: any(x.strip().lower() in " ".join(" ".join(kb.sents(p)) for p in ps).lower() for x in g.split("|"))
+has = lambda ps, g: mark.within(" ".join(" ".join(kb.sents(p)) for p in ps), g)
 for f in sys.argv[3:]:
     qs = [l.rstrip("\n").split("\t") for l in open(f, encoding="utf-8") if l.strip()]; r = {k: 0 for k in ("words", "vec", "vec exact", "both", "only vec", "only words")}; tv = tw = 0.0
     for q, g in qs:

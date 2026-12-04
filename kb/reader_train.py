@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import stem
 from kb import KB
+import mark
 os.environ["NOREADER"] = "1"
 d, tokp = sys.argv[1:3]; NQ = next((int(x) for x in sys.argv[3:] if x.isdigit()), 500)
 kb = KB(d, tokp); rnd = random.Random(3); t0 = time.time()
@@ -45,8 +46,8 @@ for kind, lst in qs.items():
     for q, gold in lst:
         r = kb.answer(q, raw=True)
         if not r: miss += 1; continue
-        keys, F, shown = r; gl = [x.strip().lower() for x in gold.split("|")]
-        y = next((i for i, k in enumerate(keys) if k == stem(gold) or any(x in shown[k].lower() or (len(shown[k]) > 2 and shown[k].lower() in x) for x in gl)), None)
+        keys, F, shown = r
+        y = next((i for i, k in enumerate(keys) if k == stem(gold) or mark.right(shown[k], gold)), None)       # the same word in another form (a question cut from the store), or right by the one measure of the project (kb/mark.py)
         if y is None: miss += 1; continue
         rows.append((F, y)); allF.append(F)
     data[kind] = rows; print(f"  {kind}: {len(rows)} questions have the right fact among the candidates, {miss} do not  [{time.time()-t0:.0f}s]", flush=True)

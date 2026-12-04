@@ -1,0 +1,94 @@
+# mark.py - is an answer right? The one measure of the project: the exams, the lessons and experience all ask it here.
+#
+# A question file is typed: "question <tab> key". The key is what the teacher takes for a right answer; several ways of
+# being right are divided by "|". A way is one of three kinds:
+#
+#   a name     Вінчі | Ла-Манш | Сполучен     the answer holds these words, in this order, each beginning as written.
+#                                             A word of the key is written without its ending ("Поланськ" is right for
+#                                             "Поланський" and "Поланського"), so it must begin a word of the answer:
+#                                             "Лі" is not inside "Галілей", "Рим" is not inside "Крим".
+#   a number   1685 | 8848                    the answer is this very number: 1685 is not 16850 and not 168.
+#   a range    385000..386000                 the answer is a number between the two, the ends count. For what is measured
+#                                             and changes, or is given differently by different books: an area, a population.
+#
+# The letters "ґ" and "г" are one letter here and the apostrophe is not a letter: a name is written both ways in the
+# store ("Деґа", "Дега"), and the measure must not punish the spelling. Nothing else is forgiven.
+# A number in an answer may be written with spaces and a comma ("2 505 000", "603,7") and with a word of size
+# ("1,4 млн", "603 тис"); an answer that is not a number is not right for a number.
+#
+# What the measure does not see, and says so (weak): a name key of one or two letters ("Ма", "Лі") begins many words.
+#
+# usage: python3 kb/mark.py                       checks the measure on the examples below
+#   right(answer, key)    is the answer right?              within(text, key)    does the text hold a right answer? (for the search)
+#        python3 kb/mark.py FILE [FILE ...]       reads the keys of question files: how many of each kind, which are weak, which are broken
+import re, sys
+SIZE = {"тис": 1e3, "тисяч": 1e3, "тисячі": 1e3, "млн": 1e6, "мільйон": 1e6, "мільйона": 1e6, "мільйонів": 1e6, "млрд": 1e9, "мільярд": 1e9, "мільярда": 1e9, "мільярдів": 1e9}
+WORD = re.compile(r"[^\W_]+")
+def plain(t): return re.sub(r"[’'ʼ`]", "", t.lower().replace("ґ", "г"))
+def words(t): return WORD.findall(plain(t))
+def number(t):                                       # the number an answer says, or None
+    m = re.fullmatch(r"\s*(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
+    if not m: return None
+    x = float(re.sub(r"\D", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
+    if m.group(3) is None: return x
+    return x * SIZE[m.group(3).lower()] if m.group(3).lower() in SIZE else None
+def kind(way):                                       # a way of being right -> "number", "range", "name", or None when it is broken
+    w = way.strip()
+    if re.fullmatch(r"\d+", w): return "number"
+    if re.fullmatch(r"\d+\.\.\d+", w): lo, hi = map(int, w.split("..")); return "range" if lo <= hi else None
+    return "name" if words(w) and not re.search(r"\d\s*\.\.|\.\.\s*\d", w) else None
+def held(answer, way):                               # the words of a name key stand in the answer, in order, each beginning a word
+    a = words(answer); k = words(way)
+    return any(all(a[i + j].startswith(x) for j, x in enumerate(k)) for i in range(len(a) - len(k) + 1))
+def right(answer, key):                              # is the answer right by the key?
+    if not answer: return False
+    x = number(answer)
+    for way in key.split("|"):
+        w = way.strip(); kd = kind(w)
+        if kd == "number" and x is not None and x == float(w): return True
+        if kd == "range" and x is not None and float(w.split("..")[0]) <= x <= float(w.split("..")[1]): return True
+        if kd == "name" and held(answer, w): return True
+    return False
+def within(text, key):                              # does a text (a sentence, a passage) hold a right answer? a lenient measure: for the search, not for the answer
+    nums = [number(m) for m in re.findall(r"\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s(?:тис|млн|млрд)\b)?", text)]
+    for way in key.split("|"):
+        w = way.strip(); kd = kind(w)
+        if kd == "name" and held(text, w): return True
+        if kd == "number" and float(w) in nums: return True
+        if kd == "range" and any(x is not None and float(w.split("..")[0]) <= x <= float(w.split("..")[1]) for x in nums): return True
+    return False
+def weak(key):                                       # a key that chance satisfies too easily: every way of it a name of one or two letters
+    ways = [w.strip() for w in key.split("|")]
+    return all(kind(w) == "name" and len("".join(words(w))) <= 2 for w in ways)
+def read(path):                                      # a question file -> [(question, key)]; a line that breaks the template stops the reading
+    out = []
+    for n, l in enumerate(open(path, encoding="utf-8"), 1):
+        if not l.strip(): continue
+        p = l.rstrip("\n").split("\t")
+        if len(p) != 2 or not p[0].strip() or not p[1].strip(): sys.exit(f"{path}, line {n}: two columns are needed (question, key)\n  {l.rstrip()}")
+        bad = [w for w in p[1].split("|") if kind(w) is None]
+        if bad: sys.exit(f"{path}, line {n}: the key has a way that is neither a name, a number nor a range: «{bad[0]}»\n  {l.rstrip()}")
+        out.append((p[0], p[1]))
+    return out
+def check():
+    assert right("Роман Поланський", "Поланськ") and right("Поланського", "Поланськ") and not right("Крим", "Рим") and not right("Галілей", "Лі") and right("Лі Бьон Чхоль", "Лі")
+    assert right("Едґар Деґа", "Дега") and right("Дега", "Деґа") and right("Ім'я троянди", "Імя") and right("Ла-Манш", "Ла-Манш|Манш") and right("протока Ла-Манш", "Манш")
+    assert right("Сполучені Штати Америки", "США|Сполучен") and not right("Америка", "США|Сполучен") and right("Воля-Окшейська", "Воля-Окшейськ") and not right("Окшейська Воля", "Воля-Окшейськ")
+    assert right("1685", "1685") and not right("16850", "1685") and not right("168", "1685") and right("8 849", "8848|8849") and not right("у 1685 році", "1685")
+    assert right("385 207", "384000..386000") and not right("385", "384000..386000") and right("385,2 тис", "384000..386000") and right("1,4 млн", "1300000..1500000")
+    assert not right("млн", "1300000..1500000") and not right("01.01", "260000..272000") and right("2 505 000", "2500000..2520000") and not right("17 160", "66000..69000")
+    assert number("1 897 491") == 1897491 and number("603,7") == 603.7 and number("Київ") is None and number("12 345 грн") is None and number("") is None
+    assert kind("5..3") is None and kind("..") is None and kind("3..5") == "range" and kind("12") == "number" and kind("Київ") == "name" and kind(" ") is None
+    assert within("Площа Норвегії становить 385 207 км², населення 5,4 млн осіб.", "384000..386000") and within("народився 1685 року в Айзенаху", "1685") and not within("у 16850 випадках", "1685")
+    assert within("фільм зняв Роман Поланський", "Поланськ") and not within("півострів Крим", "Рим") and within("близько 1,4 млн мешканців", "1300000..1500000")
+    assert weak("Ма") and weak("Лі|Ма") and not weak("Еко") and not weak("7") and not weak("Ма|Джек")
+    print("mark: the measure holds")
+if __name__ == "__main__":
+    if len(sys.argv) < 2: check()
+    for f in sys.argv[1:]:
+        qs = read(f); n = {}
+        for q, k in qs:
+            for w in k.split("|"): n[kind(w)] = n.get(kind(w), 0) + 1
+        print(f"{f}: {len(qs)} questions; ways of being right: " + ", ".join(f"{v} {k}s" for k, v in sorted(n.items())) + f"; weak keys: {sum(weak(k) for _, k in qs)}")
+        for q, k in qs:
+            if weak(k): print(f"    weak: {q}  [{k}]")
