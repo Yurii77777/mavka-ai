@@ -122,10 +122,11 @@ class Exp:
         print(f"  the score of the path: {p['v']:.2f} (the graph answers from 0.80)")
         print(f"  the bond: believed at {b[4]:.3f}, {'a fact' if b[2] else 'a doubt'}; who said what about «{f}» of this thing:")
         for _, vals in G.explain(s.g, p["thing"], f):
-            for o2, key, bel, ws in vals:
+            for o2, key, bel, ws, orgs in vals:
                 print(f"      {s.keyof(G.thing(o2), key)}: {bel:.3f}")
+                for org, a, c, mine in orgs: print(f"          the origin «{org}» says it with {c:.3f}, and is right in {a:.4f} of what it says")
                 for who, origin, r, sign, stage, mine in ws:
-                    how_ = "certain" if r is not None and r >= 1.0 else "not checked, weighs nothing" if r is None else f"right in {r:.3f}" + (f", {mine:.2f} of it its own word" if mine < 0.9995 else "")
+                    reads = any(o_ == origin for o_, *_ in orgs); how_ = ("reads exactly" if reads else "certain") if r is not None and r >= 1.0 else "not checked, weighs nothing" if r is None else f"{'reads right' if reads else 'right'} in {r:.3f}" + (f", {mine:.2f} of it its own word" if mine < 0.9995 else "")
                     told_ = ""
                     if who == "text:read":
                         from read import how

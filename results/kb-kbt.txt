@@ -1,0 +1,121 @@
+Two layers (Knowledge-Based Trust, Dong et al., PVLDB 2015): what an origin says, and whether it is right. 2026-12-04.
+
+== 1. the origins and who copies whom (graph.py depend)
+  the origins: a card is right in 0.9974 of what it says, the text of an article in 0.9974
+  round 1: 22 pairs of witnesses, 2 false values, the largest move of a share 0.8250  [14 s]
+  round 2: 22 pairs of witnesses, 2 false values, the largest move of a share 0.0000  [16 s]
+measured in 2 rounds (the last one moved a share by 0.0000); false values to choose from: 2
+  the prior that a pair of one origin is dependent: 0.329; a pair never seen together copies 0.082
+  the prior that a pair of two origins is dependent: 0.333; a pair never seen together copies 0.083
+  lead:(1) ~ text:read: seen together 111544 times; lead:(1) copies 0.000 of its words from text:read, text:read copies 0.825 from lead:(1)
+  text:read ~ text:rule: seen together 241151 times; text:read copies 0.000 of its words from text:rule, text:rule copies 0.675 from text:read
+  lead:(1) by a template ~ text:read: seen together 1171 times; lead:(1) by a template copies 0.133 of its words from text:read, text:read copies 0.601 from lead:(1) by a template
+  lead:(2) by a template ~ text:read: seen together 2 times; lead:(2) by a template copies 0.238 of its words from text:read, text:read copies 0.135 from lead:(2) by a template
+  lead:(2) ~ text:read: seen together 53844 times; lead:(2) copies 0.000 of its words from text:read, text:read copies 0.189 from lead:(2)
+  lead:(2) ~ text:rule: seen together 7017 times; lead:(2) copies 0.000 of its words from text:rule, text:rule copies 0.091 from lead:(2)
+  lead:{{дн2}} ~ text:rule: seen together 17 times; lead:{{дн2}} copies 0.018 of its words from text:rule, text:rule copies 0.021 from lead:{{дн2}}
+graph: 3638961 bonds, 2892262 of them facts (believed at 0.95 or more) [32 s]
+
+== 2. the check: the card is hidden where a card and two more witnesses speak (graph.py check)
+the check on the other half: the things where a card and two more witnesses speak; the card is hidden  [4 s]
+  one layer, all independent: 56524 values; right 0.9921, the beliefs promised 0.9974; the logarithmic score 0.0542 (less is better)
+      believed 0.8 - 0.9:     123 values, right 0.935, promised 0.886
+      believed 0.9 - 1.0:   56119 values, right 0.993, promised 0.999
+  two layers, the extractors of an origin independent: 56524 values; right 0.9922, the beliefs promised 0.9935; the logarithmic score 0.0422 (less is better)
+      believed 0.8 - 0.9:     124 values, right 0.645, promised 0.856
+      believed 0.9 - 1.0:   56363 values, right 0.993, promised 0.994
+  two layers, the measured copies: 56524 values; right 0.9918, the beliefs promised 0.9920; the logarithmic score 0.0420 (less is better)
+      believed 0.8 - 0.9:     238 values, right 0.723, promised 0.868
+      believed 0.9 - 1.0:   56267 values, right 0.993, promised 0.993
+
+
+== 3. the extractors: precision and recall against the cards (graph.py extractors measure)
+the origin «body» is right in 0.9974 of what it says (measured: a card and a typed template of the first sentence agree in 29905 of 30063; the misses are shared equally by the two origins)
+the origin «card» is right in 0.9974 of what it says (measured: a card and a typed template of the first sentence agree in 29905 of 30063; the misses are shared equally by the two origins)
+extractor, concept: precision = right of said (against the card); recall = right of the card values its origin gives
+  автор, text:read: precision 0.822 (3046 of 3705); recall 1.000 (3046 of 3046)
+  автор, experience: precision 1.000 (60 of 60); recall 1.000 (60 of 60)
+  адміністративний центр, text:read: precision 0.937 (625 of 667); recall 1.000 (625 of 625)
+  басейн, text:read: precision 0.930 (3531 of 3796); recall 1.000 (3531 of 3531)
+  батько, text:read: precision 0.912 (340 of 373); recall 1.000 (340 of 340)
+  валюта, text:read: precision 0.935 (916 of 980); recall 1.000 (916 of 916)
+  видавництво, text:read: precision 0.745 (492 of 660); recall 1.000 (492 of 492)
+  виконавець, text:read: precision 0.867 (7966 of 9184); recall 1.000 (7966 of 7966)
+  власник, text:read: precision 0.968 (1610 of 1663); recall 1.000 (1610 of 1610)
+  відкривач, text:read: precision 0.923 (579 of 627); recall 1.000 (579 of 579)
+  гирло, text:read: precision 0.902 (4516 of 5008); recall 1.000 (4516 of 4516)
+  глибина, text:read: precision 0.922 (461 of 500); recall 1.000 (461 of 461)
+  громадянство, text:read: precision 0.969 (311 of 321); recall 1.000 (311 of 311)
+  дата виходу, text:read: precision 0.951 (12224 of 12848); recall 1.000 (12224 of 12224)
+  дата відкриття, text:read: precision 0.957 (16524 of 17265); recall 1.000 (16524 of 16524)
+  дата народження, text:read: precision 0.960 (105165 of 109504); recall 0.875 (105165 of 120156)
+  дата народження, lead:(1): precision 0.991 (74591 of 75256); recall 0.621 (74591 of 120156)
+  дата народження, lead:{{дн}}: precision 0.996 (17924 of 17998); recall 0.149 (17924 of 120156)
+  дата народження, lead:{{дата народження}}: precision 0.989 (2011 of 2034); recall 0.017 (2011 of 120156)
+  дата народження, lead:(1) by a template: precision 0.003 (5 of 1432); recall 0.000 (5 of 120156)
+  дата народження, lead:{{дн2}}: precision 1.000 (136 of 136); recall 0.001 (136 of 120156)
+  дата смерті, text:read: precision 0.920 (41234 of 44822); recall 0.800 (41234 of 51531)
+  дата смерті, lead:(2): precision 0.994 (27173 of 27325); recall 0.527 (27173 of 51531)
+  дата смерті, lead:{{дс}}: precision 0.994 (9101 of 9159); recall 0.177 (9101 of 51531)
+  дата смерті, lead:{{дата смерті}}: precision 0.996 (711 of 714); recall 0.014 (711 of 51531)
+  династія, text:read: precision 0.906 (473 of 522); recall 1.000 (473 of 473)
+  довжина, text:read: precision 0.904 (7787 of 8617); recall 1.000 (7787 of 7787)
+  дружина, text:read: precision 0.844 (38 of 45); recall 1.000 (38 of 38)
+  звання, text:read: precision 0.926 (213 of 230); recall 1.000 (213 of 213)
+  країна, text:read: precision 0.965 (77661 of 80443); recall 1.000 (77661 of 77661)
+  кінокомпанія, text:read: precision 0.948 (145 of 153); recall 1.000 (145 of 145)
+  лейбл, text:read: precision 0.895 (2031 of 2270); recall 1.000 (2031 of 2031)
+  мати, text:read: precision 0.860 (190 of 221); recall 1.000 (190 of 190)
+  місце народження, text:read: precision 0.918 (36141 of 39382); recall 1.000 (36141 of 36141)
+  місце смерті, text:read: precision 0.858 (11534 of 13448); recall 1.000 (11534 of 11534)
+  наступник, text:read: precision 0.915 (313 of 342); recall 1.000 (313 of 313)
+  національність, text:read: precision 0.062 (11 of 176); recall 1.000 (11 of 11)
+  область, text:read: precision 0.967 (43263 of 44725); recall 1.000 (43263 of 43263)
+  партія, text:read: precision 0.965 (555 of 575); recall 1.000 (555 of 555)
+  перша згадка, text:read: precision 0.920 (723 of 786); recall 1.000 (723 of 723)
+  площа, text:read: precision 0.945 (44633 of 47211); recall 1.000 (44633 of 44633)
+  прізвисько, text:read: precision 0.931 (108 of 116); recall 1.000 (108 of 108)
+  район, text:read: precision 0.942 (78696 of 83562); recall 1.000 (78696 of 78696)
+  регіон, text:read: precision 0.887 (46994 of 52984); recall 1.000 (46994 of 46994)
+  режисер, text:read: precision 0.873 (13109 of 15024); recall 1.000 (13109 of 13109)
+  режисер, experience: precision 1.000 (44 of 44); recall 1.000 (44 of 44)
+  рід діяльності, text:read: precision 0.808 (581 of 719); recall 1.000 (581 of 581)
+  рік заснування, text:read: precision 0.926 (9592 of 10362); recall 1.000 (9592 of 9592)
+  стадіон, text:read: precision 0.877 (536 of 611); recall 1.000 (536 of 536)
+  столиця, experience: precision 1.000 (35 of 35); recall 1.000 (35 of 35)
+  сузір'я, text:read: precision 0.945 (2039 of 2157); recall 1.000 (2039 of 2039)
+
+== 4. where a card and a typed template differ: whom the rest of the text sides with
+a card and a typed template both speak: 30063 ; they differ: 158
+the text is silent 126, sides with the card 18, sides with the template 12, says a third year 2; the years differ by 1: 38, by more: 120
+
+== 5. the questions (right of all; said as a fact, wrong of them)
+== іспит 16
+kb/questions16.tsv: правильних 72/89, каже як факт 58, з них хибно 3
+== іспит 17
+kb/questions17.tsv: правильних 72/104, каже як факт 69, з них хибно 10
+== іспит 13
+kb/questions13.tsv: правильних 118/170, каже як факт 95, з них хибно 9
+== іспит 15
+kb/questions15.tsv: правильних 50/98, каже як факт 34, з них хибно 6
+== усі старі набори
+уроки: правильних 178/223, каже як факт 146, з них хибно 6
+старий іспит: правильних 106/134, каже як факт 80, з них хибно 4
+новий іспит: правильних 32/39, каже як факт 22, з них хибно 0
+іспит 11: правильних 37/50, каже як факт 37, з них хибно 7
+іспит 12 свіжий: правильних 55/76, каже як факт 38, з них хибно 4
+контекст 6-10: правильних 108/128, каже як факт 122, з них хибно 17
+== зошити 2-4
+поріг 0.7 частка 1.2: правильних 331/454, каже як факт 255, з них хибно 23; позичених ланок 232
+
+== 6. the prototypes before the code (scratch scripts; fit on even things, check on odd things, card hidden; log score, less is better)
+set A: a card and two more witnesses, 56,524 values; set B: a card and one more witness or more, 318,573; set C: as B where the text says two values or more, 12,956
+one layer, the measured copies (the model before):              A 0.0438   B 0.1635   C 0.4768
+two layers, text accuracy 0.9947 (all the misses the text's):   A 0.0420   B 0.1615   C 0.4641
+two layers, text accuracy 0.99:                                 A 0.0446
+two layers, text accuracy 0.999:                                A 0.0459
+the precision of an extractor not divided by the accuracies:    A 0.0421   B 0.1585   C 0.4457   (counts the misses of the origin twice; not taken)
++ the vote of silence, recall learned with no card (EM):        A 0.0523   B 0.1707   C 0.5057
++ the vote of silence, recall measured with cards:              A 0.0422   B 0.1637   C 0.4641
++ the vote "the extractor took another value":                  A 0.0420   B 0.1615   C 0.4638
++ both votes:                                                   A 0.0423   B 0.1637   C 0.4642

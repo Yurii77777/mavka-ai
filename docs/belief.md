@@ -68,6 +68,13 @@
 
 До цієї правки було 0,927 проти обіцяних 0,947: школа вірила собі на два пункти більше, ніж заслуговувала.
 
+## Два шари: що каже джерело і чи воно праве
+
+З 2026-12-04 віра рахується у два шари (Knowledge-Based Trust, Google 2015). Опис і заміри: [kbt.md](kbt.md).
+Коротко: свідок — екстрактор, він читає походження (картки, тексти статей, долите джерело).
+Спершу екстрактори одного походження кажуть, що воно стверджує. Потім походження, кожне зі своєю надійністю, кажуть, що є правдою.
+Усе нижче про складання свідків і копіювання діє всередині кожного шару.
+
 ## Хто кого копіює
 
 Два читачі одного речення хиблять однаково. Джерело, що переписує енциклопедію, повторює її помилки. Таких свідків не можна рахувати двічі.
@@ -153,17 +160,21 @@ python3 -I kb/graph.py data/kb data/tok.json pour НАЗВА файл.tsv       
 | Виміряти, хто кого копіює, і перерахувати зв'язки (1 хв) | `depend` |
 | Показати виміряні частки | `copies` |
 | Перевірити чесність віри на другій половині речей | `check` |
+| Виміряти надійність походжень (картки, тексти) | `origins` |
+| Точність і повнота кожного екстрактора за поняттями | `extractors`, `extractors measure`, `extractors "дата смерті"` |
 | Вимкнути чи увімкнути етап | `off read`, `on read` |
 | Переміряти джерело проти карток | `weigh НАЗВА` |
 
 ```
 Йоганн Себастьян Бах
   дата народження
-    1685: 0.996 (a fact)
-        for: lead:{{дн}} (origin body, stage school): right in 0.996, weighs +5.48
-    1750: 0.000 (a doubt)
-        for: text:read (origin body, stage read): right in 0.460, weighs -0.16, 0.18 of it is its own word: counts -0.03
-        for: lead:(1) by a template (origin body, stage school): right in 0.004, weighs -5.47
+    1685: 0.995 (a fact)
+        the origin «body» says it with 1.000, and is right in 0.9974 of what it says
+            for: lead:{{дн}} (origin body, stage school): reads exactly
+    1750: 0.003 (a doubt)
+        the origin «body» says it with 0.000, and is right in 0.9974 of what it says
+            for: text:read (origin body, stage read): reads right in 0.004, weighs -5.44, 0.40 of it is its own word: counts -2.17
+            for: lead:(1) by a template (origin body, stage school): reads right in 0.004, weighs -5.47, 0.87 of it is its own word: counts -4.74
 ```
 
 Шаблон каже 1685. «Дата в дужках поруч із шаблоном» каже 1750, але цей спосіб хибить майже завжди, тож свідчить проти 1750.

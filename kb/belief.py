@@ -52,6 +52,27 @@
 #    Read the share, not P(dependent): a copier of a share next to nothing cannot be told from an independent witness,
 #    and need not be - what it copies weighs next to nothing.
 #
+# 7. Two layers: what a source says, and whether what it says is true: judge(..., source=...).
+#    X. L. Dong et al., "Knowledge-Based Trust: Estimating the Trustworthiness of Web Sources", PVLDB 2015 (the
+#    multi-layer model, equations 5-6 and 22).
+#    A witness is an extractor: it reads an origin (a card, the text of an article, a file of another source). Two things
+#    can go wrong, and they are different things: the extractor read what the origin does not say, or the origin says
+#    what is not so. Three extractors of one text that agree show well what the text says; they show nothing more about
+#    whether the text is right.
+#    Layer 1, the extraction: the extractors of one origin are pooled as in 3-4. What comes out is c, the probability
+#    that the origin says the value (and "none": that it says none of the values read from it).
+#    Layer 2, the truth: an origin is right in a share `a` of what it says. For the hypothesis "the value v is true"
+#    the readings of the origin are as likely as a * c + (1 - a) * (1 - c): the origin says v and is right, or it says
+#    another thing and is wrong (the sum over what the origin says, equation 22, taken exactly). Against the
+#    hypothesis "none of the values" it weighs ln of that over a * none + (1 - a) * (1 - none). The weights of the
+#    origins add; an origin that copies from another counts by its own share, as in 3.
+#    One extractor of precision P reading an origin of accuracy a: the value is believed at a * P + (1 - a) * (1 - P).
+#    An extractor that reads exactly (reliability 1) from an origin of accuracy a: at a. With a = 1 for every origin
+#    the two layers are the one layer of 3-4, to the digit: that was the model before, "the sources are never wrong".
+#    The paper lets a source say several values and sums approximately (equations 23-25); here a source says one
+#    value of a concept, and the sum is exact. The paper also lets an extractor that kept silent vote (its recall,
+#    equations 12-14); that was measured here and brought nothing, see docs/kbt.md.
+#
 # usage: python3 kb/belief.py     checks the mathematics on the examples above
 import math, collections
 CERTAIN = 1.0
@@ -94,11 +115,31 @@ def posterior(score, exclusive=True):                # {value: score} -> {value:
     if not exclusive: return {v: 1.0 / (1.0 + math.exp(-s)) for v, s in score.items()}
     m = max(max(score.values(), default=0.0), 0.0); z = math.exp(-m) + sum(math.exp(s - m) for s in score.values())
     return {v: math.exp(s - m) / z for v, s in score.items()}
-def judge(said, exclusive=True, copied=None):        # all of it: testimonies -> {value: probability}
-    score, sure, denied = pool(said, copied)
+def settle(score, sure, denied, exclusive):          # scores and what is certain -> {value: probability}
     if exclusive and sure: return {v: (1.0 / len(sure) if v in sure else 0.0) for v in score}
     out = posterior({v: s for v, s in score.items() if v not in denied and v not in sure}, exclusive)
     out.update(dict.fromkeys(sure, 1.0)); out.update(dict.fromkeys(denied, 0.0)); return out
+def stated(said, exclusive=True, copied=None):       # layer 1: the testimonies of the extractors of one origin -> {value: P(the origin says it)}
+    return settle(*pool(said, copied), exclusive)
+def trusted(c, none, a):                             # layer 2: an origin right in `a` of what it says says the value with probability c, and none of the values with `none` -> its weight for the value
+    return math.log((a * c + (1.0 - a) * (1.0 - c)) / (a * none + (1.0 - a) * (1.0 - none)))
+def judge(said, exclusive=True, copied=None, source=None):   # all of it: testimonies -> {value: probability}
+    # source: witness -> (its origin, how often the origin is right in what it says). None: one layer, every witness speaks of the truth itself.
+    if source is None: return settle(*pool(said, copied), exclusive)
+    score = {}; by = {}; sure = set(); denied = set(); votes = {}
+    for t in said:
+        score[t[0]] = 0.0
+        if t[1] is not None: by.setdefault(source(t[1]), []).append(t)
+    for (org, a), T in by.items():
+        if a >= 1.0:                                 # an origin that is never wrong: its extractors speak of the truth itself, and a certain one of them is an observation
+            votes[org], su, de = pool(T, copied); sure |= su; denied |= de
+        else:
+            c = stated(T, exclusive, copied); none = max(0.0, 1.0 - sum(c.values()))
+            votes[org] = {v: trusted(x, none if exclusive else 1.0 - x, a) for v, x in c.items()}
+    for org, w in votes.items():
+        for v, x in w.items():                       # an origin that copies another origin of the same value counts by its own share
+            score[v] += x * own(org, [o for o, w2 in votes.items() if w2.get(v, 0.0) > 0.0], copied) if copied and x > 0.0 else x
+    return settle(score, sure - denied, denied, exclusive)
 SHARES = [(i + 0.5) / 20 for i in range(20)]         # the share c a copier copies: summed out over these, a uniform prior
 FALSE = [10.0 ** (i / 4.0) for i in range(1, 25)]    # how many false values there may be to choose from: two ... a million
 def chance(a1, a2, n, c=0.0):                        # what two witnesses say of one thing -> P(the same true value), P(the same false value), P(different values); c: the share witness 1 copies from witness 2
@@ -172,5 +213,23 @@ def check():
     lie = copying(watched({(0.9, 0.9, truth(0)): 10}, 100), 0.5); fact = copying(watched({(0.9, 0.9, truth(1)): 10}, 100), 0.5)
     assert lie[0] > 0.999 and fact[0] < 0.7 and fact[1] + fact[2] < lie[1] + lie[2]                                                       # ten shared false values: a copier for sure; ten shared true values say little
     apart = copying(watched({(0.9, 0.9, None): 10}, 100), 0.5); assert apart[0] < 0.1 and apart[1] + apart[2] < 0.01      # ten different values: nothing is copied
+    # two layers: the extractors say what an origin says, the origin is right or not
+    perfect = lambda w: (w, 1.0)                                                                    # every witness its own origin that is never wrong: the one layer, to the digit
+    for T, cp in ((two, None), (two + [("b", "z", 0.9, 1)], lambda w, w0: 1.0 if w == "y" else 0.0), ([("a", "card", 0.97, 1), ("b", "text", 0.9, 1), ("a", "x", 0.8, -1)], None),
+                  ([("a", "card", 0.99, 1), ("a", "text", 0.99, 1), ("a", "teacher", CERTAIN, -1), ("b", "text", 0.9, 1)], None), ([("a", "card", 0.99, 1), ("b", "teacher", CERTAIN, 1)], None)):
+        for ex in (True, False):
+            j0 = judge(T, ex, cp); j1 = judge(T, ex, cp, perfect); assert all(abs(j0[v] - j1[v]) < 1e-12 for v in j0), (T, j0, j1)
+    text = lambda w: ("text", 0.99) if w in ("read", "rule", "lead") else ("card", 0.98) if w == "card" else (w, 1.0)
+    assert near(judge([("a", "read", 0.9, 1)], source=text)["a"], 0.99 * 0.9 + 0.01 * 0.1)          # one extractor: it read right and the text is right, or neither
+    assert near(judge([("a", "lead", CERTAIN, 1)], source=text)["a"], 0.99)                         # an exact extractor: as right as its origin, never certain
+    c = 81 / 82; assert near(judge([("a", "read", 0.9, 1), ("a", "rule", 0.9, 1)], source=text)["a"], 0.99 * c + 0.01 * (1 - c))    # two extractors of one text agree: surer of what the text says, no surer that the text is right
+    assert judge([("a", "read", 0.999, 1), ("a", "rule", 0.999, 1), ("a", "lead", 0.999, 1)], source=text)["a"] < 0.99                # ... however many of them
+    assert near(judge([("a", "lead", CERTAIN, 1), ("a", "card", CERTAIN, 1)], source=text)["a"], 0.99 * 0.98 / (0.99 * 0.98 + 0.01 * 0.02))   # two origins agree: these do add
+    j = judge([("a", "lead", CERTAIN, 1), ("b", "card", CERTAIN, 1)], source=text); assert near(j["a"] / j["b"], (0.99 / 0.01) / (0.98 / 0.02))  # two origins differ: the more accurate one wins
+    j = judge([("a", "read", 0.97, 1), ("b", "rule", 0.9, 1)], source=text); j0 = judge([("a", "read", 0.97, 1), ("b", "rule", 0.9, 1)])
+    assert j["a"] > j["b"] and near(j["a"], (0.99 * j0["a"] + 0.01 * (1 - j0["a"])) / (0.99 + 0.01 * 2)) and sum(j.values()) < 1  # one text read in two ways: it says one of them, or neither
+    j = judge([("a", "read", 0.9, 1), ("a", "teacher", CERTAIN, -1), ("b", "card", CERTAIN, 1)], source=text); assert j["a"] == 0.0 and near(j["b"], 0.98)   # the teacher is still an observation
+    j = judge([("a", "read", 0.9, 1), ("b", "rule", 0.9, 1)], False, None, text); assert near(j["a"], 0.99 * 0.9 + 0.01 * 0.1) and near(j["b"], j["a"])    # a concept of several values: value by value
+    j = judge([("a", "lead", CERTAIN, 1), ("a", "card", CERTAIN, 1)], True, lambda w, w0: 1.0 if w == "card" else 0.0, text); assert near(j["a"], 0.99)        # an origin that copies another adds nothing
     print("belief: the mathematics holds")
 if __name__ == "__main__": check()
