@@ -13,6 +13,7 @@
 #   lead    - the first sentence of the article says it in a typed template: "{{ДН|27|8|1856}}" (kb/leads.py, named in the textbook)
 #   title   - the title of the article says it in brackets: "Чорна рада (фільм)"
 #   teacher - the teacher said it (a typed file, see kb/teacher.tsv); the teacher's word alone is a fact
+#   experience - the model was told that its answer by this bond was right or wrong (kb/exp.py); it counts after 5 times
 #
 # The layer of context is made of the same bonds. A thing that shares its name with another thing gets the bonds
 # "thing --це--> word": the words by which its own definition and title tell it from its namesakes ("роман", "фільм").
@@ -22,6 +23,7 @@
 #   school        - the facts of the school with their witnesses card, text, link, lead
 #   marks         - the bonds "це" of the things that have a namesake: the words of the title's brackets and of the lead paragraph
 #   teacher:FILE  - what the teacher said in FILE; the file is the truth of its stage: edit the file and teach it again
+#   exp:NAME      - what the model was told about its own answers (kb/exp.py)
 #
 # usage: python3 -I kb/graph.py data/kb data/tok.json build              the stages school and marks, from the store
 #        python3 -I kb/graph.py data/kb data/tok.json teach kb/teacher.tsv the teacher's stage from a typed file
@@ -42,16 +44,23 @@ def opened(d):
         create index if not exists edge_src on edge(src);""")
     return g
 def obj(dst, key): return "#%d" % dst if dst is not None else re.sub(r"\s+", " ", key).strip().lower()
+# Experience (kb/exp.py) is a witness that needs repeating: one word of feedback changes nothing, OFTEN of them make a testimony.
+# So its lines are first added up per bond: a sum of +OFTEN is one testimony for, a sum of -OFTEN is one against, less is silence.
+OFTEN = 5
 BONDS = """select src, concept, case when obj like '#%' then cast(substr(obj, 2) as integer) end, min(key), min(val),
                   count(distinct case when sign > 0 then who end), group_concat(distinct case when sign > 0 then who end),
                   count(distinct case when sign > 0 then who end) >= 2 or sum(who = 'teacher' and sign > 0) > 0
-           from say WHERE group by src, concept, obj having sum(sign < 0) = 0 and count(distinct case when sign > 0 then who end) > 0"""
+           from (select src, concept, obj, key, val, who, sign from say where WHERE who != 'experience'
+                 union all
+                 select src, concept, obj, min(key), min(val), 'experience', case when sum(sign) >= OFTEN then 1 when sum(sign) <= -OFTEN then -1 else 0 end
+                 from say where WHERE who = 'experience' group by src, concept, obj)
+           group by src, concept, obj having sum(sign < 0) = 0 and count(distinct case when sign > 0 then who end) > 0""".replace("OFTEN", str(OFTEN))
 def bonds(g, srcs=None):                             # the bonds are computed from the log: all of them, or those of the things a stage touched
     if srcs is None:
         g.executescript("drop index if exists edge_src; delete from edge;"); g.execute("insert into edge " + BONDS.replace("WHERE", "")); g.execute("create index edge_src on edge(src)")
     else:
         g.execute("create temp table if not exists touched(src integer primary key)"); g.execute("delete from touched"); g.executemany("insert or ignore into touched values (?)", [(a,) for a in srcs])
-        g.execute("delete from edge where src in (select src from touched)"); g.execute("insert into edge " + BONDS.replace("WHERE", "where src in (select src from touched)"))
+        g.execute("delete from edge where src in (select src from touched)"); g.execute("insert into edge " + BONDS.replace("WHERE", "src in (select src from touched) and"))
     g.commit()
 def restage(g, stage, rows):                         # a stage built again replaces itself; -> the things whose bonds must be computed anew
     old = {a for (a,) in g.execute("select distinct src from say where stage = ?", (stage,))}; g.execute("delete from say where stage = ?", (stage,))

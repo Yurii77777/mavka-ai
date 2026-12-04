@@ -5,6 +5,7 @@
 # For every question the store gives up to 40 candidate facts with 14 signs each (kb.py answer). The reader is one
 # weight per sign and per kind of question, fitted so that the right candidate gets the highest score.
 # usage: python3 -I kb/reader_train.py data/kb data/tok.json [questions per kind=500]
+#        python3 -I kb/reader_train.py data/kb data/tok.json lessons.tsv [out=reader-exp.npz]   from questions with right answers; where to save
 import sys, os, re, random, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -74,4 +75,5 @@ for th in (0.9, 0.8, 0.7, 0.6, 0.5, 0.4):
     c = [o for p, o in confs if p >= th]
     if c: print(f"  confidence >= {th}: {len(c)} answers, {sum(c)} right ({sum(c)/len(c)*100:.0f}%)")
     if c and sum(c) / len(c) >= 0.93: sure = th
-np.savez(d + "/reader.npz", mu=mu, sd=sd, w=np.array(W, dtype=object), sure=sure); print(f"saved {d}/reader.npz; sure from confidence {sure}")
+OUT = next((x[4:] for x in sys.argv[3:] if x.startswith("out=")), "reader.npz")
+np.savez(d + "/" + OUT, mu=mu, sd=sd, w=np.array(W, dtype=object), sure=sure); print(f"saved {d}/{OUT}; sure from confidence {sure}")

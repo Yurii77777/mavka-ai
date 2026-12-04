@@ -10,6 +10,7 @@ from common import Tok, stems, stem, WORD
 QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
 PLACE = set("в у на с м села селі село місті місто міста містечку містечко поблизу біля хуторі".split())
 YEAR = re.compile(r"\b\d{3,4}\b"); NUM = re.compile(r"\d")
+OFTEN = 5                                              # how many times a thing must be told before it holds (the same number as in kb/graph.py)
 def spread_on():                                       # association (kb/spread.py) is a part of the living graph: LIVE=1 turns it on, SPREAD=0 turns it off
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
 class KB:
@@ -106,6 +107,21 @@ class KB:
         if not hasattr(s, "_gr"):
             f = s.d + "/graph.sqlite"; s._gr = sqlite3.connect(f) if os.path.exists(f) else None
         return s._gr
+    def felt(s):                                        # experience (kb/exp.py): how the shared links of an answer were judged
+        # Two kinds of links, both shared by many questions:
+        #   word - a word of the question -> a concept. Every different question that agreed moves the link up by a fifth, every one
+        #          that disagreed moves it down. The same question told again adds nothing: it is one case.
+        #   ask  - the first word of the question -> the shape of the answer: in how many different questions that shape was right.
+        # -> {"word": {(word, concept): from -1 to +1}, "ask": {(first word, shape): count}}
+        if getattr(s, "_felt", None) is None:
+            s._felt = {"word": {}, "ask": {}}; g = s.graph()
+            if g is not None and os.environ.get("EXP") != "0":
+                try: rows = g.execute("select kind, a, b, sum(v) from (select kind, a, b, q, case when sum(sign) > 0 then 1 when sum(sign) < 0 then -1 else 0 end v from feel group by kind, a, b, q) group by kind, a, b").fetchall()
+                except sqlite3.OperationalError: rows = []
+                for kind, a_, b_, net in rows:
+                    if kind == "word" and net: s._felt["word"][(a_, b_)] = max(-OFTEN, min(OFTEN, net)) / OFTEN
+                    elif kind == "ask" and net > 0: s._felt["ask"][(a_, b_)] = net
+        return s._felt
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
         if not hasattr(s, "_names"):
             f = s.d + "/links/names.sqlite"; s._names = sqlite3.connect(f) if os.path.exists(f) else None
@@ -209,6 +225,8 @@ class KB:
     def reader(s):
         if not hasattr(s, "_rd"):
             f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "reader.npz")
+            fx = f[:-4] + "-exp.npz"                    # the reader fitted again on everything the model was told (kb/exp.py refit); a part of the living graph, off with EXP=0
+            if os.environ.get("LIVE") and os.environ.get("EXP") != "0" and os.path.exists(fx): f = fx
             s._rd = dict(np.load(f, allow_pickle=True)) if os.path.exists(f) and not os.environ.get("NOREADER") else None
             if s._rd: s._rd["w"] = s._rd["w"].item(); s._rd["sure"] = float(s._rd["sure"])
         return s._rd
@@ -302,7 +320,9 @@ class KB:
         if not sch: return None
         cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); ask = qs.get(ws[0]) if ws else None
         known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
-        qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None
+        qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None; s._paths = []; s._qst = qst; s._best = None
+        E = s.felt() if live else {"word": {}, "ask": {}}; Ew, Ea = E["word"], E["ask"]; s._w0 = ws[0] if ws else None
+        seen = sum(Ea.get((s._w0, sh), 0) for sh in ("year", "num", "name", "word"))                 # in how many questions that began so the model was told the shape of the answer
         npass = s.titleindex()[2]; big = max((math.log(2 + npass[a]) for a in s._wide[:3]), default=1.0)
         cands = getattr(s, "_cands", None) if live else None
         # How strongly a word speaks for a concept is judged among the concepts of one shape: "помер" stands near the cause of death
@@ -324,21 +344,24 @@ class KB:
             hint = [wsh[t] for t in rest if t in wsh]; ask2 = {}; firm = max(ask.values()) if ask else 0.0      # "хто" asks for a name and nothing else; "яка" asks for anything, there the other words decide
             for sh in ("year", "num", "name", "word"):
                 pa = ask[sh] if ask else 0.25; ask2[sh] = firm * pa + (1 - firm) * sum(h[sh] for h in hint) / len(hint) if hint else pa
+                if seen: ask2[sh] = (ask2[sh] * OFTEN + Ea.get((s._w0, sh), 0)) / (OFTEN + seen)    # experience: the school's guess counts as five questions, every judged question as one
             if live:                                        # the living graph (kb/graph.py): a bond with its witnesses
-                rows = [(f, v, k, 1.0, (b, n, fc)) for f, b, v, k, n, fc in s.graph().execute("select concept, dst, val, key, n, fact from edge where src = ? and concept != 'це'", (a,))]
+                rows = [(f, v, k, 1.0, (b, n, fc, who)) for f, b, v, k, n, fc, who in s.graph().execute("select concept, dst, val, key, n, fact, who from edge where src = ? and concept != 'це'", (a,))]
             else:
                 rows = [(f, v, k, 1.0, None) for f, v, k in s.c.execute("select concept, val, key from know where art = ?", (a,))]
                 if s._fact: rows += [(f, v, v, pr, None) for f, v, pr in s.c.execute("select concept, val, prec from fact where art = ?", (a,))]     # the cards the store wrote itself (kb/fill.py)
             for f, val, key, sure_, bond in rows:
                 words = cw.get(f, {}); named = any(t in cname[f] for t in rest)                 # the question names the concept itself ("довжина Дунаю")
-                lex = own if named else max((words.get(t, 0.0) / (top.get((t, shp[f])) or 1.0) for t in rest), default=0.0)     # or uses a word that the text uses about it
+                # or uses a word that the text uses about it; experience moves every such link up or down by a fifth for each time it was judged
+                lex, by = max(((min(1.0, max(0.0, (own if t in cname[f] else words.get(t, 0.0) / (top.get((t, shp[f])) or 1.0)) + Ew.get((t, f), 0.0))), t) for t in rest), key=lambda x: x[0], default=(0.0, None))
                 if lex <= 0: continue
                 v = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_ - 0.05 * rank
                 if bond: v += 1e-6 * bond[1]                 # of two bonds of one kind, the one with more witnesses
                 if guest: v += 1e-3 * s._share.get(a, 0.0)   # of two senses of one name, the likelier in the context
-                if best is None or v > best[0]: best = (v, f, val, a, key, bond)
+                s._paths.append({"v": v, "concept": f, "val": val, "thing": a, "key": key, "bond": bond, "word": by, "named": named, "guest": guest, "lex": lex, "shape": shp[f], "ask": ask2[shp[f]], "known": known_})     # the path of this answer, link by link
+                if best is None or v > best[0]: best = (v, f, val, a, key, bond); top1 = s._paths[-1]
         if not best or best[0] < floor: return None
-        s._bond = best[5]; return best[1], best[4], best[3], best[2]
+        s._bond = best[5]; s._best = top1; return best[1], best[4], best[3], best[2]
     LOW = 0.3
     def answer(s, q, sure=0.6, raw=False):
         terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
@@ -355,7 +378,7 @@ class KB:
             if bx:
                 field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lv = "sure"; wit = None
                 if LIVE:                                    # the answer is the thing the bond leads to; one witness alone is a doubt, not a fact
-                    b, wit, fc = s._bond; lv = "sure" if fc else "doubt"
+                    b, wit, fc, _ = s._bond; lv = "sure" if fc else "doubt"
                     if b is not None: key = re.sub(r"\s*\(.*?\)", "", s.c.execute("select title from art where id = ?", (b,)).fetchone()[0])
                 return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97 if lv == "sure" else 0.6, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
                         "forms": {key: 1}, "kind": kind, "card": "box:" + field, "witnesses": wit}

@@ -1,0 +1,30 @@
+### до відгуку
+Коли засновано Одесу?
+  answer: 1415 (sure)
+  path: «заснов» -> рік заснування -> Одеса --рік заснування--> 1415
+  the word link «заснов» -> рік заснування: strength now 1.00; experience moved it by +1.0
+      exp:lessons: 3 lines for, 0 against, from 3 different questions
+      exp:lessons2: 5 lines for, 0 against, from 5 different questions
+  the ask link «коли» -> year: strength now 1.00; right in 55 different questions that began so
+  the score of the path: 1.00 (the graph answers from 0.80)
+  the bond: witnesses card,text, a fact
+### відгук 1: погано
+answer: 1415; judged bad; lines written: 2
+### відгук 2: погано
+answer: 1415; judged bad; lines written: 1
+### відгук 3: погано
+answer: 1415; judged bad; lines written: 1
+### відгук 4: погано
+answer: 1415; judged bad; lines written: 1
+### відгук 5: погано
+answer: 1415; judged bad; lines written: 1
+### після п'яти відгуків
+Коли засновано Одесу?
+  answer: 1828 (none)
+  torn by experience: Одеса --рік заснування--> 1415: told bad 5 times (exp:demo); the model does not say it any more
+  the answer was read from the text: no bond of the graph gave it
+### відкликаю етап demo
+stage exp:demo taken back: 1 lines about shared links, 5 about bonds, 0 told questions; the bonds of 1 things computed anew
+Коли засновано Одесу?
+  answer: 1415 (sure)
+  path: «заснов» -> рік заснування -> Одеса --рік заснування--> 1415
