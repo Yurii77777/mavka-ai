@@ -146,3 +146,35 @@ kb/questions17.tsv: правильних 69/104, каже як факт 60, з �
   the bond: witnesses text, a doubt
       read from the text of the article: after «фантас» within 8 words, in the first sentence, the article links to the thing (right in 98% of 51 checked)
 
+
+# Tried: twelve paragraphs of an article instead of four. 220144 bonds instead of 214315, not one question of the notebooks changed; four stay.
+  the whole reading on the checking part: 172 of 532 patterns hold as the last word of a reading
+  patterns tried: 54298; kept: 709 for 39 concepts (14 of them had no rule of the first school)  [106s]
+    дата народження: 6012/6352 = 95% -> 5842/6077 = 96% (of 7971); 682
+    дата смерті: 3593/3973 = 90% -> 3494/3573 = 98% (of 5098); 251
+    місце народження: 2444/2571 = 95% -> 2312/2397 = 96% (of 5887); 62
+    режисер: 1694/1864 = 91% -> 1405/1458 = 96% (of 3020); 171
+    країна: 1404/1550 = 91% -> 1232/1235 = 100% (of 2800); 109
+    місце смерті: 1200/1334 = 90% -> 1087/1123 = 97% (of 3589); 34
+    рік заснування: 879/959 = 92% -> 515/529 = 97% (of 2097); 14
+    площа: 703/768 = 92% -> 392/395 = 99% (of 4857); 11
+    автор: 151/170 = 89% -> 110/112 = 98% (of 1019); 13
+== школа читає всі статті, 12 абзаців
+read in 204s: 220144 bonds for 183391 articles of 1267177; silent 35307 times, where the text said two things
+  країна: 73719
+  місце народження: 42731
+  дата народження: 32562
+  місце смерті: 23813
+  дата смерті: 19843
+  район: 13815
+  режисер: 2936
+  автор: 2298
+  виконавець: 1674
+  династія: 1101
+  громадянство: 783
+  батько: 732
+  площа: 713
+the stage read: 220144 lines in the log, the bonds of 185113 things computed anew  [210s]
+== зошити 2-4 (без читання 334/454, фактів 241, хибних 11; з читанням 4 абзаців 337, 234, 10)
+поріг 0.7 частка 1.2: правильних 337/454, каже як факт 234, з них хибно 10; позичених ланок 232
+зміни проти читання 4 абзаців:
