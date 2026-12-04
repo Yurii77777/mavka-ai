@@ -14,20 +14,22 @@
 # so "Заслужений артист України" after a dash is not a place of death.
 #
 # Nobody writes the patterns. Every pattern that the cues allow is tried on articles whose card gives the concept: four
-# of five articles teach, the fifth checks. A pattern is kept when it took the value of the card in PREC of its tries on both
-# parts; its rate on the checking part is how much it is believed.
-# When the patterns of a concept take different values in one article, the text said two things: the school keeps silent.
-# The reading as a whole is checked once more on the fifth part, as if the cards did not give the concept: a pattern is
-# judged by the readings it took part in, and one that is right in less than PREC of them does not count. A reading is kept
-# when at least one of the patterns that took its value holds.
+# of five articles teach, the fifth checks. How much a pattern is believed alone is the rate of its checks (kb/belief.py:
+# right + 1 of tries + 2, so a pattern that was checked little is trusted little). A pattern is kept when it is believed at
+# PREC on both parts. Then it is checked where it is used: as the voice of the text for a value, among the other patterns
+# that took the same value. That belief goes with every value it reads.
 #
 # Then every article is read (read): its owner first (a person, a work, a place - as kb/fill.py tells it), then the patterns
-# of the concepts such an owner has, where the graph holds nothing yet from any other witness. What is read becomes
-# the stage "read" of the living graph (kb/graph.py) under the witness "text". One reading is one testimony: a bond read
-# here is a doubt until another witness (a card, a lead, the teacher, experience) says the same.
-# When the model answers (kb/kb.py), a bond that stands on one reading is one link of the path, as strong as its pattern was
-# right in the school; so among namesakes a bond of a card outweighs a bond that was only read. READ=0 leaves the read bonds out.
-# The stage can be taken back:  python3 -I kb/graph.py data/kb data/tok.json retract read
+# of the concepts such an owner has. Every value a pattern takes becomes a testimony of the witness "text" in the stage
+# "read" of the living graph (kb/graph.py), as reliable as the pattern. The school decides nothing: when the patterns take
+# two values, both are said, and the graph weighs them with what the cards and the other witnesses say (kb/belief.py).
+# A reading that agrees with a card makes the bond stronger; one that disagrees makes it weaker.
+#
+# The check of the whole reading (learn prints it): on articles that taught nothing, the concepts of the card are read as
+# if the card did not give them. The value believed most is compared with the card: of the readings believed at 0.9, nine
+# of ten must be right. This is how the mathematics is checked against the facts.
+#
+# The stage can be left out, let back or taken back:  python3 -I kb/graph.py data/kb data/tok.json off read | on read | retract read
 #
 # usage: python3 -I kb/read.py data/kb data/tok.json learn [articles per concept, default 3000]   the patterns -> table pattern
 #        python3 -I kb/read.py data/kb data/tok.json read            every article -> table readfact and the stage "read"
@@ -38,12 +40,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import stem
 from teach import kstems, same, guess, ownerof
+import belief as B
 TOKEN = re.compile(r"\d+(?:[.,]\d+)?|\w+|[()—–]")
 MARKS = ("(", "—")                                   # the marks of a sentence that may be a cue
 REACH = (1, 2, 4, 8)                                 # how far from the cue a value may stand
-PREC = 0.9                                           # a pattern is kept when it is right nine times of ten
-SEEN = 20                                            # ... in at least so many right tries on the teaching part
-CHECKED = 10                                         # ... and so many tries on the checking part
+PREC = 0.9                                           # a pattern is kept when it is believed at least so much on both parts
 NPAR = 4                                             # how many paragraphs of an article are read (as in the first school)
 KIND = 0.1                                           # a kind of thing is right for a concept when a tenth of the card values are of it
 SURE = 0.8                                           # how sure the owner of an article must be when the card does not tell it
@@ -86,15 +87,18 @@ def samename(a, b):                                  # "Ігорем Усови�
         return n >= max(3, min(len(u), len(v)) - 3)
     return all(any(like(u, v) for v in y) for u in x)
 def told(p):                                         # a pattern in words
-    c_, t, side, R, f1, b1, l1, prec, n = p
+    c_, t, side, R, f1, b1, l1, prec, n = p[:9]
     return (f"{'after' if side > 0 else 'before'} «{t}» " + ("next to it" if R == 1 else f"within {R} words") + (", in the first sentence" if f1 else "") + (", inside brackets" if b1 else "")
-            + (", the article links to the thing" if l1 else "") + f" (right in {prec:.0%} of {n} checked)")
-def how(c, a, f):                                    # by which pattern the concept f of the thing a was read, in words; None when it was not read
-    try: r = c.execute("select val, prec, cue, side, reach, first, br, link from readfact where art = ? and concept = ?", (a, f)).fetchone()
+            + (", the article links to the thing" if l1 else "") + f" (believed at {prec:.3f}" + (f": alone {p[9]:.3f} after {n} checks, as the voice of the text {p[10]} times)" if len(p) > 10 else ")"))
+def how(c, a, f, val=None):                          # by which pattern the concept f of the thing a was read, in words; None when it was not read
+    try: r = c.execute("select val, prec, cue, side, reach, first, br, link from readfact where art = ? and concept = ? and (? is null or val = ?) order by prec desc", (a, f, val, val)).fetchone()
     except sqlite3.OperationalError: return None
     if not r: return None
-    n = c.execute("select n from pattern where concept = ? and cue = ? and side = ? and reach = ? and first = ? and br = ? and link = ?", (f,) + r[2:]).fetchone()
-    return told((f,) + r[2:] + (r[1], n[0] if n else 0))
+    n = c.execute("select n, alone, spoke from pattern where concept = ? and cue = ? and side = ? and reach = ? and first = ? and br = ? and link = ?", (f,) + r[2:]).fetchone()
+    return told((f,) + r[2:] + ((r[1],) + n if n else (r[1], 0)))
+def alike(val, key, sh):                             # one value in two writings: the same number, or the same name in another case
+    if sh in ("year", "num"): return kstems(val, sh) == kstems(key, sh)
+    return samename(val, key)
 class School:
     def __init__(s, d, tokp):
         from kb import KB
@@ -143,7 +147,7 @@ class School:
                             b, link = s.nm.thing(a, e[0], e[0], lk)
                             if b is not None and c_ in kinds and s.owner(b) not in kinds[c_]: continue      # a thing of a wrong kind, or of a kind nobody can tell ("XVII століття")
                         yield c_, t, side, e[2], first, BR[i], link, e[0], e[1], b
-    def decide(s, a, ask, P, kinds, want):           # read the concepts ask of the article a -> ({concept: (how sure, value, thing, the best pattern, all the patterns that took the value)}, concepts where the text said two things)
+    def values(s, a, ask, P, kinds, want):           # every value the patterns take in the article a -> {concept: [[value, thing, stems, the patterns that took it]]}
         got = {}; used = set()
         for c_, t, side, far, first, br, link, val, st, b in s.fires(a, ask, kinds, want):
             sh = s.SH[c_]
@@ -152,13 +156,13 @@ class School:
                 used.add(p)                          # as in the school: the first place where a pattern works is its answer
                 vs = got.setdefault(c_, [])
                 for v in vs:                         # the same value again: the same thing, the same number, the same name in another form
-                    if (b is not None and b == v[2]) or (sh in ("year", "num") and st == v[4]) or (sh in ("name", "word") and v[2] is None and b is None and samename(val, v[1])):
-                        v[5].add(p)
-                        if p[7] > v[0]: v[0] = p[7]; v[3] = p
-                        break
-                else: vs.append([p[7], val, b, p, st, {p}])
-        # when the patterns take different values, the text said two things and the school keeps silent
-        return {c_: tuple(vs[0][:4]) + (vs[0][5],) for c_, vs in got.items() if len(vs) == 1}, [c_ for c_, vs in got.items() if len(vs) > 1]
+                    if (b is not None and b == v[1]) or (sh in ("year", "num") and st == v[2]) or (sh in ("name", "word") and v[1] is None and b is None and samename(val, v[0])): v[3].append(p); break
+                else: vs.append([val, b, st, [p]])
+        return got
+    def decide(s, a, ask, P, kinds, want):           # read the concepts ask of the article a -> {concept: [(belief, value, thing, pattern)]}, the most believed first
+        # the patterns read one text, so they are one witness: for a value speaks the most believed of the patterns that took it (kb/belief.py)
+        # and of the patterns that took a value, the one believed most alone; what it says weighs its belief as a voice (see learn)
+        return {c_: sorted(((q[7], v[0], v[1], q) for v in vs for q in [max(v[3], key=lambda q: q[9])]), key=lambda v: -v[0]) for c_, vs in s.values(a, ask, P, kinds, want).items()}
     def learn(s, cap=3000):
         t0 = time.time(); c = s.c; random.seed(1); byc = {}; key = {}
         for a, f, k in c.execute("select art, concept, key from know"):
@@ -197,50 +201,61 @@ class School:
                                 done.add(p); fired[part][p] += 1; right[part][p] += ok
             if n % 20000 == 0 and n: print(f"  {n} articles read  [{time.time()-t0:.0f}s]", flush=True)
         kept = []
-        for p, k in right[0].items():
-            if k < SEEN or k < PREC * fired[0][p]: continue
-            if fired[1][p] < CHECKED or right[1][p] < PREC * fired[1][p]: continue
-            kept.append(p + (right[1][p] / fired[1][p], fired[1][p]))
+        for p, k in right[0].items():                # believed on the part that taught, and again on the part that did not
+            if B.rate(k, fired[0][p]) < PREC or B.rate(right[1][p], fired[1][p]) < PREC: continue
+            kept.append(p + (B.rate(right[1][p], fired[1][p]), fired[1][p]))
         # a pattern that a wider one covers with the same or a better rate says nothing new
         def covers(q, p): return q[:3] == p[:3] and q[3] >= p[3] and q[4] <= p[4] and q[5] <= p[5] and q[6] <= p[6] and q != p
         byk = collections.defaultdict(list)
         for p in kept: byk[p[:3]].append(p)
         kept = [p for p in kept if not any(covers(q, p) and q[7] >= p[7] for q in byk[p[:3]])]
-        c.executescript("drop table if exists pattern; create table pattern(concept text, cue text, side integer, reach integer, first integer, br integer, link integer, prec real, n integer);"
-                        "drop table if exists valkind; create table valkind(concept text, kind text);")
-        c.executemany("insert into pattern values (?,?,?,?,?,?,?,?,?)", kept); c.executemany("insert into valkind values (?,?)", [(f, k) for f, ks_ in kinds.items() for k in ks_]); c.commit()
-        # The whole reading is checked once more on the articles that did not teach: every concept of the card is read as if
-        # the card did not give it. A concept is read later only when the reading as a whole is right in PREC of its answers.
-        P, _ = s.pats(); want = set(P); said = collections.Counter(); ok_ = collections.Counter(); of = collections.Counter(); two = collections.Counter(); use = collections.Counter(); useok = collections.Counter(); seen = []
+        # How much a pattern is believed when it speaks. A pattern was checked alone, but it is used as the voice of the text
+        # for a value: of the patterns that took the value, the one believed most alone speaks. There it may be right less
+        # often than alone. So every pattern is checked once more where it speaks, on a half of the articles that did not
+        # teach. The belief alone is the prior; what the prior is worth against the new checks is found from all the patterns
+        # together (kb/belief.py, shrink). The voice is chosen by the belief alone, here and in the reading, so the belief
+        # is measured exactly where it is used.
+        # The other half checks the mathematics: the value believed most is compared with the card. If the beliefs are
+        # honest, of the readings believed at 0.9 nine of ten are right.
+        P = collections.defaultdict(list)
+        for q in kept: P[q[:3]].append(q)
+        want = set(P); part = [[], []]; of = collections.Counter()
         for a in sample:
             if a % 5: continue
-            who = s.owner(a); mine = {f for f in s.have.get(a, ()) if who in s.OW.get(f, ())}
-            got, conflict = s.decide(a, mine, P, kinds, want)
-            for f in mine: of[f] += 1
-            for f in conflict: two[f] += 1
-            for f, (prec, val, b, p, sup) in got.items():
-                sh = s.SH[f]; k = key[(a, f)]; said[f] += 1
-                r_ = same(kstems(val, sh) if sh in ("year", "num") else [stem(w) for w in re.findall(r"\w+", val)], kstems(k, sh), sh) or (sh in ("name", "word") and ((b is not None and b == s.nm.thing(a, k, k, s.linked(a))[0]) or samename(val, k)))
-                ok_[f] += r_; seen.append((f, sup, r_))
-                for q in sup: use[q] += 1; useok[q] += r_
-        # a pattern is judged once more as it is used: by the readings it took part in, where the text did not say two things
-        good = {p for p in use if use[p] >= CHECKED and useok[p] >= PREC * use[p]}
-        c.executescript("drop table if exists readcheck; create table readcheck(concept text, said integer, right integer, of integer, two integer);"
-                        "drop table if exists patuse; create table patuse(concept text, cue text, side integer, reach integer, first integer, br integer, link integer, said integer, right integer, good integer);")
-        c.executemany("insert into readcheck values (?,?,?,?,?)", [(f, said[f], ok_[f], of[f], two[f]) for f in said])
-        c.executemany("insert into patuse values (?,?,?,?,?,?,?,?,?,?)", [p[:7] + (use[p], useok[p], int(p in good)) for p in use]); c.commit()
-        gs = collections.Counter(); go = collections.Counter()
-        for f, sup, r_ in seen:                      # a reading is kept when one of its patterns holds
-            if sup & good: gs[f] += 1; go[f] += r_
-        print(f"  the whole reading on the checking part: {len(good)} of {len(use)} patterns hold in the readings they took part in")
-        print(f"    concept: right / said by all the patterns -> by those that hold (of the cards that have the concept); the text said two things")
-        for f in sorted(said, key=lambda f: -said[f]): print(f"    {f}: {ok_[f]}/{said[f]} = {ok_[f]/said[f]:.0%} -> " + (f"{go[f]}/{gs[f]} = {go[f]/gs[f]:.0%}" if gs[f] else "nothing") + f" (of {of[f]}); {two[f]}")
+            who = s.owner(a); mine = {f for f in s.have.get(a, ()) if who in s.OW.get(f, ())}; h = int(a % 10 == 5)
+            for f in mine: of[f] += h
+            for f, vs in s.values(a, mine, P, kinds, want).items():
+                sh = s.SH[f]; k = key[(a, f)]; kb_ = s.nm.thing(a, k, k, s.linked(a))[0] if sh in ("name", "word") else None
+                part[h].append((f, [(same(st, kstems(k, sh), sh) or (sh in ("name", "word") and ((b is not None and b == kb_) or samename(val, k))), [q[:7] for q in ps]) for val, b, st, ps in vs]))
+        alone = {q[:7]: q[7] for q in kept}; use = collections.Counter(); ok_ = collections.Counter()
+        for f, vs in part[0]:
+            for r_, ps in vs: q = max(ps, key=alone.get); use[q] += 1; ok_[q] += r_
+        m = B.shrink([(ok_[q], use[q], alone[q]) for q in alone if use[q]])
+        bel = {q: B.rate(ok_[q], use[q], prior=(m * alone[q], m * (1 - alone[q]))) for q in alone}
+        kept = [q[:7] + (bel[q[:7]], q[8], q[7], use[q[:7]]) for q in kept]
+        c.executescript("drop table if exists pattern; create table pattern(concept text, cue text, side integer, reach integer, first integer, br integer, link integer, prec real, n integer, alone real, spoke integer);"
+                        "drop table if exists valkind; create table valkind(concept text, kind text); drop table if exists patuse;")
+        c.executemany("insert into pattern values (?,?,?,?,?,?,?,?,?,?,?)", kept); c.executemany("insert into valkind values (?,?)", [(f, k) for f, ks_ in kinds.items() for k in ks_]); c.commit()
+        print(f"  the patterns as voices of the text: {sum(1 for q in kept if q[10])} of {len(kept)} spoke; the belief alone is worth {m:.1f} checks; {sum(1 for q in kept if q[7] < q[9] - 0.05)} are believed less than alone, {sum(1 for q in kept if q[7] < 0.5)} of them less than a half")
+        said = collections.Counter(); right_ = collections.Counter(); hope = collections.Counter(); two = collections.Counter(); bins = collections.defaultdict(lambda: [0, 0, 0.0])
+        for f, vs in part[1]:
+            b_ = B.judge([(i, "body", bel[max(ps, key=alone.get)], 1) for i, (r_, ps) in enumerate(vs)]); i = max(b_, key=b_.get); r_ = vs[i][0]
+            said[f] += 1; right_[f] += r_; hope[f] += b_[i]; two[f] += len(vs) > 1
+            bn = bins[min(9, int(b_[i] * 10))]; bn[0] += 1; bn[1] += r_; bn[2] += b_[i]
+        c.executescript("drop table if exists readcheck; create table readcheck(concept text, said integer, right integer, hoped real, of integer, two integer);")
+        c.executemany("insert into readcheck values (?,?,?,?,?,?)", [(f, said[f], right_[f], hope[f], of[f], two[f]) for f in said]); c.commit()
+        print("  the check of the whole reading on articles that taught nothing (the value believed most against the card):")
+        print("    believed      readings   right           the beliefs promised")
+        for i in sorted(bins): n, k, h = bins[i]; print(f"    {i/10:.1f} - {(i+1)/10:.1f}   {n:9d}   {k:5d} = {k/n:.3f}   {h/n:.3f}")
+        n = sum(said.values()); print(f"    all         {n:9d}   {sum(right_.values()):5d} = {sum(right_.values())/max(1, n):.3f}   {sum(hope.values())/max(1, n):.3f}")
+        print("    concept: right / readings (the beliefs promised); of the cards that have it; the text said two things")
+        for f in sorted(said, key=lambda f: -said[f]): print(f"    {f}: {right_[f]}/{said[f]} = {right_[f]/said[f]:.0%} ({hope[f]/said[f]:.0%}); of {of[f]}; {two[f]}")
         cs = collections.Counter(p[0] for p in kept); old = {f for (f,) in c.execute("select distinct concept from rule")}
         print(f"  patterns tried: {len(fired[0])}; kept: {len(kept)} for {len(cs)} concepts ({len(set(cs) - old)} of them had no rule of the first school)  [{time.time()-t0:.0f}s]")
         s.patterns()
     def pats(s):
         P = collections.defaultdict(list)
-        for p in s.c.execute("select concept, cue, side, reach, first, br, link, prec, n from pattern"): P[p[:3]].append(p)
+        for p in s.c.execute("select concept, cue, side, reach, first, br, link, prec, n, alone, spoke from pattern"): P[p[:3]].append(p)
         kinds = {}
         for f, k in s.c.execute("select concept, kind from valkind"): kinds.setdefault(f, set()).add(k)
         return P, kinds
@@ -255,38 +270,36 @@ class School:
     def read(s):
         t0 = time.time(); c = s.c; P, kinds = s.pats(); want = set(P); G = s.G
         if not P: sys.exit("no patterns: run learn first")
-        try: good = set(c.execute("select concept, cue, side, reach, first, br, link from patuse where good = 1"))
-        except sqlite3.OperationalError: sys.exit("no check of the reading: run learn again")
-        bycon = {p[0] for p in good}
-        # what the graph already holds from any other witness (a card, the first school, a lead, the teacher) is not read again
-        g0 = G.opened(s.d); old = set(g0.execute("select distinct src, concept from say where stage != 'read'")); g0.close()
+        bycon = {p[0] for p in P}; g = G.opened(s.d)
         c.executescript("drop table if exists readfact; create table readfact(art integer, concept text, val text, prec real, cue text, side integer, reach integer, first integer, br integer, link integer);")
-        rows = []; say = []; nart = 0; silent = 0; stat = collections.Counter(); arts = [a for (a,) in c.execute("select id from art")]
+        rows = []; say = []; nart = 0; stat = collections.Counter(); arts = [a for (a,) in c.execute("select id from art")]
         for n, a in enumerate(arts):
             who = s.owner(a)
-            if n % 100000 == 0 and n: print(f"  {n} articles read, {sum(stat.values())} bonds  [{time.time()-t0:.0f}s]", flush=True)
+            if n % 100000 == 0 and n: print(f"  {n} articles read, {sum(stat.values())} testimonies  [{time.time()-t0:.0f}s]", flush=True)
             if not who: continue
-            ask = {f for f in bycon if who in s.OW.get(f, ()) and (a, f) not in old}
+            ask = {f for f in bycon if who in s.OW.get(f, ())}
             if not ask: continue
-            got, conflict = s.decide(a, ask, P, kinds, want); silent += len(conflict)
-            # a reading is kept when one of the patterns that took the value holds; it is told by the best of them
-            got = {c_: (v, max((q for q in v[4] if q[:7] in good), key=lambda q: q[7], default=None)) for c_, v in got.items()}
-            got = {c_: (q[7], v[1], v[2], q) for c_, (v, q) in got.items() if q is not None}
+            got = s.decide(a, ask, P, kinds, want)
             if not got: continue
-            nart += 1
-            for c_, (prec, val, b, p) in got.items():
-                rows.append((a, c_, val, prec) + p[1:7]); o = G.obj(b, val); stat[c_] += 1
-                say.append((a, c_, o, val, val, "text", "read", 1))     # one reading is one testimony, a doubt: it becomes a fact when a card, a lead, the teacher or experience says the same
+            nart += 1; known = collections.defaultdict(list)             # what the other witnesses already call the values of this thing
+            for f, o, k in g.execute("select concept, obj, key from say where src = ? and stage != 'read'", (a,)): known[f].append((o, k))
+            for c_, vs in got.items():
+                sh = s.SH[c_]
+                for prec, val, b, p in vs:
+                    o = G.obj(b, val)
+                    if b is None: o = next((o2 for o2, k in known[c_] if alike(val, k, sh)), o)        # the same value in another writing is the same value, not a rival
+                    rows.append((a, c_, val, prec) + p[1:7]); stat[c_] += 1
+                    say.append((a, c_, o, val, val, "text", "read", 1, prec))
             if len(rows) > 200000: c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); rows = []
         c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); c.execute("create index readfact_art on readfact(art)"); c.commit()
-        print(f"read in {time.time()-t0:.0f}s: {sum(stat.values())} bonds for {nart} articles of {len(arts)}; silent {silent} times, where the text said two things", flush=True)
+        print(f"read in {time.time()-t0:.0f}s: {sum(stat.values())} testimonies about {nart} articles of {len(arts)}", flush=True)
         for f, k in stat.most_common(): print(f"  {f}: {k}")
-        g = G.opened(s.d); touched = G.restage(g, "read", say); G.bonds(g, touched)
+        touched = G.restage(g, "read", say); G.bonds(g, touched)
         print(f"the stage read: {len(say)} lines in the log, the bonds of {len(touched)} things computed anew  [{time.time()-t0:.0f}s]")
     def why(s, title):
         for a, t in s.c.execute("select id, title from art where title = ?", (title,)).fetchall():
             print(f"{t}: the owner is «{s.owner(a) or 'not known'}»")
-            for f, val in s.c.execute("select concept, val from readfact where art = ?", (a,)): print(f"    {f} -> {val}: read {how(s.c, a, f)}")
+            for f, val in s.c.execute("select concept, val from readfact where art = ? order by concept, prec desc", (a,)): print(f"    {f} -> {val}: read {how(s.c, a, f, val)}")
 if __name__ == "__main__":
     d, tokp, cmd = sys.argv[1:4]; sc = School(d, tokp)
     if cmd == "learn": sc.learn(int(sys.argv[4]) if len(sys.argv) > 4 else 3000)

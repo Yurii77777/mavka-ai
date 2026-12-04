@@ -1,0 +1,283 @@
+# How a bond is believed (kb/belief.py, kb/graph.py). Right answers / said as a fact / wrong among them.
+
+$ python3 kb/belief.py
+belief: the mathematics holds
+
+# graph.py build: the witnesses of the encyclopedia are measured
+  typed values of the first sentences taken as witnesses: 244405
+stage school: 825898 things, 3200388 testimonies (2455004 of cards, 500979 read by the rules of the first school) [67 s]
+  values of the shape 'name' that became a thing: 1138338 of 1544878
+  values of the shape 'word' that became a thing: 182333 of 220131
+  a card and the typed first sentence agree in 131675 of 134079: the reliability of each is 0.982
+stage marks: 271869 things have a namesake, 4437639 testimonies [111 s]
+  File "/Users/yurets/Desktop/web/mavka/kb/graph.py", line 310, in <module>
+    if cmd == "build": build(d, tokp)
+                       ~~~~~^^^^^^^^^
+  File "/Users/yurets/Desktop/web/mavka/kb/graph.py", line 249, in build
+    bonds(g); n, k = g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
+    ~~~~~^^^
+  File "/Users/yurets/Desktop/web/mavka/kb/graph.py", line 127, in bonds
+(the lines above are of the first build; the card is then measured by the typed templates only:)
+card (origin card): 0.995, 29905 of 30063; measured: a card and a typed template of the first sentence give the same year
+experience (origin experience): certain, against 0.912, 25 of 269; declared: the teacher's verdict on an answer of the model
+lead (origin body): -; every line carries the reliability of its way of saying, measured against the cards
+teacher (origin teacher): certain; declared: the teacher's typed word is an observation, not evidence
+text (origin body): -; every line carries the reliability of its own rule or pattern
+title (origin title): -; only for the marks, which are not judged
+довідник (origin довідник): 0.778, 6 of 7; measured: the source and a card say the same of one concept of one thing
+
+# read.py learn: the patterns, and the check of the beliefs against the facts
+the school of reading: 168853 articles with cards, 78 concepts
+  the kinds of things: 57 concepts point at things of a known kind  [3s]
+  the patterns as voices of the text: 529 of 669 spoke; the belief alone is worth 1.6 checks; 331 are believed less than alone, 113 of them less than a half
+  patterns tried: 52776; kept: 669 for 40 concepts (15 of them had no rule of the first school)  [80s]
+  the check of the whole reading on articles that taught nothing (the value believed most against the card):
+    believed      readings   right           the beliefs promised
+    0.0 - 0.1          43      10 = 0.233   0.048
+    0.1 - 0.2         178      31 = 0.174   0.154
+    0.2 - 0.3          77      23 = 0.299   0.251
+    0.3 - 0.4         121      58 = 0.479   0.348
+    0.4 - 0.5         208     100 = 0.481   0.441
+    0.5 - 0.6         160      79 = 0.494   0.561
+    0.6 - 0.7         195     142 = 0.728   0.652
+    0.7 - 0.8         531     406 = 0.765   0.755
+    0.8 - 0.9        2023    1846 = 0.913   0.852
+    0.9 - 1.0       13139   12732 = 0.969   0.972
+    all             16675   15427 = 0.925   0.917
+    concept: right / readings (the beliefs promised); of the cards that have it; the text said two things
+    дата народження: 3276/3524 = 93% (89%); of 3976; 337
+    дата смерті: 1870/2085 = 90% (89%); of 2553; 101
+    місце народження: 1178/1237 = 95% (94%); of 2923; 25
+    режисер: 935/1025 = 91% (90%); of 1542; 66
+    дата виходу: 780/829 = 94% (90%); of 1017; 58
+    область: 783/809 = 97% (97%); of 979; 35
+    країна: 693/773 = 90% (92%); of 1398; 29
+    район: 673/712 = 95% (97%); of 1893; 11
+    дата відкриття: 636/654 = 97% (97%); of 671; 20
+    місце смерті: 546/618 = 88% (91%); of 1825; 7
+    регіон: 531/578 = 92% (94%); of 1674; 17
+    виконавець: 509/562 = 91% (87%); of 654; 93
+    площа: 481/561 = 86% (87%); of 2448; 11
+    довжина: 513/550 = 93% (93%); of 810; 1
+    рік заснування: 412/441 = 93% (94%); of 1085; 9
+    гирло: 374/402 = 93% (92%); of 539; 78
+    басейн: 317/331 = 96% (97%); of 384; 4
+    лейбл: 132/140 = 94% (95%); of 672; 0
+    сузір'я: 106/109 = 97% (98%); of 313; 2
+    валюта: 94/104 = 90% (95%); of 196; 5
+    автор: 69/86 = 80% (90%); of 502; 7
+    власник: 65/65 = 100% (98%); of 319; 0
+    перша згадка: 59/62 = 95% (91%); of 320; 0
+    рід діяльності: 52/57 = 91% (100%); of 1166; 0
+    стадіон: 51/54 = 94% (89%); of 343; 5
+    глибина: 44/47 = 94% (95%); of 203; 0
+    династія: 39/41 = 95% (94%); of 401; 0
+    відкривач: 31/33 = 94% (97%); of 633; 1
+    видавництво: 26/27 = 96% (98%); of 514; 0
+    мати: 26/27 = 96% (99%); of 695; 0
+    батько: 19/21 = 90% (94%); of 1066; 0
+    громадянство: 21/21 = 100% (100%); of 540; 0
+    наступник: 20/21 = 95% (93%); of 1247; 0
+    партія: 19/20 = 95% (100%); of 493; 0
+    кінокомпанія: 12/12 = 100% (100%); of 950; 0
+    звання: 9/11 = 82% (99%); of 546; 0
+    прізвисько: 9/9 = 100% (92%); of 227; 0
+    адміністративний центр: 6/6 = 100% (99%); of 309; 0
+    дружина: 6/6 = 100% (98%); of 626; 0
+    національність: 5/5 = 100% (99%); of 1779; 0
+
+# read.py read
+read in 181s: 1502948 testimonies about 726686 articles of 1267177
+  країна: 286767
+  дата народження: 240518
+  дата смерті: 146167
+  область: 115945
+  район: 111175
+  регіон: 111133
+  місце народження: 90015
+  дата виходу: 65851
+  виконавець: 62358
+  площа: 60196
+  місце смерті: 49272
+  режисер: 35378
+  дата відкриття: 19440
+  рік заснування: 18844
+  сузір'я: 17898
+  гирло: 12678
+  автор: 11127
+  довжина: 10628
+  басейн: 7538
+  адміністративний центр: 3553
+  лейбл: 3411
+  стадіон: 2864
+  власник: 2684
+  глибина: 2090
+  перша згадка: 1953
+  династія: 1888
+  видавництво: 1633
+  валюта: 1504
+  рід діяльності: 1474
+  батько: 1105
+  прізвисько: 1103
+  громадянство: 1058
+  відкривач: 814
+  наступник: 766
+  партія: 706
+  звання: 365
+  національність: 307
+  мати: 283
+  дружина: 270
+  кінокомпанія: 189
+the stage read: 1502948 lines in the log, the bonds of 726687 things computed anew  [219s]
+
+# the bonds
+bonds|3638971|facts|2922395
+card|fact|1834001|0.995
+text|doubt|689757|0.571
+card,text|fact|469592|1.0
+text|fact|381468|0.977
+card,text,lead|fact|106375|1.0
+text,lead|fact|76967|0.982
+lead|fact|28436|0.992
+card,lead|fact|25276|1.0
+card|doubt|18665|0.711
+text,lead|doubt|4673|0.361
+lead|doubt|2630|0.67
+card,text|doubt|840|0.759
+card,experience|fact|138|1.0
+card,text,experience|fact|96|1.0
+
+# the questions: main before the branch -> the branch
+== усі старі набори
+уроки: правильних 178/223, каже як факт 142, з них хибно 4
+старий іспит: правильних 106/134, каже як факт 78, з них хибно 3
+новий іспит: правильних 32/39, каже як факт 20, з них хибно 0
+іспит 11: правильних 37/50, каже як факт 35, з них хибно 6
+іспит 12 свіжий: правильних 55/76, каже як факт 37, з них хибно 3
+контекст 6-10: правильних 108/128, каже як факт 116, з них хибно 14
+== іспит 17 (до: 72/104, фактів 60, хибних 9)
+kb/questions17.tsv: правильних 74/104, каже як факт 71, з них хибно 10
+== іспит 16 (до: 72/89, 52, 5)
+kb/questions16.tsv: правильних 72/89, каже як факт 57, з них хибно 3
+== іспит 13 (до: 116/170, 81, 6)
+kb/questions13.tsv: правильних 118/170, каже як факт 93, з них хибно 8
+== іспит 15 (до: 51/98, 28, 3)
+kb/questions15.tsv: правильних 50/98, каже як факт 33, з них хибно 5
+== зошити 2-4 (до: 342/454, фактів 230, хибних 9)
+поріг 0.7 частка 1.2: правильних 333/454, каже як факт 250, з них хибно 13; позичених ланок 232
+іспит 17: полагоджено 3, зламано 1; правильних/фактів/хибних фактів (72, 60, 9) -> (74, 71, 10)
+   - Хто зняв фільм «Великий Лебовські»? | Коен box:режисер -> Тріхорн None none | треба Коен
+   + Де народився Адам Міцкевич? | Новогрудка None -> Заосся box:місце народження doubt
+   + Коли народився Чарлі Чаплін? | 1786 box:дата народження -> 1889 box:дата народження doubt
+   + У якій країні розташований Грац? | Штирія box:країна -> Австрія box:країна doubt
+іспит 16: полагоджено 1, зламано 1; правильних/фактів/хибних фактів (72, 52, 5) -> (72, 57, 3)
+   - У якій країні розташований Шанхай? | Китайська Народна Респ box:країна -> Пудуні None none | треба Кита
+   + Хто зняв фільм «Бетмен: Початок»? | Панфілов Гліб Анатолій box:режисер -> Крістофер Нолан box:режисер doubt
+іспит 13: полагоджено 2, зламано 0; правильних/фактів/хибних фактів (116, 81, 6) -> (118, 93, 8)
+   + У якій країні розташований Вроцлав? | Варшаві None -> Польща box:країна doubt
+   + Де помер Василь Стус? | Донецьк box:місце смерті -> Пермській None none
+іспит 15: полагоджено 0, зламано 1; правильних/фактів/хибних фактів (51, 28, 3) -> (50, 33, 5)
+   - Хто склав музику до балету «Жізель»? | Адана None -> Адольф Шарль Адам box:композитор doubt | треба Адан
+старі набори без уроків: полагоджено 4, зламано 1; правильних/фактів/хибних фактів (335, 232, 21) -> (338, 286, 26)
+   - Коли народився Пікассо, автор картини «Герніка»? | 1881 box:дата народження -> 1937 box:дата народження doubt | треба 1881
+   + Хто зняв фільм «Матриця»? | Сестри Вачовскі box:режисер -> Вачовські None sure
+   + Хто автор роману «Айвенго»? | Вальтера None -> Вальтер Скотт box:автор sure
+   + Яке населення Праги? | 2 550 box:густота населення -> 1 384 732 box:населення sure
+   + Коли народився Антонов, авіаконструктор, творець літака | 1986 box:дата народження -> 1906 box:дата народження sure
+разом на небаченому: полагоджено 10, зламано 4
+зошити 2-4: полагоджено 1, зламано 10; правильних/фактів/хибних фактів (342, 230, 9) -> (333, 250, 13)
+   - У якій країні розташований Мюнхен? | Німеччина box:країна -> Бенілюксу None none | треба Німеччин
+   - Хто композитор балету «Жізель»? | Адана None -> Адольф Шарль Адам box:композитор doubt | треба Адан
+   - Хто режисер фільму «Таксист»? | Мартін Скорсезе box:режисер -> Сон Кан Хо box:режисер doubt | треба Скорсезе
+   - Де помер Олександр Довженко? | Москві None -> Передєлкіно box:місце смерті doubt | треба Москв|Переді
+   - Хто зняв фільм «Життя прекрасне»? | Беніньї None -> Чухрай Григорій Наумов box:режисер sure | треба Беніньї
+   - Хто намалював картину «Бояриня Морозова»? | Сурикова None -> Леся Українка box:автор doubt | треба Суриков
+   - Хто написав музику до опери «Любовний напій»? | Доніцетті None -> Тетяна Поліщук box:автор doubt | треба Доніцетті
+   - Куди впадає Збруч? | Дністра None -> Дністер box:гирло sure | треба Дністр
+   - Куди впадає Сава? | Дунаю None -> Sava Bohinjska box:гирло doubt | треба Дуна
+   - Де помер Іван Мазепа? | Бендери None -> Варниця box:місце смерті doubt | треба Бендер
+   + У якій країні розташований Ліон? | Сент None -> Франція box:країна sure
+
+# A new source of knowledge is poured into the living graph (kb/source-demo.tsv), weighed against the cards, and taken back.
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Мюнхен країна
+Мюнхен
+  країна
+    Німеччина: 0.416 (a doubt)
+        for: text (origin body, stage read): right in 0.416, weighs -0.34
+
+$ python3 -I kb/graph.py data/kb data/tok.json source довідник довідник
+the source «довідник» of the origin «довідник»: it will be weighed against the cards when it is poured
+
+$ python3 -I kb/graph.py data/kb data/tok.json pour довідник kb/source-demo.tsv
+stage довідник:source-demo.tsv: 9 testimonies (0 denials)
+  the source «довідник» agrees with the cards in 6 of 7: its reliability is 0.778
+
+$ python3 -I kb/graph.py data/kb data/tok.json sources
+card (origin card): 0.995, 29905 of 30063; measured: a card and a typed template of the first sentence give the same year
+experience (origin experience): certain, against 0.912, 25 of 269; declared: the teacher's verdict on an answer of the model
+lead (origin body): -; every line carries the reliability of its way of saying, measured against the cards
+teacher (origin teacher): certain; declared: the teacher's typed word is an observation, not evidence
+text (origin body): -; every line carries the reliability of its own rule or pattern
+title (origin title): -; only for the marks, which are not judged
+довідник (origin довідник): 0.778, 6 of 7; measured: the source and a card say the same of one concept of one thing
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Мюнхен країна
+Мюнхен
+  країна
+    Німеччина: 0.714 (a doubt)
+        for: довідник (origin довідник, stage довідник:source-demo.tsv): right in 0.778, weighs +1.25
+        for: text (origin body, stage read): right in 0.416, weighs -0.34
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Так Треба Продакшн рік заснування
+Так Треба Продакшн
+  рік заснування
+    2003: 0.977 (a fact)
+        for: card (origin card, stage school): right in 0.995, weighs +5.24
+    2004: 0.018 (a doubt)
+        for: довідник (origin довідник, stage довідник:source-demo.tsv): right in 0.778, weighs +1.25
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Львів рік заснування
+Львів
+  рік заснування
+    1256: 0.998 (a fact)
+        for: card (origin card, stage school): right in 0.995, weighs +5.24
+        for: довідник (origin довідник, stage довідник:source-demo.tsv): right in 0.778, weighs +1.25
+
+$ LIVE=1 python3 -I kb/exp.py data/kb data/tok.json why "У якій країні розташований Мюнхен?"
+У якій країні розташований Мюнхен?
+  answer: Німеччина (doubt)
+  path: «країн» -> країна -> Мюнхен --країна--> Німеччина
+  the word link «країн» -> країна: strength now 1.00; experience moved it by +0.4
+      exp:lessons2: 1 lines for, 0 against, from 1 different questions
+      exp:lessons3: 2 lines for, 1 against, from 3 different questions
+  the ask link «у» -> name: strength now 0.60; right in 7 different questions that began so
+  the score of the path: 0.80 (the graph answers from 0.80)
+  the bond: believed at 0.714, a doubt; who said what about «країна» of this thing:
+      Німеччина: 0.714
+          for: довідник (довідник:source-demo.tsv), right in 0.778
+          for: text (read), right in 0.416; the pattern: after «міст» within 4 words, the article links to the thing (believed at 0.416: alone 0.942 after 392 checks, as the voice of the text 2 times)
+
+$ python3 -I kb/graph.py data/kb data/tok.json off довідник:source-demo.tsv
+stage довідник:source-demo.tsv is left out: the bonds of 9 things are computed anew
+
+$ python3 -I kb/graph.py data/kb data/tok.json why Мюнхен країна
+Мюнхен
+  країна
+    Німеччина: 0.416 (a doubt)
+        for: text (origin body, stage read): right in 0.416, weighs -0.34
+
+$ python3 -I kb/graph.py data/kb data/tok.json on довідник:source-demo.tsv
+stage довідник:source-demo.tsv is back: the bonds of 9 things are computed anew
+
+$ python3 -I kb/graph.py data/kb data/tok.json retract довідник:source-demo.tsv
+stage довідник:source-demo.tsv is taken back: 9 testimonies, the bonds of 9 things are computed anew
+
+$ python3 -I kb/graph.py data/kb data/tok.json stages
+exp:lessons: 494 testimonies about 88 things, 12 denials
+exp:lessons2: 308 testimonies about 63 things, 18 denials
+exp:lessons3: 347 testimonies about 70 things, 37 denials
+exp:lessons4: 358 testimonies about 71 things, 52 denials
+marks: 4437639 testimonies about 271844 things, 0 denials
+read: 1502948 testimonies about 726686 things, 0 denials
+school: 3200388 testimonies about 853994 things, 0 denials

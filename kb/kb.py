@@ -11,7 +11,7 @@ from near import Near
 QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
 PLACE = set("в у на с м села селі село місті місто міста містечку містечко поблизу біля хуторі".split())
 YEAR = re.compile(r"\b\d{3,4}\b"); NUM = re.compile(r"\d")
-OFTEN = 5                                              # how many times a thing must be told before it holds (the same number as in kb/graph.py)
+OFTEN = 5                                              # a shared link of experience (a word, a question word) is full after so many different questions
 def spread_on():                                       # association (kb/spread.py) is a part of the living graph: LIVE=1 turns it on, SPREAD=0 turns it off
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
 class KB:
@@ -108,11 +108,6 @@ class KB:
         if not hasattr(s, "_gr"):
             f = s.d + "/graph.sqlite"; s._gr = sqlite3.connect(f) if os.path.exists(f) else None
         return s._gr
-    def readfacts(s, a):                                # what the school of reading (kb/read.py) read about a thing: {concept: how often its pattern is right}
-        if getattr(s, "_rf", None) is None:
-            try: s.c.execute("select 1 from readfact limit 1"); s._rf = True
-            except sqlite3.OperationalError: s._rf = False
-        return dict(s.c.execute("select concept, prec from readfact where art = ?", (a,))) if s._rf else {}
     def felt(s):                                        # experience (kb/exp.py): how the shared links of an answer were judged
         # Two kinds of links, both shared by many questions:
         #   word - a word of the question -> a concept. Every different question that agreed moves the link up by a fifth, every one
@@ -363,14 +358,15 @@ class KB:
             for sh in ("year", "num", "name", "word"):
                 pa = ask[sh] if ask else 0.25; ask2[sh] = firm * pa + (1 - firm) * sum(h[sh] for h in hint) / len(hint) if hint else pa
                 if seen: ask2[sh] = (ask2[sh] * OFTEN + Ea.get((s._w0, sh), 0)) / (OFTEN + seen)    # experience: the school's guess counts as five questions, every judged question as one
-            if live:                                        # the living graph (kb/graph.py): a bond with its witnesses
-                # the bonds that stand on one reading of the text (kb/read.py): {concept: how often its pattern was right}; READ=0 leaves them out
-                rf = s.readfacts(a); rows = []
-                for f, b, v, k, n, fc, who in s.graph().execute("select concept, dst, val, key, n, fact, who from edge where src = ? and concept != 'це'", (a,)):
-                    if who == "text" and f in rf and os.environ.get("READ") == "0": continue
-                    rows.append((f, v, k, 1.0, (b, n, fc, who)))
+            if live:                                        # the living graph (kb/graph.py): a bond, its witnesses and how much it is believed (kb/belief.py)
+                # Of the values of one concept of the thing the most believed is said, and only when it is more likely true than
+                # false. The belief chooses among the values of one thing; which thing is meant is for the path and the context.
+                most = {}
+                for f, b, v, k, n, fc, who, p in s.graph().execute("select concept, dst, val, key, n, fact, who, p from edge where src = ? and concept != 'це' and p >= 0.5", (a,)):
+                    if f not in most or p > most[f][4][4]: most[f] = (f, v, k, 1.0, (b, n, fc, who, p))
+                rows = list(most.values())
             else:
-                rf = {}; rows = [(f, v, k, 1.0, None) for f, v, k in s.c.execute("select concept, val, key from know where art = ?", (a,))]
+                rows = [(f, v, k, 1.0, None) for f, v, k in s.c.execute("select concept, val, key from know where art = ?", (a,))]
                 if s._fact: rows += [(f, v, v, pr, None) for f, v, pr in s.c.execute("select concept, val, prec from fact where art = ?", (a,))]     # the cards the store wrote itself (kb/fill.py)
             for f, val, key, sure_, bond in rows:
                 words = cw.get(f, {}); named = any(t in cname[f] for t in rest)                 # the question names the concept itself ("довжина Дунаю")
@@ -378,14 +374,10 @@ class KB:
                 lex, by = max(((min(1.0, max(0.0, (own if t in cname[f] else words.get(t, 0.0) / (top.get((t, shp[f])) or 1.0)) + Ew.get((t, f), 0.0))), t) for t in rest), key=lambda x: x[0], default=(0.0, None))
                 if lex <= 0: continue
                 w = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_; v = w - 0.05 * rank
-                # A bond that was only read from the text competes with the bonds of namesakes at the strength of its pattern: a card
-                # outweighs a reading. Whether the graph answers at all is decided without it: a reading that is right nine times
-                # of ten is still better than what the reader finds in the text.
-                o = w * rf[f] - 0.05 * rank if bond and bond[3] == "text" and f in rf else v
-                if bond: v += 1e-6 * bond[1]; o += 1e-6 * bond[1]                 # of two bonds of one kind, the one with more witnesses
-                if guest: v += 1e-3 * s._share.get(a, 0.0); o += 1e-3 * s._share.get(a, 0.0)   # of two senses of one name, the likelier in the context
+                if bond: v += 1e-6 * bond[4]                 # of two bonds that are otherwise alike, the more believed
+                if guest: v += 1e-3 * s._share.get(a, 0.0)   # of two senses of one name, the likelier in the context
                 s._paths.append({"v": v, "concept": f, "val": val, "thing": a, "key": key, "bond": bond, "word": by, "named": named, "guest": guest, "lex": lex, "shape": shp[f], "ask": ask2[shp[f]], "known": known_, "place": place})     # the path of this answer, link by link
-                if best is None or o > best[6]: best = (v, f, val, a, key, bond, o); top1 = s._paths[-1]
+                if best is None or v > best[0]: best = (v, f, val, a, key, bond); top1 = s._paths[-1]
         if not best or best[0] < floor: return None
         s._bond = best[5]; s._best = top1; return best[1], best[4], best[3], best[2]
     LOW = 0.3
@@ -402,11 +394,11 @@ class KB:
         if LEARN:                                           # the cards are read by what was learned, not by the hand-written tables
             bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)), float(os.environ.get("OWN", 1.0)), LIVE)
             if bx:
-                field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lv = "sure"; wit = None
-                if LIVE:                                    # the answer is the thing the bond leads to; one witness alone is a doubt, not a fact
-                    b, wit, fc, _ = s._bond; lv = "sure" if fc else "doubt"
+                field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lv = "sure"; wit = None; bel = None
+                if LIVE:                                    # the answer is the thing the bond leads to; it is a fact when the bond is believed enough (FACT in kb/graph.py)
+                    b, wit, fc, _, bel = s._bond; lv = "sure" if fc else "doubt"
                     if b is not None: key = re.sub(r"\s*\(.*?\)", "", s.c.execute("select title from art where id = ?", (b,)).fetchone()[0])
-                return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97 if lv == "sure" else 0.6, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
+                return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": bel if LIVE else 0.97, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
                         "forms": {key: 1}, "kind": kind, "card": "box:" + field, "witnesses": wit}
         bx = None if raw or LEARN or os.environ.get("NOCARDS") else s.box(q, kind, s._wide[:3], terms)
         if bx:

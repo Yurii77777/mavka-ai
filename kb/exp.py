@@ -38,15 +38,14 @@
 import sys, os, re, time, sqlite3, subprocess, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
-from kb import KB, OFTEN
+from kb import KB
 import graph as G
 class Exp:
     def __init__(s, d, tokp):
-        s.kb = KB(d, tokp); s.g = s.kb.graph(); s.g.execute("create table if not exists feel(kind text, a text, b text, sign integer, q text, stage text)")
+        G.opened(d).close(); s.kb = KB(d, tokp); s.g = s.kb.graph(); s.g.execute("create table if not exists feel(kind text, a text, b text, sign integer, q text, stage text)")
         s.g.execute("create index if not exists feel_stage on feel(stage)"); s.g.execute("create table if not exists told(q text, right text, stage text)"); s.g.commit(); s.d = d; s.tokp = tokp; s.T = lambda a: s.kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0]
     def keyof(s, b, key): return re.sub(r"\s*\(.*?\)", "", s.T(b)) if b is not None else key
     def hit(s, key, right): return any(x.strip() and x.strip().lower() in key.lower() for x in right.split("|"))
-    def bondnet(s, a, f, o): return s.g.execute("select coalesce(sum(sign), 0) from say where who = 'experience' and src = ? and concept = ? and obj = ?", (a, f, o)).fetchone()[0]
     def link(s, kind, a, b, sign, q, stage):         # a line for a shared link: one question speaks once for a link, or changes its mind
         if a is None or (kind == "ask" and sign < 0): return 0
         had = s.g.execute("select coalesce(sum(sign), 0) from feel where kind = ? and a = ? and b = ? and q = ?", (kind, a, b, q)).fetchone()[0]
@@ -55,9 +54,9 @@ class Exp:
     def word(s, t, f, sign, q, stage): return s.link("word", t, f, sign, q, stage)
     def path(s, p, sign, q, stage): return s.word(p["word"], p["concept"], sign, q, stage) + s.link("ask", s.kb._w0, p["shape"], sign, q, stage)
     def bond(s, p, sign, stage):                     # a line of the witness "experience" for a bond of the graph
-        a, f, (b, _, _, _) = p["thing"], p["concept"], p["bond"]; o = G.obj(b, p["key"])
-        if abs(s.bondnet(a, f, o) + sign) > OFTEN: return 0
-        s.g.execute("insert into say values (?,?,?,?,?,?,?,?)", (a, f, o, p["key"], p["val"], "experience", stage, sign)); s.touched.add(a); return 1
+        a, f, b = p["thing"], p["concept"], p["bond"][0]; o = G.obj(b, p["key"])
+        if s.g.execute("select 1 from say where who = 'experience' and stage = ? and src = ? and concept = ? and obj = ? and sign = ?", (stage, a, f, o, sign)).fetchone(): return 0     # a stage says a thing once
+        s.g.execute("insert into say values (?,?,?,?,?,?,?,?,?)", (a, f, o, p["key"], p["val"], "experience", stage, sign, None)); s.touched.add(a); return 1
     def tell(s, q, verdict, right, name):            # -> (the answer, was it good, how many lines were written)
         kb = s.kb; stage = "exp:" + name; kb._paths = []; kb._best = None; kb._cands = None; r = kb.answer(q); used = kb._best; s.touched = set(); n = 0
         good = s.hit(r["key"], right) if right and r else verdict == "good"
@@ -80,7 +79,7 @@ class Exp:
                 if used and used["concept"] not in fs: n += s.word(used["word"], used["concept"], -1, q, stage)
             elif used: n += s.word(used["word"], used["concept"], -1, q, stage) + s.bond(used, -1, stage)
         s.g.commit()
-        if s.touched: G.bonds(s.g, s.touched)
+        if s.touched: G.verdicts(s.g); G.bonds(s.g, s.touched)
         if n: kb._felt = None
         return r, good, n
     def feed(s, name, path, times=10):
@@ -107,8 +106,9 @@ class Exp:
         print(q); print(f"  answer: {r['key'] if r else None} ({r['level'] if r else 'none'})")
         things = kb._cands or kb._wide[:1 if getattr(kb, "_one", False) else 3]
         for a in things:                             # what the model was told not to say: the bonds that experience tore
-            for f, key, net, sts in s.g.execute("select concept, min(key), sum(sign), group_concat(distinct stage) from say where who = 'experience' and src = ? group by concept, obj having sum(sign) <= ?", (a, -OFTEN)):
-                print(f"  torn by experience: {s.T(a)} --{f}--> {key}: told bad {-net} times ({sts}); the model does not say it any more")
+            for f, o, key, sts in s.g.execute("select concept, obj, min(key), group_concat(distinct stage) from say where who = 'experience' and src = ? and sign < 0 group by concept, obj", (a,)):
+                bel = s.g.execute("select p from edge where src = ? and concept = ? and key = ?", (a, f, key)).fetchone()
+                print(f"  judged by experience: {s.T(a)} --{f}--> {key}: an answer by it was wrong ({sts}); " + (f"it is believed at {bel[0]:.3f} now" if bel and bel[0] >= 0.5 else "the model does not say it any more"))
         if not p: print("  the answer was read from the text: no bond of the graph gave it"); return
         b = p["bond"]; t, f = p["word"], p["concept"]; o = G.obj(b[0], p["key"])
         print(f"  path: «{t}» -> {f} -> {s.T(p['thing'])} --{f}--> {s.keyof(b[0], p['key'])}")
@@ -120,18 +120,22 @@ class Exp:
             for a, x, va in src: print(f"        «{a}» (near {x:.2f}) learned {f}: {va:+.1f}")
         print(f"  the ask link «{kb._w0}» -> {p['shape']}: strength now {p['ask']:.2f}; right in {E['ask'].get((kb._w0, p['shape']), 0)} different questions that began so")
         print(f"  the score of the path: {p['v']:.2f} (the graph answers from 0.80)")
-        print(f"  the bond: witnesses {b[3]}, {'a fact' if b[2] else 'a doubt'}")
-        if b[3] == "text":                           # the bond stands on one reading of the text (kb/read.py): say by which pattern
-            from read import how
-            h = how(kb.c, p["thing"], f)
-            if h: print(f"      read from the text of the article: {h}")
-        for st, pos, neg in s.g.execute("select stage, sum(sign > 0), sum(sign < 0) from say where who = 'experience' and src = ? and concept = ? and obj = ? group by stage", (p["thing"], f, o)):
-            print(f"      {st}: told good {pos} times, bad {neg} times (it counts as a witness from {OFTEN})")
+        print(f"  the bond: believed at {b[4]:.3f}, {'a fact' if b[2] else 'a doubt'}; who said what about «{f}» of this thing:")
+        for _, vals in G.explain(s.g, p["thing"], f):
+            for o2, key, bel, ws in vals:
+                print(f"      {s.keyof(G.thing(o2), key)}: {bel:.3f}")
+                for who, origin, r, sign, stage in ws:
+                    how_ = "certain" if r is not None and r >= 1.0 else "not checked, weighs nothing" if r is None else f"right in {r:.3f}"
+                    told_ = ""
+                    if who == "text" and stage == "read":
+                        from read import how
+                        told_ = "; the pattern: " + (how(kb.c, p["thing"], f, key) or "?")
+                    print(f"          {'for' if sign > 0 else 'against'}: {who} ({stage}), {how_}{told_}")
     def retract(s, name):
         stage = "exp:" + name; srcs = {a for (a,) in s.g.execute("select distinct src from say where stage = ?", (stage,))}
         n1 = s.g.execute("delete from feel where stage = ?", (stage,)).rowcount; n2 = s.g.execute("delete from say where stage = ?", (stage,)).rowcount
         n3 = s.g.execute("delete from told where stage = ?", (stage,)).rowcount; s.g.commit()
-        if srcs: G.bonds(s.g, srcs)
+        if srcs: G.verdicts(s.g); G.bonds(s.g, srcs | {a for (a,) in s.g.execute("select distinct src from say where who = 'experience' and sign < 0")})
         print(f"stage {stage} taken back: {n1} lines about shared links, {n2} about bonds, {n3} told questions; the bonds of {len(srcs)} things computed anew")
         if n3: s.refit()
     def stages(s):
