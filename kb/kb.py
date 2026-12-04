@@ -7,6 +7,7 @@ import os, re, math, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import Tok, stems, stem, WORD
+from near import Near
 QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
 PLACE = set("в у на с м села селі село місті місто міста містечку містечко поблизу біля хуторі".split())
 YEAR = re.compile(r"\b\d{3,4}\b"); NUM = re.compile(r"\d")
@@ -112,15 +113,27 @@ class KB:
         #   word - a word of the question -> a concept. Every different question that agreed moves the link up by a fifth, every one
         #          that disagreed moves it down. The same question told again adds nothing: it is one case.
         #   ask  - the first word of the question -> the shape of the answer: in how many different questions that shape was right.
-        # -> {"word": {(word, concept): from -1 to +1}, "ask": {(first word, shape): count}}
+        # A word link is lent to the neighbours of its word (kb/near.py): "зняв" -> режисер speaks, more quietly, for "режисував" too.
+        # -> {"word": {(word, concept): from -1 to +1}, "ask": {(first word, shape): count},
+        #     "lent": {(word, concept): (strength lent by neighbours, [(neighbour, how near, its strength)])}, "all": word and lent added,
+        #     "shape": {word: {shape: share}} - a link to a concept says what shape the answer has: the school knows it for "впадає"
+        #              from the text; "тече" learns it from the link it was lent}
         if getattr(s, "_felt", None) is None:
-            s._felt = {"word": {}, "ask": {}}; g = s.graph()
+            s._felt = {"word": {}, "ask": {}, "lent": {}, "all": {}, "shape": {}}; g = s.graph()
             if g is not None and os.environ.get("EXP") != "0":
                 try: rows = g.execute("select kind, a, b, sum(v) from (select kind, a, b, q, case when sum(sign) > 0 then 1 when sum(sign) < 0 then -1 else 0 end v from feel group by kind, a, b, q) group by kind, a, b").fetchall()
                 except sqlite3.OperationalError: rows = []
                 for kind, a_, b_, net in rows:
-                    if kind == "word" and net: s._felt["word"][(a_, b_)] = max(-OFTEN, min(OFTEN, net)) / OFTEN
+                    if kind == "word": s._felt["word"][(a_, b_)] = max(-OFTEN, min(OFTEN, net)) / OFTEN       # 0: judged both ways, it does not hold
                     elif kind == "ask" and net > 0: s._felt["ask"][(a_, b_)] = net
+                sch = s.school(); W = s._felt["word"]; L = s._felt["lent"] = Near(s.d).spread(W, sch[1] if sch else None)
+                A = s._felt["all"] = {k: max(-1.0, min(1.0, W.get(k, 0.0) + (L[k][0] if k in L else 0.0))) for k in set(W) | set(L)}
+                if sch and Near(s.d).on():
+                    for (t, f), v in A.items():
+                        if v > 0 and f in sch[1]: h = s._felt["shape"].setdefault(t, dict.fromkeys(("year", "num", "name", "word"), 0.0)); h[sch[1][f]] += v
+                    for h in s._felt["shape"].values():
+                        n = sum(h.values())
+                        for k in h: h[k] /= n
         return s._felt
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
         if not hasattr(s, "_names"):
@@ -321,7 +334,7 @@ class KB:
         cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); ask = qs.get(ws[0]) if ws else None
         known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
         qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None; s._paths = []; s._qst = qst; s._best = None
-        E = s.felt() if live else {"word": {}, "ask": {}}; Ew, Ea = E["word"], E["ask"]; s._w0 = ws[0] if ws else None
+        E = s.felt() if live else {"all": {}, "ask": {}, "shape": {}}; Ew, Ea, Es = E["all"], E["ask"], E["shape"]; s._w0 = ws[0] if ws else None
         seen = sum(Ea.get((s._w0, sh), 0) for sh in ("year", "num", "name", "word"))                 # in how many questions that began so the model was told the shape of the answer
         npass = s.titleindex()[2]; big = max((math.log(2 + npass[a]) for a in s._wide[:3]), default=1.0)
         cands = getattr(s, "_cands", None) if live else None
@@ -341,7 +354,7 @@ class KB:
             guest = bool(cands) and rank >= s._nfirst; place = "guest" if guest else str(min(rank, 2))     # which sense of the name this is: the first, the second, a later one, or a thing of another name
             if guest: known_ = 1.0; rank = 0
             # what the question asks for: its first word says it ("коли" - a year), and so do its other words ("довжина" stands near numbers)
-            hint = [wsh[t] for t in rest if t in wsh]; ask2 = {}; firm = max(ask.values()) if ask else 0.0      # "хто" asks for a name and nothing else; "яка" asks for anything, there the other words decide
+            hint = [wsh[t] if t in wsh else Es[t] for t in rest if t in wsh or t in Es]; ask2 = {}; firm = max(ask.values()) if ask else 0.0      # "хто" asks for a name and nothing else; "яка" asks for anything, there the other words decide
             for sh in ("year", "num", "name", "word"):
                 pa = ask[sh] if ask else 0.25; ask2[sh] = firm * pa + (1 - firm) * sum(h[sh] for h in hint) / len(hint) if hint else pa
                 if seen: ask2[sh] = (ask2[sh] * OFTEN + Ea.get((s._w0, sh), 0)) / (OFTEN + seen)    # experience: the school's guess counts as five questions, every judged question as one

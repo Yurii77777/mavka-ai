@@ -10,6 +10,7 @@
 #                  question that agreed or disagreed; the same question told again adds nothing: it is one case, not a rule.
 #                  (A third link, "this thing is the one that is meant", was tried and dropped: it is not shared, it learned
 #                  the things of the lessons by heart and gave wrong facts about their namesakes.)
+#                  A word link that holds at its full strength is lent to the neighbours of its word (kb/near.py).
 # And the bond itself learns:
 #   the bond       Камінний хрест --режисер--> Осика. Experience is one more witness in the log of the graph (kb/graph.py,
 #                  who = experience): five times "good" make a testimony for the bond, five times "bad" tear it.
@@ -114,6 +115,9 @@ class Exp:
         rows = s.g.execute("select stage, sum(sign > 0), sum(sign < 0), count(distinct q) from feel where kind = 'word' and a = ? and b = ? group by stage", (t, f)).fetchall(); E = kb.felt()
         print(f"  the word link «{t}» -> {f}: strength now {p['lex']:.2f}; experience moved it by {E['word'].get((t, f), 0.0):+.1f}")
         for st, pos, neg, nq in rows: print(f"      {st}: {pos} lines for, {neg} against, from {nq} different questions")
+        if (t, f) in E["lent"]:                      # what the word never learned itself: its neighbours lent it (kb/near.py)
+            v, src = E["lent"][(t, f)]; print(f"      lent by the neighbours of «{t}»: {v:+.2f}")
+            for a, x, va in src: print(f"        «{a}» (near {x:.2f}) learned {f}: {va:+.1f}")
         print(f"  the ask link «{kb._w0}» -> {p['shape']}: strength now {p['ask']:.2f}; right in {E['ask'].get((kb._w0, p['shape']), 0)} different questions that began so")
         print(f"  the score of the path: {p['v']:.2f} (the graph answers from 0.80)")
         print(f"  the bond: witnesses {b[3]}, {'a fact' if b[2] else 'a doubt'}")
@@ -132,7 +136,9 @@ class Exp:
         for st, n in s.g.execute("select stage, count(*) from told group by stage"): print(f"{st}: {n} questions told with their right answers")
         E = s.kb.felt(); print("shared links that hold now:")
         for (t, f), v in sorted(E["ask"].items(), key=lambda x: -x[1]): print(f"  ask: «{t}» -> {f}: right in {v} questions")
-        for (t, f), v in sorted(E["word"].items(), key=lambda x: -x[1]): print(f"  word: «{t}» -> {f}: {v:+.1f}")
+        for (t, f), v in sorted(E["word"].items(), key=lambda x: -x[1]):
+            if v: print(f"  word: «{t}» -> {f}: {v:+.1f}")
+        print(f"links lent to the neighbours of these words (kb/near.py): {len(E['lent'])}")
 if __name__ == "__main__":
     d, tokp, cmd = sys.argv[1:4]; e = Exp(d, tokp); a = sys.argv[4:]
     if cmd == "tell":
