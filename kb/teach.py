@@ -23,10 +23,14 @@ def shape(v):                                        # what a value looks like
     return "name" if v[:1].isupper() else "word"
 def clean(v, sh):                                    # the value of a raw card as the textbook wants it, or None
     v = (v or "").strip()
-    if not v or len(v) > 80 or JUNK.search(v): return None
-    if sh == "year": m = YEARRE.search(v); return m.group(0) if m else None
-    if sh == "num": m = re.search(r"\d[\d  ]*(?:[.,]\d+)?", v); return m.group(0).strip() if m else None
-    k = re.split(r"[,(;/]", v)[0].strip(); w = WORD.findall(k)
+    if sh in ("year", "num"):
+        if not v or len(v) > 80 or JUNK.search(v): return None
+        if sh == "year": m = YEARRE.search(v); return m.group(0) if m else None
+        m = re.search(r"\d[\d  ]*(?:[.,]\d+)?", v); return m.group(0).strip() if m else None
+    # a name or a word: what stands before the first comma, bracket or note, without the quotation marks around it
+    # ("«Олд-Траффорд»", "Єрусалим (не визнана ...)", "Сукре <!-- ... "); the rest of the value is not judged
+    k = re.split(r"[,(;/<]", v)[0].strip().strip("«»\"„“”").strip(); w = WORD.findall(k)
+    if not k or len(k) > 80 or JUNK.search(k): return None
     if not w or len(w) > 6 or w[0][0].isdigit() or (sh == "name" and not k[0].isupper()): return None
     return k
 def kstems(k, sh):                                   # the value as it is looked for in the text

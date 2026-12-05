@@ -12,18 +12,18 @@ kb/questions13.tsv	Хто зняв фільм «Гаррі Поттер і фі�
 kb/questions13.tsv	Хто зняв фільм «Пірати Карибського моря: Прокляття „Чорної перлини“»?	Вербінськ|Вербінск	Гор Вербінскі	True	sure	graph		
 kb/questions13.tsv	Хто зняв фільм «Темний лицар»?	Нолан	Крістофер Нолан	True	sure	graph		
 kb/questions13.tsv	Хто зняв фільм «Район № 9»?	Бломкамп	Спайді	False	none	reader	name in part	«Район»: 76 things carry the name; the reader did not have it
-kb/questions13.tsv	Хто зняв фільм «Паразити»?	Пон	Найкращий	False	doubt	graph	other concept	режисер (1.00) over виконавець (0.60)
+kb/questions13.tsv	Хто зняв фільм «Паразити»?	Пон	Пон Чжун Хо	True	sure	graph		
 kb/questions13.tsv	Хто зняв фільм «Мільйонер із нетрів»?	Бойл	Денні Бойл	True	sure	graph		
 kb/questions13.tsv	Хто режисер фільму «Красуня»?	Маршалл	Гаррі Маршалл	True	sure	graph		
 kb/questions13.tsv	Хто режисер фільму «Привид»?	Цукер	Стіва	False	doubt	reader	under the floor	the path scored 0.78; the reader had it
 kb/questions13.tsv	Хто режисер фільму «Один удома»?	Коламбус	Френк Спотніц	False	sure	graph	name in part	«Один»: 15 things carry the name
 kb/questions13.tsv	Хто режисер фільму «День бабака»?	Реміс	Гарольд Реміс	True	sure	graph		
-kb/questions13.tsv	Хто намалював картину «Дівчата на мосту»?	Мунк	Ремічі	False	none	reader	name in part	«Дівчата»: 8 things carry the name; the reader had it
-kb/questions13.tsv	Хто намалював картину «Абсент»?	Дега	Деґа	True	doubt	reader		
-kb/questions13.tsv	Хто намалював картину «Купальниці»?	Сезанн|Ренуар	Танець	False	none	reader	no name	the reader did not have it
+kb/questions13.tsv	Хто намалював картину «Дівчата на мосту»?	Мунк	Чулюкін Юрій Степанович	False	sure	graph	name in part	«Дівчата»: 8 things carry the name
+kb/questions13.tsv	Хто намалював картину «Абсент»?	Дега	Едґар Деґа	True	doubt	graph		
+kb/questions13.tsv	Хто намалював картину «Купальниці»?	Сезанн|Ренуар	Танець	False	none	reader	no bond	no name was read; the things tried are those the search found; the reader did not have it
 kb/questions13.tsv	Хто намалював картину «Портрет Жанни Самарі»?	Ренуар	Шарпантьє	False	doubt	reader	name in part	«Портрет»: 8 things carry the name; the reader had it
 kb/questions13.tsv	Хто намалював картину «Вавилонська вежа»?	Брейгел	Брейгеля	True	doubt	reader		
-kb/questions13.tsv	Хто намалював картину «Меланхолія»?	Мунк|Дюрер|Кранах	Melankoli	False	none	reader	thing cut	Меланхолія (0.047 of the uses of «Меланхолія»); the reader had it
+kb/questions13.tsv	Хто намалював картину «Меланхолія»?	Мунк|Дюрер|Кранах	Melankoli	False	none	reader	thing cut	Меланхолія (0.023 of the uses of «Меланхолія»); the reader had it
 kb/questions13.tsv	Хто намалював картину «Дама в блакитному»?	Гейнсборо|Сомов	Фраґонар	False	none	reader	name in part	«Дама»: 8 things carry the name; the reader did not have it
 kb/questions13.tsv	Хто намалював картину «Запорожець»?	Рєпін|Репін	Рєпіним	True	doubt	reader		
 kb/questions13.tsv	Хто намалював картину «Чумацький шлях»?	Куїнджі|Айвазовськ	Маріуполі	False	doubt	reader	no bond	«Чумацький шлях»: 13 things carry the name; the reader had it
@@ -31,8 +31,8 @@ kb/questions13.tsv	Хто намалював картину «Сватання �
 kb/questions13.tsv	Хто написав музику до опери «Мазепа»?	Чайковськ	Чайковський	True	doubt	reader		
 kb/questions13.tsv	Хто написав музику до опери «Іоланта»?	Чайковськ	Чайковського	True	sure	reader		
 kb/questions13.tsv	Хто написав музику до балету «Баядерка»?	Мінкус	Людвіг Мінкус	True	sure	graph		
-kb/questions13.tsv	Хто написав музику до опери «Електра»?	Штраус	Штраус	True	doubt	reader		
-kb/questions13.tsv	Хто написав музику до опери «Воццек»?	Берг	Альбаном	False	doubt	reader	no bond	«Воццек»: 2 things carry the name; the reader had it
+kb/questions13.tsv	Хто написав музику до опери «Електра»?	Штраус	Ріхард Штраус	True	doubt	graph		
+kb/questions13.tsv	Хто написав музику до опери «Воццек»?	Берг	Георг Бюхнер	False	sure	graph	no bond	«Воццек»: 2 things carry the name
 kb/questions13.tsv	Хто композитор опери «Утоплена»?	Лисенк	Лисенка	True	sure	reader		
 kb/questions13.tsv	Хто композитор опери «Різдвяна ніч»?	Лисенк	Лисенко Микола Віталійович	True	sure	graph		
 kb/questions13.tsv	Хто композитор опери «Сільська честь»?	Масканьї	Масканьї	True	sure	reader		
@@ -54,7 +54,7 @@ kb/questions13.tsv	Хто автор роману «Соляріс»?	Лем	С�
 kb/questions13.tsv	Хто автор роману «Пікнік на узбіччі»?	Стругацьк	Брати Стругацькі	True	sure	graph		
 kb/questions13.tsv	Хто автор повісті «Вечори на хуторі біля Диканьки»?	Гогол	Мікеланджело Буонарроті	False	sure	graph	name in part	«Диканьки»: 1 things carry the name
 kb/questions13.tsv	Хто автор повісті «Климко»?	Тютюнник	Тютюнник Григір Михайлович	True	sure	graph		
-kb/questions13.tsv	Хто автор повісті «Тіні забутих предків»?	Коцюбинськ	Коцюбинського	True	sure	reader		
+kb/questions13.tsv	Хто автор повісті «Тіні забутих предків»?	Коцюбинськ	Параджанов Сергій Йосипович	False	sure	graph	bond weak	Тіні забутих предків --автор--> Коцюбинський Михайло Михайлович: believed at 0.003
 kb/questions13.tsv	Хто автор поеми «Причинна»?	Шевченк	Шевченка	True	sure	reader		
 kb/questions13.tsv	Хто автор поеми «Одіссея»?	Гомер	Гомер	True	sure	graph		
 kb/questions13.tsv	Хто автор п'єси «Дядя Ваня»?	Чехов	Чехов Антон Павлович	True	sure	graph		
@@ -76,21 +76,21 @@ kb/questions13.tsv	Куди впадає Орель?	Дніпр	Дніпро	Tru
 kb/questions13.tsv	Куди впадає Вардар?	Егейськ	Егейське море	True	sure	graph		
 kb/questions13.tsv	Куди впадає Майн?	Рейн	Рейн Майн	True	sure	graph		
 kb/questions13.tsv	Куди впадає Марна?	Сен	річка	False	doubt	reader	thing cut	Марна (0.014 of the uses of «Марна»); the reader had it
-kb/questions13.tsv	Яка площа Норвегії?	384000..386000|323000..324500	385	False	doubt	graph	no bond	«Норвегії»: 51 things carry the name
+kb/questions13.tsv	Яка площа Норвегії?	384000..386000|323000..324500	385 207	True	sure	graph		
 kb/questions13.tsv	Яка площа Греції?	131000..132500	131	False	sure	reader	thing not tried	Греція (0.863 of the uses of «Греції»); the reader did not have it
-kb/questions13.tsv	Яка площа Казахстану?	2717000..2727000	405000	False	none	reader	no bond	«Казахстану»: 26 things carry the name; the reader did not have it
+kb/questions13.tsv	Яка площа Казахстану?	2717000..2727000	2 724 900	True	sure	graph		
 kb/questions13.tsv	Яка площа Китаю?	9590000..9650000	3287000	False	none	reader	no bond	«Китаю»: 47 things carry the name; the reader did not have it
 kb/questions13.tsv	Яка площа Аральського моря?	3000..69000	17 160	True	sure	graph		
 kb/questions13.tsv	Яка площа Середземного моря?	2500000..2520000	2 505 000	True	sure	graph		
 kb/questions13.tsv	Яке населення Мадрида?	3100000..3420000	3 266 126	True	sure	graph		
 kb/questions13.tsv	Яке населення Відня?	1700000..2030000	1 897 491	True	sure	graph		
-kb/questions13.tsv	Яке населення Туреччини?	78000000..86000000	Стамбул	False	doubt	reader	no bond	«Туреччини»: 39 things carry the name; the reader did not have it
-kb/questions13.tsv	Яке населення Бразилії?	190000000..217000000	млн	False	none	reader	no bond	«Бразилії»: 49 things carry the name; the reader did not have it
-kb/questions13.tsv	Яке населення Житомира?	260000..272000	01.01	False	sure	graph	no bond	«Житомира»: 3 things carry the name
+kb/questions13.tsv	Яке населення Туреччини?	78000000..86000000	85,372	False	sure	graph	no bond	«Туреччини»: 39 things carry the name
+kb/questions13.tsv	Яке населення Бразилії?	190000000..217000000	227 047 375	False	sure	graph	no bond	«Бразилії»: 49 things carry the name
+kb/questions13.tsv	Яке населення Житомира?	260000..272000	тис	False	none	reader	no bond	«Житомира»: 3 things carry the name; the reader did not have it
 kb/questions13.tsv	Яке населення Полтави?	279000..299000	287 135	True	sure	graph		
 kb/questions13.tsv	Якою мовою написано роман «Брати Карамазови»?	російськ	Російська мова	True	sure	graph		
 kb/questions13.tsv	Якою мовою написано роман «Чума»?	французьк	Джеком	False	doubt	reader	under the floor	the path scored 0.60; the reader did not have it
-kb/questions13.tsv	Якою мовою написано роман «Замок»?	німецьк	Замку	False	doubt	reader	thing cut	Замок (0.020 of the uses of «Замок»); the reader did not have it
+kb/questions13.tsv	Якою мовою написано роман «Замок»?	німецьк	Замку	False	doubt	reader	no bond	«Замок»: 151 things carry the name; the reader did not have it
 kb/questions13.tsv	Якою мовою написано роман «Соляріс»?	польськ	Лема	False	doubt	reader	under the floor	the path scored 0.75; the reader had it
 kb/questions13.tsv	У якій країні розташований Бордо?	Франці	Париж	False	doubt	reader	under the floor	the path scored 0.78; the reader had it
 kb/questions13.tsv	У якій країні розташований Неаполь?	Італі	Італія	True	doubt	graph		
@@ -101,33 +101,33 @@ kb/questions13.tsv	У якій країні розташований Ґетеб�
 kb/questions13.tsv	У якій області розташований Чортків?	Тернопіль	Чортківського	False	doubt	reader	thing not tried	Чортків (0.922 of the uses of «Чортків»); the reader had it
 kb/questions13.tsv	У якій області розташований Лубни?	Полтав	Полтавській	True	doubt	reader		
 kb/questions13.tsv	У якій області розташований Ізмаїл?	Одес	Одеської	True	sure	reader		
-kb/questions13.tsv	У якій області розташований Шостка?	Сум	Шосткинського	False	doubt	reader	under the floor	the path scored 0.73; the reader had it
+kb/questions13.tsv	У якій області розташований Шостка?	Сум	Шосткинського	False	doubt	reader	under the floor	the path scored 0.74; the reader had it
 kb/questions13.tsv	У якій області розташований Ковель?	Волин	Волинської	True	sure	reader		
 kb/questions13.tsv	У якій області розташований Павлоград?	Дніпропетров	Дніпропетровській	True	sure	reader		
 kb/questions13.tsv	Коли вийшов фільм «Таксист»?	1976	1976	True	sure	graph		
-kb/questions13.tsv	Коли вийшов фільм «Темний лицар»?	2008	2008	True	doubt	graph		
+kb/questions13.tsv	Коли вийшов фільм «Темний лицар»?	2008	2008	True	sure	graph		
 kb/questions13.tsv	Коли вийшов фільм «Паразити»?	2019	2019	True	doubt	graph		
-kb/questions13.tsv	Коли вийшов фільм «Один удома»?	1990	2001	False	sure	graph	name in part	«Один»: 15 things carry the name
+kb/questions13.tsv	Коли вийшов фільм «Один удома»?	1990	2001	False	doubt	graph	name in part	«Один»: 15 things carry the name
 kb/questions13.tsv	Коли вийшов фільм «Мовчання ягнят»?	1991	1991	True	sure	graph		
-kb/questions13.tsv	Коли вийшов фільм «Піаніст»?	2002	2002	True	doubt	graph		
-kb/questions13.tsv	Хто є засновником компанії Tesla?	Еберхард|Тарпеннінг|Маск	Ілона	False	doubt	reader	no bond	«Tesla»: 7 things carry the name; the reader had it
+kb/questions13.tsv	Коли вийшов фільм «Піаніст»?	2002	2002	True	sure	graph		
+kb/questions13.tsv	Хто є засновником компанії Tesla?	Еберхард|Тарпеннінг|Маск	Ілон Маск	True	sure	graph		
 kb/questions13.tsv	Хто є засновником компанії Lego?	Крістіансен|Кристіансен	The	False	doubt	reader	no bond	«Lego»: 5 things carry the name; the reader had it
 kb/questions13.tsv	Хто є засновником компанії Chanel?	Шанель	Шанель	True	doubt	reader		
 kb/questions13.tsv	Хто є засновником компанії Mercedes-Benz?	Бенц|Даймлер	Daimler	False	doubt	reader	no bond	«Mercedes-Benz»: 8 things carry the name; the reader had it
 kb/questions13.tsv	Хто заснував компанію Alibaba?	Ма	Джек Ма	True	sure	graph		
 kb/questions13.tsv	Хто заснував компанію Twitter?	Дорсі	Inc	False	doubt	reader	no bond	«Twitter»: 1 things carry the name; the reader did not have it
 kb/questions13.tsv	Де помер Василь Стус?	Кучино|Перм	Пермській	True	none	reader		
-kb/questions13.tsv	Де помер Михайло Грушевський?	Кисловодськ	Кисловодськ	True	sure	graph		
+kb/questions13.tsv	Де помер Михайло Грушевський?	Кисловодськ	Кисловодськ	True	doubt	reader		
 kb/questions13.tsv	Де помер Пантелеймон Куліш?	Мотронівк	Кулішевих	False	none	reader	no bond	«Пантелеймон Куліш»: 2 things carry the name; the reader had it
 kb/questions13.tsv	Де помер Ігор Сікорський?	Істон	Києві	False	doubt	reader	no bond	«Ігор Сікорський»: 3 things carry the name; the reader did not have it
 kb/questions13.tsv	Де помер Сергій Корольов?	Москв	Кремлівській	False	none	reader	no bond	«Сергій Корольов»: 2 things carry the name; the reader had it
 kb/questions13.tsv	Де помер Вінсент ван Гог?	Овер	Лейденському	False	none	reader	no bond	«Вінсент ван Гог»: 1 things carry the name; the reader had it
 kb/questions13.tsv	Де помер Пабло Пікассо?	Мужен	Мужен	True	sure	graph		
-kb/questions13.tsv	Яка грошова одиниця Норвегії?	крон	Данія	False	doubt	reader	under the floor	the path scored 0.22; the reader had it
+kb/questions13.tsv	Яка грошова одиниця Норвегії?	крон	Данія	False	doubt	reader	under the floor	the path scored 0.21; the reader had it
 kb/questions13.tsv	Яка грошова одиниця Єгипту?	фунт	Центральним	False	doubt	reader	thing not tried	Єгипет (0.768 of the uses of «Єгипту»); the reader had it
 kb/questions13.tsv	Яка грошова одиниця Аргентини?	песо	песо	True	doubt	reader		
-kb/questions13.tsv	Яка грошова одиниця Сербії?	динар	розрахунку	False	none	reader	under the floor	the path scored 0.22; the reader did not have it
-kb/questions13.tsv	Яка грошова одиниця Канади?	долар	гривні	False	doubt	reader	under the floor	the path scored 0.22; the reader had it
+kb/questions13.tsv	Яка грошова одиниця Сербії?	динар	розрахунку	False	none	reader	under the floor	the path scored 0.21; the reader did not have it
+kb/questions13.tsv	Яка грошова одиниця Канади?	долар	гривні	False	doubt	reader	under the floor	the path scored 0.21; the reader had it
 kb/questions13.tsv	Яка столиця Венесуели?	Каракас	Каракас	True	sure	graph		
 kb/questions13.tsv	Яка столиця Еквадору?	Кіто	Кіто	True	sure	reader		
 kb/questions13.tsv	Яка столиця Уругваю?	Монтевідео	Монтевідео	True	sure	graph		
@@ -166,23 +166,23 @@ kb/questions13.tsv	Яка довжина Прип'яті?	761..775	775	True	none
 kb/questions13.tsv	Яка довжина Луари?	1004..1020	1 020	True	sure	graph		
 kb/questions13.tsv	Коли засновано Рівне?	1283	1283	True	sure	graph		
 kb/questions13.tsv	Коли засновано Вінницю?	1363	1355	False	sure	graph	no bond	«Вінницю»: 5 things carry the name
-kb/questions13.tsv	Коли засновано Чернівці?	1408	1875	False	doubt	reader	under the floor	the path scored 0.55; the reader did not have it
+kb/questions13.tsv	Коли засновано Чернівці?	1408	1875	False	doubt	reader	no bond	«Чернівці»: 12 things carry the name; the reader did not have it
 kb/questions13.tsv	Коли засновано Ужгород?	872|893|903	1920	False	doubt	reader	no bond	«Ужгород»: 13 things carry the name; the reader had it
 kb/questions15.tsv	Хто режисував фільм «Інопланетянин»?	Спілберг	Дулана	False	none	reader	no bond	«Інопланетянин»: 2 things carry the name; the reader did not have it
 kb/questions15.tsv	Хто режисував фільм «Чужий»?	Скотт	Рідлі Скотт	True	sure	graph		
 kb/questions15.tsv	Хто режисував фільм «Термінатор»?	Камерон|Кемерон	Джеймс Кемерон	True	sure	graph		
 kb/questions15.tsv	Хто режисував фільм «Кримінальне чтиво»?	Тарантіно	Квентін Тарантіно	True	sure	graph		
 kb/questions15.tsv	Хто зрежисував фільм «Форрест Гамп»?	Земекіс	Роберт Земекіс	True	sure	graph		
-kb/questions15.tsv	Хто зрежисував фільм «Початок»?	Нолан	Крістофер Нолан	True	doubt	graph		
+kb/questions15.tsv	Хто зрежисував фільм «Початок»?	Нолан	Крістофер Нолан	True	sure	graph		
 kb/questions15.tsv	Хто зрежисував фільм «Щелепи»?	Спілберг	Стівен Спілберг	True	sure	graph		
 kb/questions15.tsv	Хто знімав фільм «Іванове дитинство»?	Тарковськ	Тарковський Андрій Арсенійович	True	sure	graph		
 kb/questions15.tsv	Хто знімав фільм «Птахи»?	Гічкок|Хічкок	Хедрен	False	doubt	reader	thing cut	Птахи (0.003 of the uses of «Птахи»); the reader had it
 kb/questions15.tsv	Хто знімав фільм «Дорога»?	Фелліні	Джона Гілкоута	False	doubt	graph	other thing	Дорога --режисер--> (0.90) over Дорога --режисер--> (0.77)
 kb/questions15.tsv	Хто знімав фільм «Сяйво»?	Кубрик	Стенлі Кубрик	True	sure	graph		
-kb/questions15.tsv	Хто екранізував роман «Пролітаючи над гніздом зозулі»?	Форман	Кена	False	doubt	reader	other concept	сценарист (0.48) over режисер (0.46); the reader had it
+kb/questions15.tsv	Хто екранізував роман «Пролітаючи над гніздом зозулі»?	Форман	Кен Кізі	False	doubt	graph	other thing	Над зозулиним гніздом --автор--> (0.87) over Пролітаючи над гніздом зозулі --автор--> (0.83)
 kb/questions15.tsv	Хто постановник фільму «Жертвопринесення»?	Тарковськ	Тарковський	True	none	reader		
 kb/questions15.tsv	Хто постановник фільму «Звенигора»?	Довженк	Довженка	True	doubt	reader		
-kb/questions15.tsv	Хто створив картину «Іриси»?	Гог	Гог	True	doubt	reader		
+kb/questions15.tsv	Хто створив картину «Іриси»?	Гог	Вінсент ван Гог	True	sure	graph		
 kb/questions15.tsv	Хто створив картину «Дівчина з перловою сережкою»?	Вермер|Вермеєр	Вермера	True	doubt	reader		
 kb/questions15.tsv	Хто створив картину «Сон»?	Пікассо|Руссо	Шевченко	False	doubt	reader	no bond	«Сон»: 24 things carry the name; the reader did not have it
 kb/questions15.tsv	Хто написав картину «Бурлаки на Волзі»?	Рєпін|Репін	Рєпіна	True	sure	reader		
@@ -222,30 +222,30 @@ kb/questions15.tsv	Куди вливається Горинь?	Прип'ят	П�
 kb/questions15.tsv	Куди вливається Ельба?	Північн	Північне море	True	sure	graph		
 kb/questions15.tsv	В яке море тече Дніпро?	Чорн	Чорне	True	doubt	reader		
 kb/questions15.tsv	В яке море тече Кубань?	Азов	Азовського	True	doubt	reader		
-kb/questions15.tsv	Куди протікає Західний Буг?	Нарев|Вісл	притокою	False	doubt	reader	under the floor	the path scored 0.77; the reader had it
+kb/questions15.tsv	Куди протікає Західний Буг?	Нарев|Вісл	Зеґжинське водосховище на р. Нарев	True	sure	graph		
 kb/questions15.tsv	Де загинув Василь Стус?	Кучино|Перм	Байковому	False	none	reader	no bond	«Василь Стус»: 2 things carry the name; the reader did not have it
 kb/questions15.tsv	Де похований Микола Гоголь?	Москв|Новодівич|Данилов	Москва	True	sure	graph		
-kb/questions15.tsv	Де похований Богдан Хмельницький?	Суботів|Суботов	Чигирин	False	sure	graph	no bond	«Богдан Хмельницький»: 10 things carry the name
+kb/questions15.tsv	Де похований Богдан Хмельницький?	Суботів|Суботов	Суботів	True	sure	graph		
 kb/questions15.tsv	Де пішов з життя Іван Котляревський?	Полтав	Полтава	True	doubt	reader		
 kb/questions15.tsv	Де пішла з життя Леся Українка?	Сурам	Коломийську	False	none	reader	no word	Леся Українка --місце смерті--> Сурамі; the reader did not have it
 kb/questions15.tsv	Коли загинув Михайло Лермонтов?	1841	1841	True	sure	graph		
 kb/questions15.tsv	Коли пішов з життя Іван Котляревський?	1838	1838	True	doubt	reader		
 kb/questions15.tsv	Коли пішов з життя Микола Гоголь?	1852	1805	False	none	reader	no word	Гоголь Микола Васильович --дата смерті--> 1852; the reader had it
-kb/questions15.tsv	Де родився Михайло Коцюбинський?	Вінниц	Любеча	False	none	reader	under the floor	the path scored 0.79; the reader had it
+kb/questions15.tsv	Де родився Михайло Коцюбинський?	Вінниц	Вінниця	True	sure	graph		
 kb/questions15.tsv	Де родився Пантелеймон Куліш?	Вороніж|Воронеж	Мотронівка	False	none	reader	no bond	«Пантелеймон Куліш»: 2 things carry the name; the reader had it
 kb/questions15.tsv	Де з'явився на світ Микола Лисенко?	Гриньк	Правді	False	none	reader	no word	Лисенко Микола Віталійович --місце народження--> Гриньки; the reader had it
 kb/questions15.tsv	Де з'явилась на світ Ольга Кобилянська?	Гура|Ґура	Шепетівка	False	none	reader	no bond	«Ольга Кобилянська»: 2 things carry the name; the reader did not have it
 kb/questions15.tsv	Коли родився Микола Лисенко?	1842	1842	True	sure	graph		
 kb/questions15.tsv	Коли родився Пантелеймон Куліш?	1819	1819	True	sure	graph		
 kb/questions15.tsv	Коли з'явився на світ Іван Франко?	1856	1882	False	none	reader	no word	Франко Іван Якович --дата народження--> 1856; the reader did not have it
-kb/questions15.tsv	Яке головне місто Італії?	Рим	Північної	False	none	reader	under the floor	the path scored 0.48; the reader had it
-kb/questions15.tsv	Яке головне місто Швеції?	Стокгольм	Ванкувер	False	none	reader	under the floor	the path scored 0.48; the reader had it
-kb/questions15.tsv	Яке столичне місто Румунії?	Бухарест	Каракас	False	doubt	reader	under the floor	the path scored 0.49; the reader had it
+kb/questions15.tsv	Яке головне місто Італії?	Рим	Північної	False	none	reader	other concept	площа (0.52) over столиця (0.43); the reader had it
+kb/questions15.tsv	Яке головне місто Швеції?	Стокгольм	Ванкувер	False	none	reader	other concept	площа (0.52) over столиця (0.43); the reader had it
+kb/questions15.tsv	Яке столичне місто Румунії?	Бухарест	Каракас	False	doubt	reader	other concept	площа (0.53) over столиця (0.43); the reader had it
 kb/questions15.tsv	Яке столичне місто Болгарії?	Софі	Софії	True	sure	reader		
-kb/questions15.tsv	Скільки мешканців у Харкові?	1300000..1500000	718	False	none	reader	no word	Харків --населення--> 1421125; the reader did not have it
+kb/questions15.tsv	Скільки мешканців у Харкові?	1300000..1500000	718	False	none	reader	under the floor	the path scored 0.77; the reader did not have it
 kb/questions15.tsv	Скільки мешканців у Вінниці?	355000..375000	22315	False	none	reader	no bond	«Вінниці»: 24 things carry the name; the reader did not have it
 kb/questions15.tsv	Скільки жителів у Полтаві?	279000..299000	122	False	sure	graph	no word	Полтава --населення--> 287 135
-kb/questions15.tsv	Скільки жителів у Житомирі?	260000..272000	61	False	sure	graph	no bond	«Житомирі»: 13 things carry the name
+kb/questions15.tsv	Скільки жителів у Житомирі?	260000..272000	2198	False	none	reader	no bond	«Житомирі»: 13 things carry the name; the reader did not have it
 kb/questions15.tsv	Яка чисельність жителів Франції?	64000000..68500000	рахувати	False	none	reader	no bond	«Франції»: 129 things carry the name; the reader did not have it
 kb/questions15.tsv	Які гроші в Угорщині?	форинт	Польщі	False	doubt	reader	no word	Угорщина --валюта--> Угорський форинт; the reader did not have it
 kb/questions15.tsv	Які гроші в Бразилії?	реал	інфляцію	False	none	reader	no word	Бразилія --валюта--> Бразильський реал; the reader did not have it
@@ -253,24 +253,24 @@ kb/questions15.tsv	Які гроші в Норвегії?	крон	Чехія	Fa
 kb/questions15.tsv	Коли з'явився фільм «Матриця»?	1999	2003	False	sure	reader	no word	Матриця --дата виходу--> 1999; the reader had it
 kb/questions15.tsv	Коли з'явився фільм «Чужий»?	1979	1979	True	doubt	reader		
 kb/questions15.tsv	Коли випущено фільм «Титанік»?	1997	1997	True	sure	graph		
-kb/questions15.tsv	Коли випущено фільм «Щелепи»?	1975	1975	True	doubt	graph		
-kb/questions15.tsv	Коли прем'єра фільму «Початок»?	2010	1970	False	sure	graph	thing not tried	Початок (0.617 of the uses of «Початок»)
+kb/questions15.tsv	Коли випущено фільм «Щелепи»?	1975	1975	True	sure	graph		
+kb/questions15.tsv	Коли прем'єра фільму «Початок»?	2010	1970	False	doubt	graph	thing not tried	Початок (0.617 of the uses of «Початок»)
 kb/questions15.tsv	Коли знято фільм «Звенигора»?	1927|1928	1927	True	sure	reader		
 kb/questions15.tsv	Яка територія Іспанії?	504000..507000	Франції	False	none	reader	no word	Іспанія --площа--> 504 645; the reader did not have it
-kb/questions15.tsv	Яка територія Румунії?	237500..238500	Молдови	False	doubt	reader	no bond	«Румунії»: 46 things carry the name; the reader did not have it
+kb/questions15.tsv	Яка територія Румунії?	237500..238500	Молдови	False	doubt	reader	no word	Румунія --площа--> 238 397; the reader did not have it
 kb/questions15.tsv	Яка територія Білорусі?	207000..208000	Литви	False	doubt	reader	no word	Білорусь --площа--> 207 600; the reader did not have it
-kb/questions15.tsv	Яка протяжність Південного Бугу?	792..806	річка	False	none	reader	under the floor	the path scored 0.11; the reader did not have it
-kb/questions15.tsv	Яка протяжність Тиси?	962..966	Загальна	False	doubt	reader	under the floor	the path scored 0.10; the reader did not have it
+kb/questions15.tsv	Яка протяжність Південного Бугу?	792..806	річка	False	none	reader	under the floor	the path scored 0.13; the reader did not have it
+kb/questions15.tsv	Яка протяжність Тиси?	962..966	Загальна	False	doubt	reader	under the floor	the path scored 0.11; the reader did not have it
 kb/questions15.tsv	Коли закладено Суми?	1652|1655	586	False	none	reader	no word	Суми --рік заснування--> 1652; the reader did not have it
 kb/questions15.tsv	Коли закладено Полтаву?	1174|899	6111	False	none	reader	no word	Полтава --перша згадка--> 1174; the reader did not have it
-kb/questions15.tsv	Коли створено компанію Apple?	1976	1985	False	doubt	reader	no bond	«Apple»: 11 things carry the name; the reader had it
+kb/questions15.tsv	Коли створено компанію Apple?	1976	1985	False	doubt	reader	thing not tried	Apple Inc. (0.886 of the uses of «Apple»); the reader had it
 kb/questions15.tsv	Коли створено компанію Intel?	1968	8086	False	doubt	reader	no bond	«Intel»: 6 things carry the name; the reader had it
 kb/questions15.tsv	Коли започатковано компанію Samsung?	1938	2010	False	doubt	reader	under the floor	the path scored 0.69; the reader had it
 kb/questions16.tsv	Хто зняв фільм «Іван Васильович змінює професію»?	Гайдай	Гайдай Леонід Йович	True	sure	graph		
-kb/questions16.tsv	Хто зняв фільм «Бетмен: Початок»?	Нолан	Крістофер Нолан	True	doubt	graph		
+kb/questions16.tsv	Хто зняв фільм «Бетмен: Початок»?	Нолан	Крістофер Нолан	True	sure	graph		
 kb/questions16.tsv	Хто зняв фільм «Амадей»?	Форман	Мілош Форман	True	sure	graph		
 kb/questions16.tsv	Хто зняв фільм «Людина дощу»?	Левінсон	Баррі Левінсон	True	sure	graph		
-kb/questions16.tsv	Хто зняв фільм «Танцюючий з вовками»?	Костнер	Джеффа Водлоу	False	doubt	graph	no name	
+kb/questions16.tsv	Хто зняв фільм «Танцюючий з вовками»?	Костнер	Джефф Водлоу	False	sure	graph	no bond	no name was read; the things tried are those the search found
 kb/questions16.tsv	Хто зняв фільм «Англійський пацієнт»?	Мінгелл	Ентоні Мінгелла	True	sure	graph		
 kb/questions16.tsv	Хто зняв фільм «Красота по-американськи»?	Мендес	Терехов М Тимінько	False	doubt	graph	name in part	«Красота»: 3 things carry the name
 kb/questions16.tsv	Хто зняв фільм «Ігри розуму»?	Говард	Рон Говард	True	sure	graph		
@@ -288,7 +288,7 @@ kb/questions16.tsv	Хто режисер фільму «Плем'я»?	Слаб�
 kb/questions16.tsv	Хто режисер фільму «Атлантида»?	Васянович	Васянович Валентин Миколайович	True	sure	graph		
 kb/questions16.tsv	Хто режисер фільму «Памфір»?	Сухолитк	Сухолиткий-Собчук Дмитро Михайлович	True	sure	graph		
 kb/questions16.tsv	Хто режисер фільму «Довбуш»?	Санін	Олесь Санін	True	sure	graph		
-kb/questions16.tsv	Хто автор роману «Марія»?	Самчук	Улас	False	doubt	reader	no bond	«Марія»: 192 things carry the name; the reader had it
+kb/questions16.tsv	Хто автор роману «Марія»?	Самчук	Улас	False	doubt	reader	thing cut	Марія (0.018 of the uses of «Марія»); the reader had it
 kb/questions16.tsv	Хто автор роману «Волинь»?	Самчук	Самчука	True	doubt	reader		
 kb/questions16.tsv	Хто автор роману «Сад Гетсиманський»?	Багрян	Іван Багряний	True	sure	graph		
 kb/questions16.tsv	Хто автор роману «Маруся Чурай»?	Костенк	Костенко Ліна Василівна	True	sure	graph		
@@ -301,7 +301,7 @@ kb/questions16.tsv	Хто автор роману «Століття Якова�
 kb/questions16.tsv	Хто автор роману «Знедолені»?	Гюго	Віктор Гюго	True	sure	graph		
 kb/questions16.tsv	Хто автор роману «На Західному фронті без змін»?	Ремарк	Ремарка	True	doubt	reader		
 kb/questions16.tsv	Хто автор роману «По кому подзвін»?	Гемінґве|Хемінгуе|Гемінгве	Ернест Хемінгуей	True	sure	graph		
-kb/questions16.tsv	Хто автор роману «Грона гніву»?	Стейнбек	Джон Стейнбек	True	doubt	graph		
+kb/questions16.tsv	Хто автор роману «Грона гніву»?	Стейнбек	Джон Форд	False	doubt	graph	other thing	Грона гніву --автор--> (0.99) over Грона гніву --автор--> (0.95)
 kb/questions16.tsv	Хто автор роману «Шум і лють»?	Фолкнер	Вільям Фолкнер	True	sure	graph		
 kb/questions16.tsv	Хто автор роману «Портрет Доріана Грея»?	Вайлд|Уайльд	Оскар Вайлд	True	sure	graph		
 kb/questions16.tsv	Хто автор роману «Грозовий перевал»?	Бронте	Емілі Бронте	True	sure	graph		
@@ -310,14 +310,14 @@ kb/questions16.tsv	Хто написав музику до опери «Лоен
 kb/questions16.tsv	Хто написав музику до опери «Фіделіо»?	Бетховен	Бетховен	True	sure	reader		
 kb/questions16.tsv	Хто написав музику до опери «Русалка»?	Дворжак|Даргомижськ	Дворжака	True	doubt	reader		
 kb/questions16.tsv	Хто написав музику до балету «Лісова пісня»?	Скорульськ	Скорульський Михайло Адамович	True	sure	graph		
-kb/questions16.tsv	Хто написав музику до опери «Золотий обруч»?	Лятошинськ	Лятошинським	True	sure	reader		
-kb/questions16.tsv	Хто написав музику до опери «Купало»?	Вахнянин	Жайворонок Віталій Вікторович	False	sure	graph	no bond	«Купало»: 2 things carry the name
+kb/questions16.tsv	Хто написав музику до опери «Золотий обруч»?	Лятошинськ	Лятошинський Борис Миколайович	True	doubt	graph		
+kb/questions16.tsv	Хто написав музику до опери «Купало»?	Вахнянин	Вахнянина	True	doubt	reader		
 kb/questions16.tsv	Де народився Леонід Глібов?	Веселий Поділ|Весел	Веселий	True	none	reader		
 kb/questions16.tsv	Де народився Марко Вовчок?	Катерининськ|Єкатерининськ	Вілінська	False	doubt	reader	no bond	«Марко Вовчок»: 1 things carry the name; the reader had it
 kb/questions16.tsv	Де народився Іван Нечуй-Левицький?	Стеблів|Стеблев	Стеблів	True	sure	graph		
 kb/questions16.tsv	Де народився Борис Грінченко?	Вільховий Яр|Вільхов	Вільховий	True	none	reader		
 kb/questions16.tsv	Де народився Василь Стефаник?	Русів|Русов	Русів	True	sure	graph		
-kb/questions16.tsv	Де народився Олександр Олесь?	Білопілл|Крига	Білопілля	True	doubt	graph		
+kb/questions16.tsv	Де народився Олександр Олесь?	Білопілл|Крига	Білопілля	True	sure	graph		
 kb/questions16.tsv	Де народився Валер'ян Підмогильний?	Писарівк|Чаплі	Чаплі	True	sure	graph		
 kb/questions16.tsv	Де народився Василь Симоненко?	Біївц	Черкасах	False	none	reader	no bond	«Василь Симоненко»: 2 things carry the name; the reader had it
 kb/questions16.tsv	Де народився Ліна Костенко?	Ржищів|Ржищев	Ржищеві	True	none	reader		
@@ -340,13 +340,13 @@ kb/questions16.tsv	Коли помер Людвіг ван Бетховен?	182
 kb/questions16.tsv	У якій країні розташована Флоренція?	Італі	Італія	True	doubt	graph		
 kb/questions16.tsv	У якій країні розташований Манчестер?	Британі|Англі	Міський	False	doubt	reader	thing not tried	Манчестер (0.830 of the uses of «Манчестер»); the reader had it
 kb/questions16.tsv	У якій країні розташований Чикаго?	США|Сполучен	Сполучені Штати Америки	True	sure	graph		
-kb/questions16.tsv	У якій країні розташована Осака?	Японі	Йодоґава	False	none	reader	thing cut	Осака-Кансай (0.002 of the uses of «Осака»); the reader had it
-kb/questions16.tsv	У якій країні розташований Шанхай?	Кита	Пудуні	False	none	reader	bond weak	Шанхай --країна--> Китайська Народна Республіка: believed at 0.413; the reader had it
-kb/questions16.tsv	У якій країні розташований Мумбаї?	Інді	Індії	True	doubt	reader		
+kb/questions16.tsv	У якій країні розташована Осака?	Японі	Йодоґава	False	none	reader	thing cut	Осака-Ітамі (0.002 of the uses of «Осака»); the reader had it
+kb/questions16.tsv	У якій країні розташований Шанхай?	Кита	Китайська Народна Республіка	True	doubt	graph		
+kb/questions16.tsv	У якій країні розташований Мумбаї?	Інді	Індія	True	doubt	graph		
 kb/questions16.tsv	Коли вийшов фільм «Амадей»?	1984	1984	True	sure	graph		
 kb/questions16.tsv	Коли вийшов фільм «Чикаго»?	2002	2940	False	none	reader	no bond	«Чикаго»: 29 things carry the name; the reader had it
 kb/questions16.tsv	Коли вийшов фільм «Пропала грамота»?	1972	1983	False	sure	graph	no bond	«Пропала грамота»: 7 things carry the name
-kb/questions16.tsv	Коли вийшов фільм «За двома зайцями»?	1961	1961	True	sure	graph		
+kb/questions16.tsv	Коли вийшов фільм «За двома зайцями»?	1961	1961	True	doubt	graph		
 kb/questions16.tsv	Коли вийшов фільм «Форма води»?	2017	1982	False	none	reader	under the floor	the path scored 0.67; the reader had it
 kb/questions16.tsv	Коли вийшов фільм «Оппенгеймер»?	2023	2023	True	sure	graph		
 kb/questions16.tsv	Куди впадає Латориця?	Бодрог	Бодрог	True	sure	graph		
@@ -363,7 +363,7 @@ kb/questions17.tsv	Хто зняв фільм «Расьомон»?	Куроса
 kb/questions17.tsv	Хто зняв фільм «Токійська повість»?	Одзу	Одзу Ясудзіро	True	sure	graph		
 kb/questions17.tsv	Хто зняв фільм «Викрадачі велосипедів»?	Сік	Вітторіо	False	doubt	reader	under the floor	the path scored 0.68; the reader had it
 kb/questions17.tsv	Хто зняв фільм «На останньому подиху»?	Годар	Жан-Люк Годар	True	sure	graph		
-kb/questions17.tsv	Хто зняв фільм «400 ударів»?	Трюффо	Пол Зіллер	False	sure	graph	no name	
+kb/questions17.tsv	Хто зняв фільм «400 ударів»?	Трюффо	Пол Зіллер	False	sure	graph	no bond	no name was read; the things tried are those the search found
 kb/questions17.tsv	Хто зняв фільм «Леопард»?	Вісконті	Лукіно Вісконті	True	sure	graph		
 kb/questions17.tsv	Хто зняв фільм «Фотозбільшення»?	Антоніоні	Мікеланджело Антоніоні	True	sure	graph		
 kb/questions17.tsv	Хто зняв фільм «Конформіст»?	Бертолуччі	Бернардо Бертолуччі	True	sure	graph		
@@ -373,14 +373,14 @@ kb/questions17.tsv	Хто зняв фільм «Скажений бик»?	Ск�
 kb/questions17.tsv	Хто зняв фільм «Людина зі шрамом»?	Пальм	Холл	False	none	reader	name in part	«Людина»: 11 things carry the name; the reader had it
 kb/questions17.tsv	Хто зняв фільм «Назад у майбутнє»?	Земекіс	Роберт Земекіс	True	sure	graph		
 kb/questions17.tsv	Хто зняв фільм «Мовчання»?	Скорсезе|Бергман	Інгмар Бергман	True	sure	graph		
-kb/questions17.tsv	Хто зняв фільм «Великий Лебовські»?	Коен	Тріхорн	False	none	reader	under the floor	the path scored 0.60; the reader had it
-kb/questions17.tsv	Хто зняв фільм «Реквієм за мрією»?	Аронофськ|Аронофск	Даррен Аронофскі	True	doubt	graph		
-kb/questions17.tsv	Хто зняв фільм «Малголленд Драйв»?	Лінч	Девід Лінч	True	doubt	graph		
+kb/questions17.tsv	Хто зняв фільм «Великий Лебовські»?	Коен	Коен	True	doubt	graph		
+kb/questions17.tsv	Хто зняв фільм «Реквієм за мрією»?	Аронофськ|Аронофск	Даррен Аронофскі	True	sure	graph		
+kb/questions17.tsv	Хто зняв фільм «Малголленд Драйв»?	Лінч	Девід Лінч	True	sure	graph		
 kb/questions17.tsv	Хто зняв фільм «Олдбой»?	Пак	Пак Чхан Ук	True	sure	graph		
 kb/questions17.tsv	Хто зняв фільм «Лабіринт Фавна»?	Торо	Гільєрмо	False	doubt	reader	under the floor	the path scored 0.77; the reader had it
 kb/questions17.tsv	Хто зняв фільм «Нафта»?	Андерсон	Пола	False	doubt	reader	under the floor	the path scored 0.73; the reader had it
-kb/questions17.tsv	Хто автор роману «Пан Тадеуш»?	Міцкевич	Адам	False	sure	reader	under the floor	the path scored 0.58; the reader did not have it
-kb/questions17.tsv	Хто автор роману «Камо грядеши»?	Сенкевич	Генріка	False	doubt	reader	no bond	«Камо грядеши»: 3 things carry the name; the reader did not have it
+kb/questions17.tsv	Хто автор роману «Пан Тадеуш»?	Міцкевич	Адам Міцкевич	True	doubt	graph		
+kb/questions17.tsv	Хто автор роману «Камо грядеши»?	Сенкевич	Генрик Сенкевич	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Лялька»?	Прус	Пруса	True	doubt	reader		
 kb/questions17.tsv	Хто автор роману «Пригоди бравого вояка Швейка»?	Гашек	Ярослав Гашек	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Нестерпна легкість буття»?	Кундер	Мілан Кундера	True	sure	graph		
@@ -388,23 +388,23 @@ kb/questions17.tsv	Хто автор роману «Ім'я троянди»?	Е
 kb/questions17.tsv	Хто автор роману «Маятник Фуко»?	Еко	Умберто Еко	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Бляшаний барабан»?	Грасс	Гюнтер Грасс	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Степовий вовк»?	Гессе	Герман Гессе	True	sure	graph		
-kb/questions17.tsv	Хто автор роману «Чарівна гора»?	Манн	Ґудрун Паузеванґ	False	sure	graph	no name	
+kb/questions17.tsv	Хто автор роману «Чарівна гора»?	Манн	Ґудрун Паузеванґ	False	sure	graph	no bond	no name was read; the things tried are those the search found
 kb/questions17.tsv	Хто автор роману «Будденброки»?	Манн	Томас Манн	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Жерміналь»?	Золя	Еміль Золя	True	sure	graph		
-kb/questions17.tsv	Хто автор роману «Милий друг»?	Мопассан	Стівен Кінг	False	sure	graph	no name	
+kb/questions17.tsv	Хто автор роману «Милий друг»?	Мопассан	Стівен Кінг	False	sure	graph	other thing	Зелена миля --автор--> (0.92) over Любий друг --автор--> (0.90)
 kb/questions17.tsv	Хто автор роману «Червоне і чорне»?	Стендал	Стендаль	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Пармський монастир»?	Стендал	Стендаля	True	sure	reader		
 kb/questions17.tsv	Хто автор роману «Ярмарок суєти»?	Теккере|Текере	Вільям Текерей	True	sure	graph		
-kb/questions17.tsv	Хто автор роману «Тесс із роду д'Ербервіллів»?	Гарді	Томас Гарді	True	sure	graph		
+kb/questions17.tsv	Хто автор роману «Тесс із роду д'Ербервіллів»?	Гарді	Томас Гарді	True	doubt	graph		
 kb/questions17.tsv	Хто автор роману «Серце пітьми»?	Конрад	Джозеф Конрад	True	sure	graph		
-kb/questions17.tsv	Хто автор роману «Володар мух»?	Голдінг	Ґолдінгу	True	doubt	reader		
+kb/questions17.tsv	Хто автор роману «Володар мух»?	Голдінг	Вільям Ґолдінґ	True	doubt	graph		
 kb/questions17.tsv	Хто автор роману «Пролітаючи над гніздом зозулі»?	Кізі	Кен Кізі	True	doubt	graph		
 kb/questions17.tsv	Хто автор роману «Бійня номер п'ять»?	Воннеґут|Воннегут	Курт Воннеґут	True	doubt	graph		
 kb/questions17.tsv	Хто автор роману «Пастка-22»?	Геллер|Хеллер	Джозеф Геллер	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Нейромант»?	Гібсон	Вільям Ґібсон	True	sure	graph		
 kb/questions17.tsv	Хто автор роману «Гра престолів»?	Мартін	Джорджа Р Р	False	doubt	graph	thing cut	Гра престолів (0.021 of the uses of «Гра престолів»)
 kb/questions17.tsv	Хто автор роману «Відьмак»?	Сапковськ	Анджея Сапковського Відьмак	True	doubt	graph		
-kb/questions17.tsv	Де народився Адам Міцкевич?	Заосс|Новогрудок	Берестейська область	False	doubt	graph	bond weak	Адам Міцкевич --місце народження--> Заосся: believed at 0.383
+kb/questions17.tsv	Де народився Адам Міцкевич?	Заосс|Новогрудок	Заосся	True	doubt	graph		
 kb/questions17.tsv	Де народився Генрик Сенкевич?	Воля-Окшейськ|Воля	Воля-Окшейська	True	sure	graph		
 kb/questions17.tsv	Де народився Ярослав Гашек?	Праз|Праг	Прага	True	sure	graph		
 kb/questions17.tsv	Де народився Франц Кафка?	Праз|Праг	Празі	True	doubt	reader		
@@ -414,7 +414,7 @@ kb/questions17.tsv	Де народився Еміль Золя?	Париж	Па�
 kb/questions17.tsv	Де народився Оноре де Бальзак?	Тур	Тур	True	sure	graph		
 kb/questions17.tsv	Де народився Чарлз Діккенс?	Портсмут|Лендпорт	Кемден	False	none	reader	no bond	«Чарлз Діккенс»: 1 things carry the name; the reader had it
 kb/questions17.tsv	Де народився Джордж Орвелл?	Мотігарі|Мотіхарі	Мотігарі	True	sure	graph		
-kb/questions17.tsv	Де народився Ернест Гемінґвей?	Оук-Парк|Оук	Вернадського	False	none	reader	no bond	«Ернест Гемінґвей»: 1 things carry the name; the reader had it
+kb/questions17.tsv	Де народився Ернест Гемінґвей?	Оук-Парк|Оук	Оук-Парк	True	sure	graph		
 kb/questions17.tsv	Де народився Марк Твен?	Флорид	Флорида	True	sure	graph		
 kb/questions17.tsv	Де народився Джек Лондон?	Сан-Франциско|Франциско	Сан-Франциско	True	sure	graph		
 kb/questions17.tsv	Де народився Федеріко Фелліні?	Ріміні	Ріміні	True	sure	graph		
@@ -428,7 +428,7 @@ kb/questions17.tsv	Де помер Адам Міцкевич?	Стамбул|К�
 kb/questions17.tsv	Де помер Франц Кафка?	Кірлінг|Клостернойбург	Празі	False	doubt	reader	no bond	«Франц Кафка»: 1 things carry the name; the reader had it
 kb/questions17.tsv	Де помер Томас Манн?	Цюрих	Цюрих	True	sure	graph		
 kb/questions17.tsv	Де помер Еміль Золя?	Париж	Париж	True	sure	graph		
-kb/questions17.tsv	Де помер Ернест Гемінґвей?	Кетчум	Вернадського	False	none	reader	no bond	«Ернест Гемінґвей»: 1 things carry the name; the reader did not have it
+kb/questions17.tsv	Де помер Ернест Гемінґвей?	Кетчум	Кетчум	True	sure	graph		
 kb/questions17.tsv	Де помер Джек Лондон?	Глен-Еллен|Глен	Глен-Еллен	True	sure	graph		
 kb/questions17.tsv	Де помер Федеріко Фелліні?	Рим	Рим	True	sure	graph		
 kb/questions17.tsv	Де помер Чарлі Чаплін?	Веве|Корсьє	Веве	True	sure	graph		
@@ -451,11 +451,11 @@ kb/questions17.tsv	У якій країні розташований Кошиц�
 kb/questions17.tsv	У якій країні розташований Дебрецен?	Угорщин	міжнародний	False	doubt	reader	under the floor	the path scored 0.74; the reader had it
 kb/questions17.tsv	У якій країні розташований Клуж-Напока?	Румуні	Бухаресті	False	doubt	reader	under the floor	the path scored 0.72; the reader had it
 kb/questions17.tsv	У якій країні розташований Пловдив?	Болгарі	Болгарії	True	doubt	reader		
-kb/questions17.tsv	У якій країні розташовані Салоніки?	Греці	Македонія	False	doubt	reader	thing cut	Салоніки (0.048 of the uses of «Салоніки»); the reader had it
+kb/questions17.tsv	У якій країні розташовані Салоніки?	Греці	Македонія	False	doubt	reader	no bond	«Салоніки»: 11 things carry the name; the reader had it
 kb/questions17.tsv	У якій країні розташований Ізмір?	Туреччин	Егейського	False	doubt	reader	under the floor	the path scored 0.76; the reader had it
 kb/questions17.tsv	У якій країні розташований Турин?	Італі	Італія	True	doubt	graph		
 kb/questions17.tsv	У якій країні розташована Валенсія?	Іспані	Іспанії	True	doubt	reader		
 kb/questions17.tsv	У якій країні розташований Кельн?	Німеччин	Німеччина	True	sure	graph		
-kb/questions17.tsv	У якій країні розташований Грац?	Австрі	Штирія	False	doubt	graph	bond weak	Грац --країна--> Австрія: believed at 0.116
+kb/questions17.tsv	У якій країні розташований Грац?	Австрі	Штирія	False	doubt	graph	bond weak	Грац --країна--> Австрія: believed at 0.089
 kb/questions17.tsv	У якій країні розташований Базель?	Швейцарі	Швейцарії	True	doubt	reader		
 kb/questions17.tsv	У якій країні розташований Гент?	Бельгі	Шельда	False	doubt	reader	under the floor	the path scored 0.64; the reader had it

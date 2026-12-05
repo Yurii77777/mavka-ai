@@ -1,0 +1,126 @@
+# choose.py - the graph or the reader, and how sure: the belief in an answer, apart from the belief in a bond.
+#
+# A question has two answers. The graph says the value of the best path it built (kb/kb.py, learned); the reader says
+# the word it likes most in the passages (answer). A bond may be true and still be no answer to the question: the path
+# may lead to another thing or another concept. So three things are told apart:
+#   the bond is true               kb/belief.py, measured against the cards (kb/graph.py check)
+#   the path answers the question  here: P(the answer of the graph is right | the signs of its path)
+#   the word of the reader is right  here: P(the answer of the reader is right | the signs of its vote)
+# Each of the two is a logistic regression of three signs, fitted on prepared lessons with their keys (kb/mark.py):
+#   the graph    the score of the best path; its lead over the best path that says another value; the belief in the bond
+#   the reader   its confidence in the first word; its lead over the second; in how many articles the word was seen (log)
+# P(right) = 1 / (1 + exp(-(b + w . z))), z the signs brought to mean 0 and deviation 1 on the lessons. The weights are
+# found by Newton's method under the prior N(0, 1) on every weight (the intercept is free): the maximum of the
+# posterior, one point, no search. A lesson where a side has no answer teaches that side nothing.
+#
+# The choice: the answer of the side that is likelier right. The level of the answer is read from that probability and
+# from nothing else: "sure" at FACT (0.95, the same bar a bond passes to be a fact) or more, "none" under LOW (0.3).
+# The reader is slow; it is not asked when the graph is already likelier than the reader can ever be (the most the
+# reader's regression gives over the range of its signs - an exact bound, not a guess).
+#
+# The file: data/kb/choice.npz. With no file, or CHOICE=0, the model answers as before: the graph when the path scores
+# 0.8 or more, else the reader.
+#
+# usage: python3 -I kb/choose.py signs data/kb data/tok.json out.tsv FILE [FILE ...]   the signs and the answers of both sides, a line a question
+#        python3 -I kb/choose.py fit data/kb signs.tsv                  fits the two regressions on the lines, checks them on parts held out, writes choice.npz
+#        python3 -I kb/choose.py check data/kb signs.tsv                the written choice against other lines: an exam
+#        python3 kb/choose.py                                           checks the mathematics
+import sys, os, math, hashlib
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+FACT, LOW = 0.95, 0.3                                # FACT is kb/graph.py's; LOW is kb/kb.py's
+def level(p): return "sure" if p >= FACT else "none" if p < LOW else "doubt"
+def fit(X, y, prior=1.0):                            # logistic regression: X signs (n, k), y right or wrong -> (mean, deviation, weights, intercept)
+    X = np.asarray(X, float); y = np.asarray(y, float); mu = X.mean(0); sd = X.std(0); sd[sd < 1e-9] = 1.0
+    Z = np.hstack([np.ones((len(X), 1)), (X - mu) / sd]); w = np.zeros(Z.shape[1]); L = np.eye(Z.shape[1]) * prior; L[0, 0] = 1e-6      # the prior N(0, 1/prior) on the weights; the intercept is all but free
+    for _ in range(100):                             # Newton: the posterior is concave, so this comes to its one maximum
+        p = 1.0 / (1.0 + np.exp(-Z @ w)); g = Z.T @ (y - p) - L @ w; H = (Z * (p * (1 - p))[:, None]).T @ Z + L; step = np.linalg.solve(H, g); w = w + step
+        if np.abs(step).max() < 1e-10: break
+    return mu, sd, w[1:], float(w[0])
+def prob(m, x):                                      # a fitted side and the signs of an answer -> P(right)
+    mu, sd, w, b = m; return float(1.0 / (1.0 + math.exp(-(b + ((np.asarray(x, float) - mu) / sd) @ w))))
+def most(m, lo, hi):                                 # the most a side can give when every sign lies between lo and hi: a linear form is greatest at a corner
+    mu, sd, w, b = m; x = np.where(w > 0, hi, lo); return prob(m, x)
+RLO, RHI = np.array([0.0, 0.0, math.log(3)]), np.array([1.0, 1.0, math.log(11)])     # the range of the reader's signs: a share, a lead, 2 to 10 articles (the vote counts ten at most)
+def said(p): return ("#", p["bond"][0]) if p.get("bond") and p["bond"][0] is not None else ("=", p["key"])
+def graph_side(kb, q):                               # the answer of the graph, whatever its path scored -> (answer, signs) or None
+    r = kb.answer(q, floor=-1.0)
+    if not r or not str(r.get("card", "")).startswith("box:"): return None
+    top = kb._best; other = max((p["v"] for p in kb._paths if said(p) != said(top)), default=0.0)
+    return r, [top["v"], top["v"] - other, r["conf"]]
+def reader_side(kb, q):                              # the answer of the reader -> (answer, signs) or None
+    r = kb.answer(q, floor=float("inf"))
+    return (r, [r["conf"], r["conf"] - r["next"], math.log(1 + min(r["articles"], 10))]) if r else None
+class Choice:
+    def __init__(s, f): z = np.load(f); s.g = (z["gmu"], z["gsd"], z["gw"], float(z["gb"])); s.r = (z["rmu"], z["rsd"], z["rw"], float(z["rb"])); s.rmost = most(s.r, RLO, RHI)
+    def pick(s, kb, q):                              # -> the answer of the likelier side, with its probability and its level
+        G = graph_side(kb, q); pg = prob(s.g, G[1]) if G else 0.0
+        R = reader_side(kb, q) if pg < s.rmost else None; pr = prob(s.r, R[1]) if R else 0.0
+        if not G and not R: return None
+        r, p = (G[0], pg) if pg >= pr else (R[0], pr); r = dict(r); r["conf"] = p; r["level"] = level(p); r["confirmed"] = r["key"] if r["level"] == "sure" else None
+        r["sides"] = {"graph": (G[0]["key"], pg) if G else None, "reader": (R[0]["key"], pr) if R else None}      # both sides, to be looked at
+        return r
+def load(d):
+    f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
+# the lines of signs: file, question, key, thing, [graph: answer, right, 3 signs], [reader: answer, right, 3 signs], the model as it is: answer, right, level
+def signs(d, tokp, out, files):
+    os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
+    from kb import KB
+    import mark
+    kb = KB(d, tokp)
+    with open(out, "w", encoding="utf-8") as o:
+        for f in files:
+            for q, key, thing, _ in mark.traced(f):
+                G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); now = (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")
+                side = lambda S: [S[0]["key"], int(mark.right(S[0]["key"], key))] + [f"{x:.6f}" for x in S[1]] if S else ["", "", "", "", ""]
+                o.write("\t".join(str(x) for x in [f, q, key, thing or q] + side(G) + side(R) + list(now)) + "\n")
+def lines(path):
+    out = []
+    for l in open(path, encoding="utf-8"):
+        p = l.rstrip("\n").split("\t"); num = lambda a: [float(x) for x in a]
+        out.append({"file": p[0], "q": p[1], "key": p[2], "thing": p[3], "g": (p[4], int(p[5]), num(p[6:9])) if p[5] != "" else None, "r": (p[9], int(p[10]), num(p[11:14])) if p[10] != "" else None, "now": (p[14], int(p[15]), p[16])})
+    return out
+def models(L): g = [x["g"] for x in L if x["g"]]; r = [x["r"] for x in L if x["r"]]; return fit([x[2] for x in g], [x[1] for x in g]), fit([x[2] for x in r], [x[1] for x in r])
+def decide(mg, mr, x):                               # a line -> (right, probability) of the chosen side
+    pg = prob(mg, x["g"][2]) if x["g"] else 0.0; pr = prob(mr, x["r"][2]) if x["r"] else 0.0
+    if not x["g"] and not x["r"]: return 0, 0.0
+    return (x["g"][1], pg) if pg >= pr else (x["r"][1], pr)
+def report(name, L, D):                              # the lines and the decisions made for them -> the table
+    n = len(L); now = sum(x["now"][1] for x in L); new = sum(d[0] for d in D); back = sum(d[0] and not x["now"][1] for x, d in zip(L, D)); gone = sum(x["now"][1] and not d[0] for x, d in zip(L, D))
+    P = np.clip(np.array([d[1] for d in D]), 1e-6, 1 - 1e-6); Y = np.array([d[0] for d in D], float)
+    print(f"{name}: {n} questions. Right: as the model is {now}, by the choice {new} (returned {back}, spoiled {gone}).")
+    print(f"  the probability of the chosen answer: logarithmic score {float(-(Y * np.log(P) + (1 - Y) * np.log(1 - P)).mean()):.4f}, Brier {float(((P - Y) ** 2).mean()):.4f}; promised {P.mean():.3f}, right {Y.mean():.3f}")
+    for lo, hi in ((0.0, 0.3), (0.3, 0.5), (0.5, 0.7), (0.7, 0.9), (0.9, 0.95), (0.95, 1.01)):
+        m = (P >= lo) & (P < hi)
+        if m.sum(): print(f"      said at {lo:.2f} - {min(hi, 1.0):.2f}: {int(m.sum()):4d} answers, right {Y[m].mean():.3f}, promised {P[m].mean():.3f}")
+    sure0 = [x for x in L if x["now"][2] == "sure"]; sure1 = [d for d in D if d[1] >= FACT]
+    print(f"  said as a fact: as the model is {len(sure0)}, wrong {sum(not x['now'][1] for x in sure0)}; by the choice {len(sure1)}, wrong {sum(not d[0] for d in sure1)}")
+def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons about one thing stay in one part
+def tell(m, names): mu, sd, w, b = m; return f"intercept {b:+.3f}; " + "; ".join(f"{n} {x:+.3f} (mean {u:.3f}, deviation {s_:.3f})" for n, x, u, s_ in zip(names, w, mu, sd))
+GN, RN = ("the score of the path", "its lead", "the belief in the bond"), ("the confidence", "its lead", "log(1 + articles)")
+def check():
+    r = np.random.default_rng(3); X = r.normal(size=(4000, 3)); t = 0.4 + X @ np.array([1.5, -0.7, 0.0]); y = (r.random(4000) < 1 / (1 + np.exp(-t))).astype(float)
+    mu, sd, w, b = fit(X, y, prior=1e-9); assert abs(b - 0.4) < 0.12 and np.abs(w / sd - np.array([1.5, -0.7, 0.0])).max() < 0.15, (b, w / sd)      # it finds the weights the data were made with
+    m = fit(X, y); p = np.array([prob(m, x) for x in X]); assert abs(p.mean() - y.mean()) < 5e-3                                             # a fitted regression promises, on its lessons, as often as it is right
+    g = lambda m_: sum(np.log(prob(m_, x)) if t_ else np.log(1 - prob(m_, x)) for x, t_ in zip(X[:300], y[:300])) - 0.5 * (m_[2] ** 2).sum()
+    m3 = fit(X[:300], y[:300]); assert all(g(m3) >= g((m3[0], m3[1], m3[2] + e, m3[3] + d)) - 1e-9 for e, d in ((0.01, 0), (-0.01, 0), (0, 0.01), (0, -0.01)))   # Newton stops at the maximum of the posterior
+    assert abs(most(m, np.full(3, -1.0), np.full(3, 1.0)) - max(prob(m, x) for x in np.array(np.meshgrid(*[[-1, 1]] * 3)).T.reshape(-1, 3))) < 1e-12           # the most over a box is at a corner
+    one = fit(np.ones((50, 3)), np.r_[np.ones(40), np.zeros(10)]); assert abs(prob(one, [1, 1, 1]) - 0.8) < 1e-3                                         # signs that tell nothing give the share of the right answers
+    assert level(0.95) == "sure" and level(0.949) == "doubt" and level(0.3) == "doubt" and level(0.299) == "none"
+    print("choose: the mathematics holds")
+if __name__ == "__main__":
+    if len(sys.argv) < 2: check()
+    elif sys.argv[1] == "signs": signs(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:])
+    elif sys.argv[1] == "fit":
+        d = sys.argv[2]; L = lines(sys.argv[3]); D = [None] * len(L)
+        for k in range(5):                           # every lesson is judged by regressions that did not see the lessons about its thing
+            mg, mr = models([x for x in L if part(x["thing"]) != k])
+            for i, x in enumerate(L):
+                if part(x["thing"]) == k: D[i] = decide(mg, mr, x)
+        report("the lessons, each judged by the other four parts", L, D); mg, mr = models(L)
+        print("  the graph:  " + tell(mg, GN)); print("  the reader: " + tell(mr, RN)); print(f"  the most the reader can give: {most(mr, RLO, RHI):.3f}")
+        np.savez(os.path.join(d, "choice.npz"), gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3]); print(f"  written: {os.path.join(d, 'choice.npz')}")
+    elif sys.argv[1] == "check":
+        C = Choice(os.path.join(sys.argv[2], "choice.npz")); L = lines(sys.argv[3])
+        for f in sorted({x["file"] for x in L}) + (["all"] if len({x["file"] for x in L}) > 1 else []):
+            M = [x for x in L if f in ("all", x["file"])]; report(f, M, [decide(C.g, C.r, x) for x in M])

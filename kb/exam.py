@@ -7,10 +7,10 @@
 #
 # The stages, in the order of the way (kb/kb.py: byname, learned, answer). A wrong answer is counted at the first stage
 # that lost the right bond:
-#   no name        no name of a thing was read from the question: the graph was not asked
-#   name in part   the question writes a title in «», and the name read is only a part of it ("Один" of «Один удома»):
-#                  the whole title is not in the book of names, the things asked are those of another name
-#   no bond        no thing that carries the name has a bond with a right value: the graph cannot know it
+#   no name        no name of a thing was read from the question, and no thing was tried in another way
+#   no bond        no thing that carries the name, and no thing that was tried, has a bond with a right value
+#   name in part   the same, and the question writes a title in «» of which the name read is only a part ("Один" of
+#                  «Один удома»): the whole title is not in the book of names, the things asked are those of another name
 #   thing cut      a thing with the right bond carries the name, but in under 5% of its uses: cut before the choice
 #   thing not tried  the thing stayed, but was not among those whose bonds are tried (the context chose another, or its rank)
 #   bond weak      the right bond is believed under a half: it is not said
@@ -22,8 +22,10 @@
 #   said wrong     the right path won and the answer is still wrong by the key (the name of the thing is written another way)
 # When the graph did not answer, the reader did; for a wrong answer it is also told whether the right word was among the
 # 40 candidates of the reader ("the reader had it") or not.
-# What the table cannot see: a bond with a right value that answers another question (a man born and dead in one city),
-# and a right answer written in a way the key does not hold. Both are said in docs/exam.md, with a count made by hand.
+# What the table cannot see: the right bond is found by its value alone, so a bond of another concept or of another
+# thing with a right value passes for it (the director of a film who also plays in it; a man born and dead in one
+# city), and a right answer written in a way the key does not hold is a loss. A file that names the thing and the
+# concept of every question has no such doubt: kb/cover.py follows the bond by the labels.
 #
 # usage: python3 -I kb/exam.py data/kb data/tok.json FILE [FILE ...] [out=answers.tsv]
 #        prints, for every file and for all of them: right of all, said as a fact, wrong of the facts, and the table of losses;
@@ -38,27 +40,29 @@ class Exam:
     def __init__(s, d, tokp): s.kb = KB(d, tokp); s.g = s.kb.graph()
     def title(s, a): return re.sub(r"\s*\(.*?\)", "", s.kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0])
     def said(s, b, key): return s.title(b) if b is not None else key      # what a bond says as an answer: the thing it leads to, or its value
-    def one(s, q, key):                               # -> (the answer, right, level, way, stage of the loss, note)
+    def ask(s, q):                                    # the question answered as a user is answered -> (the answer, level, way, the name read, the paths, the things tried)
         kb = s.kb; kb._paths = []; kb._best = None; kb._name = None; kb._tried = []; r = kb.answer(q)
-        ans = r["key"] if r else ""; ok = mark.right(ans, key); level = r["level"] if r else "none"
         way = "graph" if r and str(r.get("card", "")).startswith("box:") else "reader" if r else "nothing"
-        name, paths, best, tried = kb._name, list(kb._paths), kb._best, list(kb._tried)
+        return (r["key"] if r else ""), (r["level"] if r else "none"), way, kb._name, list(kb._paths), list(kb._tried)
+    def had(s, q, key):                               # was a right word among the candidates of the reader?
+        c = s.kb.answer(q, raw=True); return bool(c) and any(mark.right(c[2][k], key) for k in c[0])
+    def one(s, q, key):                               # -> (the answer, right, level, way, stage of the loss, note)
+        kb = s.kb; ans, level, way, name, paths, tried = s.ask(q); ok = mark.right(ans, key)
         if ok: return ans, ok, level, way, "", ""
-        stage, note = s.lost(key, name, paths, best, tried, way)
+        stage, note = s.lost(key, name, paths, tried, way)
         if stage == "no bond":
-            whole = [mark.words(t) for t in re.findall(r"«([^»]+)»", q)]; sp = mark.words(name[0])
-            if whole and sp not in whole and any(len(sp) < len(t) and any(t[i:i + len(sp)] == sp for i in range(len(t))) for t in whole): stage = "name in part"
+            whole = [mark.words(t) for t in re.findall(r"«([^»]+)»", q)]; sp = mark.words(name[0]) if name else []
+            if sp and whole and sp not in whole and any(len(sp) < len(t) and any(t[i:i + len(sp)] == sp for i in range(len(t))) for t in whole): stage = "name in part"
         if way != "graph":                            # the reader answered, or nobody: was the right word among its candidates?
-            c = kb.answer(q, raw=True); had = bool(c) and any(mark.right(c[2][k], key) for k in c[0])
-            note += ("; " if note else "") + ("the reader had it" if had else "the reader did not have it")
+            note += ("; " if note else "") + ("the reader had it" if s.had(q, key) else "the reader did not have it")
         return ans, ok, level, way, stage, note
-    def lost(s, key, name, paths, best, tried, way):  # the first stage that lost the right bond -> (stage, note)
-        if not name: return "no name", ""
-        span, every, kept = name; kept_ = {a for a, _ in kept}; total = sum(k for _, k in every) or 1; gold = []
+    def lost(s, key, name, paths, tried, way):        # the first stage that lost the right bond -> (stage, note)
+        if not name and not tried: return "no name", ""
+        span, every, kept = name or ("", [], []); kept_ = {a for a, _ in kept}; total = sum(k for _, k in every) or 1; gold = []
         for a in dict.fromkeys([a for a, _ in every] + tried):
             for f, b, k, p in s.g.execute("select concept, dst, key, p from edge where src = ? and concept != 'це'", (a,)):
                 if mark.right(s.said(b, k), key): gold.append((a, f, b, k, p))
-        if not gold: return "no bond", f"«{span}»: {len(every)} things carry the name"
+        if not gold: return "no bond", f"«{span}»: {len(every)} things carry the name" if name else "no name was read; the things tried are those the search found"
         share = {a: k / total for a, k in every}; tell = lambda a: f"{s.title(a)} ({share.get(a, 0.0):.3f} of the uses of «{span}»)"
         mine = [x for x in gold if x[0] in tried]
         if not mine:
@@ -73,8 +77,8 @@ class Exam:
                 t = top(a, f)
                 if not mark.right(s.said(t[0], t[1]), key): return "other value", f"{s.title(a)} --{f}--> {s.said(t[0], t[1])} ({t[2]:.3f}) over {s.said(b, k)} ({p:.3f})"
             a, f, b, k, p = strong[0]; return "no word", f"{s.title(a)} --{f}--> {s.said(b, k)}"
-        w = max(won, key=lambda p: p["v"]); top = max(paths, key=lambda p: p["v"])
-        if top is w or top["v"] == w["v"]: return ("under the floor", f"the path scored {w['v']:.2f}") if way != "graph" else ("said wrong", "")
+        w = max(won, key=lambda p: p["v"]); top = max(paths, key=lambda p: p["v"])        # of the paths that score alike the first stays, as in kb.learned
+        if top is w: return ("under the floor", f"the path scored {w['v']:.2f}") if way != "graph" else ("said wrong", "")
         if top["thing"] == w["thing"]: return "other concept", f"{top['concept']} ({top['v']:.2f}) over {w['concept']} ({w['v']:.2f})"
         return "other thing", f"{s.title(top['thing'])} --{top['concept']}--> ({top['v']:.2f}) over {s.title(w['thing'])} --{w['concept']}--> ({w['v']:.2f})"
 def table(rows, name):                               # rows: (file, q, key, answer, right, level, way, stage, note)

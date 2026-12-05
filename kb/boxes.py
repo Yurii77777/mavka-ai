@@ -1,11 +1,14 @@
 # boxes.py - cards from the source itself: the raw Wikipedia dump keeps an "infobox" at the top of an article,
 # a list of "field = value" (date of birth, capital, currency, height ...). The cleaned text lost them.
-# One pass over the dump: for every article of the store, its fields go to the table box(art, field, val).
+# Two passes over the dump: for every article of the store, its fields go to the table box(art, field, val).
+#
+# Which template is the card: the first one that opens at the start of a line before the first heading of the article
+# and has four named fields or more that are filled. A citation stands inside a sentence and a navigation table stands
+# at the foot, so neither is taken; the place in the text is not measured in letters.
+# An article that was renamed after the store was made stands in the dump as a redirect to its new title: the first
+# pass reads the redirects of the titles of the store, the second gives the card of the new page to the old article.
 # usage: python3 -I kb/boxes.py data/wiki/ukwiki-raw.xml.bz2 data/kb
 import sys, os, re, bz2, sqlite3, time, html
-src, d = sys.argv[1:3]; LIMIT = int(sys.argv[3]) if len(sys.argv) > 3 else 0; c = sqlite3.connect(d + "/kb.sqlite"); t0 = time.time()
-c.executescript("drop table if exists box; create table box(art integer, field text, val text);")
-ids = {t: a for a, t in c.execute("select id, title from art")}
 def block(text, i):                                  # the template that opens at text[i:i+2] == "{{", with its nested ones
     depth = 0; j = i
     while j < len(text) - 1:
@@ -33,38 +36,53 @@ def clean(v):
     v = re.sub(r"\[\[(?:Файл|File|Зображення|Image):[^\]]*\]\]", "", v); v = re.sub(r"\[\[[^\]|]*\|([^\]]*)\]\]", r"\1", v); v = re.sub(r"\[\[([^\]]*)\]\]", r"\1", v)
     v = re.sub(r"\[https?://\S+\s*([^\]]*)\]", r"\1", v); v = v.replace("'''", "").replace("''", "").replace("\xa0", " ").replace("&nbsp;", " ")
     return re.sub(r"\s+", " ", v).strip(" ,;")
-rows = []; nart = nbox = 0; title = None; ns = None; buf = None
-def take(title, text):
-    global nbox
-    a = ids.get(title)
-    if a is None: return
-    i = text.find("{{"); tried = 0
-    while i != -1 and i < 4000 and tried < 6:
-        b = block(text, i); tried += 1
-        if b is None: return
-        ps = parts(b); kv = [p.split("=", 1) for p in ps[1:] if "=" in p]
+REDIR = re.compile(r"\s*#\s*(?:перенаправлення|перенаправление|redirect)\s*:?\s*\[\[([^\]|#]+)", re.I)
+def pages(src):                                      # the dump -> (title, text) of every article page
+    title = None; ns = None; buf = None
+    with bz2.open(src, "rt", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if buf is not None:
+                buf.append(line)
+                if "</text>" in line:
+                    if ns == "0": yield title, html.unescape("".join(buf))
+                    buf = None
+                continue
+            s = line.strip()
+            if s.startswith("<title>"): title = html.unescape(s[7:-8])
+            elif s.startswith("<ns>"): ns = s[4:-5]
+            elif s.startswith("<text"):
+                body = line[line.find(">") + 1:]
+                if "</text>" in body:
+                    if ns == "0": yield title, html.unescape(body)
+                else: buf = [body]
+def card(text):                                      # the fields of the card of an article, or None
+    m = re.search(r"^==", text, re.M); lead = text[:m.start()] if m else text
+    for m in re.finditer(r"^[ \t]*\{\{", lead, re.M):
+        b = block(text, m.end() - 2)
+        if b is None: return None
+        kv = [p.split("=", 1) for p in parts(b)[1:] if "=" in p]
         kv = [(k.strip().lower().replace("_", " "), clean(v)) for k, v in kv]; kv = [(k, v) for k, v in kv if v and len(k) < 40 and len(v) < 300]
-        if len(kv) >= 4:
-            rows.extend((a, k, v) for k, v in kv); nbox += 1; return
-        i = text.find("{{", i + len(b) + 4)
-with bz2.open(src, "rt", encoding="utf-8", errors="replace") as f:
-    for line in f:
-        if buf is not None:
-            if len(buf) < 12000: buf += line
-            if "</text>" in line:
-                if ns == "0": nart += 1; take(title, html.unescape(buf))
-                buf = None
-            continue
-        s = line.strip()
-        if s.startswith("<title>"): title = html.unescape(s[7:-8])
-        elif s.startswith("<ns>"): ns = s[4:-5]
-        elif s.startswith("<text"):
-            body = line[line.find(">") + 1:]
-            if "</text>" in body:
-                if ns == "0": nart += 1; take(title, html.unescape(body))
-            else: buf = body
-        if LIMIT and nart >= LIMIT: break
-        if len(rows) > 500000: c.executemany("insert into box values (?,?,?)", rows); rows = []; print(f"  {nart} articles, {nbox} cards  [{time.time()-t0:.0f}s]", flush=True)
-c.executemany("insert into box values (?,?,?)", rows); c.execute("create index box_art on box(art)"); c.commit()
-print(f"boxes: {nart} articles in the dump, {nbox} cards, {c.execute('select count(*) from box').fetchone()[0]} fields, {time.time()-t0:.0f} s")
-for k, n in c.execute("select field, count(*) n from box group by field order by n desc limit 40"): print(f"  {n:7d} {k}")
+        if len(kv) >= 4: return kv
+    return None
+if __name__ == "__main__":
+    src, d = sys.argv[1:3]; c = sqlite3.connect(d + "/kb.sqlite"); t0 = time.time(); ids = {t: a for a, t in c.execute("select id, title from art")}
+    moved = {}; nart = 0                             # the new title -> the articles of the store that were renamed to it
+    for title, text in pages(src):
+        nart += 1; m = REDIR.match(text[:300]) if title in ids else None
+        if m: t = m.group(1).strip().replace("_", " "); t = t[:1].upper() + t[1:]; moved.setdefault(t, []).append(ids[title])
+    print(f"  {nart} articles in the dump; {sum(len(v) for v in moved.values())} articles of the store are redirects there  [{time.time()-t0:.0f}s]", flush=True)
+    rows = []; own = set(); late = {}; nbox = 0
+    for title, text in pages(src):
+        a = ids.get(title); to = moved.get(title)
+        if a is None and not to: continue
+        if REDIR.match(text[:300]): continue
+        kv = card(text)
+        if not kv: continue
+        if a is not None: rows.extend((a, k, v) for k, v in kv); own.add(a); nbox += 1
+        for a2 in to or (): late[a2] = kv            # the card of the page an article was renamed to
+    for a2, kv in late.items():
+        if a2 not in own: rows.extend((a2, k, v) for k, v in kv); nbox += 1
+    c.executescript("drop table if exists box; create table box(art integer, field text, val text);")
+    c.executemany("insert into box values (?,?,?)", rows); c.execute("create index box_art on box(art)"); c.commit()
+    print(f"boxes: {nart} articles in the dump, {nbox} cards ({len([a for a in late if a not in own])} of them by a redirect), {len(rows)} fields, {time.time()-t0:.0f} s")
+    for k, n in c.execute("select field, count(*) n from box group by field order by n desc limit 40"): print(f"  {n:7d} {k}")

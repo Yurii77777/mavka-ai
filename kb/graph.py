@@ -278,18 +278,18 @@ def check(g):                                        # are the beliefs honest? t
     # Where a card speaks and two more witnesses speak, the card is hidden and the others are judged in three ways: in one
     # layer (every witness speaks of the truth itself and is as reliable as it was measured, all independent); in two
     # layers; in two layers with the measured copies. The value believed most is compared with the card. A card is not
-    # the truth either: a value believed true at b agrees with the card at a_card * b + (1 - a_card) * (1 - b).
+    # the truth either: a value believed true at b, one of k named, agrees with the card at a_card * b + (1 - a_card) * (1 - b) / k.
     # An honest belief of 0.9 is right nine times of ten, and the way that is punished least by the logarithmic score
     # (a proper scoring rule: it cannot be gamed) describes the witnesses best.
-    S = sources(g); src = whose(S); share = depend(g, half=0, quiet=False); t0 = time.time(); ac = S.of.get("card", (1.0,))[0]; met = lambda b: ac * b + (1.0 - ac) * (1.0 - b)
-    ways = (("one layer, all independent", lambda T, R: B.judge(R), lambda b: b), ("two layers, the extractors of an origin independent", lambda T, R: B.judge(T, True, None, src), met),
+    S = sources(g); src = whose(S); share = depend(g, half=0, quiet=False); t0 = time.time(); ac = S.of.get("card", (1.0,))[0]; met = lambda b, k: B.trusted(b, ac, k)     # the card too is an origin of the same world: right, it says the true value; wrong, any of the k other states
+    ways = (("one layer, all independent", lambda T, R: B.judge(R), lambda b, k: b), ("two layers, the extractors of an origin independent", lambda T, R: B.judge(T, True, None, src), met),
             ("two layers, the measured copies", lambda T, R: B.judge(T, True, share, src), met))
     stat = {w: [0, 0, 0.0, 0.0, collections.defaultdict(lambda: [0, 0, 0.0])] for w, _, _ in ways}
     for _, ls in lines(g, "and src % 2 = 1", ()):
         T = said(S, ls); card = [o for o, w, p, sign in T if w == "card" and sign > 0]; rest = [(t, r) for t, r in zip(T, said(S, ls, True)) if t[1] != "card"]
         if len(card) != 1 or len({t[1] for t, _ in rest if t[3] > 0}) < 2 or any((r[2] >= B.CERTAIN and src(r[1])[1] >= 1.0) or r[3] < 0 for _, r in rest): continue
         for w, f, see in ways:
-            P = f([t for t, _ in rest], [r for _, r in rest]); o = max(P, key=P.get); b = min(0.999999, max(1e-6, see(P[o]))); r = o == card[0]; st = stat[w]
+            P = f([t for t, _ in rest], [r for _, r in rest]); o = max(P, key=P.get); b = min(0.999999, max(1e-6, see(P[o], len(P)))); r = o == card[0]; st = stat[w]
             st[0] += 1; st[1] += r; st[2] += b; st[3] -= np.log(b if r else 1.0 - b); bn = st[4][min(9, int(b * 10))]; bn[0] += 1; bn[1] += r; bn[2] += b
     print(f"the check on the other half: the things where a card and two more witnesses speak; the card is hidden  [{time.time()-t0:.0f} s]")
     for w, _, _ in ways:

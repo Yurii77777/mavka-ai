@@ -1,0 +1,246 @@
+# kb/cover.py and kb/choose.py, 2026-12-05. docs/cover.md reads these numbers.
+
+## The cards of the dump, why an article had none (the old kb/boxes.py; a pass over the dump)
+2551661 articles in the dump; the store has 1267174, with a card 985187; without: 281987  [284 s]
+    233472  no template with 4 fields
+     14368  the card begins past 4000 letters
+      7960  the card is past the sixth template
+       105  a template is not closed
+        80  the card ends past 12000 letters
+the templates of the cards not taken: cite web: 10890; особа: 4433; спортсмен: 3937; книга: 3535; cite book: 2507; військовик2: 1459; есу: 1138; науковець: 943; населений пункт словаччини: 701; cite journal: 664; cite news: 647; стаття: 569; актор: 519; річка: 499; citation: 490; визначна пам'ятка: 468; літературний твір: 363; прізвище: 341; письменник: 323; музикант: 318; публікація: 293; фільм: 216; футболіст: 214; художник: 199; картка компанії: 180; graph:chart: 170; культова споруда: 169; succession box: 163; адміністративна одиниця: 160; університет: 150; військовик: 140; speciesbox: 140; вікіпосилання: 129; книга-ру: 126; речовина: 121; картка вугільної шахти: 113; кінематографіст: 110; замок: 102; статья: 98; адміністративна одиниця російської імпер: 92
+
+
+## kb/boxes.py anew
+  2551661 articles in the dump; 28367 articles of the store are redirects there  [259s]
+boxes: 2551661 articles in the dump, 884876 cards (20166 of them by a redirect), 12285914 fields, 772 s
+articles with a card: before 985187, now 884876; had a card and have none now 120654, of them 105042 had the fields of a citation (url, accessdate, isbn, publisher ...)
+
+## The lessons kb/lessons5.tsv BEFORE the new cards (the belief already corrected)
+kb/lessons5.tsv: 302 questions; right 206, said as a fact 144, wrong of them 13
+  the triples: of 301 labelled pairs with an article the graph says a value for 233; right 218 of them (precision 0.936); recall 0.724
+  the way of knowledge: the graph does not hold the bond: 84    (the station: questions; answered right all the same; wrong as a fact)
+    no article            1      1      0
+    not in the source     6      1      1
+    not read             68     25      9
+    bond weak             9      5      1
+  the way of the question: the graph holds the bond: 218    (the station: questions; answered right all the same; wrong as a fact)
+    name not read         2      1      1
+    thing cut             1      0      0
+    thing not tried      16     11      0
+    other path           23     13      1
+    under the floor      75     48      0
+    reached             101    101      0
+  the largest losses by concept: under the floor / валюта: 32; other path / область: 18; not read / рік заснування: 10; not read / площа: 9; under the floor / столиця: 8; under the floor / рік заснування: 8; bond weak / країна: 7; under the floor / висота: 6; not read / сузір'я: 6; not read / місце смерті: 5; not read / місце народження: 5; under the floor / країна: 5
+  not read, where the value stands (a card field, or the text): text: 42; constell: 5; area km2: 4; стадіон: 3; площа території: 2; дата: 2; роки творчості: 1; твори: 1; population census: 1; population estimate: 1; gdp ppp per capita: 1; столиця: 1; принади: 1; дата публікації: 1; публікація: 1
+
+## The lessons kb/lessons5.tsv AFTER the new cards, the textbook fields and the cleaning of names
+kb/lessons5.tsv: 302 questions; right 218, said as a fact 152, wrong of them 11
+  the triples: of 301 labelled pairs with an article the graph says a value for 252; right 240 of them (precision 0.952); recall 0.797
+  the way of knowledge: the graph does not hold the bond: 62    (the station: questions; answered right all the same; wrong as a fact)
+    no article            1      1      0
+    not in the source     6      1      1
+    not read             48     20      5
+    bond weak             7      6      1
+  the way of the question: the graph holds the bond: 240    (the station: questions; answered right all the same; wrong as a fact)
+    name not read         2      1      1
+    thing cut             1      0      0
+    thing not tried      17     11      0
+    other path           32     20      3
+    under the floor      74     44      0
+    reached             114    114      0
+  the largest losses by concept: under the floor / валюта: 32; other path / область: 19; other path / рік заснування: 11; under the floor / столиця: 8; under the floor / країна: 8; not read / рік заснування: 8; under the floor / висота: 6; not read / місце смерті: 5; under the floor / автор: 4; not read / місце народження: 4; thing not tried / столиця: 4; not read / країна: 4
+  not read, where the value stands (a card field, or the text): text: 40; роки творчості: 1; твори: 1; gdp ppp per capita: 1; принади: 1; дата: 1; публікація: 1; рік заснування: 1; subdivision name: 1; регіон: 1
+
+## The open exams AFTER (before: right 321/461; said as a fact 260, wrong of them 22)
+kb/questions13.tsv: right 122/170; said as a fact 105, wrong of them 11; weak keys 1
+  where the 48 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    name in part        8   (3 / 5; the reader had it: 2)
+    no bond            22   (5 / 17; the reader had it: 8)
+    thing cut           2   (0 / 2; the reader had it: 2)
+    thing not tried     3   (1 / 2; the reader had it: 2)
+    bond weak           1   (1 / 0; the reader had it: 0)
+    under the floor    12   (1 / 11; the reader had it: 9)
+kb/questions15.tsv: right 54/98; said as a fact 38, wrong of them 3; weak keys 1
+  where the 44 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond            15   (0 / 15; the reader had it: 7)
+    thing cut           1   (0 / 1; the reader had it: 1)
+    thing not tried     2   (0 / 2; the reader had it: 1)
+    no word            16   (3 / 13; the reader had it: 5)
+    other concept       3   (0 / 3; the reader had it: 3)
+    other thing         2   (0 / 2; the reader had it: 0)
+    under the floor     5   (0 / 5; the reader had it: 1)
+kb/questions16.tsv: right 73/89; said as a fact 59, wrong of them 3; weak keys 0
+  where the 16 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    name in part        2   (0 / 2; the reader had it: 1)
+    no bond             6   (2 / 4; the reader had it: 3)
+    thing cut           3   (0 / 3; the reader had it: 3)
+    thing not tried     1   (0 / 1; the reader had it: 1)
+    other thing         1   (0 / 1; the reader had it: 0)
+    under the floor     3   (1 / 2; the reader had it: 3)
+kb/questions17.tsv: right 85/104; said as a fact 71, wrong of them 4; weak keys 0
+  where the 19 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    name in part        1   (0 / 1; the reader had it: 1)
+    no bond             8   (3 / 5; the reader had it: 5)
+    thing cut           1   (0 / 1; the reader had it: 0)
+    bond weak           1   (0 / 1; the reader had it: 0)
+    other thing         1   (1 / 0; the reader had it: 0)
+    under the floor     7   (0 / 7; the reader had it: 7)
+all: right 334/461; said as a fact 273, wrong of them 21; weak keys 2
+  where the 127 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    name in part       11   (3 / 8; the reader had it: 4)
+    no bond            51   (10 / 41; the reader had it: 23)
+    thing cut           7   (0 / 7; the reader had it: 6)
+    thing not tried     6   (1 / 5; the reader had it: 4)
+    bond weak           2   (1 / 1; the reader had it: 0)
+    no word            16   (3 / 13; the reader had it: 5)
+    other concept       3   (0 / 3; the reader had it: 3)
+    other thing         4   (1 / 3; the reader had it: 0)
+    under the floor    27   (2 / 25; the reader had it: 20)
+
+## The notebooks 2-4 AFTER (before: right 334/454; said as a fact 270, wrong of them 12)
+kb/lessons2.tsv: right 111/142; said as a fact 91, wrong of them 2; weak keys 1
+  where the 31 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    no bond            12   (1 / 11; the reader had it: 6)
+    thing cut           3   (0 / 3; the reader had it: 2)
+    thing not tried     5   (0 / 5; the reader had it: 4)
+    bond weak           2   (1 / 1; the reader had it: 1)
+    other concept       1   (0 / 1; the reader had it: 0)
+    under the floor     8   (0 / 8; the reader had it: 6)
+kb/lessons3.tsv: right 112/148; said as a fact 93, wrong of them 6; weak keys 1
+  where the 36 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    name in part        4   (0 / 4; the reader had it: 2)
+    no bond            12   (3 / 9; the reader had it: 2)
+    thing cut           3   (1 / 2; the reader had it: 2)
+    thing not tried     3   (0 / 3; the reader had it: 1)
+    bond weak           2   (1 / 1; the reader had it: 0)
+    other thing         2   (0 / 2; the reader had it: 0)
+    under the floor    10   (1 / 9; the reader had it: 5)
+kb/lessons4.tsv: right 119/164; said as a fact 97, wrong of them 6; weak keys 2
+  where the 45 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    name in part        6   (1 / 5; the reader had it: 1)
+    no bond            15   (2 / 13; the reader had it: 8)
+    thing cut           5   (1 / 4; the reader had it: 3)
+    thing not tried     5   (1 / 4; the reader had it: 2)
+    bond weak           1   (0 / 1; the reader had it: 0)
+    other concept       1   (0 / 1; the reader had it: 1)
+    other thing         1   (1 / 0; the reader had it: 0)
+    under the floor    11   (0 / 11; the reader had it: 2)
+all: right 342/454; said as a fact 281, wrong of them 14; weak keys 4
+  where the 112 wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):
+    name in part       10   (1 / 9; the reader had it: 3)
+    no bond            39   (6 / 33; the reader had it: 16)
+    thing cut          11   (2 / 9; the reader had it: 7)
+    thing not tried    13   (1 / 12; the reader had it: 7)
+    bond weak           5   (2 / 3; the reader had it: 1)
+    other concept       2   (0 / 2; the reader had it: 1)
+    other thing         3   (1 / 2; the reader had it: 0)
+    under the floor    29   (1 / 28; the reader had it: 13)
+
+## The sealed exam kb/questions18.tsv, run once, after everything
+kb/questions18.tsv: 112 questions; right 75, said as a fact 57, wrong of them 8
+  the triples: of 108 labelled pairs with an article the graph says a value for 90; right 86 of them (precision 0.956); recall 0.796
+  the way of knowledge: the graph does not hold the bond: 26    (the station: questions; answered right all the same; wrong as a fact)
+    no article            4      4      0
+    not in the source     3      0      2
+    not read             18     10      2
+    bond weak             1      0      0
+  the way of the question: the graph holds the bond: 86    (the station: questions; answered right all the same; wrong as a fact)
+    name not read         3      1      0
+    thing not tried       8      3      0
+    other path           14      4      4
+    under the floor      18     10      0
+    reached              43     43      0
+  the largest losses by concept: other path / рік заснування: 7; not read / країна: 6; other path / область: 5; thing not tried / валюта: 4; not read / рік заснування: 4; not read / місце народження: 3; under the floor / валюта: 3; under the floor / сузір'я: 3; under the floor / рік заснування: 3; no article / автор: 3; thing not tried / столиця: 3; name not read / автор: 2
+  not read, where the value stands (a card field, or the text): text: 16; місце народження: 1; країна карта: 1
+
+## The choice (kb/choose.py): fitted on kb/lessons5.tsv, every lesson judged by the parts that did not see its thing
+the lessons, each judged by the other four parts: 302 questions. Right: as the model is 218, by the choice 240 (returned 31, spoiled 9).
+  the probability of the chosen answer: logarithmic score 0.4392, Brier 0.1372; promised 0.771, right 0.795
+      said at 0.00 - 0.30:   14 answers, right 0.143, promised 0.183
+      said at 0.30 - 0.50:   10 answers, right 0.300, promised 0.416
+      said at 0.50 - 0.70:   73 answers, right 0.767, promised 0.617
+      said at 0.70 - 0.90:   90 answers, right 0.800, promised 0.822
+      said at 0.90 - 0.95:   89 answers, right 0.933, promised 0.924
+      said at 0.95 - 1.00:   26 answers, right 0.923, promised 0.957
+  said as a fact: as the model is 152, wrong 11; by the choice 26, wrong 2
+  the graph:  intercept +1.497; the score of the path -0.106 (mean 0.703, deviation 0.292); its lead +1.189 (mean 0.525, deviation 0.360); the belief in the bond +0.112 (mean 0.980, deviation 0.061)
+  the reader: intercept +0.257; the confidence +1.904 (mean 0.638, deviation 0.259); its lead -0.931 (mean 0.500, deviation 0.335); log(1 + articles) +0.496 (mean 1.715, deviation 0.628)
+  the most the reader can give: 0.992
+  written: /private/tmp/claude-501/s/125275380187/scratchpad/ch/choice.npz
+
+## The choice on the open exams
+kb/questions13.tsv: 170 questions. Right: as the model is 122, by the choice 122 (returned 11, spoiled 11).
+  the probability of the chosen answer: logarithmic score 0.4822, Brier 0.1572; promised 0.764, right 0.718
+      said at 0.00 - 0.30:    9 answers, right 0.111, promised 0.143
+      said at 0.30 - 0.50:    6 answers, right 0.500, promised 0.444
+      said at 0.50 - 0.70:   35 answers, right 0.571, promised 0.594
+      said at 0.70 - 0.90:   64 answers, right 0.750, promised 0.827
+      said at 0.90 - 0.95:   38 answers, right 0.842, promised 0.923
+      said at 0.95 - 1.00:   18 answers, right 1.000, promised 0.952
+  said as a fact: as the model is 105, wrong 11; by the choice 18, wrong 0
+kb/questions15.tsv: 98 questions. Right: as the model is 54, by the choice 57 (returned 5, spoiled 2).
+  the probability of the chosen answer: logarithmic score 0.4899, Brier 0.1611; promised 0.669, right 0.582
+      said at 0.00 - 0.30:   15 answers, right 0.000, promised 0.127
+      said at 0.30 - 0.50:    6 answers, right 0.333, promised 0.431
+      said at 0.50 - 0.70:   19 answers, right 0.526, promised 0.569
+      said at 0.70 - 0.90:   34 answers, right 0.706, promised 0.819
+      said at 0.90 - 0.95:   21 answers, right 0.857, promised 0.932
+      said at 0.95 - 1.00:    3 answers, right 1.000, promised 0.952
+  said as a fact: as the model is 38, wrong 3; by the choice 3, wrong 0
+kb/questions16.tsv: 89 questions. Right: as the model is 73, by the choice 69 (returned 3, spoiled 7).
+  the probability of the chosen answer: logarithmic score 0.3771, Brier 0.1187; promised 0.785, right 0.775
+      said at 0.00 - 0.30:    2 answers, right 0.000, promised 0.090
+      said at 0.30 - 0.50:    4 answers, right 0.250, promised 0.436
+      said at 0.50 - 0.70:   17 answers, right 0.529, promised 0.577
+      said at 0.70 - 0.90:   35 answers, right 0.829, promised 0.825
+      said at 0.90 - 0.95:   17 answers, right 1.000, promised 0.935
+      said at 0.95 - 1.00:   14 answers, right 0.929, promised 0.952
+  said as a fact: as the model is 59, wrong 3; by the choice 14, wrong 1
+kb/questions17.tsv: 104 questions. Right: as the model is 85, by the choice 85 (returned 5, spoiled 5).
+  the probability of the chosen answer: logarithmic score 0.3379, Brier 0.1028; promised 0.818, right 0.817
+      said at 0.00 - 0.30:    1 answers, right 0.000, promised 0.067
+      said at 0.30 - 0.50:    2 answers, right 0.000, promised 0.473
+      said at 0.50 - 0.70:   18 answers, right 0.500, promised 0.596
+      said at 0.70 - 0.90:   42 answers, right 0.857, promised 0.828
+      said at 0.90 - 0.95:   24 answers, right 0.958, promised 0.933
+      said at 0.95 - 1.00:   17 answers, right 1.000, promised 0.952
+  said as a fact: as the model is 71, wrong 4; by the choice 17, wrong 0
+all: 461 questions. Right: as the model is 334, by the choice 333 (returned 24, spoiled 25).
+  the probability of the chosen answer: logarithmic score 0.4310, Brier 0.1383; promised 0.760, right 0.722
+      said at 0.00 - 0.30:   27 answers, right 0.037, promised 0.128
+      said at 0.30 - 0.50:   18 answers, right 0.333, promised 0.441
+      said at 0.50 - 0.70:   89 answers, right 0.539, promised 0.586
+      said at 0.70 - 0.90:  175 answers, right 0.783, promised 0.825
+      said at 0.90 - 0.95:  100 answers, right 0.900, promised 0.929
+      said at 0.95 - 1.00:   52 answers, right 0.981, promised 0.952
+  said as a fact: as the model is 273, wrong 21; by the choice 52, wrong 1
+
+## The choice on the sealed exam
+kb/questions18.tsv: 112 questions. Right: as the model is 75, by the choice 77 (returned 9, spoiled 7).
+  the probability of the chosen answer: logarithmic score 0.5350, Brier 0.1793; promised 0.761, right 0.688
+      said at 0.00 - 0.30:    4 answers, right 0.250, promised 0.190
+      said at 0.30 - 0.50:   12 answers, right 0.333, promised 0.424
+      said at 0.50 - 0.70:   15 answers, right 0.533, promised 0.625
+      said at 0.70 - 0.90:   46 answers, right 0.652, promised 0.812
+      said at 0.90 - 0.95:   21 answers, right 0.952, promised 0.920
+      said at 0.95 - 1.00:   14 answers, right 1.000, promised 0.952
+  said as a fact: as the model is 57, wrong 8; by the choice 14, wrong 0
+
+## The check of the beliefs after the rebuild (kb/graph.py check)
+      believed 0.8 - 0.9:      96 values, right 0.885, promised 0.881
+      believed 0.9 - 1.0:   55723 values, right 0.993, promised 0.999
+  two layers, the extractors of an origin independent: 56084 values; right 0.9920, the beliefs promised 0.9939; the logarithmic score 0.0426 (less is better)
+      believed 0.4 - 0.5:       2 values, right 1.000, promised 0.445
+      believed 0.5 - 0.6:       9 values, right 0.889, promised 0.554
+      believed 0.6 - 0.7:       8 values, right 0.875, promised 0.660
+      believed 0.7 - 0.8:       2 values, right 0.500, promised 0.791
+      believed 0.8 - 0.9:     131 values, right 0.557, promised 0.853
+      believed 0.9 - 1.0:   55932 values, right 0.993, promised 0.994
+  two layers, the measured copies: 56084 values; right 0.9919, the beliefs promised 0.9919; the logarithmic score 0.0419 (less is better)
+      believed 0.4 - 0.5:       2 values, right 1.000, promised 0.448
+      believed 0.5 - 0.6:       1 values, right 0.000, promised 0.536
+      believed 0.6 - 0.7:       7 values, right 0.857, promised 0.659
+      believed 0.7 - 0.8:       6 values, right 0.333, promised 0.785
+      believed 0.8 - 0.9:     360 values, right 0.753, promised 0.865
+      believed 0.9 - 1.0:   55708 values, right 0.994, promised 0.993
+=== done [08:31:30]

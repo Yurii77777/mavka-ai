@@ -382,7 +382,10 @@ class KB:
         if not best or best[0] < floor: return None
         s._bond = best[5]; s._best = top1; return best[1], best[4], best[3], best[2]
     LOW = 0.3
-    def answer(s, q, sure=0.6, raw=False):
+    def answer(s, q, sure=0.6, raw=False, floor=None):    # floor: the least score of a path of the graph that is said; None - the floor of the model (FLOOR, 0.8)
+        if floor is None and not raw and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers, and its probability is the level
+            if not hasattr(s, "_choice"): import choose; s._choice = choose.load(s.d)
+            if s._choice is not None: return s._choice.pick(s, q)
         terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
         top = sorted(terms, key=lambda t: -s.idf(t)); ps = dict.fromkeys(p for p, _ in s.search(terms, 60))
         for n in sorted({len(top), 3, 2}, reverse=True):
@@ -393,7 +396,7 @@ class KB:
         s._aq = None; s.assoc(q)
         if os.environ.get("NAMES") or LIVE: fa = s.byname(q)
         if LEARN:                                           # the cards are read by what was learned, not by the hand-written tables
-            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)), float(os.environ.get("OWN", 1.0)), LIVE)
+            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)) if floor is None else floor, float(os.environ.get("OWN", 1.0)), LIVE)
             if bx:
                 field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lv = "sure"; wit = None; bel = None
                 if LIVE:                                    # the answer is the thing the bond leads to; it is a fact when the bond is believed enough (FACT in kb/graph.py)
@@ -477,16 +480,16 @@ class KB:
         R = s.reader()
         if R is not None:                                   # the learned reader: a few dozen numbers weigh the signs of every candidate
             z = ((F - R["mu"]) / R["sd"]) @ R["w"][kind]; pr = np.exp(z - z.max()); pr /= pr.sum(); o = np.argsort(-pr)
-            rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]
+            rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]; next_ = float(pr[o[1]]) if len(o) > 1 else 0.0
         else:
-            rk = keys; k = rk[0]; conf = sc[k] / (sc[k] + (sc[rk[1]] if len(rk) > 1 else 0))
+            rk = keys; k = rk[0]; conf = sc[k] / (sc[k] + (sc[rk[1]] if len(rk) > 1 else 0)); next_ = 1.0 - conf
         thing = s.thing(fa, rk, pr if R is not None else None, tstems) if os.environ.get("THINGS") and kind not in ("year", "num") else None
         # Three levels of knowing. Sure: the vote is clear and two articles or more agree. Doubt: there is a best guess.
         # None: the guess is as good as a coin lost (measured on the lessons: confidence under 0.3 or one article only -> 1 right of 20).
         ok = conf >= sure and len(votes[k]) >= 2; level = "sure" if ok else "none" if conf < s.LOW or len(votes[k]) < 2 else "doubt"
         if thing: shown = dict(shown); shown[k] = thing
         return {"key": shown[k], "answer": best[k][2], "source": s.title(best[k][1]), "articles": len(votes[k]), "conf": conf, "level": level,
-                "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind}
+                "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind, "next": next_}
     # Saying it. The question is turned into a statement and the fact is put in. Nothing is generated: the words are
     # the user's own, the fact is the reader's. The fact is given in its dictionary form: of all the forms seen in the
     # store, the one that titles of articles use most (a title stands in the nominative).

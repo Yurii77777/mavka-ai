@@ -1,0 +1,302 @@
+kb/lessons5.tsv	Хто зняв фільм «Механічний апельсин»?	Кубрик	Механічний апельсин (фільм)	режисер	reached		Стенлі Кубрик	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Скажені пси»?	Тарантіно	Скажені пси	режисер	reached		Квентін Тарантіно	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Соціальна мережа»?	Фінчер	Соціальна мережа (фільм)	режисер	reached		Девід Фінчер	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Піаніно»?	Кемпіон	Фортепіано (фільм)	режисер	thing cut	0.008 of the uses of «Піаніно»	Яшиним	False	none	reader
+kb/lessons5.tsv	Хто автор драми «Камінний господар»?	Українк	Камінний господар (драматична поема)	автор	reached		Леся Українка	True	sure	graph
+kb/lessons5.tsv	Хто автор кіноповісті «Зачарована Десна»?	Довженк	Зачарована Десна	автор	thing not tried	0.536 of the uses of «Зачарована Десна»	Довженко	True	sure	reader
+kb/lessons5.tsv	Хто автор роману «Інтернат»?	Жадан	Інтернат (роман)	автор	under the floor	the path scored 0.76	Orphanage	False	doubt	reader
+kb/lessons5.tsv	Хто автор роману «Пані Боварі»?	Флобер	Пані Боварі	автор	reached		Гюстав Флобер	True	sure	graph
+kb/lessons5.tsv	Хто написав музику до опери «Трістан та Ізольда»?	Вагнер|Ваґнер	Трістан та Ізольда (опера)	композитор	not read	text; said of another concept: автор, виконавець, режисер	Ріхард Вагнер	True	doubt	graph
+kb/lessons5.tsv	Коли помер Микола Лисенко?	1912	Лисенко Микола Віталійович	дата смерті	reached		1912	True	sure	graph
+kb/lessons5.tsv	Коли помер Сергій Корольов?	1966	Корольов Сергій Павлович	дата смерті	reached		1966	True	sure	graph
+kb/lessons5.tsv	Коли помер Ігор Сікорський?	1972	Сікорський Ігор Іванович	дата смерті	reached		1972	True	sure	graph
+kb/lessons5.tsv	Коли народилася Соломія Крушельницька?	1872	Крушельницька Соломія Амвросіївна	дата народження	reached		1872	True	sure	graph
+kb/lessons5.tsv	Коли померла Соломія Крушельницька?	1952	Крушельницька Соломія Амвросіївна	дата смерті	reached		1952	True	sure	graph
+kb/lessons5.tsv	Де померла Соломія Крушельницька?	Львів	Крушельницька Соломія Амвросіївна	місце смерті	not read	text	Тернополі	False	doubt	reader
+kb/lessons5.tsv	Де народився Ісаак Ньютон?	Вулсторп	Ісаак Ньютон	місце народження	reached		Садиба Вулсторп	True	sure	graph
+kb/lessons5.tsv	Коли помер Галілео Галілей?	1642	Галілео Галілей	дата смерті	reached		1642	True	sure	graph
+kb/lessons5.tsv	Де народився Галілео Галілей?	Піз	Галілео Галілей	місце народження	reached		Піза	True	sure	graph
+kb/lessons5.tsv	Де помер Галілео Галілей?	Арчетрі|Флоренц	Галілео Галілей	місце смерті	not read	text	Арчетрі	True	sure	reader
+kb/lessons5.tsv	Коли помер Миколай Коперник?	1543	Миколай Коперник	дата смерті	reached		1543	True	sure	graph
+kb/lessons5.tsv	Де народився Миколай Коперник?	Торун	Миколай Коперник	місце народження	reached		Торунь	True	sure	graph
+kb/lessons5.tsv	Де помер Миколай Коперник?	Фромборк	Миколай Коперник	місце смерті	reached		Фромборк	True	sure	graph
+kb/lessons5.tsv	Коли народився Людвіг ван Бетховен?	1770	Людвіг ван Бетховен	дата народження	reached		1770	True	sure	graph
+kb/lessons5.tsv	Коли народився Фридерик Шопен?	1810	Фридерик Шопен	дата народження	reached		1810	True	sure	graph
+kb/lessons5.tsv	Коли помер Фридерик Шопен?	1849	Фридерик Шопен	дата смерті	reached		1849	True	sure	graph
+kb/lessons5.tsv	Коли народився Вінсент ван Гог?	1853	Вінсент ван Гог	дата народження	reached		1853	True	sure	graph
+kb/lessons5.tsv	Коли помер Вінсент ван Гог?	1890	Вінсент ван Гог	дата смерті	not read	card: роки творчості, твори	1853	False	none	reader
+kb/lessons5.tsv	Де народився Вінсент ван Гог?	Зюндерт	Вінсент ван Гог	місце народження	not in the source		Гроот	False	none	reader
+kb/lessons5.tsv	Коли народився Пабло Пікассо?	1881	Пабло Пікассо	дата народження	reached		1881	True	sure	graph
+kb/lessons5.tsv	Коли помер Пабло Пікассо?	1973	Пабло Пікассо	дата смерті	reached		1973	True	sure	graph
+kb/lessons5.tsv	Коли народився Вільям Шекспір?	1564	Вільям Шекспір	дата народження	reached		1564	True	sure	graph
+kb/lessons5.tsv	Де народився Вільям Шекспір?	Стретфорд|Стратфорд	Вільям Шекспір	місце народження	reached		Стратфорд-апон-Ейвон	True	sure	graph
+kb/lessons5.tsv	Коли народився Вінстон Черчилль?	1874	Вінстон Черчилль	дата народження	reached		1874	True	doubt	graph
+kb/lessons5.tsv	Коли помер Вінстон Черчилль?	1965	Вінстон Черчилль	дата смерті	reached		1965	True	sure	graph
+kb/lessons5.tsv	Де народився Вінстон Черчилль?	Бленгейм|Бленхейм|Вудсток	Вінстон Черчилль	місце народження	reached		Вудсток	True	sure	graph
+kb/lessons5.tsv	Де помер Вінстон Черчилль?	Лондон	Вінстон Черчилль	місце смерті	not read	text	Сандгерсті	False	none	reader
+kb/lessons5.tsv	Коли народився Авраам Лінкольн?	1809	Авраам Лінкольн	дата народження	reached		1809	True	sure	graph
+kb/lessons5.tsv	Коли помер Авраам Лінкольн?	1865	Авраам Лінкольн	дата смерті	reached		1865	True	sure	graph
+kb/lessons5.tsv	Де помер Авраам Лінкольн?	Вашингтон	Авраам Лінкольн	місце смерті	reached		Вашингтон	True	sure	graph
+kb/lessons5.tsv	Коли народився Махатма Ганді?	1869	Магатма Ґанді	дата народження	reached		1869	True	sure	graph
+kb/lessons5.tsv	Коли помер Махатма Ганді?	1948	Магатма Ґанді	дата смерті	reached		1948	True	sure	graph
+kb/lessons5.tsv	Де народився Махатма Ганді?	Порбандар	Магатма Ґанді	місце народження	not read	text	Индии	False	none	reader
+kb/lessons5.tsv	Де помер Махатма Ганді?	Делі	Магатма Ґанді	місце смерті	not read	text	Индии	False	none	reader
+kb/lessons5.tsv	Коли народився Йоганн Вольфганг фон Гете?	1749	Йоганн Вольфганг фон Гете	дата народження	not in the source		1749	True	doubt	reader
+kb/lessons5.tsv	Коли помер Йоганн Вольфганг фон Гете?	1832	Йоганн Вольфганг фон Гете	дата смерті	not read	text	1832	True	doubt	reader
+kb/lessons5.tsv	Де народився Йоганн Вольфганг фон Гете?	Франкфурт	Йоганн Вольфганг фон Гете	місце народження	reached		Франкфурт-на-Майні	True	sure	graph
+kb/lessons5.tsv	Коли народився Оноре де Бальзак?	1799	Оноре де Бальзак	дата народження	reached		1799	True	sure	graph
+kb/lessons5.tsv	Коли помер Оноре де Бальзак?	1850	Оноре де Бальзак	дата смерті	reached		1850	True	sure	graph
+kb/lessons5.tsv	Коли народився Юрій Гагарін?	1934	Гагарін Юрій Олексійович	дата народження	reached		1934	True	sure	graph
+kb/lessons5.tsv	Коли помер Юрій Гагарін?	1968	Гагарін Юрій Олексійович	дата смерті	reached		1968	True	sure	graph
+kb/lessons5.tsv	Де народився Юрій Гагарін?	Клушин	Гагарін Юрій Олексійович	місце народження	not read	text	Гжатській	False	none	reader
+kb/lessons5.tsv	Коли народився Ніл Армстронг?	1930	Ніл Армстронг	дата народження	reached		1930	True	sure	graph
+kb/lessons5.tsv	Коли помер Ніл Армстронг?	2012	Ніл Армстронг	дата смерті	reached		2012	True	sure	graph
+kb/lessons5.tsv	Де народився Ніл Армстронг?	Вапаконет	Ніл Армстронг	місце народження	not read	text	Вопаканета	False	doubt	graph
+kb/lessons5.tsv	Де помер Ніл Армстронг?	Цинциннаті|Цінціннаті	Ніл Армстронг	місце смерті	reached		Цинциннаті	True	sure	graph
+kb/lessons5.tsv	Коли народився Стів Джобс?	1955	Стів Джобс	дата народження	reached		1955	True	sure	graph
+kb/lessons5.tsv	Коли помер Стів Джобс?	2011	Стів Джобс	дата смерті	reached		2011	True	sure	graph
+kb/lessons5.tsv	Де народився Стів Джобс?	Сан-Франциско	Стів Джобс	місце народження	not read	text	Абдульфатах	False	none	reader
+kb/lessons5.tsv	Де помер Стів Джобс?	Пало-Альто|Пало Альто	Стів Джобс	місце смерті	not read	text	Альта	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Португалії?	євро	Португалія	валюта	under the floor	the path scored 0.21	Гвінеї	False	doubt	reader
+kb/lessons5.tsv	Яка площа Португалії?	91000..93000	Португалія	площа	not in the source		1910	False	none	reader
+kb/lessons5.tsv	Яка площа Угорщини?	92000..94000	Угорщина	площа	thing not tried	0.785 of the uses of «Угорщини»	351204	False	none	reader
+kb/lessons5.tsv	Яке населення Угорщини?	9400000..10100000	Угорщина	населення	reached		9 489 000	True	sure	graph
+kb/lessons5.tsv	Яка площа Чехії?	78000..79500	Чехія	площа	reached		78 866	True	sure	graph
+kb/lessons5.tsv	Яка площа Болгарії?	110000..112000	Болгарія	площа	reached		110 993	True	sure	graph
+kb/lessons5.tsv	Яка площа Фінляндії?	336000..339000	Фінляндія	площа	reached		338 145	True	sure	graph
+kb/lessons5.tsv	Яка площа Ісландії?	102000..104000	Ісландія	площа	not read	text	103	False	sure	graph
+kb/lessons5.tsv	Яка площа Бельгії?	30000..31000	Бельгія	площа	not read	card: gdp ppp per capita	32 547	False	doubt	graph
+kb/lessons5.tsv	Яка площа Швейцарії?	41000..41500	Швейцарія	площа	reached		41 285	True	sure	graph
+kb/lessons5.tsv	Яка площа Латвії?	64000..65000	Латвія	площа	bond weak	said, and no bond was made of it	64.589	False	sure	graph
+kb/lessons5.tsv	Яка площа Молдови?	33500..34000	Молдова	площа	not read	text	33	False	doubt	graph
+kb/lessons5.tsv	Яка площа Грузії?	69000..70000	Грузія	площа	reached		69 700	True	sure	graph
+kb/lessons5.tsv	Яка грошова одиниця Вірменії?	драм	Вірменія	валюта	under the floor	the path scored 0.21	ЗНАК	False	doubt	reader
+kb/lessons5.tsv	Яка столиця Азербайджану?	Баку	Азербайджан	столиця	thing not tried	0.412 of the uses of «Азербайджану»	Баку	True	sure	reader
+kb/lessons5.tsv	Яка грошова одиниця Азербайджану?	манат	Азербайджан	валюта	thing not tried	0.412 of the uses of «Азербайджану»	обіг	False	none	reader
+kb/lessons5.tsv	Яка площа Азербайджану?	86000..87000	Азербайджан	площа	thing not tried	0.412 of the uses of «Азербайджану»	17368	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Монголії?	тугрик|төгрөг	Монголія	валюта	under the floor	the path scored 0.21	монета	False	doubt	reader
+kb/lessons5.tsv	Яка площа Монголії?	1560000..1570000	Монголія	площа	reached		1564116	True	sure	graph
+kb/lessons5.tsv	Яка площа Таїланду?	510000..515000	Таїланд	площа	reached		514000	True	sure	graph
+kb/lessons5.tsv	Яка грошова одиниця Індонезії?	рупі	Індонезія	валюта	under the floor	the path scored 0.21	рупія	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Пакистану?	рупі	Пакистан	валюта	under the floor	the path scored 0.21	рупія	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Ірану?	ріал	Іран	валюта	under the floor	the path scored 0.21	Республіки	False	none	reader
+kb/lessons5.tsv	Яка площа Ірану?	1640000..1650000	Іран	площа	reached		1 648 195	True	sure	graph
+kb/lessons5.tsv	Яка грошова одиниця Іраку?	динар	Ірак	валюта	under the floor	the path scored 0.21	Кувейту	False	none	reader
+kb/lessons5.tsv	Яка столиця Ізраїлю?	Єрусалим	Ізраїль	столиця	reached		Єрусалим	True	sure	graph
+kb/lessons5.tsv	Яка столиця Алжиру?	Алжир	Алжир	столиця	under the floor	the path scored 0.70	країни	False	doubt	reader
+kb/lessons5.tsv	Яка площа Алжиру?	2380000..2382000	Алжир	площа	reached		2 381 741	True	doubt	graph
+kb/lessons5.tsv	Яка грошова одиниця Кенії?	шилінг	Кенія	валюта	under the floor	the path scored 0.21	шилінг	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Нігерії?	найр	Нігерія	валюта	under the floor	the path scored 0.21	найри	True	doubt	reader
+kb/lessons5.tsv	Яка площа Аргентини?	2760000..2800000	Аргентина	площа	reached		2 766 890	True	sure	graph
+kb/lessons5.tsv	Яка грошова одиниця Чилі?	песо	Чилі	валюта	under the floor	the path scored 0.21	чилійський	False	doubt	reader
+kb/lessons5.tsv	Яка площа Чилі?	750000..760000	Чилі	площа	reached		756 096	True	sure	graph
+kb/lessons5.tsv	Яка грошова одиниця Колумбії?	песо	Колумбія	валюта	under the floor	the path scored 0.21	Шлейзвіг	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Венесуели?	болівар	Венесуела	валюта	under the floor	the path scored 0.21	болівар	True	sure	reader
+kb/lessons5.tsv	Яка грошова одиниця Куби?	песо	Куба	валюта	under the floor	the path scored 0.21	країни	False	none	reader
+kb/lessons5.tsv	Яка площа Мексики?	1950000..1975000	Мексика	площа	reached		1 972 550	True	sure	graph
+kb/lessons5.tsv	Яка грошова одиниця Нової Зеландії?	долар	Нова Зеландія	валюта	under the floor	the path scored 0.21	Токелау	False	none	reader
+kb/lessons5.tsv	Яка площа Нової Зеландії?	267000..271000	Нова Зеландія	площа	reached		268 680	True	sure	graph
+kb/lessons5.tsv	У якій країні розташована Констанца?	Румуні	Констанца	країна	under the floor	the path scored 0.64	міністр	False	none	reader
+kb/lessons5.tsv	У якій країні розташована Варна?	Болгарі	Варна	країна	reached		Болгарія	True	sure	graph
+kb/lessons5.tsv	У якій країні розташована Касабланка?	Марокко	Касабланка	країна	under the floor	the path scored 0.66	Марокко	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Кіото?	Японі	Кіото	країна	not read	card: принади	Імператор	False	none	reader
+kb/lessons5.tsv	У якій країні розташований Сідней?	Австралі	Сідней	країна	reached		Австралія	True	doubt	graph
+kb/lessons5.tsv	У якій країні розташований Сан-Паулу?	Бразилі	Сан-Паулу	країна	bond weak	Бразилії Сан Паулу: believed at 0.423	Бразилії	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Краматорськ?	Донец	Краматорськ	область	other path	Краматорськ --район--> (0.74) over (0.74)	Донецькій	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Дубно?	Рівнен	Дубно	область	other path	Дубно --район--> (0.74) over (0.74)	Дубенського	False	doubt	reader
+kb/lessons5.tsv	Куди впадає річка Амазонка?	Атлантич	Амазонка	гирло	reached		Атлантичний океан	True	sure	graph
+kb/lessons5.tsv	Куди впадає річка Юкон?	Берингов	Юкон (річка)	гирло	reached		Берингове море	True	sure	graph
+kb/lessons5.tsv	Куди впадає річка Ганг?	Бенгальськ	Ганг	гирло	not read	text	Бенгальську	True	doubt	reader
+kb/lessons5.tsv	Куди впадає річка Хуанхе?	Жовт|Бохай	Хуанхе	гирло	reached		Бохайвань	True	sure	graph
+kb/lessons5.tsv	Куди впадає річка Янцзи?	Східнокитайськ|Східно-Китайськ	Янцзи	гирло	reached		Східнокитайське море	True	sure	graph
+kb/lessons5.tsv	Куди впадає річка Меконг?	Південнокитайськ|Південно-Китайськ	Меконг	гирло	under the floor	the path scored 0.79	Південнокитайське	True	doubt	reader
+kb/lessons5.tsv	Куди впадає річка Лена?	Лаптєв	Лена (річка)	гирло	reached		Море Лаптєвих	True	sure	graph
+kb/lessons5.tsv	Яка довжина річки Псел?	710..720	Псел	довжина	under the floor	the path scored 0.70	717	True	doubt	reader
+kb/lessons5.tsv	Яка довжина річки Прут?	950..990	Прут	довжина	under the floor	the path scored 0.70	967	True	doubt	reader
+kb/lessons5.tsv	Яка довжина річки Сіверський Донець?	1050..1055	Сіверський Донець	довжина	reached		1053	True	sure	graph
+kb/lessons5.tsv	Яка довжина річки Ельба?	1090..1170	Ельба	довжина	reached		1 091,47	True	sure	graph
+kb/lessons5.tsv	Яка довжина річки Темза?	330..350	Темза	довжина	under the floor	the path scored 0.74	346	True	sure	reader
+kb/lessons5.tsv	Яка довжина річки Ганг?	2500..2710	Ганг	довжина	not read	text	1305	False	none	reader
+kb/lessons5.tsv	Яка довжина річки Лена?	4290..4410	Лена (річка)	довжина	reached		4400	True	sure	graph
+kb/lessons5.tsv	Яка довжина річки Єнісей?	3480..4130	Єнісей	довжина	under the floor	the path scored 0.67	3487	True	doubt	reader
+kb/lessons5.tsv	Яка висота гори Піп Іван?	2020..2028	Піп Іван (Чорногора)	висота	not read	text	2028.5	False	sure	graph
+kb/lessons5.tsv	Яка висота гори Арарат?	5137..5166	Арарат	висота	under the floor	the path scored 0.66	5166	True	none	reader
+kb/lessons5.tsv	Яка висота вулкана Везувій?	1277..1281	Везувій	висота	under the floor	the path scored 0.71	1277	True	doubt	reader
+kb/lessons5.tsv	Яка висота гори Фудзі?	3776..3776	Фудзі (гора)	висота	under the floor	the path scored 0.64	3776	True	doubt	reader
+kb/lessons5.tsv	Яка висота гори К2?	8611..8614	K2	висота	under the floor	the path scored 0.63	8611	True	sure	reader
+kb/lessons5.tsv	Яка висота гори Канченджанга?	8586..8598	Канченджанґа	висота	under the floor	the path scored 0.63	8586	True	sure	reader
+kb/lessons5.tsv	Яка висота гори Лхоцзе?	8516..8516	Лхоцзе	висота	under the floor	the path scored 0.70	8516	True	doubt	reader
+kb/lessons5.tsv	Яка хімічна формула метану?	CH4|CH₄	Метан	хімічна формула	not read	text	CH4	True	doubt	reader
+kb/lessons5.tsv	Яка хімічна формула аміаку?	NH3|NH₃	Аміак	хімічна формула	under the floor	the path scored 0.75	NH3	True	doubt	reader
+kb/lessons5.tsv	Яка хімічна формула етанолу?	C2H5OH|C2H6O|C₂H₅OH|C₂H₆O	Етанол	хімічна формула	not in the source		CH3OH	False	doubt	reader
+kb/lessons5.tsv	Яка хімічна формула кухонної солі?	NaCl	Хлорид натрію	хімічна формула	not read	text	сіль	False	doubt	reader
+kb/lessons5.tsv	Яка хімічна формула бензену?	C6H6|C₆H₆	Бензен	хімічна формула	not read	text	C6H6	True	none	reader
+kb/lessons5.tsv	У якому сузір'ї розташована зоря Бетельгейзе?	Оріон	Бетельгейзе	сузір'я	under the floor	the path scored 0.77	Оріона	True	doubt	reader
+kb/lessons5.tsv	У якому сузір'ї розташована зоря Антарес?	Скорпіон	Антарес	сузір'я	not read	text	Скорпіона	True	sure	reader
+kb/lessons5.tsv	У якому сузір'ї розташована зоря Арктур?	Волопас	Арктур	сузір'я	bond weak	Волопас: believed at 0.001	Волопаса	True	doubt	reader
+kb/lessons5.tsv	У якому сузір'ї розташована зоря Альтаїр?	Орел|Орла	Альтаїр	сузір'я	not read	text	Орла	True	doubt	reader
+kb/lessons5.tsv	У якому сузір'ї розташована зоря Капелла?	Візнич	Капелла (зоря)	сузір'я	reached		Візничий	True	sure	graph
+kb/lessons5.tsv	У якому сузір'ї розташована зоря Спіка?	Дів	Спіка	сузір'я	not read	text	Персей	False	none	reader
+kb/lessons5.tsv	У якому сузір'ї розташована Полярна зоря?	Мал	Полярна зоря	сузір'я	under the floor	the path scored 0.69	Малої	True	doubt	reader
+kb/lessons5.tsv	Хто відкрив планету Уран?	Гершел	Уран (планета)	відкривач	reached		Фрідріх Вільям Гершель	True	sure	graph
+kb/lessons5.tsv	Хто відкрив планету Нептун?	Галле|Левер'є|Адамс	Нептун (планета)	відкривач	reached		Джон Кауч Адамс	True	sure	graph
+kb/lessons5.tsv	Хто відкрив Плутон?	Томбо	Плутон (карликова планета)	відкривач	reached		Клайд Томбо	True	sure	graph
+kb/lessons5.tsv	Хто відкрив супутник Титан?	Гюйгенс	Титан (супутник)	відкривач	reached		Християн Гюйгенс	True	sure	graph
+kb/lessons5.tsv	Хто відкрив супутник Тритон?	Лассел	Тритон (супутник)	відкривач	reached		Вільям Ласселл	True	sure	graph
+kb/lessons5.tsv	Коли відкрито планету Уран?	1781	Уран (планета)	дата відкриття	reached		1781	True	sure	graph
+kb/lessons5.tsv	Коли відкрито планету Нептун?	1846	Нептун (планета)	дата відкриття	reached		1846	True	sure	graph
+kb/lessons5.tsv	Коли відкрито Плутон?	1930	Плутон (карликова планета)	дата відкриття	reached		1930	True	sure	graph
+kb/lessons5.tsv	Коли відкрито супутник Титан?	1655	Титан (супутник)	дата відкриття	not read	card: дата	1655	True	sure	reader
+kb/lessons5.tsv	У якому році заснована компанія IBM?	1911	IBM	рік заснування	not read	text	1956	False	doubt	reader
+kb/lessons5.tsv	У якому році заснована компанія IKEA?	1943	IKEA	рік заснування	other path	IKEA --засновник--> (0.80) over (0.22)	Інґвар Феодор Кампрад	False	sure	graph
+kb/lessons5.tsv	У якому році заснована компанія Tesla?	2003	Tesla Inc.	рік заснування	other path	Tesla Inc. --засновник--> (0.80) over (0.22)	Ілон Маск	False	sure	graph
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Шахтар» Донецьк?	1936	Шахтар (Донецьк)	рік заснування	other path	Шахтар --стадіон--> (0.74) over (0.22)	1963	False	none	reader
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Барселона»?	1899	Барселона (футбольний клуб)	рік заснування	other path	Барселона --стадіон--> (0.24) over (0.22)	1899	True	doubt	reader
+kb/lessons5.tsv	Хто заснував компанію Walt Disney?	Дісней	The Walt Disney Company	засновник	not read	text	Діснея	False	doubt	reader
+kb/lessons5.tsv	На якому стадіоні грає футбольний клуб «Барселона»?	Камп Ноу	Барселона (футбольний клуб)	стадіон	not read	text	Олімпійський стадіон ім. Люїса Кумпаньша	False	sure	graph
+kb/lessons5.tsv	На якому стадіоні грає футбольний клуб «Манчестер Юнайтед»?	Олд Траффорд|Олд-Траффорд	Манчестер Юнайтед	стадіон	reached		Олд-Траффорд	True	sure	graph
+kb/lessons5.tsv	На якому стадіоні грає футбольний клуб «Ліверпуль»?	Енфілд	Ліверпуль (футбольний клуб)	стадіон	reached		Енфілд	True	sure	graph
+kb/lessons5.tsv	На якому стадіоні грає футбольний клуб «Баварія»?	Альянц	Баварія (Мюнхен)	стадіон	under the floor	the path scored 0.76	арена	False	doubt	reader
+kb/lessons5.tsv	На якому стадіоні грає футбольний клуб «Мілан»?	Сан-Сіро|Меацца	Мілан (футбольний клуб)	стадіон	reached		Сан-Сіро	True	sure	graph
+kb/lessons5.tsv	У якому році вийшов фільм «Назад у майбутнє»?	1985	Назад у майбутнє	дата виходу	thing not tried	0.767 of the uses of «Назад у майбутнє»	1985	True	sure	reader
+kb/lessons5.tsv	У якому році вийшов роман «1984»?	1949	1984 (роман)	дата виходу	other path	1984 --видавництво--> (0.26) over (0.22)	1949	True	doubt	reader
+kb/lessons5.tsv	У якому році вийшов роман «Володар перснів»?	1954|1955	Володар перснів	дата виходу	not read	card: публікація	2003	False	doubt	reader
+kb/lessons5.tsv	Хто зняв фільм «Таксі» 1998 року?	Пірес	Таксі (фільм, 1998)	режисер	reached		Жерар Пірес	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Чотириста ударів»?	Трюффо	Чотириста ударів	режисер	under the floor	the path scored 0.77	Трюффо	True	doubt	reader
+kb/lessons5.tsv	Хто зняв фільм «Славні хлопці»?	Скорсезе	Славні хлопці	режисер	reached		Мартін Скорсезе	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Великий Лебовскі»?	Коен	Великий Лебовські	режисер	reached		Коен	True	doubt	graph
+kb/lessons5.tsv	Хто зняв фільм «Людина-слон»?	Лінч	Людина-слон	режисер	reached		Девід Лінч	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Віднесені привидами»?	Міядзак	Віднесені привидами	режисер	reached		Міядзакі Хаяо	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Меланхолія»?	Трієр	Меланхолія (фільм)	режисер	reached		Ларс фон Трієр	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Ла-Ла Ленд»?	Шазелл	Ла-Ла Ленд	режисер	not read	text	Дам'єн Шазель	False	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Готель „Гранд Будапешт“»?	Андерсон	Готель «Гранд Будапешт»	режисер	name not read	read «Будапешт»	Ліза Лансгет	False	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Дюна» 2021 року?	Вільнев	Дюна (фільм, 2021)	режисер	reached		Дені Вільнев	True	sure	graph
+kb/lessons5.tsv	Хто зняв фільм «Прибуття»?	Вільнев	Прибуття (фільм, 2016)	режисер	reached		Дені Вільнев	True	sure	graph
+kb/lessons5.tsv	Хто автор повісті «Маруся» 1834 року?	Квітк	Маруся (повість Квітки-Основ'яненка)	автор	not read	text; said of another concept: виконавець	Марко Вовчок	False	sure	graph
+kb/lessons5.tsv	Хто автор повісті «Царівна»?	Кобилянськ	Царівна (повість)	автор	reached		Кобилянська Ольга Юліанівна	True	sure	graph
+kb/lessons5.tsv	Хто автор п'єси «Патетична соната»?	Куліш	Патетична соната (п'єса)	автор	not read	text	Куліша	True	sure	reader
+kb/lessons5.tsv	Хто автор роману «Роксолана»?	Загребельн	Роксолана (роман)	автор	under the floor	the path scored 0.68	Назарука	False	doubt	reader
+kb/lessons5.tsv	Хто автор роману «Музей покинутих секретів»?	Забужко	Музей покинутих секретів	автор	under the floor	the path scored 0.78	Забужко	True	doubt	reader
+kb/lessons5.tsv	Хто автор роману «Амадока»?	Андрухович	Амадока (роман)	автор	reached		Андрухович Софія Юріївна	True	sure	graph
+kb/lessons5.tsv	Хто автор роману «Доця»?	Горіха Зерня|Горіх	Доця (роман)	автор	under the floor	the path scored 0.78	Тамари	False	doubt	reader
+kb/lessons5.tsv	Хто автор роману «Чорний ворон»?	Шкляр	Чорний ворон	автор	bond weak	Шкляр Василь Миколайович: believed at 0.430	Шкляр Василь Миколайович	True	sure	graph
+kb/lessons5.tsv	Хто автор роману «Декамерон»?	Боккаччо	Декамерон	автор	reached		Джованні Боккаччо	True	sure	graph
+kb/lessons5.tsv	Хто написав музику до опери «Порги і Бесс»?	Гершвін	Порги і Бесс	композитор	no article		Гершвіна	True	doubt	reader
+kb/lessons5.tsv	Хто написав музику до опери «Валькірія»?	Вагнер|Ваґнер	Валькірія (опера)	композитор	not read	text; said of another concept: автор, виконавець, режисер	Ріхард Вагнер	True	doubt	graph
+kb/lessons5.tsv	Хто написав музику до опери «Саломея»?	Штраус	Саломея (опера)	композитор	not read	text; said of another concept: автор, виконавець, режисер	Ріхард Штраус	True	doubt	graph
+kb/lessons5.tsv	Хто написав музику до опери «Продана наречена»?	Сметан	Продана наречена	композитор	reached		Бедржіх Сметана	True	sure	graph
+kb/lessons5.tsv	Хто заснував орден єзуїтів?	Лойол	Товариство Ісуса	засновник	name not read	no name was read	Лойоли	True	doubt	reader
+kb/lessons5.tsv	Хто заснував компанію Zara?	Ортег	Zara	засновник	reached		Амансіо Ортега	True	sure	graph
+kb/lessons5.tsv	Хто заснував компанію Puma?	Дасслер	Puma	засновник	reached		Рудольф Дасслер	True	sure	graph
+kb/lessons5.tsv	Хто заснував компанію Michelin?	Мішлен	Michelin	засновник	not read	text	Мішлен	True	sure	reader
+kb/lessons5.tsv	У якому році заснована компанія Dell?	1984	Dell	рік заснування	not read	text	1984	True	none	reader
+kb/lessons5.tsv	У якому році заснована компанія Oracle?	1977	Oracle	рік заснування	not in the source		Ларрі Еллісон	False	sure	graph
+kb/lessons5.tsv	У якому році заснована компанія Nvidia?	1993	Nvidia	рік заснування	not read	text	750	False	doubt	reader
+kb/lessons5.tsv	У якому році заснована компанія Adidas?	1949	Adidas	рік заснування	not read	text	1924	False	none	reader
+kb/lessons5.tsv	У якому році заснована компанія Ferrari?	1939|1947	Ferrari	рік заснування	not read	text	1928	False	none	reader
+kb/lessons5.tsv	У якому році заснована компанія Siemens?	1847	Siemens	рік заснування	not read	text	1892	False	doubt	reader
+kb/lessons5.tsv	У якому році заснована компанія BMW?	1916	BMW	рік заснування	not read	text	1916	True	doubt	reader
+kb/lessons5.tsv	У якому році заснована компанія Coca-Cola?	1892|1886	The Coca-Cola Company	рік заснування	under the floor	the path scored 0.22	193	False	none	reader
+kb/lessons5.tsv	У якому році засновано Гарвардський університет?	1636	Гарвардський університет	рік заснування	under the floor	the path scored 0.22	1636	True	sure	reader
+kb/lessons5.tsv	У якому році засновано Ягеллонський університет?	1364	Ягеллонський університет	рік заснування	other path	Ягеллонський університет --засновник--> (0.80) over (0.23)	Казимир III Великий	False	sure	graph
+kb/lessons5.tsv	У якому році засновано Карлів університет?	1348	Карлів університет	рік заснування	not read	card: рік заснування	1348	True	sure	reader
+kb/lessons5.tsv	У якому році засновано Чернівецький університет?	1875	Чернівецький національний університет імені Юрія Федьковича	рік заснування	under the floor	the path scored 0.19	1875	True	sure	reader
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Манчестер Юнайтед»?	1878	Манчестер Юнайтед	рік заснування	other path	Манчестер Юнайтед --стадіон--> (0.74) over (0.22)	2005	False	doubt	reader
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Ліверпуль»?	1892	Ліверпуль (футбольний клуб)	рік заснування	other path	Ліверпуль --стадіон--> (0.23) over (0.21)	1892	True	sure	reader
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Мілан»?	1899	Мілан (футбольний клуб)	рік заснування	other path	Мілан --стадіон--> (0.25) over (0.23)	1899	True	sure	reader
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Карпати» Львів?	1963	Карпати (Львів)	рік заснування	other path	Карпати --стадіон--> (0.74) over (0.22)	1963	True	sure	reader
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Ворскла»?	1955	Ворскла (футбольний клуб)	рік заснування	other path	Ворскла --стадіон--> (0.25) over (0.23)	1955	True	none	reader
+kb/lessons5.tsv	У якому році засновано футбольний клуб «Зоря» Луганськ?	1923	Зоря (Луганськ)	рік заснування	other path	Зоря --стадіон--> (0.74) over (0.22)	1923	True	sure	reader
+kb/lessons5.tsv	Яка столиця Чорногорії?	Подгориц	Чорногорія	столиця	not read	text	Подгориця	True	doubt	reader
+kb/lessons5.tsv	Яка столиця Кіпру?	Нікосі	Кіпр	столиця	thing not tried	0.229 of the uses of «Кіпру»	Нікосія	True	sure	reader
+kb/lessons5.tsv	Яка столиця Мальти?	Валлетт|Валетт	Мальта	столиця	reached		Валлетта	True	sure	graph
+kb/lessons5.tsv	Яка столиця Люксембургу?	Люксембург	Люксембург	столиця	reached		Люксембург	True	sure	graph
+kb/lessons5.tsv	Яка столиця Узбекистану?	Ташкент	Узбекистан	столиця	reached		Ташкент	True	sure	graph
+kb/lessons5.tsv	Яка столиця Киргизстану?	Бішкек	Киргизстан	столиця	reached		Бішкек	True	sure	graph
+kb/lessons5.tsv	Яка столиця Таджикистану?	Душанбе	Таджикистан	столиця	reached		Душанбе	True	sure	graph
+kb/lessons5.tsv	Яка столиця Бангладеш?	Дакк	Бангладеш	столиця	reached		Дакка	True	sure	graph
+kb/lessons5.tsv	Яка столиця Шрі-Ланки?	Шрі-Джаяварденепура|Коломбо|Котте	Шрі-Ланка	столиця	under the floor	the path scored 0.76	Коломбо	True	doubt	reader
+kb/lessons5.tsv	Яка столиця М'янми?	Найп'їдо|Нейп'їдо|Нейпьїдо	М'янма	столиця	reached		Найп'їдо	True	sure	graph
+kb/lessons5.tsv	Яка столиця Камбоджі?	Пномпен	Камбоджа	столиця	under the floor	the path scored 0.71	Пномпень	True	sure	reader
+kb/lessons5.tsv	Яка столиця Йорданії?	Амман	Йорданія	столиця	under the floor	the path scored 0.79	Амман	True	sure	reader
+kb/lessons5.tsv	Яка столиця Катару?	Доха|Дох	Катар	столиця	under the floor	the path scored 0.75	Доха	True	doubt	reader
+kb/lessons5.tsv	Яка столиця Оману?	Маскат	Оман	столиця	under the floor	the path scored 0.79	Маскат	True	doubt	reader
+kb/lessons5.tsv	Яка столиця Ємену?	Сан	Ємен	столиця	reached		Сана	True	sure	graph
+kb/lessons5.tsv	Яка столиця Судану?	Хартум	Судан	столиця	reached		Хартум	True	sure	graph
+kb/lessons5.tsv	Яка столиця Сенегалу?	Дакар	Сенегал	столиця	reached		Дакар	True	sure	graph
+kb/lessons5.tsv	Яка столиця Малі?	Бамако	Малі	столиця	thing not tried	0.837 of the uses of «Малі»	Бамако	True	doubt	reader
+kb/lessons5.tsv	Яка столиця Анголи?	Луанд	Ангола	столиця	reached		Луанда	True	sure	graph
+kb/lessons5.tsv	Яка столиця Мозамбіку?	Мапуту	Мозамбік	столиця	reached		Мапуту	True	sure	graph
+kb/lessons5.tsv	Яка столиця Замбії?	Лусак	Замбія	столиця	reached		Лусака	True	sure	graph
+kb/lessons5.tsv	Яка столиця Танзанії?	Додом	Танзанія	столиця	reached		Додома	True	sure	graph
+kb/lessons5.tsv	Яка столиця Уганди?	Кампал	Уганда	столиця	under the floor	the path scored 0.76	Кампала	True	doubt	reader
+kb/lessons5.tsv	Яка столиця Мадагаскару?	Антананаріву	Мадагаскар	столиця	thing not tried	0.358 of the uses of «Мадагаскару»	Антананаріву	True	sure	reader
+kb/lessons5.tsv	Яка столиця Болівії?	Сукре|Ла-Пас	Болівія	столиця	reached		Сукре	True	sure	graph
+kb/lessons5.tsv	Яка столиця Парагваю?	Асунсьйон	Парагвай	столиця	reached		Асунсьйон	True	sure	graph
+kb/lessons5.tsv	Яка столиця Коста-Рики?	Сан-Хосе	Коста-Рика	столиця	reached		Сан-Хосе	True	sure	graph
+kb/lessons5.tsv	Яка столиця Гватемали?	Гватемал	Гватемала	столиця	reached		Гватемала	True	sure	graph
+kb/lessons5.tsv	Яка столиця Гаїті?	Порт-о-Пренс	Гаїті	столиця	under the floor	the path scored 0.76	Порт	False	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Албанії?	лек	Албанія	валюта	under the floor	the path scored 0.21	лек	True	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Північної Македонії?	денар	Північна Македонія	валюта	under the floor	the path scored 0.21	Греції	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Узбекистану?	сум	Узбекистан	валюта	under the floor	the path scored 0.21	сом	False	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Киргизстану?	сом	Киргизстан	валюта	under the floor	the path scored 0.21	сом	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Таджикистану?	сомоні	Таджикистан	валюта	under the floor	the path scored 0.21	сомоні	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Афганістану?	афгані	Афганістан	валюта	other path	Демократична Республіка Афганістан --валюта--> (0.14) over (0.09)	афгані	True	sure	reader
+kb/lessons5.tsv	Яка грошова одиниця Бангладеш?	так	Бангладеш	валюта	under the floor	the path scored 0.21	Банк	False	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Малайзії?	рингіт|ринггіт	Малайзія	валюта	under the floor	the path scored 0.21	Федеративної	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Філіппін?	песо	Філіппіни	валюта	under the floor	the path scored 0.21	песо	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Камбоджі?	ріел|рієл	Камбоджа	валюта	under the floor	the path scored 0.19	Лаос	False	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця М'янми?	к'ят|кьят|чат	М'янма	валюта	under the floor	the path scored 0.21	Найп	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Йорданії?	динар	Йорданія	валюта	under the floor	the path scored 0.19	Шлейзвіг	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Катару?	ріал|ріял	Катар	валюта	under the floor	the path scored 0.16	країни	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Анголи?	кванз	Ангола	валюта	under the floor	the path scored 0.21	кванза	True	sure	reader
+kb/lessons5.tsv	Яка грошова одиниця Замбії?	квач	Замбія	валюта	under the floor	the path scored 0.21	Квача	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Танзанії?	шилінг	Танзанія	валюта	under the floor	the path scored 0.21	шилінг	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Парагваю?	гуарані	Парагвай	валюта	thing not tried	0.777 of the uses of «Парагваю»	гривня	False	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Уругваю?	песо	Уругвай	валюта	under the floor	the path scored 0.21	песо	True	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Коста-Рики?	колон	Коста-Рика	валюта	thing not tried	0.842 of the uses of «Коста-Рики»	костариканський	False	doubt	reader
+kb/lessons5.tsv	Яка грошова одиниця Гватемали?	кетсал|кетцал	Гватемала	валюта	under the floor	the path scored 0.21	кетсаль	True	none	reader
+kb/lessons5.tsv	Яка грошова одиниця Гаїті?	гурд	Гаїті	валюта	under the floor	the path scored 0.20	HTG	False	none	reader
+kb/lessons5.tsv	У якій країні розташований Лейпциг?	Німеччин	Лейпциг	країна	under the floor	the path scored 0.68	Йоганна	False	none	reader
+kb/lessons5.tsv	У якій країні розташована Тулуза?	Франці	Тулуза	країна	reached		Франція	True	doubt	graph
+kb/lessons5.tsv	У якій країні розташований Глазго?	Велик|Шотланді|Британі	Глазго	країна	reached		Шотландія	True	doubt	graph
+kb/lessons5.tsv	У якій країні розташований Каунас?	Литв	Каунас	країна	under the floor	the path scored 0.80	Литві	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Гюмрі?	Вірмені	Ґюмрі	країна	bond weak	Вірменія: believed at 0.423	Вірменії	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Самарканд?	Узбекистан	Самарканд	країна	reached		Узбекистан	True	doubt	graph
+kb/lessons5.tsv	У якій країні розташований Алмати?	Казахстан	Алмати	країна	thing not tried	0.936 of the uses of «Алмати»	Казахстані	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Ісфахан?	Іран	Ісфаган	країна	under the floor	the path scored 0.64	Тегеран	False	none	reader
+kb/lessons5.tsv	У якій країні розташований Лахор?	Пакистан	Лахор	країна	under the floor	the path scored 0.68	Пакистан	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташована Калькутта?	Інді	Колката	країна	not read	card: subdivision name	Індії	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Пусан?	Коре	Пусан	країна	under the floor	the path scored 0.66	Кореї	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Мельбурн?	Австралі	Мельбурн	країна	not read	text	Австралії	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Окленд?	Нов	Окленд	країна	not read	text	Зеландії	False	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Монреаль?	Канад	Монреаль	країна	bond weak	Канада: believed at 0.108	Канади	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташована Гвадалахара?	Мексик	Гвадалахара	країна	not in the source		Халіско	False	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Медельїн?	Колумбі	Медельїн	країна	under the floor	the path scored 0.70	найбільшої	False	none	reader
+kb/lessons5.tsv	У якій країні розташований Момбаса?	Кені	Момбаса	країна	bond weak	Кенія: believed at 0.108	Кенії	True	doubt	reader
+kb/lessons5.tsv	У якій країні розташований Марракеш?	Марокко	Марракеш	країна	thing not tried	0.780 of the uses of «Марракеш»	Марокко	True	none	reader
+kb/lessons5.tsv	У якій області розташоване місто Трускавець?	Львів	Трускавець	область	thing not tried	0.864 of the uses of «Трускавець»	Львівської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Яремче?	Івано-Франків	Яремче	область	other path	Яремче --район--> (0.74) over (0.74)	Франківської	False	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Хуст?	Закарпат	Хуст	область	other path	Хуст --район--> (0.74) over (0.74)	Закарпатській	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Кременець?	Тернопіль	Кременець	область	other path	Кременець --район--> (0.74) over (0.74)	Тернопільської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Острог?	Рівнен	Острог	область	other path	Острог --район--> (0.74) over (0.74)	Воронезької	False	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Володимир?	Волин	Володимир (місто)	область	other path	Володимир --район--> (0.74) over (0.74)	Волинської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Могилів-Подільський?	Вінниц	Могилів-Подільський	область	other path	Могилів-Подільський --район--> (0.74) over (0.74)	Ямпільський	False	none	reader
+kb/lessons5.tsv	У якій області розташоване місто Шепетівка?	Хмельниц	Шепетівка	область	thing not tried	0.634 of the uses of «Шепетівка»	Гуска	False	none	reader
+kb/lessons5.tsv	У якій області розташоване місто Коростень?	Житомир	Коростень	область	other path	Коростень --район--> (0.74) over (0.74)	Житомирської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Фастів?	Київ	Фастів	область	thing not tried	0.882 of the uses of «Фастів»	Київської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Переяслав?	Київ	Переяслав	область	other path	Переяслав --район--> (0.74) over (0.74)	Київської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Канів?	Черкас	Канів	область	other path	Канів --район--> (0.74) over (0.74)	Дніпро	False	none	reader
+kb/lessons5.tsv	У якій області розташоване місто Сміла?	Черкас	Сміла	область	under the floor	the path scored 0.74	Смілянський	False	none	reader
+kb/lessons5.tsv	У якій області розташоване місто Прилуки?	Чернігів	Прилуки	область	other path	Прилуки --район--> (0.74) over (0.74)	Чернігівської	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Миргород?	Полтав	Миргород	область	other path	Миргород --район--> (0.74) over (0.74)	Полтавської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Ізюм?	Харків	Ізюм	область	other path	Ізюм --район--> (0.74) over (0.74)	Харківської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Куп'янськ?	Харків	Куп'янськ	область	other path	Куп'янськ --район--> (0.74) over (0.74)	Харківської	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Бахмут?	Донец	Бахмут	область	under the floor	the path scored 0.74	Донецької	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Слов'янськ?	Донец	Слов'янськ	область	other path	Слов'янськ --район--> (0.74) over (0.74)	Донецької	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Сєвєродонецьк?	Луган	Сєвєродонецьк	область	not read	card: регіон; said of another concept: регіон	Луганської	True	doubt	reader
+kb/lessons5.tsv	У якій області розташоване місто Енергодар?	Запоріз	Енергодар	область	under the floor	the path scored 0.64	Запорізької	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Вознесенськ?	Миколаїв	Вознесенськ	область	other path	Вознесенськ --район--> (0.73) over (0.73)	Миколаївської	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Білгород-Дністровський?	Одес	Білгород-Дністровський	область	thing not tried	0.803 of the uses of «Білгород-Дністровський»	Одеській	True	sure	reader
+kb/lessons5.tsv	У якій області розташоване місто Кропивницький?	Кіровоград	Кропивницький	область	other path	Кропивницький --район--> (0.74) over (0.74)	Інгулу	False	none	reader
+kb/lessons5.tsv	У якій області розташоване місто Світловодськ?	Кіровоград	Світловодськ	область	other path	Світловодськ --район--> (0.74) over (0.74)	Кремгес	False	none	reader

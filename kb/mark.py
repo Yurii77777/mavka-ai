@@ -16,6 +16,10 @@
 # A number in an answer may be written with spaces and a comma ("2 505 000", "603,7") and with a word of size
 # ("1,4 млн", "603 тис"); an answer that is not a number is not right for a number.
 #
+# A traced file has two more columns: "question <tab> key <tab> thing <tab> concept". The thing is the title of the
+# article the question is about, the concept is the one of the textbook that holds the answer. Such a file is read
+# as any other by read(); traced() gives the two labels too (kb/cover.py follows the bond by them).
+#
 # What the measure does not see, and says so (weak): a name key of one or two letters ("Ма", "Лі") begins many words.
 #
 # usage: python3 kb/mark.py                       checks the measure on the examples below
@@ -60,16 +64,17 @@ def within(text, key):                              # does a text (a sentence, a
 def weak(key):                                       # a key that chance satisfies too easily: every way of it a name of one or two letters
     ways = [w.strip() for w in key.split("|")]
     return all(kind(w) == "name" and len("".join(words(w))) <= 2 for w in ways)
-def read(path):                                      # a question file -> [(question, key)]; a line that breaks the template stops the reading
+def traced(path, must=False):                        # a question file -> [(question, key, thing, concept)]; the two labels are None in a file of two columns
     out = []
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
         if not l.strip(): continue
         p = l.rstrip("\n").split("\t")
-        if len(p) != 2 or not p[0].strip() or not p[1].strip(): sys.exit(f"{path}, line {n}: two columns are needed (question, key)\n  {l.rstrip()}")
+        if len(p) not in ((4,) if must else (2, 4)) or not all(x.strip() for x in p): sys.exit(f"{path}, line {n}: {'four columns are needed (question, key, thing, concept)' if must else 'two columns are needed (question, key), or four (question, key, thing, concept)'}\n  {l.rstrip()}")
         bad = [w for w in p[1].split("|") if kind(w) is None]
         if bad: sys.exit(f"{path}, line {n}: the key has a way that is neither a name, a number nor a range: «{bad[0]}»\n  {l.rstrip()}")
-        out.append((p[0], p[1]))
+        out.append((p[0], p[1], p[2], p[3]) if len(p) == 4 else (p[0], p[1], None, None))
     return out
+def read(path): return [(q, k) for q, k, _, _ in traced(path)]      # a question file -> [(question, key)]; a line that breaks the template stops the reading
 def check():
     assert right("Роман Поланський", "Поланськ") and right("Поланського", "Поланськ") and not right("Крим", "Рим") and not right("Галілей", "Лі") and right("Лі Бьон Чхоль", "Лі")
     assert right("Едґар Деґа", "Дега") and right("Дега", "Деґа") and right("Ім'я троянди", "Імя") and right("Ла-Манш", "Ла-Манш|Манш") and right("протока Ла-Манш", "Манш")

@@ -65,9 +65,9 @@
 #    the K values somebody named and one more, "none of them" - K + 1 states, all alike before anybody speaks. An
 #    origin is right in a share `a` of what it says; when it is wrong, it says one of the K other states, any of them as
 #    likely as another (equation 5 of the paper: a wrong source picks among the false values).
-#      c(x): how surely the origin says x. For a value its extractors read: what layer 1 found. What is left over,
-#            "the origin says none of the values read from it", is shared equally by the states nobody read from it:
-#            the values only other origins named, and "none of them".
+#      c(x): how surely the origin says x: layer 1, judged over the same K + 1 states. A state nobody read from this
+#            origin (a value only other origins named, and "none of them") has no evidence here, the score 0 of point 4.
+#            So a reading that weighs nothing (reliability 0.5) leaves all the states alike, at both layers.
 #      q(x) = a * c(x) + (1 - a) * (1 - c(x)) / K: how surely x is true by this origin alone - it says x and is right,
 #            or it says another state, is wrong, and of the K states left the true one is x. The q of the K + 1 states
 #            sum to one: they are the whole belief of one origin, and with one origin they are the answer.
@@ -145,11 +145,12 @@ def judge(said, exclusive=True, copied=None, source=None):   # all of it: testim
         if a >= 1.0:                                 # an origin that is never wrong: its extractors speak of the truth itself, and a certain one of them is an observation
             votes[org], su, de = pool(T, copied); sure |= su; denied |= de
         else:
-            c = stated(T, exclusive, copied)
-            if exclusive:                            # one world: the values named by anybody and "none of them"; what the origin says beside the values read from it is shared by the states nobody read from it
-                k = len(score); rest = max(0.0, 1.0 - sum(c.values())) / (k + 1 - len(c)); none = trusted(rest, a, k)
-                votes[org] = {v: math.log(trusted(x, a, k) / none) for v, x in c.items()}
-            else: votes[org] = {v: math.log(trusted(x, a, 1) / trusted(1.0 - x, a, 1)) for v, x in c.items()}      # every value a world of its own: it is so, or it is not
+            sc, su, de = pool(T, copied)
+            if exclusive:                            # one world at both layers: the values named by anybody and "none of them". What the origin says is judged over all of them; a state nobody read from it has the score 0
+                k = len(score); c = settle({**dict.fromkeys(score, 0.0), **sc}, su, de, True); none = trusted(max(0.0, 1.0 - sum(c.values())), a, k)
+                votes[org] = {v: math.log(trusted(c[v], a, k) / none) for v in sc}      # a value the origin did not read weighs nothing by it: it stands as "none of them" does
+            else:                                    # every value a world of its own: it is so, or it is not
+                c = settle(sc, su, de, False); votes[org] = {v: math.log(trusted(x, a, 1) / trusted(1.0 - x, a, 1)) for v, x in c.items()}
     for org, w in votes.items():
         for v, x in w.items():                       # an origin that copies another origin of the same value counts by its own share
             score[v] += x * own(org, [o for o, w2 in votes.items() if w2.get(v, 0.0) > 0.0], copied) if copied and x > 0.0 else x
@@ -245,10 +246,28 @@ def check():
     for junk in ([("b", "w1", 0.5, 1)], [("b", "w1", 0.5, 1), ("c", "w2", 0.5, 1), ("d", "w3", 0.5, 1)]):       # values named by witnesses that weigh nothing do not lower what an exact reading of an origin is worth
         assert near(judge([("a", "lead", CERTAIN, 1)] + junk, source=text)["a"], 0.99)
     j = judge([("a", "read", 0.8, 1), ("b", "rule", 0.6, 1), ("c", "card", CERTAIN, 1)], source=text); assert near(sum(j.values()) + (1 - sum(j.values())), 1.0) and j["c"] > j["a"] > j["b"]
+    j = judge([("a", "read", 0.5, 1), ("b", None, 0.5, 1)], source=text); assert near(j["a"], 1 / 3) and near(j["b"], 1 / 3)       # a reading that weighs nothing leaves the three states alike, whatever the accuracy of its origin
+    j = judge([("a", "read", 0.5, 1), ("b", "w1", 0.5, 1)], source=text); assert near(j["a"], 1 / 3) and near(j["b"], 1 / 3)
     one = lambda T: judge(T, source=text); T = [("a", "read", 0.8, 1), ("b", "rule", 0.6, 1), ("c", "lead", 0.3, 1)]; c = stated(T)
     assert all(near(one(T)[v], trusted(c[v], 0.99, 3)) for v in "abc")                              # one origin alone: its q is the answer, and with "none of them" the q sum to one
     j = judge([("a", "read", 0.9, 1), ("a", "teacher", CERTAIN, -1), ("b", "card", CERTAIN, 1)], source=text); assert j["a"] == 0.0 and near(j["b"], 0.98 / 0.99)   # the teacher is still an observation: "a" is out, and of the two states left the card says "b" (0.98 against 0.01)
     j = judge([("a", "read", 0.9, 1), ("b", "rule", 0.9, 1)], False, None, text); assert near(j["a"], 0.99 * 0.9 + 0.01 * 0.1) and near(j["b"], j["a"])    # a concept of several values: value by value
     j = judge([("a", "lead", CERTAIN, 1), ("a", "card", CERTAIN, 1)], True, lambda w, w0: 1.0 if w == "card" else 0.0, text); assert near(j["a"], 0.99)        # an origin that copies another adds nothing
+    # the two layers at random: what must hold for any testimonies
+    import random; r = random.Random(7); orgs = {"w1": "A", "w2": "A", "w3": "B", "w4": "B", "w5": "C", "w6": "D"}
+    for _ in range(2000):
+        T = [(r.choice("abcd"), w, r.choice((0.5, round(r.uniform(0.05, 0.95), 3))), 1 if r.random() < 0.85 else -1) for w in r.sample(sorted(orgs), r.randint(1, 6))]
+        T += [(v, None, 0.5, 1) for v in r.sample("abcd", r.randint(0, 2))]; acc = {o: r.choice((1.0, 0.999, 0.99, 0.9, 0.7)) for o in "ABCD"}; ex = r.random() < 0.8
+        src = lambda w: (orgs[w], acc[orgs[w]]); j = judge(T, ex, None, src); vs = {t[0] for t in T}
+        assert set(j) == vs and all(-1e-12 <= x <= 1 + 1e-12 for x in j.values()) and (not ex or sum(j.values()) <= 1 + 1e-9), (T, j)
+        j1 = judge(T, ex, None, lambda w: (orgs[w], 1.0)); j9 = judge(T, ex, None, lambda w: (orgs[w], 1.0 - 1e-9)); j0 = judge(T, ex)
+        assert all(abs(j1[v] - j0[v]) < 1e-12 and abs(j9[v] - j0[v]) < 1e-6 for v in vs), (T, j0, j9)            # origins that are never wrong are the one layer, and the two layers come to it without a jump
+        if all(t[2] == 0.5 for t in T) and ex: assert all(near(x, 1.0 / (len(vs) + 1)) for x in j.values()), (T, j)     # nothing weighs: the named values and "none of them" stay alike
+        t = r.choice([t for t in T if t[1] is not None]); j2 = judge(T + [(t[0], "w0", 0.5, 1)], ex, None, lambda w: src(t[1] if w == "w0" else w))
+        assert all(abs(j2[v] - j[v]) < 1e-12 for v in vs), (T, t)                                                 # one more extractor of an origin, whose reading weighs nothing, changes nothing
+        if len({orgs[t[1]] for t in T if t[1] is not None}) == 1 and ex:                                           # one origin alone: its q is the answer
+            o = orgs[next(t[1] for t in T if t[1] is not None)]
+            if acc[o] < 1.0:
+                c = settle({**dict.fromkeys(vs, 0.0), **pool(T)[0]}, set(), set(), True); assert all(abs(j[v] - trusted(c[v], acc[o], len(vs))) < 1e-9 for v in vs), (T, j)
     print("belief: the mathematics holds")
 if __name__ == "__main__": check()
