@@ -1,4 +1,5 @@
-# pour_test.py - the loader is tried on a store of three things: add, pour again, replace, withdraw, and three files it must refuse.
+# pour_test.py - the loader is tried on a store of three things: add, pour again, replace, withdraw, the files it must
+# refuse, two witnesses that disagree, a value written in two ways, and what the model answers after knowledge is taken back.
 # usage: python3 -I kb/pour_test.py data/tok.json
 import sys, os, json, subprocess, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import typed
@@ -12,14 +13,22 @@ def pour(*files, ok=True):
     r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, *files], capture_output=True, text=True)
     print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert (r.returncode == 0) == ok, r.returncode
 T = lambda i: f"t:{i}"
+sys.path.insert(0, HERE + "/../teacher"); import sorts
+TX = lambda i, pars: {"type": "text", "thing": T(i), "passages": pars, "sorts": sorts.passages(pars)}
+def ask(q, live):                                    # what the model answers now: (the key, the level), or None; in a process of its own, as a user asks
+    code = "import sys, json; sys.path.insert(0, sys.argv[1]); from kb import KB; r = KB(sys.argv[2], sys.argv[3]).answer(sys.argv[4]); print(json.dumps([r['key'], r['level']] if r else None))"
+    env = dict(os.environ, NOREADER="1", NOVEC="1"); env.pop("LIVE", None)
+    if live: env["LIVE"] = "1"
+    r = subprocess.run([py, "-I", "-c", code, HERE, D, TOK, q], capture_output=True, text=True, env=env); assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout.strip().splitlines()[-1])
 from common import stems
 MARK = stems("збірка")[0]
 a = write("a", [
     E("t1", {"type": "thing", "thing": T(1), "title": "Тарас Шевченко", "label": "Тарас Шевченко"}),
     E("t2", {"type": "thing", "thing": T(2), "title": "Моринці", "label": "Моринці"}),
     E("t3", {"type": "thing", "thing": T(3), "title": "Кобзар (збірка)", "label": "Кобзар"}),
-    E("x1", {"type": "text", "thing": T(1), "passages": [["Тарас Шевченко — український поет.", "Народився 1814 року в селі Моринці."], ["Автор збірки «Кобзар»."]]}),
-    E("x3", {"type": "text", "thing": T(3), "passages": [["«Кобзар» — збірка віршів Шевченка."]]}),
+    E("x1", TX(1, [["Тарас Шевченко — український поет.", "Народився 1814 року в селі Моринці."], ["Автор збірки «Кобзар»."]])),
+    E("x3", TX(3, [["«Кобзар» — збірка віршів Шевченка."]])),
     E("n1", {"type": "names", "thing": T(1), "names": {"шевченко": 5, "кобзар": 1}}),
     E("n3", {"type": "names", "thing": T(3), "names": {"кобзар": 4}}),
     E("l1", {"type": "links", "thing": T(1), "to": {T(2): 1, T(3): 2}}),
@@ -39,10 +48,12 @@ a = write("a", [
     E("s1", {"type": "lesson", "question": "Коли народився Тарас Шевченко?", "key": "1814", "stage": "exp:t"}),
 ])
 print("1. the first pour"); pour(a)
+Q = "Коли народився Тарас Шевченко?"; r0 = ask(Q, False); r1 = ask(Q, True); print("   the reader:", r0, " the graph:", r1)
+assert r0 and r0[0] == "1814" and r1 and r1[0] == "1814"       # the reader finds the year in the text by the sort the teacher gave the word
 print("2. the same file again: nothing changes"); pour(a)
 b = write("b", [
     E("k1b", {"type": "claim", "thing": T(1), "concept": "дата народження", "value": {"text": "1815"}, "key": "1815", "witness": "card", "stage": "school"}, "replace", "k1"),
-    E("x1b", {"type": "text", "thing": T(1), "passages": [["Тарас Шевченко — поет і художник."]]}, "replace", "x1"),
+    E("x1b", TX(1, [["Тарас Шевченко — поет і художник."]]), "replace", "x1"),
     E("n1b", {"type": "names", "thing": T(1), "names": {"шевченко": 7}}, "replace", "n1"),
     E("l1b", None, "withdraw", "l1"),
     E("t3b", {"type": "thing", "thing": T(3), "title": "Кобзар (книга)", "label": "Кобзар"}, "replace", "t3"),
@@ -71,4 +82,26 @@ assert np.fromfile(D + "/links/off.i64", np.int64).tolist() == [0, 0, 0, 1] and 
 assert [r[0] for r in g.execute("select key from say where who = 'card' and concept = 'дата народження'")] == ["1815"]                  # a claim replaced
 assert not g.execute("select 1 from say where concept = 'автор'").fetchone() and not g.execute("select 1 from told").fetchone()          # a claim and a lesson withdrawn
 assert np.fromfile(D + "/pass.u32", np.uint32).reshape(-1, 2)[:2, 1].tolist() == [0xFFFFFFFF] * 2 and c.execute("select p0, np from art where id = 0").fetchone() == (3, 1)   # a text replaced
+assert os.path.getsize(D + "/sort.u8") * 2 == os.path.getsize(D + "/tok.u16")                                                         # every token has its byte of the sorts
+r0 = ask(Q, False); r1 = ask(Q, True); print("   after the text and the claim were replaced: the reader:", r0, " the graph:", r1)
+assert all(not r or r[0] != "1814" for r in (r0, r1))          # the text that said 1814 is gone, and the reader does not say it (the graph of three things has no school: it is checked by its bonds above)
+print("7. refused: an event that was replaced already is replaced again (two corrections of one line do not overwrite each other)")
+pour(write("f", [E("k1c", {"type": "claim", "thing": T(1), "concept": "дата народження", "value": {"text": "1816"}, "key": "1816", "witness": "card", "stage": "school"}, "replace", "k1")]), ok=False)
+print("8. two witnesses that disagree, and one value written in two ways")
+pour(write("g", [
+    E("w5", {"type": "witness", "witness": "book", "of": "book", "p": 0.9}),
+    E("k6", {"type": "claim", "thing": T(1), "concept": "дата народження", "value": {"date": "1814-03-09"}, "key": "9 березня 1814", "witness": "book", "stage": "book", "evidence": [{"thing": T(1), "passage": 0}]}),
+]))
+rows = dict(g.execute("select key, p from edge where src = 0 and concept = 'дата народження'")); said = sorted(o for o, in g.execute("select distinct obj from say where src = 0 and concept = 'дата народження'"))
+print("   bonds:", rows, " values in the log:", said)
+assert said == ["1814", "1815"] and len(rows) == 2 and abs(sum(rows.values()) - 1) < 0.5                                               # the date 1814-03-09 and the text "1814" are one value; both values stand, each with its belief
+print("9. refused: a number for a year, a passage the text does not have, a text that a claim stands on")
+bad = {"type": "claim", "thing": T(1), "concept": "дата народження", "key": "1814", "witness": "book", "stage": "book"}
+pour(write("h", [E("k7", {**bad, "value": {"number": "1814"}})]), ok=False)
+pour(write("i", [E("k8", {**bad, "value": {"date": "1814"}, "evidence": [{"thing": T(1), "passage": 5}]})]), ok=False)
+pour(write("k", [E("x1c", TX(1, [["Тарас Шевченко — поет."]]), "replace", "x1b")]), ok=False)
+print("10. the claims are taken back, then the text: the model does not say the old answer by any way")
+pour(write("l", [E("k6w", None, "withdraw", "k6"), E("k1w", None, "withdraw", "k1b"), E("k2w", None, "withdraw", "k2"), E("x1w", None, "withdraw", "x1b")]))
+r0 = ask(Q, False); r1 = ask(Q, True); print("   the reader:", r0, " the graph:", r1)
+assert not g.execute("select 1 from proof").fetchone() and all(not r or r[0] not in ("1814", "1815") for r in (r0, r1))
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

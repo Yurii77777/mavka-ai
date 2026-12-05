@@ -150,7 +150,7 @@ class School:
         s.SH = dict(c.execute("select name, shape from concept")); s.OW = {}; s.kw = {}
         for c_, o in c.execute("select concept, owner from owner"): s.OW.setdefault(c_, []).append(o)
         for x, o, lp in c.execute("select stem, owner, lp from kindword"): s.kw.setdefault(x, {})[o] = lp
-        s.prior = dict(c.execute("select owner, lp from kindprior")); s.tst = s.kb.titleindex()[1]; s.whose = {}
+        s.prior = dict(c.execute("select owner, lp from kindprior")); s.tst = s.kb.titleindex()[1]; s.whose = {}; s.at = {}; s.pk = 0
         s.trig = {}
         for c_, t in c.execute("select concept, stem from cword"): s.trig.setdefault(t, []).append(c_)
         for m in MARKS: s.trig[m] = list(s.SH)       # a mark may speak for any concept; the tries decide
@@ -160,22 +160,22 @@ class School:
         s.have = {}
         for a, f in c.execute("select art, concept from know"): s.have.setdefault(a, set()).add(f)
     def linked(s, a): return set(int(x) for x in s.dst[int(s.off[a]):int(s.off[a + 1])])
-    def sents(s, a):                                 # the sentences of the first paragraphs: (is it the first sentence, the sentence)
+    def sents(s, a):                                 # the sentences of the first paragraphs: (is it the first sentence, the sentence, its passage)
         p0, np_ = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); first = True
         for p in range(p0, p0 + min(np_, NPAR)):
-            for x in s.kb.sents(p): yield first, x; first = False
+            for x in s.kb.sents(p): yield first, x, p - p0; first = False      # the passage is counted from the first of the text
     def owner(s, a):                                 # a person, a work, a place ...: by the concepts of the card, or by the words of the first sentence
         if a not in s.whose:
             mine = [f for f in s.have.get(a, ()) if f in s.OW]; who = ownerof(mine, s.OW) if mine else None
             if who is None:
-                x = next((x for _, x in s.sents(a)), ""); o, pr = guess(set([stem(y) for y in re.findall(r"\w+", x)][:40]) - set(s.tst[a]), s.kw, s.prior); who = o if pr >= SURE else ""
+                x = next((x for _, x, _ in s.sents(a)), ""); o, pr = guess(set([stem(y) for y in re.findall(r"\w+", x)][:40]) - set(s.tst[a]), s.kw, s.prior); who = o if pr >= SURE else ""
             if len(s.whose) > 2_000_000: s.whose.clear()
             s.whose[a] = who
         return s.whose[a]
     def fires(s, a, concepts, kinds, want=None):     # every place where a cue could give a value of a concept: (concept, cue, side, how far, first, br, link, value, stems)
         own = set(s.tst[a]); lk = None
-        for first, x in s.sents(a):
-            W, ST, SP, BR = cut(x)
+        for first, x, k in s.sents(a):
+            W, ST, SP, BR = cut(x); s.pk = k         # the passage that is read now
             for i, t in enumerate(ST):
                 cs = s.trig.get(t)
                 if not cs: continue
@@ -202,7 +202,7 @@ class School:
                 vs = got.setdefault(c_, [])
                 for v in vs:                         # the same value again: the same thing, the same number, the same name in another form
                     if (b is not None and b == v[1]) or (sh in ("year", "num") and st == v[2]) or (sh in ("name", "word") and v[1] is None and b is None and samename(val, v[0])): v[3].append(p); break
-                else: vs.append([val, b, st, [p]])
+                else: vs.append([val, b, st, [p]]); s.at[(c_, val, b)] = s.pk     # where the value was read first: the evidence of the claim
         return got
     def decide(s, a, ask, P, kinds, want):           # read the concepts ask of the article a -> {concept: [(belief, value, thing, pattern)]}, the most believed first
         # for a value speak the groups of the patterns that took it, each by its voice; the beliefs of the voices add up as
@@ -393,7 +393,7 @@ class School:
             if not who: continue
             ask = {f for f in bycon if who in s.OW.get(f, ())}
             if not ask: continue
-            got = s.decide(a, ask, P, kinds, want)
+            s.at = {}; got = s.decide(a, ask, P, kinds, want)
             if not got: continue
             nart += 1; known = collections.defaultdict(list)             # what the other witnesses already call the values of this thing
             for f, o, k in g.execute("select concept, obj, key from say where src = ? and stage != 'read'", (a,)): known[f].append((o, k))
@@ -403,7 +403,7 @@ class School:
                     o = G.obj(b, val)
                     if b is None: o = next((o2 for o2, k in known[c_] if alike(val, k, sh)), o)        # the same value in another writing is the same value, not a rival
                     rows.append((a, c_, val, prec) + p[1:7]); stat[c_] += 1; nsay += 1; t = G.thing(o)
-                    fo.write(event(f"{sid[a]}/read/{c_}/{i}", wiki.SOURCE, {"type": "claim", "thing": sid[a], "concept": c_, "value": {"thing": sid[t]} if t is not None else {"text": o}, "key": val, "witness": "text", "way": "read", "p": prec, "stage": "read"}, by="teacher/wiki_read.py", ver="1"))
+                    fo.write(event(f"{sid[a]}/read/{c_}/{i}", wiki.SOURCE, {"type": "claim", "thing": sid[a], "concept": c_, "value": {"thing": sid[t]} if t is not None else {"text": o}, "key": val, "witness": "text", "way": "read", "p": prec, "stage": "read", "evidence": [{"thing": sid[a], "passage": s.at[(c_, val, b)]}]}, by="teacher/wiki_read.py", ver="2"))
             if len(rows) > 200000: c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); rows = []
         c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); c.execute("create index readfact_art on readfact(art)"); c.commit()
         print(f"read in {time.time()-t0:.0f}s: {sum(stat.values())} testimonies about {nart} articles of {len(arts)}", flush=True)

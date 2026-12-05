@@ -1,7 +1,7 @@
 # write.py - the whole chain: the index finds, the reader votes for the fact, the answer is said in a sentence.
 # First choice: the question itself turned into a statement with the fact put in (kb.py say) - no generation at all.
 # Second choice, for questions of an unknown shape: the writer below. Last: a quote from the encyclopedia.
-# The writer is the small network (6.3M parameters) taught by kb/wdata.py: "words of the subject : the fact > sentence".
+# The writer is the small network (6.3M parameters) taught on the lessons of teacher/writer_lessons.py: "words of the subject : the fact > sentence".
 # It writes 24 drafts. A draft is thrown away when it does not say the fact, when it brings a name, a number or a
 # word of its own that the question did not have, when it repeats itself, or when it loses the subject of the question.
 # The smoothest of the rest is the answer. No draft is left -> the answer is the short quote from the encyclopedia.
@@ -13,7 +13,7 @@ from common import stems, stem, WORD
 import mark
 from net import load_net, CTX
 from kb import KB, QSTOP
-from wdata import lesson
+from write_form import lesson
 d, tokp, wpath = sys.argv[1:4]; rest = sys.argv[4:]
 kb = KB(d, tokp); tk = kb.tk; V = len(tk.vocab); writer = load_net(V, wpath)
 def draft(head, rng, temp=0.7, topk=20, maxlen=45):

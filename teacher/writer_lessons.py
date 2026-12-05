@@ -1,13 +1,13 @@
-# wdata.py - lessons for the writer, cut from plain sentences with no human labels.
+# writer_lessons.py - a tool of the teacher: lessons for the writer (kb/write.py), cut from plain sentences with no human labels.
 # One lesson: "words of the subject : the fact > the sentence". The fact is a name, a number or a rare word of the
 # sentence; the subject is 2-4 other words of it. The network learns to write a sentence that says the given fact
-# about the given subject. usage: python3 -I kb/wdata.py data/train.txt data/tok.json data/w/w.train.u16
+# about the given subject. usage: python3 -I teacher/writer_lessons.py data/train.txt data/tok.json data/w/w.train.u16
 import sys, os, random, array
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kb"))
 from common import Tok, WORD, stem
 from kb import QSTOP
+from write_form import lesson
 src, tokp, out = sys.argv[1:4]; tk = Tok(tokp); rnd = random.Random(1); a = array.array("H"); n = 0
-def lesson(words_subject, fact, sentence=""): return f"{' '.join(words_subject)} : {fact} > {sentence}"
 if __name__ == "__main__":
     for line in open(src, encoding="utf-8", errors="replace"):
         s = line.strip(); ws = WORD.findall(s)

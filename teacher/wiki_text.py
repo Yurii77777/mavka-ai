@@ -1,5 +1,6 @@
 # wiki_text.py - a tool of the teacher: the text of the encyclopedia -> events "thing" and "text" (kb/typed.py).
-# An article is cut into passages (paragraphs, at most ~900 characters); a passage is cut into sentences. The sections
+# An article is cut into passages (paragraphs, at most ~900 characters); a passage is cut into sentences; every word
+# gets its sort (teacher/sorts.py): a year, a number, a name, a place, a common word. The sections
 # that are lists of sources are left out. One article in 500 is held out: it is never poured and is the test text.
 # usage: python3 -I teacher/wiki_text.py data/wiki/uk-0.parquet data/events/ukwiki/text-0.jsonl data/events/ukwiki/held-0.txt
 import sys, os, time
@@ -8,6 +9,7 @@ import wiki
 import pyarrow.parquet as pq
 from common import sentences
 from typed import event
+import sorts
 src, out, heldp = sys.argv[1:4]; t0 = time.time(); BY = "teacher/wiki_text.py"
 NORM = {0xA0: " ", 0x202F: " ", 0x2009: " ", 0x301: None, 0x200B: None, 0xAD: None, 0x2019: "'", 0x2BC: "'"}   # odd spaces, stress marks, apostrophes
 SKIP = {"примітки", "посилання", "джерела", "література", "див. також", "бібліографія", "виноски", "зовнішні посилання", "ресурси інтернету", "інтернет-ресурси"}
@@ -33,6 +35,6 @@ with open(out, "w", encoding="utf-8") as fo, open(heldp, "w", encoding="utf-8") 
                 nheld += 1; fh.write("\n".join(s for p in pars for s in p) + "\n"); continue
             t = wiki.sid(aid)
             fo.write(event(t, wiki.SOURCE, {"type": "thing", "thing": t, "title": title, "label": wiki.label(title)}, doc=str(aid), by=BY, ver="1"))
-            fo.write(event(t + "/text", wiki.SOURCE, {"type": "text", "thing": t, "passages": pars}, doc=str(aid), by=BY, ver="1"))
+            fo.write(event(t + "/text", wiki.SOURCE, {"type": "text", "thing": t, "passages": pars, "sorts": sorts.passages(pars)}, doc=str(aid), by=BY, ver="2"))
             nart += 1; npass += len(pars)
 print(f"{out}: {nart} things, {npass} passages, held out {nheld} articles, {time.time()-t0:.0f} s", flush=True)

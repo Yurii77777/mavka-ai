@@ -64,7 +64,7 @@
 Пам'ять дає факт лише тоді, коли підказка дослівно стоїть в енциклопедії; зв'язно написати знайдений факт мережа на 6 млн параметрів не вміє.
 
 **4. Письменник: мале ядро формулює відповідь зі знайденого факту — спробувано, на 6 млн параметрів не тягне.**
-Мережу донавчено 30 хвилин на CPU на уроках «слова теми : факт > речення», нарізаних із корпусу без людської розмітки (`kb/wdata.py`).
+Мережу донавчено 30 хвилин на CPU на уроках «слова теми : факт > речення», нарізаних із корпусу без людської розмітки (`teacher/writer_lessons.py`).
 Ланцюжок `kb/write.py`: індекс знаходить, читач голосує за факт, письменник пише 24 чернетки, перевірка викидає ті,
 що не кажуть факт, приносять чуже ім'я, число чи слово або гублять тему питання. Нема чернетки — відповіддю є цитата з енциклопедії.
 
@@ -232,12 +232,11 @@ python3 -I kb/pour.py data/kb data/tok.json data/events/ukwiki/text-*.jsonl     
 build/sa data/kb/tok.u16 data/kb/sa.u32 4
 python3 -I kb/kb.py "Коли народився Іван Франко?"
 python3 -I kb/eval.py data/tok.json data/nn-6m.safetensors data/kb/heldout.txt data/kb/tok.u16 data/kb/sa.u32
-python3 -I kb/qa_eval.py data/kb data/tok.json kb/questions2.tsv -v
 python3 -I kb/exam.py data/kb data/tok.json kb/questions13.tsv   # іспит: скільки правих і на якому етапі загублено решту (docs/exam.md)
 python3 -I kb/cover.py data/kb data/tok.json kb/lessons5.tsv     # простеження: на якій станції зникає розмічений зв'язок (docs/cover.md)
 python3 -I kb/choose.py fit data/kb signs.tsv                    # вибір «граф чи читач» і певність відповіді (docs/cover.md); без файла choice.npz вимкнено
 python3 -I kb/complete.py data/kb data/tok.json data/nn-6m.safetensors "Тарас Шевченко народився"
-python3 -I kb/wdata.py data/train.txt data/tok.json data/w/w.train.u16      # уроки для письменника
+python3 -I teacher/writer_lessons.py data/train.txt data/tok.json data/w/w.train.u16      # уроки для письменника
 INIT=data/nn-6m.safetensors python3 -I nn/train.py data/w/w 1800 data/w/writer.safetensors
 python3 -I teacher/wiki_boxes.py data/wiki/ukwiki-raw.xml.bz2 data/kb          # вчитель: картки з інфобоксів на свій стіл; далі docs/typed.md
 python3 -I kb/words.py data/kb data/tok.json && build/vec data/kb 100 2 6        # слова і вектори слів

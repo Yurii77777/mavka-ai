@@ -28,7 +28,7 @@ class Think:
         steps.append((q, k, r["level"])); return k, r
     def full(s, k, r):                                  # "Шевченка" in "... Тараса Шевченка ..." -> "Тараса Шевченка": a surname alone has namesakes
         if " " in k or r.get("bond"): return k
-        m = re.search(r"([А-ЯІЇЄҐ][а-яіїєґ']+)\s+" + re.escape(r["key"]), r["answer"]); return f"{m.group(1)} {r['key']}" if m else k
+        return f"{r['fore']} {r['key']}" if r.get("fore") else k      # the reader gives the name that stands before the answer (a word the teacher marked as a name)
     def article(s, name):
         fa = s.kb.focus([stem(w) for w in WORD.findall(name)]); return fa[0] if fa else None
     def up(s, name, want, steps):                       # walk from a place to the larger place until a bond names the wanted sort ("країна")

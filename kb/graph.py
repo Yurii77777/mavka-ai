@@ -103,7 +103,8 @@ def opened(d):
         create table if not exists origin(name text primary key, a real, checked text, how text);
         create table if not exists extractor(who text, concept text, said integer, right integer, found integer, primary key (who, concept));
         create table if not exists stageoff(name text primary key);
-        create table if not exists many(concept text primary key);""")
+        create table if not exists many(concept text primary key);
+        create table if not exists proof(eid integer, art integer, k integer); create index if not exists proof_art on proof(art); create index if not exists proof_eid on proof(eid);""")
     g.executemany("insert or ignore into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", DECLARED); g.commit()
     return g
 def obj(dst, key): return "#%d" % dst if dst is not None else re.sub(r"\s+", " ", key).strip().lower()

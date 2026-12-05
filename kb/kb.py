@@ -3,16 +3,18 @@
 # things, their texts, their names and links, the bonds of the graph. This file only knows how to look things up.
 #   the graph   a name of the question -> a thing; a word of the question -> a concept; the bond of the thing is the answer
 #   the reader  the passages found by the words and by the meaning of the question are read; every word that could be
-#               the answer collects votes from the sentences that hold the words of the question
-#   (ask, cands: the first search of the project, kept for kb/qa_eval.py - the best sentence, confirmed by a second passage)
+#               the answer collects votes from the sentences that hold the words of the question. Which word may be
+#               a year, a number or a name the reader does not decide: the teacher wrote the sort of every word
+#               (kb/typed.py, the sorts of a text), and the store keeps it by the word (sort.u8)
 import os, re, math, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import Tok, stems, stem, WORD
+from typed import SORTS
 from near import Near
 QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
-PLACE = set("в у на с м села селі село місті місто міста містечку містечко поблизу біля хуторі".split())
-YEAR = re.compile(r"\b\d{3,4}\b"); NUM = re.compile(r"\d")
+NO, COMMON, NAME, PLACE, PATR, YEAR, NUM = (SORTS.index(x) + 1 for x in "-wNPFyn")     # the sorts of a word, as the store keeps them
+NAMES = (NAME, PLACE, PATR); FITS = {"year": (YEAR,), "num": (YEAR, NUM), "name": (NAME, PLACE), "place": (PLACE,), "any": (COMMON, NAME, PLACE, PATR)}   # the sorts that answer a question of a kind
 OFTEN = 5                                              # a shared link of experience (a word, a question word) is full after so many different questions
 def spread_on():                                       # association (kb/spread.py) is a part of the living graph: LIVE=1 turns it on, SPREAD=0 turns it off
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
@@ -21,13 +23,21 @@ class KB:
         s.d = d; s.c = sqlite3.connect(d + "/kb.sqlite"); s.c.execute("pragma cache_size=-200000")
         s.c.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = np.memmap(d + "/tok.u16", dtype=np.uint16, mode="r"); s.P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)
-        s.np = len(s.P); s.tk = Tok(tokp); s._df = {}
+        s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
+        if not os.path.exists(f) or os.path.getsize(f) != len(s.tok): sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py): pour it again")
+        s.S = np.memmap(f, dtype=np.uint8, mode="r") if len(s.tok) else np.zeros(0, np.uint8)
     def df(s, t):
         if t not in s._df: r = s.c.execute("select doc from temp.fv where term = ?", (t,)).fetchone(); s._df[t] = r[0] if r else 0
         return s._df[t]
     def idf(s, t): d = s.df(t); return math.log(1 + (s.np - d + 0.5) / (d + 0.5))
     def toks(s, p): a = int(s.P[p, 0]); b = int(s.P[p + 1, 0]) if p + 1 < s.np else len(s.tok); return s.tok[a:b]
     def sents(s, p): return [x for x in s.tk.decode(s.toks(p)).split("\n") if x]
+    def read(s, p):                                     # the sentences of a passage -> (the sentence, its words, the sort of every word as the teacher gave it)
+        a = int(s.P[p, 0]); b = int(s.P[p + 1, 0]) if p + 1 < s.np else len(s.tok); t = s.tok[a:b]; m = s.S[a:b]; out = []; i = 0
+        for j in np.flatnonzero(t == 1):
+            snt = s.tk.decode(t[i:j]); ws = WORD.findall(snt); so = m[i:j]; so = bytes(so[so != 0]); i = int(j) + 1
+            if ws: out.append((snt, ws, so if len(so) == len(ws) else bytes([NO]) * len(ws)))
+        return out
     def title(s, p): return s.c.execute("select title from art where id = ?", (int(s.P[p, 1]),)).fetchone()[0]
     def name(s, a): return s.c.execute("select title from art where id = ?", (a,)).fetchone()[0]       # the title of a thing: it tells the thing from its namesakes
     def label(s, a): return s.c.execute("select label from art where id = ?", (a,)).fetchone()[0]      # how a thing is said in an answer
@@ -45,26 +55,6 @@ class KB:
     def count(s, terms, limit=50):                                      # passages that hold all the terms
         q = " AND ".join(f'"{t}"' for t in terms)
         return [r[0] - 1 for r in s.c.execute("select rowid from f where f match ? limit ?", (q, limit))]
-    def kind(s, q):
-        ql = q.lower()
-        if re.search(r"\bколи\b|як(ому|ого) ро", ql): return "year"
-        if re.search(r"\bскільки\b|\bвисот|\bтемператур|\bшвидкіст|\bдовжин|\bплощ", ql): return "num"
-        return "any"
-    def cands(s, q, terms, passages, focus=(), top=10):
-        kind = s.kind(q); out = []
-        for rank, (p, sc) in enumerate(passages):
-            art = int(s.P[p, 1]); tst = set(stems(s.title(p))); infocus = art in focus
-            fact = [t for t in terms if t not in tst] if infocus else terms       # inside the article in question its title goes without saying
-            for snt in s.sents(p):
-                ss = set(stems(snt)); v = sum(s.idf(t) for t in terms if t in ss or (infocus and t in tst)) + (0 if infocus else 0.6 * sum(s.idf(t) for t in terms if t not in ss and t in tst))
-                if fact and not any(t in ss for t in fact): v *= 0.5
-                ok = (kind == "year" and YEAR.search(snt)) or (kind == "num" and NUM.search(snt)) or kind == "any"
-                if not ok: v *= 0.4
-                if infocus: v *= 1.15 + 0.25 / (1 + rank)                          # the opening of an article defines its subject
-                else: v -= 0.01 * rank
-                v -= 0.002 * max(0, len(snt) - 200)
-                out.append((v, p, snt))
-        out.sort(key=lambda x: -x[0]); return out[:top]
     def titleindex(s):                                  # stem of a title word -> the articles whose title has it
         if not hasattr(s, "_ti"):
             import pickle; f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "titleindex.pkl")
@@ -192,31 +182,6 @@ class KB:
             s._cands = list(dict.fromkeys(first + other))[:3 + 16]; s._nfirst = len(first); s._share = share
         for a in named: s._cov.setdefault(a, 1.0)
         s._wide = named + [a for a in s._wide if a not in named]; return s._wide[:3]
-    def key(s, q, snt):                                                 # what in the answer is new against the question
-        kind = s.kind(q); qs = set(stems(q))
-        if kind == "year": return [m for m in YEAR.findall(snt) if stem(m) not in qs][:3]
-        if kind == "num": return [stem(m) for m in re.findall(r"\d+", snt) if stem(m) not in qs][:3]
-        return list(dict.fromkeys(stem(w) for w in WORD.findall(snt)[1:] if w[0].isupper() and stem(w) not in qs))[:4]
-    def support(s, terms, k):                                           # how many passages hold the subject of the question and this fact together
-        anchor = sorted(terms, key=lambda t: -s.idf(t))[:3]
-        return len(s.count(anchor + [k], 30))
-    def ask(s, q, passes=2, check=True):
-        terms = s.qterms(q); found = s.search(terms, 40); c = s.cands(q, terms, found)
-        if passes > 1:
-            fa = s.focus(terms)
-            for a in fa:
-                p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone()
-                c += s.cands(q, terms, [(p, 0) for p in range(p0, p0 + min(n, 300))], set(fa))
-            c = sorted(c, key=lambda x: -x[0])[:10]
-        if not c: return None
-        if check:                                                       # a vote: the fact that most passages agree on wins
-            best = None; memo = {}
-            for v, p, snt in c[:8]:
-                for k in s.key(q, snt):
-                    if k not in memo: memo[k] = s.support(terms, k)
-                    if memo[k] >= 3 and (best is None or v > best[0]): best = (v, p, snt, k, memo[k])
-            if best: return {"answer": best[2], "source": s.title(best[1]), "confirmed": f"{best[3]} ({best[4]} абзаців)", "score": best[0], "top": [x[2] for x in c], "found": found}
-        v, p, snt = c[0]; return {"answer": snt, "source": s.title(p), "confirmed": None, "score": v, "top": [x[2] for x in c], "found": found}
     # The reader. It does not pick a sentence, it picks a fact: every word that could be the answer collects votes from
     # the sentences that hold the words of the question; one article gives one vote; the closer to those words, the stronger.
     # The same count is the check: an answer that few independent articles agree on is given as "not sure".
@@ -351,14 +316,14 @@ class KB:
                 for w2, c in V.close(w, SK, TAU):
                     t2 = stem(w2)
                     if t2 not in T and t2 not in QSTOP and c > soft.get(t2, (None, 0))[1]: soft[t2] = (t, c)
-        votes = {}; best = {}; shown = {}; forms = {}; sig = {}; p0s = {a: s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0] for a in fa}
+        votes = {}; best = {}; shown = {}; forms = {}; sig = {}; fits = FITS[kind]; p0s = {a: s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0] for a in fa}
         idx, tstems, _ = s.titleindex(); fact = T - set().union(*[set(tstems[a]) for a in fa]) if fa else set()
         size = {a: math.log(2 + s.c.execute("select np from art where id = ?", (a,)).fetchone()[0]) for a in fa}       # of namesakes, the long article is the known one
         size = {a: v / max(size.values()) for a, v in size.items()}
         for p in ps:
             art = int(s.P[p, 1]); tst = set(stems(s.title(p))) & T if art in fa else set()
-            for snt in s.sents(p):
-                words = WORD.findall(snt); st = [stem(w) for w in words]; sst = set(st)
+            for snt, words, sorts in s.read(p):
+                st = [stem(w) for w in words]; sst = set(st)
                 hit = {t: 1.0 for t in terms if t in sst or t in tst}
                 for x in sst & soft.keys() if soft else ():
                     t, c = soft[x]
@@ -368,20 +333,13 @@ class KB:
                 here = {x for x in sst if x in fact or (x in soft and soft[x][0] in fact)}
                 said = not fact or bool(here)                               # does the sentence say what is asked, or does it only name the subject?
                 pos = [i for i, x in enumerate(st) if x in (here or T)]; w = cov * cov * (1 if said else 0.3)
-                for i, (wd, x) in enumerate(zip(words, st)):
-                    if x in qs or x in QSTOP or x in soft or len(wd) < 2: continue
-                    if kind == "year":
-                        if not (wd.isdigit() and 3 <= len(wd) <= 4): continue
-                    elif kind == "num":
-                        if not wd[0].isdigit(): continue
-                    elif kind in ("name", "place"):
-                        if not wd[0].isupper() or len(wd) < 3 or s.df(x) > (0.001 if i == 0 else 0.02) * s.np: continue   # the first word of a sentence is a name only when it is rare
-                        if re.search(r"(ович|евич|йович|івна|ївна)[а-яіїє]{0,2}$", wd) or x in tst: continue                   # a patronymic or the subject itself is not the answer
-                        if kind == "place" and not (i > 0 and words[i - 1].lower() in PLACE or i > 1 and words[i - 2].lower() in PLACE): continue
-                    elif len(wd) < 3 or wd[0].isdigit() or s.df(x) > 0.03 * s.np: continue
-                    if kind == "num" and (wd[0] == "0" or (i > 0 and words[i - 1].isdigit() and len(wd) == 3)): continue           # a tail of "1 055" is not a number of its own
+                for i, (wd, x, so) in enumerate(zip(words, st, sorts)):
+                    if x in qs or x in QSTOP or x in soft or len(wd) < 2 or so not in fits: continue
+                    if kind in ("name", "place"):
+                        if s.df(x) > (0.001 if i == 0 else 0.02) * s.np or x in tst: continue      # the first word of a sentence is a name only when it is rare; the subject itself is not the answer
+                    elif kind == "any" and s.df(x) > 0.03 * s.np: continue
                     d = min((abs(i - j) for j in pos), default=3)
-                    v = w / (1 + d / 4) * (2 if kind == "any" and wd[0].isupper() and i > 0 else 1) * (1 + 3 * s._cov.get(art, 0) * size.get(art, 1) if art in fa else 1)
+                    v = w / (1 + d / 4) * (2 if kind == "any" and so in NAMES and i > 0 else 1) * (1 + 3 * s._cov.get(art, 0) * size.get(art, 1) if art in fa else 1)
                     va = votes.setdefault(x, {}); fx = forms.setdefault(x, {}); fx[wd] = fx.get(wd, 0) + 1
                     g = sig.setdefault(x, [0.0, 0.0, 0, 9.0, 0.0, 0.0])        # focus vote, near and said, full sentences, least distance, lead of the focus article, plain vote
                     if art in fa: g[0] = max(g[0], v); g[4] = max(g[4], 1.0 / (1 + p - p0s[art]))
@@ -389,7 +347,7 @@ class KB:
                     if cov > 0.99: g[2] += 1
                     g[3] = min(g[3], d); g[5] = max(g[5], w / (1 + d / 4))
                     if v > va.get(art, 0): va[art] = v
-                    if v > best.get(x, (0,))[0]: best[x] = (v, p, snt); shown[x] = wd
+                    if v > best.get(x, (0,))[0]: best[x] = (v, p, snt, i, sorts); shown[x] = wd
         if not votes: return None
         sc = {k: sum(sorted(v.values(), reverse=True)[:10]) * s.idf(k) for k, v in votes.items()}
         keys = sorted(sc, key=lambda k: -sc[k])[:40]; tots = sum(sc[k] for k in keys) or 1.0
@@ -410,8 +368,10 @@ class KB:
         # None: the guess is as good as a coin lost (measured on the lessons: confidence under 0.3 or one article only -> 1 right of 20).
         ok = conf >= sure and len(votes[k]) >= 2; level = "sure" if ok else "none" if conf < s.LOW or len(votes[k]) < 2 else "doubt"
         if thing: shown = dict(shown); shown[k] = thing
+        _, _, snt, i, sorts = best[k]; sp = [m.span() for m in WORD.finditer(snt)]              # the name that stands right before the answer: "Тараса" before "Шевченка"
+        fore = snt[sp[i - 1][0]:sp[i - 1][1]] if i > 0 and sorts[i - 1] in NAMES and snt[sp[i - 1][1]:sp[i][0]].isspace() else None
         return {"key": shown[k], "answer": best[k][2], "source": s.title(best[k][1]), "articles": len(votes[k]), "conf": conf, "level": level,
-                "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind, "next": next_}
+                "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind, "next": next_, "fore": fore}
     # Saying it. The question is turned into a statement and the fact is put in. Nothing is generated: the words are
     # the user's own, the fact is the reader's. The fact is given in its dictionary form: of all the forms seen in the
     # store, the one that titles of articles use most (a title stands in the nominative).
@@ -437,8 +397,6 @@ class KB:
     def say(s, q, r):
         t = q.strip().rstrip("?").strip(); kind = r["kind"]; cap = lambda x: x[:1].upper() + x[1:]
         k = r["key"] if kind in ("year", "num") or r.get("bond") else s.lemma(r["forms"])
-        if kind == "num":                                   # a number goes with its unit when the source gives one
-            m = re.search(re.escape(r["key"]) + r"\s?(%|°\s?[CС]|[а-яіїє]{1,3}\b\.?)", r["answer"]); k = m.group(0) if m else k
         m = re.match(r"(?i)^(?:коли|[ув] якому році|якого року)\s+(.+)$", t)
         if m and kind == "year": return f"{cap(m.group(1))} у {k} році."
         m = re.match(r"(?i)^хто\s+(.+)$", t)

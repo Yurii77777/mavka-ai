@@ -16,8 +16,13 @@
 #   thing    {"type": "thing", "thing": "ukwiki:42", "title": "Чорна рада (фільм)", "label": "Чорна рада"}
 #            a thing the model can speak of. "thing" is its name for ever; the title tells it from its namesakes,
 #            the label is how it is said in an answer.
-#   text     {"type": "text", "thing": T, "passages": [["A sentence.", "One more."], ["The next passage."]]}
+#   text     {"type": "text", "thing": T, "passages": [["A sentence.", "One more."], ["The next passage."]],
+#             "sorts": [["Nw", "Nw"], ["Nww"]]}
 #            what is written about the thing, cut by the teacher into passages and sentences. One text for a thing.
+#            sorts: for every sentence one letter a word (a word is a run of letters and digits), what the word may
+#            be as an answer. The model does not look at a word to tell a year from a name: the teacher says it.
+#              y a year   n another number   N a name   P a name that stands as a place   F a patronymic
+#              w a common word   - nothing that could be an answer
 #   names    {"type": "names", "thing": T, "names": {"кобзар": 12, "тарас шевченко": 340}}
 #            by which words people mean the thing, and how many times; small letters.
 #   links    {"type": "links", "thing": T, "to": {"ukwiki:7": 3}}
@@ -33,11 +38,22 @@
 #              "measure": "lines"  every claim carries its own "p"
 #              "measure": "marks"  it says marks only, and a mark is not judged
 #              (nothing)           measured as a whole against the reference
-#   claim    {"type": "claim", "thing": T, "concept": C, "value": {"thing": T2} or {"text": "1856"}, "key": "1856",
-#             "said": "27 серпня 1856", "sign": 1, "witness": W, "way": "{{дн}}", "p": 0.97, "stage": "school"}
-#            a witness says the bond holds (sign 1) or does not (sign -1). value: the thing it leads to, or the value
-#            in the one writing that tells it from the other values. key: the answer as it is said. said: as the source
-#            wrote it. stage: the lesson it belongs to; a stage can be left out and let back as a whole.
+#   claim    {"type": "claim", "thing": T, "concept": C, "value": {"thing": T2}, "key": "1856",
+#             "said": "27 серпня 1856", "sign": 1, "witness": W, "way": "{{дн}}", "p": 0.97, "stage": "school",
+#             "evidence": [{"thing": T, "passage": 0}]}
+#            a witness says the bond holds (sign 1) or does not (sign -1). value is one of:
+#              {"thing": T2}                  the thing the bond leads to
+#              {"date": "1856-08-27"}         a date, as exact as it is known: "1856", "1856-08", "1856-08-27"; "-0044" is 44 BC
+#              {"number": "1055.5"}           a number, in digits with a point
+#              {"range": ["1914", "1918"]}    from a number to a number
+#              {"text": "романтизм"}          a word or a name, in the one writing that tells it from the other values
+#            A concept of the kind "year" takes a date or a text, "num" a number, a range or a text, the others a
+#            thing or a text. The model keeps the year of a date and the number without spare zeros: two witnesses
+#            that write one value in two ways say the same. A unit is not a part of the value: it is said in the key.
+#            key: the answer as it is said. said: as the source wrote it. stage: the lesson it belongs to; a stage
+#            can be left out and let back as a whole. evidence: the passages of texts where it is written (the
+#            passage 0 is the first of the text of the thing); a text that a claim stands on is not taken back or
+#            replaced before the claim.
 #            The concept "це" is a mark: a word by which the thing is told from its namesakes.
 #   lesson   {"type": "lesson", "question": "Хто зняв «Титанік»?", "key": "Кемерон", "stage": "exp:lessons"}
 #            a question and what the teacher takes for the right answer (a key of kb/mark.py); or "verdict": "good" | "bad"
@@ -47,9 +63,29 @@
 import sys, os, re, json, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
+from common import WORD
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = "це"
 TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson"); MEASURES = ("ways", "lines", "marks")
-ORIGIN = ("source", "doc", "rev", "at", "by", "ver"); NUMBER = re.compile(r"\d[\d   ]*(?:[.,]\d+)?")
+ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
+SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1
+VALUES = ("thing", "date", "number", "range", "text"); DATE = re.compile(r"-?\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?"); NUMBER = re.compile(r"-?\d+(\.\d+)?")
+def value(v):                                        # is it a value of the template?
+    if not isinstance(v, dict) or len(v) != 1 or next(iter(v)) not in VALUES: return False
+    k, x = next(iter(v.items()))
+    if k == "date": return isinstance(x, str) and bool(DATE.fullmatch(x))
+    if k == "number": return isinstance(x, str) and bool(NUMBER.fullmatch(x))
+    if k == "range": return isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) and NUMBER.fullmatch(y) for y in x) and float(x[0]) <= float(x[1])
+    return text(x)
+def plain(x):                                        # a number without spare zeros: "1055.50" and "1055.5" are one value
+    neg = x.startswith("-"); a, _, b = x.lstrip("-").partition("."); a = a.lstrip("0") or "0"; b = b.rstrip("0"); x = a + ("." + b if b else "")
+    return ("-" if neg and x != "0" else "") + x
+def held(v, kind):                                   # how the store keeps a value of a concept of this kind; None - the concept does not take such a value
+    k, x = next(iter(v.items()))
+    if k == "thing": return None if kind in ("year", "num") else x
+    if k == "date": return plain(x[:5] if x[0] == "-" else x[:4]) if kind == "year" else None
+    if k == "number": return plain(x) if kind == "num" else None
+    if k == "range": return plain(x[0]) + ".." + plain(x[1]) if kind == "num" else None
+    return re.sub(r"\s+", " ", x).strip().lower()
 def text(x, most=400): return isinstance(x, str) and bool(x.strip()) and len(x) <= most and "\n" not in x and "\t" not in x
 def counts(x): return isinstance(x, dict) and bool(x) and all(text(k) and isinstance(v, int) and not isinstance(v, bool) and v > 0 for k, v in x.items())
 def only(r, must, may=()):                           # the record has the keys it must have and no key it may not
@@ -61,10 +97,14 @@ def record(r):                                       # -> what is wrong with a r
     if t == "thing":
         return only(r, ("thing", "title"), ("label",)) or (None if text(r["thing"], 200) and text(r["title"]) and text(r.get("label", r["title"])) else "thing, title and label are short lines of text")
     if t == "text":
-        bad = only(r, ("thing", "passages"))
+        bad = only(r, ("thing", "passages", "sorts"))
         if bad: return bad
-        p = r["passages"]
+        p = r["passages"]; so = r["sorts"]
         if not isinstance(p, list) or not p or not all(isinstance(x, list) and x and all(isinstance(s, str) and s.strip() and "\n" not in s for s in x) for x in p): return "passages are lists of sentences, none of them empty"
+        if not isinstance(so, list) or len(so) != len(p) or not all(isinstance(y, list) and len(y) == len(x) and all(isinstance(m, str) for m in y) for x, y in zip(p, so)): return "sorts have the shape of the passages: a line of letters for every sentence"
+        for x, y in zip(p, so):
+            for s, m in zip(x, y):
+                if len(m) != len(WORD.findall(s)) or m.strip(SORTS): return f"the sorts «{m}» do not fit the sentence «{s[:80]}»: one letter of «{SORTS}» for every word"
         return None if text(r["thing"], 200) else "the thing has no name"
     if t == "names": return only(r, ("thing", "names")) or (None if text(r["thing"], 200) and counts(r["names"]) and all(k == k.lower() for k in r["names"]) else "names: {a name in small letters: how many times}")
     if t == "links": return only(r, ("thing", "to")) or (None if text(r["thing"], 200) and counts(r["to"]) else "to: {a thing: how many times}")
@@ -81,10 +121,12 @@ def record(r):                                       # -> what is wrong with a r
         if "exact" in r and not (r.get("measure") == "ways" and isinstance(r["exact"], list) and all(text(w, 80) for w in r["exact"])): return "exact is a list of the ways read exactly, for a witness measured by its ways"
         return None if text(r.get("how", "-")) else "how is a line of text"
     if t == "claim":
-        bad = only(r, ("thing", "concept", "value", "key", "witness", "stage"), ("said", "sign", "way", "p"))
+        bad = only(r, ("thing", "concept", "value", "key", "witness", "stage"), ("said", "sign", "way", "p", "evidence"))
         if bad: return bad
-        v = r["value"]
-        if not isinstance(v, dict) or len(v) != 1 or next(iter(v)) not in ("thing", "text") or not text(next(iter(v.values()))): return "a value is {\"thing\": T} or {\"text\": \"...\"}"
+        if not value(r["value"]): return "a value is one of: {\"thing\": T}, {\"date\": \"1856-08-27\"}, {\"number\": \"1055.5\"}, {\"range\": [\"1914\", \"1918\"]}, {\"text\": \"...\"}"
+        ev = r.get("evidence", [{"thing": "-", "passage": 0}])
+        if not isinstance(ev, list) or not ev or not all(isinstance(x, dict) and set(x) == {"thing", "passage"} and text(x["thing"], 200) and isinstance(x["passage"], int) and not isinstance(x["passage"], bool) and x["passage"] >= 0 for x in ev):
+            return "evidence is a list of {\"thing\": T, \"passage\": its number in the text of the thing, from 0}"
         if not text(r["thing"], 200) or not text(r["concept"], 80) or not text(r["key"]) or not text(r["witness"], 60) or not text(r["stage"], 120): return "thing, concept, key, witness and stage are short lines of text"
         if not isinstance(r.get("said", ""), str) or len(r.get("said", "")) > 4000: return "said is the text of the source"
         if r.get("sign", 1) not in (1, -1): return "sign is 1 (it is so) or -1 (it is not so)"
@@ -132,7 +174,9 @@ def event(id, source, record=None, op="assert", target=None, **origin):      # o
 def selftest():
     o = {"source": "t"}; ok = lambda r, **k: check({"id": "a", "op": "assert", "origin": o, "record": r, **k})
     assert ok({"type": "thing", "thing": "t:1", "title": "Рим"}) is None and ok({"type": "thing", "thing": "t:1"}) and ok({"type": "thing", "thing": "t:1", "title": "Рим", "x": 1})
-    assert ok({"type": "text", "thing": "t:1", "passages": [["Так."]]}) is None and ok({"type": "text", "thing": "t:1", "passages": [[]]}) and ok({"type": "text", "thing": "t:1", "passages": [["a\nb"]]})
+    tx = lambda p, so: ok({"type": "text", "thing": "t:1", "passages": p, "sorts": so})
+    assert tx([["Так."]], [["w"]]) is None and tx([[]], [[]]) and tx([["a\nb"]], [["--"]]) and ok({"type": "text", "thing": "t:1", "passages": [["Так."]]})
+    assert tx([["Рим у 753 році."]], [["N-yw"]]) is None and tx([["Рим у 753 році."]], [["N-y"]]) and tx([["Рим у 753 році."]], [["N-yx"]]) and tx([["Рим.", "Так."]], [["N"]])
     assert ok({"type": "names", "thing": "t:1", "names": {"рим": 3}}) is None and ok({"type": "names", "thing": "t:1", "names": {"Рим": 3}}) and ok({"type": "names", "thing": "t:1", "names": {"рим": 0}})
     assert ok({"type": "links", "thing": "t:1", "to": {"t:2": 1}}) is None and ok({"type": "links", "thing": "t:1", "to": {}})
     assert ok({"type": "concept", "concept": "столиця", "kind": "name"}) is None and ok({"type": "concept", "concept": "столиця", "kind": "date"}) and ok({"type": "concept", "concept": IS, "kind": "word"})
@@ -140,6 +184,11 @@ def selftest():
     assert ok({"type": "witness", "witness": "b", "of": "b", "p": 1, "reference": True}) and ok({"type": "witness", "witness": "b", "of": "b", "measure": "ways", "exact": ["{{x}}"]}) is None
     c = {"type": "claim", "thing": "t:1", "concept": "столиця", "value": {"thing": "t:2"}, "key": "Рим", "witness": "book", "stage": "book:1"}
     assert ok(c) is None and ok({**c, "sign": 0}) and ok({**c, "value": {"thing": "t:2", "text": "x"}}) and ok({**c, "p": 0}) and ok({**c, "value": {"text": "рим"}, "sign": -1, "p": 0.9, "way": "w", "said": "Рим, Італія"}) is None
+    assert ok({**c, "value": {"date": "1856-08-27"}}) is None and ok({**c, "value": {"date": "1856-13"}}) and ok({**c, "value": {"number": "1055.5"}}) is None and ok({**c, "value": {"number": "1 055"}})
+    assert ok({**c, "value": {"range": ["1914", "1918"]}}) is None and ok({**c, "value": {"range": ["1918", "1914"]}}) and ok({**c, "value": {"year": "1856"}})
+    assert held({"date": "1856-08-27"}, "year") == "1856" and held({"date": "-0044-03"}, "year") == "-44" and held({"date": "1856"}, "num") is None and held({"number": "1055.50"}, "num") == "1055.5"
+    assert held({"number": "007"}, "num") == "7" and held({"range": ["1914", "1918.0"]}, "num") == "1914..1918" and held({"thing": "t:2"}, "year") is None and held({"text": " Рим  Вічний "}, "name") == "рим вічний"
+    assert ok({**c, "evidence": [{"thing": "t:1", "passage": 0}]}) is None and ok({**c, "evidence": []}) and ok({**c, "evidence": [{"thing": "t:1", "passage": -1}]}) and ok({**c, "evidence": [{"thing": "t:1"}]})
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим|Roma", "stage": "exp:1"}) is None and ok({"type": "lesson", "question": "Де?", "key": "1..", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "verdict": "good", "stage": "s"}) is None
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим", "verdict": "bad", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "stage": "s"})
     assert check({"id": "b", "op": "withdraw", "target": "a", "origin": o}) is None and check({"id": "b", "op": "withdraw", "origin": o}) and check({"id": "b", "op": "withdraw", "target": "a", "origin": o, "record": c})
