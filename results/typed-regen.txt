@@ -49,3 +49,16 @@ all: right 342/454; said as a fact 281, wrong of them 14; weak keys 4
 #    with the reading of the control put in: with the lines of experience present, model is the same and one share of
 #    22 differs in the 8th digit; without them model differs too.
 # So the control was not a fixed point of its own pipeline. The store made from events is: the same events give it again.
+
+# 2026-12-05, after the owner of an article was made independent of the order (commit 25493af): a second store made from
+# events, data/v2/kb, against data/kb. The desk of the teacher was copied (raw cards and first sentences as they were).
+#   say school: 3 175 260 -> 3 174 966 (facts read by the rules 445 594 -> 445 308, typed first sentences 250 324 -> 250 316)
+#   say read:   1 359 240 -> 1 359 366
+#   experience: feel 861 -> 863; say exp:lessons2 81 -> 82, exp:lessons3 80 -> 81, exp:lessons4 89 -> 88
+#   edge: 7 776 461 -> 7 776 479; copies and model move with them; every other part is the same
+# Exams on data/v2/kb:
+all: right 334/461; said as a fact 274, wrong of them 22; weak keys 2
+kb/questions18.tsv: right 75/112; said as a fact 57, wrong of them 8; weak keys 0
+all: right 342/454; said as a fact 282, wrong of them 14; weak keys 4
+# Against data/kb: the right answers are the same in all three; one more answer is said as a fact in the open exams, and it is wrong.
+# My guess of "12 articles" was wrong: it counted only cards whose owner moved over 7 random orders. The measure is above.
