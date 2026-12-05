@@ -38,11 +38,11 @@ import mark
 STAGES = ("no name", "name in part", "no bond", "thing cut", "thing not tried", "bond weak", "other value", "no word", "other concept", "other thing", "under the floor", "said wrong")
 class Exam:
     def __init__(s, d, tokp): s.kb = KB(d, tokp); s.g = s.kb.graph()
-    def title(s, a): return re.sub(r"\s*\(.*?\)", "", s.kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0])
+    def title(s, a): return s.kb.label(a)
     def said(s, b, key): return s.title(b) if b is not None else key      # what a bond says as an answer: the thing it leads to, or its value
     def ask(s, q):                                    # the question answered as a user is answered -> (the answer, level, way, the name read, the paths, the things tried)
         kb = s.kb; kb._paths = []; kb._best = None; kb._name = None; kb._tried = []; r = kb.answer(q)
-        way = "graph" if r and str(r.get("card", "")).startswith("box:") else "reader" if r else "nothing"
+        way = "graph" if r and r.get("bond") else "reader" if r else "nothing"
         return (r["key"] if r else ""), (r["level"] if r else "none"), way, kb._name, list(kb._paths), list(kb._tried)
     def had(s, q, key):                               # was a right word among the candidates of the reader?
         c = s.kb.answer(q, raw=True); return bool(c) and any(mark.right(c[2][k], key) for k in c[0])

@@ -1,11 +1,10 @@
-# reader_train.py - teach the reader without a human: the questions and their answers are cut from the encyclopedia itself.
-#   years   "(1814 ... — 1861 ...)" in the first sentence of an article about a person -> "Коли народився X?", "Коли помер X?"
-#   names   "«W» — роман ... Івана Франка" -> "Хто написав роман «W»?"
-#   places  "Столиця — Y" in an article with a one-word title -> "Яка столиця X?"
+# reader_train.py - teach the reader: from questions with their right answers.
+# The questions come as lessons: a stage that was poured (the teacher cuts the school's questions from the encyclopedia,
+# teacher/wiki_reader.py), or a file "question, tab, key" (kb/exp.py refit writes one from everything it was told).
 # For every question the store gives up to 40 candidate facts with 14 signs each (kb.py answer). The reader is one
 # weight per sign and per kind of question, fitted so that the right candidate gets the highest score.
-# usage: python3 -I kb/reader_train.py data/kb data/tok.json [questions per kind=500]
-#        python3 -I kb/reader_train.py data/kb data/tok.json lessons.tsv [out=reader-exp.npz]   from questions with right answers; where to save
+# usage: python3 -I kb/reader_train.py data/kb data/tok.json stage=reader               the reader of the school -> reader.npz
+#        python3 -I kb/reader_train.py data/kb data/tok.json lessons.tsv out=reader-exp.npz   from a file of questions; where to save
 import sys, os, re, random, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -13,33 +12,17 @@ from common import stem
 from kb import KB
 import mark
 os.environ["NOREADER"] = "1"
-d, tokp = sys.argv[1:3]; NQ = next((int(x) for x in sys.argv[3:] if x.isdigit()), 500)
-kb = KB(d, tokp); rnd = random.Random(3); t0 = time.time()
+d, tokp = sys.argv[1:3]
+kb = KB(d, tokp); t0 = time.time()
 qs = {"year": [], "name": [], "any": [], "place": [], "num": []}
 LESSONS = next((x for x in sys.argv[3:] if x.endswith(".tsv")), None)
 if LESSONS:                                           # lessons written by a teacher: question, tab, the string a right answer holds
     for l in open(LESSONS, encoding="utf-8"):
         if l.strip(): q, g = l.rstrip("\n").split("\t"); qs[kb.kind2(q)].append((q, g))
-else:
-    arts = kb.c.execute("select id, title, p0, np from art where np >= 6").fetchall(); rnd.shuffle(arts)
-    PAT = re.compile(r"(ович|евич|йович|івна|ївна|ич)$"); CAPW = r"[А-ЯІЇЄҐ][а-яіїєґ']+"
-    for a, title, p0, n in arts:
-        if all(len(v) >= NQ for v in qs.values()): break
-        sn = kb.sents(p0)
-        if not sn: continue
-        lead = sn[0]; w = title.split()
-        if len(qs["year"]) < NQ and 2 <= len(w) <= 3 and "(" not in title:
-            m = re.search(r"\(([^()]*?)(\d{4})([^()]*?)—([^()]*?)(\d{4})[^()]*\)", lead)
-            if m and 1000 < int(m.group(2)) < int(m.group(5)) < 2024 and int(m.group(5)) - int(m.group(2)) < 105:
-                name = f"{w[1]} {w[0]}" if len(w) == 3 and PAT.search(w[2]) else title
-                qs["year"].append((f"Коли народився {name}?", m.group(2)) if rnd.random() < 0.5 else (f"Коли помер {name}?", m.group(5)))
-        if len(qs["name"]) < NQ:
-            m = re.match(r"^«([^»]{3,40})»[^.]{0,60}?— [^.]{0,60}?(роман|повість|поема|п'єса|драма|оповідання|новела|комедія|трагедія|казка)[^.]{0,100}?(" + CAPW + r")\s+(" + CAPW + ")", lead)
-            if m: qs["name"].append((f"Хто написав {m.group(2).replace('поема', 'поему').replace('драма', 'драму').replace('новела', 'новелу').replace('комедія', 'комедію').replace('трагедія', 'трагедію').replace('казка', 'казку').replace('п' + chr(39) + 'єса', 'п' + chr(39) + 'єсу')} «{m.group(1)}»?", m.group(4)))
-        if len(qs["any"]) < NQ and len(w) == 1:
-            m = re.search(r"[Сс]толиця\s*(?:—|-|:)\s*(?:місто\s+)?(" + CAPW + ")", " ".join(s for p in range(p0, p0 + min(n, 3)) for s in kb.sents(p)))
-            if m and stem(m.group(1)) != stem(title): qs["any"].append((f"Яка столиця {title}?", m.group(1)))
-    print("questions cut from the store: " + ", ".join(f"{k} {len(v)}" for k, v in qs.items()) + f"  [{time.time()-t0:.0f}s]", flush=True)
+STAGES = [x[6:] for x in sys.argv[3:] if x.startswith("stage=")]
+for st in STAGES:                                     # lessons that were poured (kb/pour.py): the questions of a stage with their keys
+    for q, g in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (st,)): qs[kb.kind2(q)].append((q, g))
+if not LESSONS and not STAGES: sys.exit("usage: reader_train.py data/kb data/tok.json stage=NAME ... | lessons.tsv [out=reader-exp.npz]")
 data = {}; allF = []
 for kind, lst in qs.items():
     rows = []; miss = 0

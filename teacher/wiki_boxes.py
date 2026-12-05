@@ -1,4 +1,4 @@
-# boxes.py - cards from the source itself: the raw Wikipedia dump keeps an "infobox" at the top of an article,
+# wiki_boxes.py - a tool of the teacher. Cards from the source itself: the raw Wikipedia dump keeps an "infobox" at the top of an article,
 # a list of "field = value" (date of birth, capital, currency, height ...). The cleaned text lost them.
 # Two passes over the dump: for every article of the store, its fields go to the table box(art, field, val).
 #
@@ -7,8 +7,11 @@
 # at the foot, so neither is taken; the place in the text is not measured in letters.
 # An article that was renamed after the store was made stands in the dump as a redirect to its new title: the first
 # pass reads the redirects of the titles of the store, the second gives the card of the new page to the old article.
-# usage: python3 -I kb/boxes.py data/wiki/ukwiki-raw.xml.bz2 data/kb
+# The table stands on the desk of the teacher (teacher/wiki.py, desk); the store of the model is only read (its things).
+# usage: python3 -I teacher/wiki_boxes.py data/wiki/ukwiki-raw.xml.bz2 data/kb
 import sys, os, re, bz2, sqlite3, time, html
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wiki
 def block(text, i):                                  # the template that opens at text[i:i+2] == "{{", with its nested ones
     depth = 0; j = i
     while j < len(text) - 1:
@@ -65,7 +68,7 @@ def card(text):                                      # the fields of the card of
         if len(kv) >= 4: return kv
     return None
 if __name__ == "__main__":
-    src, d = sys.argv[1:3]; c = sqlite3.connect(d + "/kb.sqlite"); t0 = time.time(); ids = {t: a for a, t in c.execute("select id, title from art")}
+    src, d = sys.argv[1:3]; c = wiki.desk(d); t0 = time.time(); ids = {t: a for a, t in c.execute("select id, title from art")}
     moved = {}; nart = 0                             # the new title -> the articles of the store that were renamed to it
     for title, text in pages(src):
         nart += 1; m = REDIR.match(text[:300]) if title in ids else None

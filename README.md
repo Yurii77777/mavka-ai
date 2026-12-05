@@ -24,9 +24,9 @@
 
 | Файл | Що це | Розмір | Збірка |
 |---|---|---|---|
-| `tok.u16` | текст як токени; звідси ж він і читається назад | 1,5 ГБ | 7 хв (`kb/ingest.py`) |
+| `tok.u16` | текст як токени; звідси ж він і читається назад | 1,5 ГБ | 10 хв (`teacher/wiki_text.py` → `kb/pour.py`) |
 | `sa.u32` | точна пам'ять: усі позиції, відсортовані за тим, що йде далі (`kb/sa.c`) | 3,0 ГБ | 40 с |
-| `kb.sqlite` | пошук за словами: SQLite FTS5 по основах слів (`kb/build.py`) | 1,8 ГБ | 2 хв |
+| `kb.sqlite` | пошук за словами: SQLite FTS5 по основах слів (`kb/pour.py`) | 1,8 ГБ | разом із текстом |
 
 **1. Пам'ять замість ваг — працює і росте з розміром сховища.**
 Тест: 300 тис. токенів зі статей, яких у сховищі немає (кожна 500-та стаття відкладена). Мережа та сама, 6,3 млн параметрів.
@@ -127,9 +127,9 @@
 («Тарас Григорович Шевченко (, с. Моринці … — , Санкт-Петербург»): знання були зіпсовані ще до індексації.
 
 - **Уроки** (`kb/lessons.tsv`): 223 питання з перевіреними відповідями, написані вчителем; з тестовими наборами не перетинаються. Читач на них: 97 зі 134.
-- **Картотека з інфобоксів** (`kb/boxes.py`): сирий дамп Вікіпедії (2,75 ГБ) містить на початку статті список «поле = значення».
+- **Картотека з інфобоксів** (тоді `kb/boxes.py`, тепер `teacher/wiki_boxes.py`): сирий дамп Вікіпедії (2,75 ГБ) містить на початку статті список «поле = значення».
   Один прохід, 9 хвилин: 985 тис. карток, 12,9 млн полів. Поле шукається словами питання: «висота Евересту» → стаття «Еверест», поле «висота».
-- **Картотека з тексту** (`kb/cards.py`): роки життя, місце народження, автор твору, столиця з перших речень і тіла статті. 46–83 с, 454 тис. фактів.
+- **Картотека з тексту** (тоді `kb/cards.py`; прибрано 2026-12-05: розбір тексту — робота вчителя): роки життя, місце народження, автор твору, столиця з перших речень і тіла статті. 46–83 с, 454 тис. фактів.
 - Порядок відповіді: картка з інфобокса → картка з тексту → голосування читача.
 
 | Людські питання | Ручна формула | Читач на уроках | + картотека |
@@ -227,8 +227,9 @@
 
 ```
 make
-python3 -I kb/ingest.py data/wiki/uk-0.parquet data/kb/s0 data/tok.json      # для кожного з 10 файлів
-python3 -I kb/build.py data/kb && build/sa data/kb/tok.u16 data/kb/sa.u32 4
+python3 -I teacher/wiki_text.py data/wiki/uk-0.parquet data/events/ukwiki/text-0.jsonl data/events/ukwiki/held-0.txt   # вчитель: текст → події; для кожного з 10 файлів
+python3 -I kb/pour.py data/kb data/tok.json data/events/ukwiki/text-*.jsonl      # єдиний вхід знань (docs/typed.md)
+build/sa data/kb/tok.u16 data/kb/sa.u32 4
 python3 -I kb/kb.py "Коли народився Іван Франко?"
 python3 -I kb/eval.py data/tok.json data/nn-6m.safetensors data/kb/heldout.txt data/kb/tok.u16 data/kb/sa.u32
 python3 -I kb/qa_eval.py data/kb data/tok.json kb/questions2.tsv -v
@@ -238,12 +239,11 @@ python3 -I kb/choose.py fit data/kb signs.tsv                    # вибір «
 python3 -I kb/complete.py data/kb data/tok.json data/nn-6m.safetensors "Тарас Шевченко народився"
 python3 -I kb/wdata.py data/train.txt data/tok.json data/w/w.train.u16      # уроки для письменника
 INIT=data/nn-6m.safetensors python3 -I nn/train.py data/w/w 1800 data/w/writer.safetensors
-python3 -I kb/cards.py data/kb data/tok.json                                   # картотека з тексту
-python3 -I kb/boxes.py data/wiki/ukwiki-raw.xml.bz2 data/kb                    # картотека з інфобоксів
+python3 -I teacher/wiki_boxes.py data/wiki/ukwiki-raw.xml.bz2 data/kb          # вчитель: картки з інфобоксів на свій стіл; далі docs/typed.md
 python3 -I kb/words.py data/kb data/tok.json && build/vec data/kb 100 2 6        # слова і вектори слів
 python3 -I kb/vec.py data/kb build && python3 -I kb/vec.py data/kb index       # вектори абзаців та індекс сусідів
 python3 -I kb/vec_eval.py data/kb data/tok.json kb/questions.tsv               # пошук за словами проти пошуку за змістом
-python3 -I kb/reader_train.py data/kb data/tok.json kb/lessons.tsv             # читач на уроках учителя
+python3 -I kb/reader_train.py data/kb data/tok.json kb/lessons.tsv out=reader-exp.npz   # читач на уроках учителя
 python3 -I kb/think.py data/kb data/tok.json kb/questions4.tsv                 # зв'язки між фактами
 python3 -I kb/write.py data/kb data/tok.json data/w/writer.safetensors "Коли почалася Перша світова війна?"
 ```

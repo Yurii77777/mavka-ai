@@ -1,14 +1,17 @@
-# leads.py - what the first sentence of an article says in a typed way. People who write the encyclopedia put the dates of
+# wiki_leads.py - a tool of the teacher. What the first sentence of an article says in a typed way. People who write the encyclopedia put the dates of
 # a life into templates: "{{ДН|27|8|1856}}" is the date of birth, "{{ДС|28|5|1916}}" the date of death. The cleaned text
 # of the store lost them ("Іван Франко (, Нагуєвичі ..."), so they are read here from the raw dump.
 # The other way people write them is the brackets after the name, with the day and the year as links:
 # "Руаль Амундсен ([[16 липня]] [[1872]] - [[18 червня]] [[1928]]) - норвезький ...". The first linked date in the brackets
 # is the field "(1)", the linked date after the dash is the field "(2)".
-# Which template or place speaks for which concept is said in the textbook (kb/textbook.tsv): a field written as {{name}}, (1), (2).
+# Which template or place speaks for which concept is said in the textbook (teacher/textbook.tsv): a field written as {{name}}, (1), (2).
 # Output: table lead(art, field, val) - field is "{{name}}", "(1)" or "(2)"; val is what stands there.
-# usage: python3 -I kb/leads.py data/kb data/wiki/ukwiki-raw.xml.bz2 kb/textbook.tsv
-import sys, re, bz2, html, time, sqlite3, collections
-d, src, book = sys.argv[1:4]; t0 = time.time(); c = sqlite3.connect(d + "/kb.sqlite"); ids = {t: a for a, t in c.execute("select id, title from art")}
+# The table stands on the desk of the teacher (teacher/wiki.py, desk).
+# usage: python3 -I teacher/wiki_leads.py data/kb data/wiki/ukwiki-raw.xml.bz2 teacher/textbook.tsv
+import sys, os, re, bz2, html, time, sqlite3, collections
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wiki
+d, src, book = sys.argv[1:4]; t0 = time.time(); c = wiki.desk(d); ids = {t: a for a, t in c.execute("select id, title from art")}
 want = set()                                         # the templates the textbook names
 for l in open(book, encoding="utf-8"):
     if l.strip() and not l.startswith("#"):

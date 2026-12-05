@@ -1,8 +1,10 @@
-# kb.py - the knowledge store at work: search it, answer a question from it, check the answer against it.
-# Nothing here is learned. The knowledge is the encyclopedia on disk; this file only knows how to look things up.
-#   pass 1  search the whole store with the words of the question, take the best sentence
-#   pass 2  find the article the question is about (its title is inside the question), read that article for the fact
-#   check   the answer must be of the right kind (a year for "when") and must be confirmed by a second, different passage
+# kb.py - the knowledge store at work: search it, answer a question from it.
+# The store holds what was poured into it as events of the template (kb/typed.py, kb/pour.py) and nothing else: the
+# things, their texts, their names and links, the bonds of the graph. This file only knows how to look things up.
+#   the graph   a name of the question -> a thing; a word of the question -> a concept; the bond of the thing is the answer
+#   the reader  the passages found by the words and by the meaning of the question are read; every word that could be
+#               the answer collects votes from the sentences that hold the words of the question
+#   (ask, cands: the first search of the project, kept for kb/qa_eval.py - the best sentence, confirmed by a second passage)
 import os, re, math, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -27,6 +29,8 @@ class KB:
     def toks(s, p): a = int(s.P[p, 0]); b = int(s.P[p + 1, 0]) if p + 1 < s.np else len(s.tok); return s.tok[a:b]
     def sents(s, p): return [x for x in s.tk.decode(s.toks(p)).split("\n") if x]
     def title(s, p): return s.c.execute("select title from art where id = ?", (int(s.P[p, 1]),)).fetchone()[0]
+    def name(s, a): return s.c.execute("select title from art where id = ?", (a,)).fetchone()[0]       # the title of a thing: it tells the thing from its namesakes
+    def label(s, a): return s.c.execute("select label from art where id = ?", (a,)).fetchone()[0]      # how a thing is said in an answer
     def qterms(s, q):
         ts = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP]
         keep = [t for t in ts if 0 < s.df(t) < 0.03 * s.np]              # a word in more than 3% of passages finds nothing
@@ -95,7 +99,7 @@ class KB:
         if not sc: return None
         o = sorted(sc, key=lambda x: (-sc[x][0], -sc[x][2]))
         if not sc[o[0]][1] or (len(o) > 1 and sc[o[1]][0] >= sc[o[0]][0] * 0.999 and sc[o[1]][2] >= sc[o[0]][2]): return None     # the reader's own first word must be one of its names; of equal things the more associated one; a full tie is no answer
-        return re.sub(r"\s*\(.*?\)", "", s.c.execute("select title from art where id = ?", (o[0],)).fetchone()[0])
+        return s.label(o[0])
     def assoc(s, q):                                    # association (kb/spread.py): the senses of the names in context, the things where the lights meet
         if not spread_on(): return None
         if getattr(s, "_aq", None) != q:
@@ -243,72 +247,8 @@ class KB:
             s._rd = dict(np.load(f, allow_pickle=True)) if os.path.exists(f) and not os.environ.get("NOREADER") else None
             if s._rd: s._rd["w"] = s._rd["w"].item(); s._rd["sure"] = float(s._rd["sure"])
         return s._rd
-    # The card index (kb/cards.py): ready facts read from the first lines of the articles when the store was built.
-    CARD = (("year", r"народи", "born"), ("year", r"помер|смерт|загину", "died"), ("place", r"народи", "born_at"),
-            ("name", r"написа|автор|створи|намалюва|зня|склав|склала", "author"), ("any", r"столиц", "capital"))
-    # Cards from the infobox of an article (kb/boxes.py): field = value. The field is found by the words of the question:
-    # "висота Говерли" -> the article "Говерла", the field "висота". A few verbs point to a field with another name.
-    SYN = {"помер": "смерт", "загин": "смерт", "народи": "народж", "написа": "автор", "зня": "режис", "намалю": "автор художн", "похова": "похован", "заснув": "заснов",
-           "столиц": "capital", "валют": "currency", "площ": "area", "висот": "elevation", "мов": "languages"}
-    def box(s, q, kind, fa, terms):
-        try: s.c.execute("select 1 from box limit 1")
-        except sqlite3.OperationalError: return None
-        idx, tstems, _ = s.titleindex()
-        for a in fa:
-            fact = [t for t in terms if t not in tstems[a]]
-            if not fact: continue
-            want = set()
-            for t in fact: want.add(t[:5]); want.update(x[:5] for x in s.SYN.get(t, "").split())
-            best = None
-            for field, val in s.c.execute("select field, val from box where art = ?", (a,)):
-                fs = [x[:5] for x in stems(field)]; hit = sum(x in want for x in fs)
-                if not hit: continue
-                if kind == "year":
-                    m = re.search(r"\b(\d{4})\b", val) or re.search(r"\b(\d{3})\b", val)
-                    if not m or "місце" in field: continue
-                    key = m.group(1)
-                elif kind == "place":
-                    if "місце" not in field and "розташ" not in field: continue
-                    key = re.split(r"[,(;]", val)[0].strip()
-                elif kind == "num":
-                    m = re.search(r"\d[\d  ]*(?:[.,]\d+)?", val)
-                    if not m: continue
-                    key = m.group(0).strip()
-                else:
-                    if "дата" in field or "місце" in field: continue
-                    key = re.split(r"[,(;/]", val)[0].strip()
-                    if kind == "name" and (not key[:1].isupper() or re.search(r"\d", key)): continue      # "who" is answered by a name, not by a date
-                if not key or len(key) > 60: continue
-                v = hit - 0.01 * len(field)
-                if best is None or v > best[0]: best = (v, field, key, val)
-            if best: return best[1], best[2], a, best[3]
-        return None
-    def card(s, q, kind, fa, terms):
-        try: s.c.execute("select 1 from card limit 1")
-        except sqlite3.OperationalError: return None
-        qs = " ".join(stems(q)); T = set(terms); get = lambda a, w: s.c.execute("select val from card where art = ? and what = ?", (a, w)).fetchone()
-        for k, pat, what in s.CARD:
-            if k != kind or not re.search(pat, qs): continue
-            if what == "author":                            # of several works with one name, the question names the kind: a novel is written, a film is shot
-                best = None
-                for i, a in enumerate(fa):
-                    r = get(a, "author"); g = get(a, "genre")
-                    if not r: continue
-                    v = (3 if g and g[0] in T else 0) + (2 if g and ((g[0] in ("фільм", "кінофі")) == bool(re.search(r"зня", qs))) and ((g[0] == "картин") == bool(re.search(r"намалюва", qs))) else 0) - 0.1 * i
-                    if best is None or v > best[0]: best = (v, r[0], a)
-                if best: return what, best[1], best[2]
-                continue
-            for a in fa:
-                r = get(a, what)
-                if r: return what, r[0], a
-            if what == "capital":                           # no card on the country: the card of the city names the country
-                for rank in range(4):
-                    for t in terms:
-                        r = s.c.execute("select card.art from card join art on art.id = card.art where what = 'capital_of' and val = ? order by np desc limit 1", (f"{t} {rank}",)).fetchone()
-                        if r: return what, s.c.execute("select title from art where id = ?", (r[0],)).fetchone()[0].split(" (")[0], r[0]
-        return None
-    # What the store learned at school (kb/teach.py): the words that the text uses near every field of the cards, and what
-    # a question word asks for. With it the field is found without a rule: "написав" points to "автор" because the texts say so.
+    # What the store learned at school (kb/school.py): the words that the text uses near every concept, and what a question
+    # word asks for. With it the concept is found without a rule: "написав" points to "автор" because the texts say so.
     def school(s):
         if not hasattr(s, "_sch"):
             s._sch = None
@@ -323,21 +263,19 @@ class KB:
                 sh = dict(s.c.execute("select name, shape from concept")); qs = {}
                 for w, k, pr in s.c.execute("select word, shape, p from qshape"): qs.setdefault(w, {})[k] = pr
                 wsh = {x: dict(zip(("year", "num", "name", "word"), v)) for x, *v in s.c.execute("select stem, year, num, name_, word from wshape")}
-                s._sch = (cw, sh, qs, wsh, {f: set(stems(f)) for f in sh}); s._fact = False
-                try: s.c.execute("select 1 from fact limit 1"); s._fact = not os.environ.get("NOFACT")
-                except sqlite3.OperationalError: pass
+                s._sch = (cw, sh, qs, wsh, {f: set(stems(f)) for f in sh})
             except sqlite3.OperationalError: pass
         return s._sch
-    def learned(s, q, floor=0.8, own=1.0, live=False):
+    def learned(s, q, floor=0.8, own=1.0):               # the answer of the living graph (kb/graph.py): a path from the words of the question to a bond of a thing
         sch = s.school()
         if not sch: return None
         cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); ask = qs.get(ws[0]) if ws else None
         known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
         qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None; s._paths = []; s._qst = qst; s._best = None
-        E = s.felt() if live else {"all": {}, "ask": {}, "shape": {}}; Ew, Ea, Es = E["all"], E["ask"], E["shape"]; s._w0 = ws[0] if ws else None
+        E = s.felt(); Ew, Ea, Es = E["all"], E["ask"], E["shape"]; s._w0 = ws[0] if ws else None
         seen = sum(Ea.get((s._w0, sh), 0) for sh in ("year", "num", "name", "word"))                 # in how many questions that began so the model was told the shape of the answer
         npass = s.titleindex()[2]; big = max((math.log(2 + npass[a]) for a in s._wide[:3]), default=1.0)
-        cands = getattr(s, "_cands", None) if live else None
+        cands = getattr(s, "_cands", None)
         # How strongly a word speaks for a concept is judged among the concepts of one shape: "помер" stands near the cause of death
         # (a word) more often than near the date (a year), but of the years it means the date of death and nothing else.
         top = {}
@@ -345,7 +283,7 @@ class KB:
             for f, words in cw.items():
                 for t in qst:
                     if t in words: top[(t, shp[f])] = max(top.get((t, shp[f]), 0.0), words[t])
-        s._tried = list(cands or s._wide[:1 if live and getattr(s, "_one", False) else 3])     # the things whose bonds are tried as the answer
+        s._tried = list(cands or s._wide[:1 if getattr(s, "_one", False) else 3])     # the things whose bonds are tried as the answer
         for rank, a in enumerate(s._tried):
             rest = [t for t in qst if t not in tstems[a]]
             if not rest: continue
@@ -359,23 +297,20 @@ class KB:
             for sh in ("year", "num", "name", "word"):
                 pa = ask[sh] if ask else 0.25; ask2[sh] = firm * pa + (1 - firm) * sum(h[sh] for h in hint) / len(hint) if hint else pa
                 if seen: ask2[sh] = (ask2[sh] * OFTEN + Ea.get((s._w0, sh), 0)) / (OFTEN + seen)    # experience: the school's guess counts as five questions, every judged question as one
-            if live:                                        # the living graph (kb/graph.py): a bond, its witnesses and how much it is believed (kb/belief.py)
-                # Of the values of one concept of the thing the most believed is said, and only when it is more likely true than
-                # false. The belief chooses among the values of one thing; which thing is meant is for the path and the context.
-                most = {}
-                for f, b, v, k, n, fc, who, p in s.graph().execute("select concept, dst, val, key, n, fact, who, p from edge where src = ? and concept != 'це' and p >= 0.5", (a,)):
-                    if f not in most or p > most[f][4][4]: most[f] = (f, v, k, 1.0, (b, n, fc, who, p))
-                rows = list(most.values())
-            else:
-                rows = [(f, v, k, 1.0, None) for f, v, k in s.c.execute("select concept, val, key from know where art = ?", (a,))]
-                if s._fact: rows += [(f, v, v, pr, None) for f, v, pr in s.c.execute("select concept, val, prec from fact where art = ?", (a,))]     # the cards the store wrote itself (kb/fill.py)
+            # A bond, its witnesses and how much it is believed (kb/belief.py). Of the values of one concept of the thing the most
+            # believed is said, and only when it is more likely true than false. The belief chooses among the values of one thing;
+            # which thing is meant is for the path and the context.
+            most = {}
+            for f, b, v, k, n, fc, who, p in s.graph().execute("select concept, dst, val, key, n, fact, who, p from edge where src = ? and concept != 'це' and p >= 0.5", (a,)):
+                if f not in most or p > most[f][4][4]: most[f] = (f, v, k, 1.0, (b, n, fc, who, p))
+            rows = list(most.values())
             for f, val, key, sure_, bond in rows:
                 words = cw.get(f, {}); named = any(t in cname[f] for t in rest)                 # the question names the concept itself ("довжина Дунаю")
                 # or uses a word that the text uses about it; experience moves every such link up or down by a fifth for each time it was judged
                 lex, by = max(((min(1.0, max(0.0, (own if t in cname[f] else words.get(t, 0.0) / (top.get((t, shp[f])) or 1.0)) + Ew.get((t, f), 0.0))), t) for t in rest), key=lambda x: x[0], default=(0.0, None))
                 if lex <= 0: continue
                 w = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_; v = w - 0.05 * rank
-                if bond: v += 1e-6 * bond[4]                 # of two bonds that are otherwise alike, the more believed
+                v += 1e-6 * bond[4]                          # of two bonds that are otherwise alike, the more believed
                 if guest: v += 1e-3 * s._share.get(a, 0.0)   # of two senses of one name, the likelier in the context
                 s._paths.append({"v": v, "concept": f, "val": val, "thing": a, "key": key, "bond": bond, "word": by, "named": named, "guest": guest, "lex": lex, "shape": shp[f], "ask": ask2[shp[f]], "known": known_, "place": place})     # the path of this answer, link by link
                 if best is None or v > best[0]: best = (v, f, val, a, key, bond); top1 = s._paths[-1]
@@ -392,29 +327,16 @@ class KB:
             if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
         V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
         if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
-        LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms); LEARN = (bool(os.environ.get("LEARN")) or LIVE) and not raw
+        LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms)
         s._aq = None; s.assoc(q)
         if os.environ.get("NAMES") or LIVE: fa = s.byname(q)
-        if LEARN:                                           # the cards are read by what was learned, not by the hand-written tables
-            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)) if floor is None else floor, float(os.environ.get("OWN", 1.0)), LIVE)
-            if bx:
-                field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lv = "sure"; wit = None; bel = None
-                if LIVE:                                    # the answer is the thing the bond leads to; it is a fact when the bond is believed enough (FACT in kb/graph.py)
-                    b, wit, fc, _, bel = s._bond; lv = "sure" if fc else "doubt"
-                    if b is not None: key = re.sub(r"\s*\(.*?\)", "", s.c.execute("select title from art where id = ?", (b,)).fetchone()[0])
-                return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": bel if LIVE else 0.97, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
-                        "forms": {key: 1}, "kind": kind, "card": "box:" + field, "witnesses": wit}
-        bx = None if raw or LEARN or os.environ.get("NOCARDS") else s.box(q, kind, s._wide[:3], terms)
-        if bx:
-            field, key, a, val = bx; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]
-            return {"key": key, "answer": f"{field}: {val}", "source": s.title(p0), "articles": 1, "conf": 0.97, "level": "sure", "confirmed": key, "others": [], "passages": 1,
-                    "forms": {key: 1}, "kind": kind, "card": "box:" + field}
-        cd = None if raw or LEARN or os.environ.get("NOCARDS") else s.card(q, kind, s._wide, terms)
-        if cd:
-            what, val, a = cd; p0 = s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; lead = (s.sents(p0) or [""])[0]
-            if os.environ.get("THINGS") and kind not in ("year", "num"): val = s.thing([a], [stem(w) for w in WORD.findall(val)], np.ones(len(WORD.findall(val))), s.titleindex()[1]) or val
-            return {"key": val, "answer": lead, "source": s.title(p0), "articles": 1, "conf": 0.95, "level": "sure", "confirmed": val, "others": [], "passages": 1,
-                    "forms": {val: 1}, "kind": kind, "card": what}
+        if LIVE and not raw and s.graph() is not None:      # the living graph answers first; the reader, when no path of the graph is strong enough
+            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)) if floor is None else floor, float(os.environ.get("OWN", 1.0)))
+            if bx:                                          # the answer is the thing the bond leads to; it is a fact when the bond is believed enough (FACT in kb/graph.py)
+                field, key, a, val = bx; b, wit, fc, _, bel = s._bond; lv = "sure" if fc else "doubt"
+                if b is not None: key = s.label(b)
+                return {"key": key, "answer": f"{field}: {val}", "source": s.name(a), "articles": 1, "conf": bel, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
+                        "forms": {key: 1}, "kind": kind, "bond": field, "witnesses": wit}
         for a in fa:
             p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); ps.update(dict.fromkeys(range(p0, p0 + min(n, 80))))
         # a common word of the question ("was born", "died") finds nothing in the search, but it tells which fact is asked
@@ -514,7 +436,7 @@ class KB:
         return max(forms, key=lambda f: (forms[f], -len(f)))
     def say(s, q, r):
         t = q.strip().rstrip("?").strip(); kind = r["kind"]; cap = lambda x: x[:1].upper() + x[1:]
-        k = r["key"] if kind in ("year", "num") or str(r.get("card", "")).startswith("box:") else s.lemma(r["forms"])
+        k = r["key"] if kind in ("year", "num") or r.get("bond") else s.lemma(r["forms"])
         if kind == "num":                                   # a number goes with its unit when the source gives one
             m = re.search(re.escape(r["key"]) + r"\s?(%|°\s?[CС]|[а-яіїє]{1,3}\b\.?)", r["answer"]); k = m.group(0) if m else k
         m = re.match(r"(?i)^(?:коли|[ув] якому році|якого року)\s+(.+)$", t)

@@ -1,5 +1,8 @@
 # Школа: модель вчиться за підручником
 
+> **2026-12-05.** Знання тепер входять одним шляхом: події шаблона через `kb/pour.py` ([typed.md](typed.md)). Розбір джерел переїхав у `teacher/`.
+> Числа нижче — з попередньої збірки; команди оновлено.
+
 Записано 2026-12-03. Гілка `school`, локальна.
 
 ## Навіщо
@@ -13,9 +16,10 @@
 
 | Частина | Файл | Хто робить |
 |---|---|---|
-| підручник | `kb/textbook.tsv` | вчитель, руками |
-| школа | `kb/teach.py` | модель вчиться сама, 85 с на CPU |
-| самозаповнення | `kb/fill.py` | модель сама пише собі картки, 100 с |
+| підручник | `teacher/textbook.tsv` | вчитель, руками |
+| школа вчителя | `teacher/wiki_school.py` | чистить картки за підручником, шукає правила читання |
+| школа моделі | `kb/school.py` | модель сама вчить слова понять із тверджень і тексту |
+| факти за правилами | `teacher/wiki_fill.py` | вчитель читає текст правилами і пише твердження свідка `text` |
 
 ## Підручник
 
@@ -38,8 +42,11 @@
 **Щоб додати знання:** додайте рядок у тому ж шаблоні і запустіть школу знову.
 
 ```
-python3 -I kb/teach.py data/kb data/tok.json kb/textbook.tsv kb/lessons.tsv
-python3 -I kb/fill.py data/kb data/tok.json
+python3 -I teacher/wiki_school.py data/kb data/tok.json teacher/textbook.tsv
+python3 -I teacher/wiki_fill.py data/kb data/tok.json
+python3 -I teacher/wiki_claims.py data/kb data/tok.json teacher/textbook.tsv data/events/ukwiki/claims.jsonl
+python3 -I kb/pour.py data/kb data/tok.json data/events/ukwiki/claims.jsonl
+python3 -I kb/school.py data/kb data/tok.json exp:lessons
 ```
 
 ## Чого модель вчиться

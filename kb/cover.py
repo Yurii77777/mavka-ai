@@ -6,9 +6,9 @@
 #
 # The way of knowledge (does the graph hold the bond? the question is not looked at):
 #   no article        the store has no article of that title
-#   not in the source the article does not hold a right value: not in its card, not in its text
-#   not read          the article holds a right value, and no witness says it of this concept. The note tells where it
-#                     stands: under which field of the card, or only in the text
+#   not in the source the text of the thing does not hold a right value
+#   not read          the text of the thing holds a right value, and no witness says it of this concept (the raw cards
+#                     are on the desk of the teacher, not in the store: look there for the field that was not taken)
 #   bond weak         a witness says it, and the bond is believed under a half: it is not said
 #   other value       the bond is believed, and another value of the same concept is believed more: only that is said
 # The way of the question (the graph holds the bond; is it reached?):
@@ -47,10 +47,8 @@ class Cover(Exam):
         if ok: return None, "", says, True
         if good: g = good[0]; return ("bond weak", f"{s.said(g[0], g[1])}: believed at {g[2]:.3f}", says, False) if g[2] < 0.5 else ("other value", f"{says} ({top[2]:.3f}) over {s.said(g[0], g[1])} ({g[2]:.3f})", says, False)
         if any(mark.right(s.value(o, v), key) for o, v in s.g.execute("select obj, val from say where src = ? and concept = ? and sign > 0", (a, f))): return "bond weak", "said, and no bond was made of it", says, False
-        fields = [fl for fl, v in s.kb.c.execute("select field, val from box where art = ?", (a,)) if mark.within(v, key)]
         other = sorted({c for c, o, v in s.g.execute("select concept, obj, val from say where src = ? and concept != ? and sign > 0", (a, f)) if mark.right(s.value(o, v), key)})
         tail = f"; said of another concept: {', '.join(other)}" if other else ""
-        if fields: return "not read", "card: " + ", ".join(sorted(set(fields))) + tail, says, False
         if mark.within(s.text(p0, n), key): return "not read", "text" + tail, says, False
         return "not in the source", tail[2:], says, False
     def asked(s, a, f, key, ans, way, name, paths, tried):   # the way of the question -> (station, note)
@@ -81,8 +79,6 @@ def table(rows, name):                               # rows: (file, q, key, thin
             if by[st]: print(f"    {st:18s} {by[st]:4d}   {good[st]:4d}   {sure[st]:4d}")
     lost = collections.Counter((r[5], r[4]) for r in rows if r[5] != "reached")
     print("  the largest losses by concept: " + "; ".join(f"{st} / {f}: {k}" for (st, f), k in lost.most_common(12)))
-    where = collections.Counter(x.split("; said of")[0] for r in rows if r[5] == "not read" for x in ([r[6]] if r[6].startswith("text") else r[6].split("; said of")[0][6:].split(", ")))
-    if where: print("  not read, where the value stands (a card field, or the text): " + "; ".join(f"{w}: {k}" for w, k in where.most_common(15)))
 if __name__ == "__main__":
     d, tokp = sys.argv[1:3]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; out = next((a[4:] for a in sys.argv[3:] if a.startswith("out=")), None)
     if not files: sys.exit("usage: cover.py data/kb data/tok.json FILE [FILE ...] [out=trace.tsv]")

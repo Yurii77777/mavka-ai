@@ -1,0 +1,39 @@
+# The store made again from events only (data/kb2) against the control (data/kb, commit ec6aba8), 2026-12-05
+# teacher/*.py wrote the events from the raw dump; kb/pour.py poured them; the model learned (kb/school.py, kb/exp.py feed).
+# The vectors, near.sqlite and reader.npz were copied: they are learned on the same text (the training of vectors is not repeatable bit for bit).
+same    art: 1267177 | 1267177
+same    concept: 78 | 78
+DIFFER  copies: 22 | 22
+same    cword: 1227 | 1227
+DIFFER  edge: 7776461 | 7776461
+same    feel: 861 | 861
+same    links/cnt.u8: 26025743 | 26025743
+same    links/dst.i32: 104102972 | 104102972
+same    links/off.i64: 10137424 | 10137424
+DIFFER  model: 5 | 5
+same    name: 4865734 | 4865734
+same    origin: 2 | 2
+same    pass.u32: 83656232 | 83656232
+same    qshape: 32 | 32
+same    say exp:lessons: 97 | 97
+same    say exp:lessons2: 81 | 81
+same    say exp:lessons3: 80 | 80
+same    say exp:lessons4: 89 | 89
+same    say marks: 4437639 | 4437639
+DIFFER  say read: 1359241 | 1359240
+same    say school: 3175260 | 3175260
+same    sname: 3581385 | 3581385
+same    source: 6 | 6
+same    tok.u16: 1520219238 | 1520219238
+same    told: 677 | 677
+same    words of the search: 2103296 | 2103296
+same    wshape: 636 | 636
+
+# say read: one line of 1 359 241 differs, and the reliability of one pattern (it spoke 1449 times, not 1448).
+# Cause: teacher/wiki_read.py tells the owner of an article from a set of concepts; the order of a set is random in every run,
+# and the sum of fractions ties for «Ойбурзьке озеро» (місце = водойма). edge, copies, model follow from that line.
+
+# Exams on data/kb2 (the control numbers are the same):
+all: right 334/461; said as a fact 273, wrong of them 21; weak keys 2
+kb/questions18.tsv: right 75/112; said as a fact 57, wrong of them 8; weak keys 0
+all: right 342/454; said as a fact 281, wrong of them 14; weak keys 4

@@ -3,6 +3,8 @@
 # A rare word weighs more than a common one (a / (a + its share of the text)). The common direction of all passages is removed.
 # A passage is kept as 100 small whole numbers: 10 million passages = 1 GB.
 # The index: passages are grouped into 4096 cells around their centres; a question reads only the 48 nearest cells.
+# New passages (kb/pour.py) get their place among the old ones by the same sum and go into the cell nearest to them;
+# passages that were taken back leave their cells (move). The centres stay until the index is made again.
 #   python3 -I kb/vec.py data/kb build      passage vectors pv.i8 from the word vectors
 #   python3 -I kb/vec.py data/kb index      the cells: cell.f32, cstart.i64, crow.i32, pvc.i8
 #   python3 -I kb/vec.py data/kb near слово ...   the nearest words, to look at what was learned
@@ -10,7 +12,7 @@ import sys, os, time, ctypes, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import WORD
-A = 1e-3; LAM = 0.7; NC = 4096
+A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
 class Vec:
     def __init__(s, d):
@@ -65,9 +67,9 @@ class Vec:
 def build(d):
     t0 = time.time(); v = Vec(d); D = v.D; ids = np.memmap(d + "/words.i32", dtype=np.int32, mode="r"); off = np.fromfile(d + "/woff.u64", dtype=np.uint64).astype(np.int64); n = len(off) - 1
     table = np.vstack([unit(np.asarray(v.wv)) * v.wt[:, None], np.zeros((1, D), dtype=np.float32)])      # the last row is the rare word: nothing
-    c = sqlite3.connect(d + "/kb.sqlite"); arts = c.execute("select id, title from art").fetchall(); tv = np.zeros((max(a for a, _ in arts) + 1, D), dtype=np.float32)
-    for a, t in arts: tv[a] = v.text(t.split(" (")[0])
-    tv = unit(tv); art = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)[:, 1].astype(np.int64)
+    c = sqlite3.connect(d + "/kb.sqlite"); arts = c.execute("select id, label from art").fetchall(); tv = np.zeros((max(a for a, _ in arts) + 2, D), dtype=np.float32)
+    for a, t in arts: tv[a] = v.text(t)
+    tv = unit(tv); art = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)[:, 1].astype(np.int64); art[art == DEAD] = len(tv) - 1     # a passage that was taken back has no title
     print(f"  titles of {len(arts)} articles as vectors  [{time.time()-t0:.0f}s]", flush=True)
     tmp = np.memmap(d + "/pv.f32", dtype=np.float32, mode="w+", shape=(n, D)); B = 40000
     for p in range(0, n, B):
@@ -94,11 +96,33 @@ def index(d):
         s = np.zeros_like(cen); np.add.at(s, own, sm); k = np.bincount(own, minlength=NC); cen = np.where(k[:, None] > 0, s / np.maximum(k, 1)[:, None], cen)
     cen = unit(cen).astype(np.float32); own = np.zeros(n, dtype=np.int32)
     for p in range(0, n, 200000): own[p:p + 200000] = np.argmax(np.asarray(v.pv[p:p + 200000]).astype(np.float32) @ cen.T, axis=1)
-    order = np.argsort(own, kind="stable").astype(np.int32); start = np.zeros(NC + 1, dtype=np.int64); start[1:] = np.cumsum(np.bincount(own, minlength=NC))
-    out = np.memmap(d + "/pvc.i8", dtype=np.int8, mode="w+", shape=(n, v.D))
-    for p in range(0, n, 500000): out[p:p + 500000] = v.pv[order[p:p + 500000]]
+    live = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)[:n, 1] != DEAD          # a passage that was taken back stands in no cell
+    order = np.argsort(own, kind="stable").astype(np.int32); order = order[live[order]]; start = np.zeros(NC + 1, dtype=np.int64); start[1:] = np.cumsum(np.bincount(own[live], minlength=NC))
+    out = np.memmap(d + "/pvc.i8", dtype=np.int8, mode="w+", shape=(len(order), v.D))
+    for p in range(0, len(order), 500000): out[p:p + 500000] = v.pv[order[p:p + 500000]]
     out.flush(); cen.tofile(d + "/cell.f32"); start.tofile(d + "/cstart.i64"); order.tofile(d + "/crow.i32"); sz = np.diff(start)
     print(f"index: {NC} cells, a cell holds {sz.mean():.0f} passages (the largest {sz.max()}), {time.time()-t0:.0f} s")
+
+def move(d, fresh, dead):                               # fresh: [(passage, thing, its words)], in the order of the passages; dead: the passages taken back
+    v = Vec(d); D = v.D; sc = float(v.meta["scale"]); c = sqlite3.connect(d + "/kb.sqlite"); tv = {}; rows = np.zeros((len(fresh), D), dtype=np.int8)
+    for i, (p, a, body) in enumerate(fresh):            # the place of a new passage, as build makes it: its words and the name of its thing
+        if a not in tv: tv[a] = unit(v.text(c.execute("select label from art where id = ?", (a,)).fetchone()[0]))
+        rows[i] = np.clip(np.round(v.place(unit(v.text(body)) + LAM * tv[a]) * sc), -127, 127)
+    cen = v.cell; start = v.cstart.copy(); crow = np.array(v.crow); pvc = np.array(v.pvc); del v
+    if len(dead):
+        keep = ~np.isin(crow, np.asarray(dead, dtype=np.int32)); own = np.repeat(np.arange(len(cen)), np.diff(start))[keep]
+        crow = crow[keep]; pvc = pvc[keep]; start[1:] = np.cumsum(np.bincount(own, minlength=len(cen)))
+    if len(fresh):
+        own = np.argmax(rows.astype(np.float32) @ cen.T, axis=1); o = np.argsort(own, kind="stable"); at = start[own[o] + 1]      # a new row stands at the end of its cell
+        crow = np.insert(crow, at, np.array([fresh[i][0] for i in o], dtype=np.int32)); pvc = np.insert(pvc, at, rows[o], axis=0); start[1:] += np.cumsum(np.bincount(own, minlength=len(cen)))
+    for name, x in (("crow.i32", crow), ("pvc.i8", pvc), ("cstart.i64", start)): x.tofile(d + "/" + name + ".new")
+    for name in ("crow.i32", "pvc.i8", "cstart.i64"): os.replace(d + "/" + name + ".new", d + "/" + name)
+    if os.path.exists(d + "/pv.i8"):                    # the same vectors in the order of the passages: the index is made of them
+        n = os.path.getsize(d + "/pv.i8") // D
+        if len(fresh):
+            if fresh[0][0] != n: sys.exit(f"pv.i8 holds {n} passages and the first new one is {fresh[0][0]}: build the vectors again")
+            with open(d + "/pv.i8", "ab") as f: rows.tofile(f)
+        if len(dead): pv = np.memmap(d + "/pv.i8", dtype=np.int8, mode="r+").reshape(-1, D); pv[[p for p in dead if p < len(pv)]] = 0; pv.flush()
 
 if __name__ == "__main__":
     d, cmd = sys.argv[1:3]

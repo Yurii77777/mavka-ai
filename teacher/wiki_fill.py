@@ -1,15 +1,17 @@
-# fill.py - the store fills its own cards. The school (kb/teach.py) left rules to read a fact from the text, each with
+# wiki_fill.py - a tool of the teacher: facts read from the text by rules. The school of the teacher (teacher/wiki_school.py) left rules to read a fact from the text, each with
 # its measured rate of right answers, and taught the store to tell the owner of an article by its first sentence.
 # Here every article is read: first its owner (a person, a work, a place ...), then only the rules of the concepts that
 # such an owner has - a village is not asked for a date of birth. Where the card of an article does not give a concept,
-# the text may. The result is the table fact(art, concept, val, prec) - cards written by the store itself.
-# usage: python3 -I kb/fill.py data/kb data/tok.json
+# the text may. The result is the table fact(art, concept, val, prec) on the desk of the teacher; teacher/wiki_claims.py
+# writes it as claims of the witness "text", each as reliable as its rule.
+# usage: python3 -I teacher/wiki_fill.py data/kb data/tok.json
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wiki
 from common import stem, WORD
 from kb import KB
-from teach import grab, guess, ownerof
-d, tokp = sys.argv[1:3]; kb = KB(d, tokp); c = kb.c; t0 = time.time(); SURE = 0.8
+from wiki_school import grab, guess, ownerof
+d, tokp = sys.argv[1:3]; kb = KB(d, tokp); c = wiki.desk(d); t0 = time.time(); SURE = 0.8
 OW = {}
 for c_, o in c.execute("select concept, owner from owner"): OW.setdefault(c_, []).append(o)
 R = {}

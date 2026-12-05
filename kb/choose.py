@@ -45,7 +45,7 @@ RLO, RHI = np.array([0.0, 0.0, math.log(3)]), np.array([1.0, 1.0, math.log(11)])
 def said(p): return ("#", p["bond"][0]) if p.get("bond") and p["bond"][0] is not None else ("=", p["key"])
 def graph_side(kb, q):                               # the answer of the graph, whatever its path scored -> (answer, signs) or None
     r = kb.answer(q, floor=-1.0)
-    if not r or not str(r.get("card", "")).startswith("box:"): return None
+    if not r or not r.get("bond"): return None
     top = kb._best; other = max((p["v"] for p in kb._paths if said(p) != said(top)), default=0.0)
     return r, [top["v"], top["v"] - other, r["conf"]]
 def reader_side(kb, q):                              # the answer of the reader -> (answer, signs) or None

@@ -11,7 +11,7 @@ from common import stems, stem, WORD
 import mark
 RANK = {"sure": 2, "doubt": 1, "none": 0}
 PERSON = set(stems("людина письменник письменниця поет поетеса автор авторка режисер вчений композитор художник винахідник президент"))
-UP = ("область", "район", "регіон", "країна", "розташування", "штат", "провінція", "земля", "адміністративна одиниця")       # fields that lead from a place to the larger place
+UP = ("область", "район", "регіон", "країна")       # the concepts that lead from a place to the larger place
 CONTEST = (("старш", "Коли народився {}?", min, "рік народження"), ("молодш", "Коли народився {}?", max, "рік народження"),
            ("народи\\w+ раніше", "Коли народився {}?", min, "рік народження"), ("народи\\w+ пізніше", "Коли народився {}?", max, "рік народження"),
            ("помер\\w* раніше", "Коли помер {}?", min, "рік смерті"), ("помер\\w* пізніше", "Коли помер {}?", max, "рік смерті"),
@@ -24,29 +24,23 @@ class Think:
     def ask(s, q, steps):                               # one step: a question to the reader; None when the reader does not know
         r = s.kb.answer(q)
         if not r or r["level"] == "none": steps.append((q, None, "none")); return None
-        k = r["key"] if r["kind"] in ("year", "num") or str(r.get("card", "")).startswith("box:") or r.get("card") else s.kb.lemma(r["forms"])
+        k = r["key"] if r["kind"] in ("year", "num") or r.get("bond") else s.kb.lemma(r["forms"])
         steps.append((q, k, r["level"])); return k, r
     def full(s, k, r):                                  # "Шевченка" in "... Тараса Шевченка ..." -> "Тараса Шевченка": a surname alone has namesakes
-        if " " in k or r.get("card"): return k
+        if " " in k or r.get("bond"): return k
         m = re.search(r"([А-ЯІЇЄҐ][а-яіїєґ']+)\s+" + re.escape(r["key"]), r["answer"]); return f"{m.group(1)} {r['key']}" if m else k
     def article(s, name):
         fa = s.kb.focus([stem(w) for w in WORD.findall(name)]); return fa[0] if fa else None
-    def up(s, name, want, steps):                       # walk from a place to the larger place until a card names the wanted sort ("країна")
-        w = stem(want)[:5]; seen = set(); line = [name]
+    def up(s, name, want, steps):                       # walk from a place to the larger place until a bond names the wanted sort ("країна")
+        w = stem(want)[:5]; seen = set(); a = s.article(name); g = s.kb.graph(); said = lambda b, key: s.kb.label(b) if b is not None else key
         for _ in range(4):
-            a = s.article(line[-1])
-            if a is None or a in seen: return None
-            seen.add(a); rows = s.kb.c.execute("select field, val from box where art = ?", (a,)).fetchall(); nxt = None
-            for f, v in rows:
-                if any(x[:5] == w for x in stems(f)) and not re.search(r"код|прапор|герб|гімн|лідер", f):
-                    v = re.split(r"[,(;/]", v)[0].strip(); steps.append((f"{line[-1]}: {f}", v, "sure")); return v
-            for u in UP:
-                for f, v in rows:
-                    if f == u and v:
-                        v = re.split(r"[,(;/]", v)[0].strip(); nxt = v + (" " + u if u in ("область", "район") and u not in v else ""); break
-                if nxt: break
-            if not nxt: return None
-            steps.append((f"{line[-1]}: {u}", nxt, "sure")); line.append(nxt)
+            if a is None or a in seen or g is None: return None
+            seen.add(a); here = s.kb.label(a); rows = {f: (b, key) for f, b, key in g.execute("select concept, dst, key from edge where src = ? and concept != 'це' and p >= 0.5 order by p", (a,))}     # the most believed value of a concept
+            for f, (b, key) in rows.items():
+                if any(x[:5] == w for x in stems(f)): steps.append((f"{here}: {f}", said(b, key), "sure")); return said(b, key)
+            u = next((u for u in UP if u in rows and rows[u][0] is not None), None)        # the larger place is a thing the bond leads to
+            if u is None: return None
+            steps.append((f"{here}: {u}", s.kb.label(rows[u][0]), "sure")); a = rows[u][0]
         return None
     def think(s, q):
         t = q.strip().rstrip("?").strip(); steps = []

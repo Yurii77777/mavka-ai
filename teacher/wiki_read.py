@@ -1,10 +1,10 @@
-# read.py - the school of reading. The cards give a bond for some articles; the text says the same bond in words for far more.
-# The first school (kb/teach.py) left one kind of rule: "the nearest year after the word народився". It holds for 28 concepts
+# wiki_read.py - a tool of the teacher: the school of reading. The cards give a bond for some articles; the text says the same bond in words for far more.
+# The first school (teacher/wiki_school.py) left one kind of rule: "the nearest year after the word народився". It holds for 28 concepts
 # of 78: for the others the nearest name within eight words is too often a wrong one. Yet the first sentence of an article says
 # most of it at arm's length: "фільм 2000 року режисера Рідлі Скотта", "(1799, Москва — 1837, Санкт-Петербург)".
 #
 # Here the store learns patterns of a sentence. A pattern is a cue and where the value stands by it:
-#   cue    - a word the text uses about the concept (the words of the school, table cword), or a mark of the sentence: ( —
+#   cue    - a word the text uses about the concept (the words the model learned, kb/school.py, table cword), or a mark of the sentence: ( —
 #   side   - the value stands after the cue or before it
 #   reach  - how far: next to the cue, within 2, 4 or 8 words
 #   first  - only in the first sentence of the article (its definition), or in any sentence
@@ -19,27 +19,31 @@
 # PREC on both parts. Then it is checked where it is used: as the voice of the text for a value, among the other patterns
 # that took the same value. That belief goes with every value it reads.
 #
-# Then every article is read (read): its owner first (a person, a work, a place - as kb/fill.py tells it), then the patterns
-# of the concepts such an owner has. Every value a pattern takes becomes a testimony of the witness "text" in the stage
-# "read" of the living graph (kb/graph.py), as reliable as the pattern. The school decides nothing: when the patterns take
-# two values, both are said, and the graph weighs them with what the cards and the other witnesses say (kb/belief.py).
+# Then every article is read (read): its owner first (a person, a work, a place - as teacher/wiki_fill.py tells it), then
+# the patterns of the concepts such an owner has. Every value a pattern takes is written as a claim of the witness "text"
+# in the stage "read" (an event of kb/typed.py), as reliable as the pattern. The school decides nothing: when the patterns
+# take two values, both are said, and the graph weighs them with what the cards and the other witnesses say (kb/belief.py).
 # A reading that agrees with a card makes the bond stronger; one that disagrees makes it weaker.
 #
 # The check of the whole reading (learn prints it): on articles that taught nothing, the concepts of the card are read as
 # if the card did not give them. The value believed most is compared with the card: of the readings believed at 0.9, nine
 # of ten must be right. This is how the mathematics is checked against the facts.
 #
-# The stage can be left out, let back or taken back:  python3 -I kb/graph.py data/kb data/tok.json off read | on read | retract read
+# The tables (pattern, valkind, readcheck, readfact) stand on the desk of the teacher (teacher/wiki.py, desk).
+# The stage can be left out or let back (kb/graph.py off read | on read), or taken back (teacher/withdraw.py).
 #
-# usage: python3 -I kb/read.py data/kb data/tok.json learn [articles per concept, default 3000]   the patterns -> table pattern
-#        python3 -I kb/read.py data/kb data/tok.json read            every article -> table readfact and the stage "read"
-#        python3 -I kb/read.py data/kb data/tok.json patterns        the patterns that were kept, by concept
-#        python3 -I kb/read.py data/kb data/tok.json why "Гладіатор (фільм)"   what was read about a thing, and by which pattern
+# usage: python3 -I teacher/wiki_read.py data/kb data/tok.json learn [articles per concept, default 3000]   the patterns -> table pattern
+#        python3 -I teacher/wiki_read.py data/kb data/tok.json read data/events/ukwiki/read.jsonl          every article -> table readfact and the claims of the stage "read"
+#        python3 -I teacher/wiki_read.py data/kb data/tok.json patterns        the patterns that were kept, by concept
+#        python3 -I teacher/wiki_read.py data/kb data/tok.json why "Гладіатор (фільм)"   what was read about a thing, and by which pattern
 import sys, os, re, time, random, sqlite3, collections, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wiki
 import numpy as np
 from common import stem
-from teach import kstems, same, guess, ownerof
+from school import kstems
+from wiki_school import same, guess, ownerof
+from typed import event
 import belief as B
 TOKEN = re.compile(r"\d+(?:[.,]\d+)?|\w+|[()—–]")
 MARKS = ("(", "—")                                   # the marks of a sentence that may be a cue
@@ -141,7 +145,7 @@ class School:
     def __init__(s, d, tokp):
         from kb import KB
         import graph as G
-        s.G = G; s.d = d; s.kb = KB(d, tokp); s.c = c = s.kb.c; s.nm = G.Names(d)
+        s.G = G; s.d = d; s.kb = KB(d, tokp); s.c = c = wiki.desk(d); s.nm = G.Names(d)
         s.off = np.fromfile(d + "/links/off.i64", np.int64); s.dst = np.memmap(d + "/links/dst.i32", dtype=np.int32, mode="r")
         s.SH = dict(c.execute("select name, shape from concept")); s.OW = {}; s.kw = {}
         for c_, o in c.execute("select concept, owner from owner"): s.OW.setdefault(c_, []).append(o)
@@ -152,7 +156,7 @@ class School:
         for m in MARKS: s.trig[m] = list(s.SH)       # a mark may speak for any concept; the tries decide
         # the concepts that the first sentence of an article gives by a typed template, with the year: there the text reads
         # in another setting (the date is not in the words), and the template is a witness that owes nothing to the reading
-        s.typed = {k: y for k, y in ((k, G.year(v)) for k, v in G.templates(c).items()) if y and s.SH.get(k[1]) == "year"}
+        s.typed = {k: y for k, y in ((k, wiki.year(v)) for k, v in wiki.templates(c).items()) if y and s.SH.get(k[1]) == "year"}
         s.have = {}
         for a, f in c.execute("select art, concept from know"): s.have.setdefault(a, set()).add(f)
     def linked(s, a): return set(int(x) for x in s.dst[int(s.off[a]):int(s.off[a + 1])])
@@ -377,12 +381,12 @@ class School:
         for f in sorted(byc, key=lambda f: -sum(p[8] for p in byc[f])):
             print(f"  {f} ({s.SH[f]}" + (", a thing of the kind: " + ", ".join(sorted(kinds[f])) if f in kinds else "") + f"): {len(byc[f])} patterns")
             for p in sorted(byc[f], key=lambda p: -p[8])[:4]: print("      " + s.told(p))
-    def read(s):
-        t0 = time.time(); c = s.c; P, kinds = s.pats(); want = set(P); G = s.G
+    def read(s, out):
+        t0 = time.time(); c = s.c; P, kinds = s.pats(); want = set(P); G = s.G; sid = dict(c.execute("select id, sid from art")); fo = open(out, "w", encoding="utf-8")
         if not P: sys.exit("no patterns: run learn first")
-        bycon = {p[0] for p in P}; g = G.opened(s.d)
+        bycon = {p[0] for p in P}; g = sqlite3.connect("file:" + os.path.abspath(s.d) + "/graph.sqlite?mode=ro", uri=True)         # what the other witnesses say is read, never written
         c.executescript("drop table if exists readfact; create table readfact(art integer, concept text, val text, prec real, cue text, side integer, reach integer, first integer, br integer, link integer);")
-        rows = []; say = []; nart = 0; stat = collections.Counter(); arts = [a for (a,) in c.execute("select id from art")]
+        rows = []; nsay = 0; nart = 0; stat = collections.Counter(); arts = [a for (a,) in c.execute("select id from art")]
         for n, a in enumerate(arts):
             who = s.owner(a)
             if n % 100000 == 0 and n: print(f"  {n} articles read, {sum(stat.values())} testimonies  [{time.time()-t0:.0f}s]", flush=True)
@@ -395,17 +399,16 @@ class School:
             for f, o, k in g.execute("select concept, obj, key from say where src = ? and stage != 'read'", (a,)): known[f].append((o, k))
             for c_, vs in got.items():
                 sh = s.SH[c_]
-                for prec, val, b, p in vs:
+                for i, (prec, val, b, p) in enumerate(vs):
                     o = G.obj(b, val)
                     if b is None: o = next((o2 for o2, k in known[c_] if alike(val, k, sh)), o)        # the same value in another writing is the same value, not a rival
-                    rows.append((a, c_, val, prec) + p[1:7]); stat[c_] += 1
-                    say.append((a, c_, o, val, val, "text", "read", 1, prec, "read"))
+                    rows.append((a, c_, val, prec) + p[1:7]); stat[c_] += 1; nsay += 1; t = G.thing(o)
+                    fo.write(event(f"{sid[a]}/read/{c_}/{i}", wiki.SOURCE, {"type": "claim", "thing": sid[a], "concept": c_, "value": {"thing": sid[t]} if t is not None else {"text": o}, "key": val, "witness": "text", "way": "read", "p": prec, "stage": "read"}, by="teacher/wiki_read.py", ver="1"))
             if len(rows) > 200000: c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); rows = []
         c.executemany("insert into readfact values (?,?,?,?,?,?,?,?,?,?)", rows); c.execute("create index readfact_art on readfact(art)"); c.commit()
         print(f"read in {time.time()-t0:.0f}s: {sum(stat.values())} testimonies about {nart} articles of {len(arts)}", flush=True)
         for f, k in stat.most_common(): print(f"  {f}: {k}")
-        touched = G.restage(g, "read", say); G.depend(g, quiet=False); G.bonds(g)          # a new reading: who copies whom is measured anew, and every bond with it
-        print(f"the stage read: {len(say)} lines in the log, the bonds of {len(touched)} things computed anew  [{time.time()-t0:.0f}s]")
+        fo.close(); print(f"{out}: {nsay} claims of the stage read  [{time.time()-t0:.0f}s]")
     def why(s, title):
         for a, t in s.c.execute("select id, title from art where title = ?", (title,)).fetchall():
             print(f"{t}: the owner is «{s.owner(a) or 'not known'}»")
@@ -413,6 +416,6 @@ class School:
 if __name__ == "__main__":
     d, tokp, cmd = sys.argv[1:4]; sc = School(d, tokp)
     if cmd == "learn": sc.learn(int(sys.argv[4]) if len(sys.argv) > 4 else 3000)
-    elif cmd == "read": sc.read()
+    elif cmd == "read": sc.read(sys.argv[4])
     elif cmd == "patterns": sc.patterns()
     elif cmd == "why": sc.why(sys.argv[4])

@@ -1,6 +1,9 @@
 # Школа читання: зв'язки з речень тексту
 
-Модуль `kb/read.py`. Етап графа `read` вимикається (`graph.py … off read`) і відкликається цілком.
+> **2026-12-05.** Знання тепер входять одним шляхом: події шаблона через `kb/pour.py` ([typed.md](typed.md)). Розбір джерел переїхав у `teacher/`.
+> Числа нижче — з попередньої збірки; команди оновлено.
+
+Інструмент учителя `teacher/wiki_read.py`: пише твердження етапу `read` подіями. Етап вимикається (`graph.py … off read`) і відкликається (`teacher/withdraw.py`).
 
 > **Гілка `bayes` змінила, як прочитане живе в графі.** Школа більше нічого не вирішує: кожне прочитане значення йде в
 > граф зі своєю надійністю, і граф зважує його разом із карткою та іншими свідками. Опис: [belief.md](belief.md).
@@ -12,7 +15,7 @@
 Коли зв'язок є, модель права в 9 випадках з 10. Коли його нема, читач шукає відповідь у тексті й вгадує через раз.
 Розбір 120 помилок на зошитах показав: у 67 відповідь стоїть у перших чотирьох абзацах статті, здебільшого в першому реченні.
 
-Перша школа (`kb/teach.py`) мала один вид правила: «найближче ім'я чи число з одного боку від слова, у межах восьми слів».
+Перша школа (`teacher/wiki_school.py`) мала один вид правила: «найближче ім'я чи число з одного боку від слова, у межах восьми слів».
 Таких правил 130, для 28 понять із 78. Для режисера, автора, місця народження і смерті не було жодного.
 
 ## Як це працює
@@ -57,14 +60,14 @@
 
 | Що треба | Команда |
 |---|---|
-| Вивчити шаблони (75 с) | `python3 -I kb/read.py data/kb data/tok.json learn` |
-| Прочитати всі статті в граф (2,5 хв) | `python3 -I kb/read.py data/kb data/tok.json read` |
-| Подивитись шаблони | `python3 -I kb/read.py data/kb data/tok.json patterns` |
-| Що прочитано про річ | `python3 -I kb/read.py data/kb data/tok.json why "Маятник Фуко"` |
+| Вивчити шаблони (75 с) | `python3 -I teacher/wiki_read.py data/kb data/tok.json learn` |
+| Прочитати всі статті в граф (2,5 хв) | `python3 -I teacher/wiki_read.py data/kb data/tok.json read data/events/ukwiki/read.jsonl`, далі `kb/pour.py` |
+| Подивитись шаблони | `python3 -I teacher/wiki_read.py data/kb data/tok.json patterns` |
+| Що прочитано про річ | `python3 -I teacher/wiki_read.py data/kb data/tok.json why "Маятник Фуко"` |
 | Вимкнути прочитані зв'язки | `python3 -I kb/graph.py data/kb data/tok.json off read` (назад: `on read`) |
-| Відкликати етап | `python3 -I kb/graph.py data/kb data/tok.json retract read` |
+| Відкликати етап | `teacher/withdraw.py data/kb ЕТАП файл.jsonl`, далі `kb/pour.py` |
 
-Числа для налаштування зібрані на початку `kb/read.py`: `REACH`, `PREC`, `NPAR`, `KIND`.
+Числа для налаштування зібрані на початку `teacher/wiki_read.py`: `REACH`, `PREC`, `NPAR`, `KIND`.
 
 ## Що вийшло
 

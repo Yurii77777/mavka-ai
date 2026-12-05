@@ -19,18 +19,20 @@
 #   - a concept holds one value: the values compete, the stronger wins and the belief falls by itself;
 #   - a certain witness (p = 1, the teacher) is an observation: what it says holds, what it denies does not.
 #
-# The witnesses. A witness is a name and a way of saying: card, lead:{{дн}}, lead:(1), text:rule, text:read.
-#   card                 - a card of the encyclopedia says it (kb/teach.py). It is read exactly; how often the cards are
-#                          right is measured by how often a card and the typed template of the first sentence give the
-#                          same year: they agree only when both origins are right (accuracy).
-#   lead:TEMPLATE        - the first sentence says it in a typed template: "{{ДН|27|8|1856}}" (kb/leads.py), or as the
-#                          first date in the brackets, "(1)"; a date in the brackets next to a typed template of the
-#                          same concept is a way of its own, "(1) by a template". Every way is measured apart, against
-#                          the cards. A way that is right less than half the time speaks against what it says.
-#   text:rule, text:read - a rule of the first school or a pattern of the school of reading read it from the text
-#                          (kb/fill.py, kb/read.py). Every line carries the reliability of its own rule or pattern.
-#   title                - the title says it in brackets: "Чорна рада (фільм)"; only for the marks below.
-#   teacher              - certain: the teacher's typed word (kb/teacher.tsv).
+# The witnesses. A witness is a name and a way of saying. The model knows none of them beforehand, but two: every other
+# one is declared by an event of the teacher (kb/typed.py, the record "witness"), with the origin it is made of and the
+# way it is believed:
+#   reference            - the witness the others are measured against (for the encyclopedia: its cards). It is measured
+#                          itself by the witnesses that read another origin exactly (their "exact" ways): two exact
+#                          readings of two origins agree only when both origins are right (accuracy).
+#   measured by its ways - every way of saying is measured apart, by how often it gives the value of the reference.
+#                          A way that is right less than half the time speaks against what it says.
+#   measured by lines    - every claim carries the reliability of the rule or the pattern that read it.
+#   a witness of marks   - it says only the marks below, which are not judged.
+#   declared             - the teacher of the source says how reliable it is (1 = certain).
+#   measured as a whole  - where the witness and the reference speak of one concept of one thing, do they say the same?
+# The two the model has by itself:
+#   teacher              - certain: the teacher's own word.
 #   experience           - the teacher's verdict on an answer of the model (kb/exp.py). "Right" is certain: the bond gave the
 #                          teacher's own answer. "Wrong" is evidence against the bond, as strong as it was measured: a true
 #                          bond too gives an answer judged wrong, when the question asked another thing (see verdicts()).
@@ -50,38 +52,26 @@
 # is true. Many readers of one text make sure of what the text says, not that the text is right. The precision and
 # the recall of every extractor are kept concept by concept (table extractor, the command extractors).
 #
-# A new source of knowledge (another encyclopedia, a database, a file of your own) is poured the same way:
-#   graph.py ... source NAME ORIGIN      name it; ORIGIN is NAME for a source of its own, or the origin it is made from
-#   graph.py ... pour NAME FILE          a typed file: thing, concept, value, + or -   -> the stage NAME:FILE
-#   The source is then weighed by itself: how often it agrees with the cards where both speak, and how much it copies
-#   from every witness it meets. Until it was checked at least once it weighs nothing (reliability 0.5).
-#   "source NAME ORIGIN P" declares the reliability instead (1 = certain).
+# Knowledge enters the log in one way: as events of the template (kb/typed.py) poured by kb/pour.py. A new source of
+# knowledge (another encyclopedia, a book, a file of your own) declares its witness and says its claims; it is then
+# weighed by itself (settle): how often it agrees with the reference where both speak, and how much it copies from
+# every witness it meets. Until it was checked at least once it weighs nothing (reliability 0.5).
 #
 # The layer of context is made of the same log. A thing that shares its name with another thing gets the marks
 # "thing --це--> word": the words by which its own definition and title tell it from its namesakes ("роман", "фільм").
 # Marks are not judged: a mark is as strong as the number of its witnesses (kb/kb.py, byname).
 #
-# The stages (each can be built again, switched off and on, or taken back; the bonds it touched are computed anew):
-#   school        - the cards, the typed first sentences and the rules of the first school
-#   marks         - the marks of the things that have a namesake
-#   read          - what the school of reading read from the sentences of the articles (kb/read.py)
-#   teacher:FILE  - what the teacher said in FILE; the file is the truth of its stage: edit the file and teach it again
-#   NAME:FILE     - what the source NAME said in FILE
-#   exp:NAME      - what the model was told about its own answers (kb/exp.py)
+# The stages. Every claim names its stage; a stage can be left out of the bonds and let back as a whole (off, on).
+# To take a stage back for good, the events of it are withdrawn (teacher/withdraw.py writes the file, kb/pour.py pours it).
 #
-# usage: python3 -I kb/graph.py data/kb data/tok.json build                 the stages school and marks, from the store
-#        python3 -I kb/graph.py data/kb data/tok.json teach kb/teacher.tsv    the teacher's stage from a typed file
-#        python3 -I kb/graph.py data/kb data/tok.json source NAME ORIGIN [P]  name a new source
-#        python3 -I kb/graph.py data/kb data/tok.json pour NAME FILE          pour a typed file of the source NAME
-#        python3 -I kb/graph.py data/kb data/tok.json weigh NAME              measure the source against the cards again
+# usage: python3 -I kb/graph.py data/kb data/tok.json settle                measure every witness and judge every bond anew
 #        python3 -I kb/graph.py data/kb data/tok.json sources                 the witnesses and their reliability
 #        python3 -I kb/graph.py data/kb data/tok.json depend                  measure who copies whom, compute every bond anew
 #        python3 -I kb/graph.py data/kb data/tok.json copies                  who copies whom, as it was measured
-#        python3 -I kb/graph.py data/kb data/tok.json check                   are the beliefs honest? three ways of adding the witnesses against the cards
-#        python3 -I kb/graph.py data/kb data/tok.json origins                 measure how often an origin (the cards, the texts) is right in what it says
+#        python3 -I kb/graph.py data/kb data/tok.json check                   are the beliefs honest? three ways of adding the witnesses against the reference
+#        python3 -I kb/graph.py data/kb data/tok.json origins                 measure how often an origin is right in what it says
 #        python3 -I kb/graph.py data/kb data/tok.json extractors [measure | CONCEPT]   the precision and the recall of every extractor, concept by concept
 #        python3 -I kb/graph.py data/kb data/tok.json off STAGE | on STAGE    leave a stage out of the bonds, or let it back
-#        python3 -I kb/graph.py data/kb data/tok.json retract STAGE           take a stage back for good
 #        python3 -I kb/graph.py data/kb data/tok.json stages                  the stages and what they hold
 #        python3 -I kb/graph.py data/kb data/tok.json bonds                   compute every bond anew
 #        python3 -I kb/graph.py data/kb data/tok.json show "Чорна рада"       the bonds of the things that carry the name
@@ -92,47 +82,38 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB
 from common import stems
 import belief as B
-IS = "це"; RIVAL = 0.05; SEEN = 5
-WHO = ("card", "text", "lead", "title", "teacher", "experience")     # the order in which the witnesses of a bond are named
+IS = "це"
 FACT = 0.95                                          # a bond believed at least so much is said as a fact; below it is a doubt
 ROUNDS = 20; STILL = 0.005                           # the copies are measured in rounds, until no share moves by more than STILL
-# The witnesses that are certain by their nature. Everything else is measured: see build() and weigh().
-DECLARED = (("teacher", "teacher", B.CERTAIN, "declared: the teacher's typed word is an observation, not evidence"),
-            ("experience", "experience", B.CERTAIN, "declared: the answer by the bond was the teacher's own answer; a verdict against is measured, see verdicts()"),
-            ("title", "title", None, "only for the marks, which are not judged"))
+# The witnesses the model has by itself, certain by their nature. Every other one is declared by an event and measured: see settle().
+DECLARED = (("teacher", "teacher", B.CERTAIN, "declared: the teacher's typed word is an observation, not evidence", "declared"),
+            ("experience", "experience", B.CERTAIN, "declared: the answer by the bond was the teacher's own answer; a verdict against is measured, see verdicts()", "declared"))
 def opened(d):
     g = sqlite3.connect(d + "/graph.sqlite")
-    g.executescript("""create table if not exists say(src integer, concept text, obj text, key text, val text, who text, stage text, sign integer, p real, way text);
-        create index if not exists say_stage on say(stage); create index if not exists say_src on say(src);
+    g.executescript("""create table if not exists say(src integer, concept text, obj text, key text, val text, who text, stage text, sign integer, p real, way text, eid integer);
+        create index if not exists say_stage on say(stage); create index if not exists say_src on say(src); create index if not exists say_eid on say(eid);
         create table if not exists edge(src integer, concept text, dst integer, key text, val text, n integer, who text, fact integer, p real);
         create index if not exists edge_src on edge(src);
-        create table if not exists source(who text primary key, origin text, p real, right integer, total integer, how text, q real);
+        create table if not exists source(who text primary key, origin text, p real, right integer, total integer, how text, q real, mode text);
+        create table if not exists exact(who text, way text, primary key (who, way));
+        create table if not exists feel(kind text, a text, b text, sign integer, q text, stage text, eid integer); create index if not exists feel_stage on feel(stage); create index if not exists feel_eid on feel(eid);
+        create table if not exists told(q text, right text, stage text, eid integer, verdict text); create table if not exists fed(stage text primary key);
         create table if not exists copies(a text, b text, seen integer, dep real, ab real, ba real, primary key (a, b));
         create table if not exists model(name text primary key, value real);
         create table if not exists origin(name text primary key, a real, checked text, how text);
         create table if not exists extractor(who text, concept text, said integer, right integer, found integer, primary key (who, concept));
         create table if not exists stageoff(name text primary key);
         create table if not exists many(concept text primary key);""")
-    for t in ("say", "edge"):                        # a graph of before the mathematics: the same log, one column more
-        if "p" not in [r[1] for r in g.execute(f"pragma table_info({t})")]: g.execute(f"alter table {t} add column p real")
-    if "q" not in [r[1] for r in g.execute("pragma table_info(source)")]: g.execute("alter table source add column q real")
-    if "way" not in [r[1] for r in g.execute("pragma table_info(say)")]:          # a log of before the ways: the text spoke in two ways, by the stage; the first sentences get theirs when the school is built again
-        g.execute("alter table say add column way text"); g.execute("update say set way = case stage when 'read' then 'read' else 'rule' end where who = 'text' and stage in ('read', 'school')")
-    g.executemany("insert or ignore into source(who, origin, p, how) values (?, ?, ?, ?)", DECLARED); g.commit()
+    g.executemany("insert or ignore into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", DECLARED); g.commit()
     return g
-def templates(c):                                    # what the typed templates of the first sentences give -> {(article, concept): the template's value}
-    of = {}; book = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textbook.tsv")
-    for l in open(book, encoding="utf-8"):
-        if l.strip() and not l.startswith("#"):
-            p = l.rstrip("\n").split("\t"); of.update({f.strip().lower(): p[0] for f in p[-1].split("|") if f.startswith("{{")})
-    try: return {(a, of[field]): val for a, field, val in c.execute("select art, field, val from lead") if field.startswith("{{") and of.get(field)}
-    except sqlite3.OperationalError: return {}
-def year(val):                                       # the year of a typed date
-    m = re.search(r"(?<!\d)(\d{4})(?!\d)", val) or re.search(r"(?<!\d)(\d{3})(?!\d)", val); return m.group(1) if m else None
 def obj(dst, key): return "#%d" % dst if dst is not None else re.sub(r"\s+", " ", key).strip().lower()
 def thing(o): return int(o[1:]) if re.fullmatch(r"#\d+", o) else None       # the thing a value of the log names, if it names one ("#перелік" is a word)
-def measured(g, who, origin, right, total, how):     # a witness that was checked: its reliability is the rate of the checks
-    g.execute("insert or replace into source(who, origin, p, right, total, how) values (?, ?, ?, ?, ?, ?)", (who, origin, B.rate(right, total), right, total, how))
+def measured(g, who, right, total, how):             # a witness that was checked: its reliability is the rate of the checks
+    g.execute("update source set p = ?, right = ?, total = ?, how = ? where who = ?", (B.rate(right, total), right, total, how, who))
+def ref(g):                                          # the reference: the witness the others are measured against -> (its name, its origin), or None
+    return g.execute("select who, origin from source where mode = 'reference'").fetchone()
+def named(g):                                        # the order in which the witnesses of a bond are named: as they were declared, the two of the model last
+    return [w for w, in g.execute("select who from source order by who in ('teacher', 'experience'), who = 'experience', rowid")]
 class Sources(dict):                                 # witness -> (origin, reliability of its word for, of its word against; empty = the same)
     def __init__(s, g):                              # .of: origin -> (how often it is right in what it says, the origin it was checked against)
         super().__init__((w, (o, p, q)) for w, o, p, q in g.execute("select who, origin, p, q from source"))
@@ -141,12 +122,12 @@ def sources(g): return Sources(g)
 def reliability(S, who, sign, p):                    # of one line of the log: its own, or that of its witness
     if p is not None: return p
     _, p, q = S.get(who, (who, None, None)); return q if sign < 0 and q is not None else p
-# The two layers (kb/belief.py, point 7). An origin is what speaks: the cards, the texts of the articles, a poured source.
+# The two layers (kb/belief.py, point 7). An origin is what speaks: the cards of an encyclopedia, the texts of its articles, a book.
 # A witness is an extractor of its origin. A reliability in the log was measured as "the extractor gives the value of the
-# key" (the key of the text is the card, the key of the card is the typed template of the text). Three things must hold
+# key" (the key of an extractor is the reference, the key of the reference is an exact reading of another origin). Three things must hold
 # for that: the extractor read its origin right, the origin is right, the key is right. So the precision of the extractor
-# alone is the measured reliability over the accuracies of the two origins. An extractor that comes out exact (the typed
-# template, the card itself) is certain of what its origin says - which is not yet the truth.
+# alone is the measured reliability over the accuracies of the two origins. An extractor that comes out exact
+# is certain of what its origin says - which is not yet the truth.
 def precise(S, who, p):                              # the reliability a witness was measured at -> its precision as an extractor
     a, key = S.of.get(S.get(who, (who,))[0], (1.0, None))
     if p is None or key is None or p >= B.CERTAIN: return p
@@ -157,24 +138,41 @@ def whose(S):                                        # -> the function kb/belief
         if w not in memo: o = origin(S, w); memo[w] = (o, S.of.get(o, (1.0,))[0])
         return memo[w]
     return source
-def accuracy(g, quiet=True):                         # how often an origin is right in what it says
-    # The card and the typed template of the first sentence are read exactly, so where they differ, one of the two
-    # origins is wrong: they agree in a_card * a_text. Two origins and one number: which of them errs more cannot be
-    # told without a third one, so the misses are shared equally. A poured source of its own origin is weighed against
-    # the cards the same way (weigh).
-    row = g.execute("select right, total from source where who = 'card'").fetchone()
-    if not row or row[1] is None: return
-    a = B.rate(row[0], row[1]) ** 0.5; how_ = f"measured: a card and a typed template of the first sentence agree in {row[0]} of {row[1]}; the misses are shared equally by the two origins"
-    g.execute("insert or replace into origin values ('card', ?, 'body', ?)", (a, how_)); g.execute("insert or replace into origin values ('body', ?, 'card', ?)", (a, how_)); g.commit()
-    if not quiet: print(f"  the origins: a card is right in {a:.4f} of what it says, the text of an article in {a:.4f}")
+def ways(g):                                         # the witnesses measured by their ways: every way against the reference -> {(witness, way): (right, of)}
+    r = ref(g); out = {}
+    for who, in g.execute("select who from source where mode = 'ways'").fetchall():
+        st = {w: (0, 0) for w, in g.execute("select distinct way from say where who = ?", (who,))}
+        if r: st.update({w: (k, n) for w, n, k in g.execute("select l.way, count(*), sum(l.obj = c.obj) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ? group by l.way", (r[0], who))})
+        g.executemany("update say set p = ? where who = ? and way is ?", [(B.rate(k, n), who, w) for w, (k, n) in st.items()]); out.update({(who, w): v for w, v in st.items()})
+    return out
+def accuracy(g, quiet=True):                         # the reference is measured, and with it how often an origin is right in what it says
+    # The reference and an exact way of another origin are both read exactly, so where they differ, one of the two
+    # origins is wrong: they agree in a_reference * a_other. The rate of their agreement is a lower bound of the
+    # reliability of the reference. Two origins and one number: which of them errs more cannot be told without a third
+    # one, so the misses are shared equally. A poured source of its own origin is weighed against the reference the
+    # same way (weigh).
+    r = ref(g); st = ways(g)
+    if not r: g.commit(); return st
+    ex = [(w, y) for w, y in g.execute("select who, way from exact") if (w, y) in st]; k = sum(st[x][0] for x in ex); n = sum(st[x][1] for x in ex)
+    measured(g, r[0], k, n, "measured: the reference and an exact way of another origin give the same value"); a = B.rate(k, n) ** 0.5
+    other = sorted({o for o, in g.execute("select distinct origin from source where who in (select who from exact)")} - {r[1]})
+    how_ = f"measured: the reference and an exact way of another origin agree in {k} of {n}; the misses are shared equally by the two origins"
+    if other:
+        g.execute("insert or replace into origin values (?, ?, ?, ?)", (r[1], a, other[0], how_))
+        for o in other: g.execute("insert or replace into origin values (?, ?, ?, ?)", (o, a, r[1], how_))
+    g.commit()
+    if not quiet:
+        print(f"  the reference «{r[0]}» and the exact ways agree in {k} of {n}: its reliability is {B.rate(k, n):.3f}; its origin is right in {a:.4f} of what it says")
+        for (w, y), (k_, n_) in sorted(st.items(), key=lambda x: -x[1][1]): print(f"    {w}, {y}: the value of the reference in {k_} of {n_}, reliability {B.rate(k_, n_):.3f}")
+    return st
 def verdicts(g):                                     # how much a verdict "the answer was wrong" says against the bond that gave the answer
     # The teacher judges an answer, not a bond. A bond that is true may give an answer judged wrong: the question asked
-    # another thing, or the right answer was written in other words. How often? The bonds of the cards are true
-    # (table source), so: of the card bonds that gave an answer, the share judged wrong is P(wrong verdict | true bond).
+    # another thing, or the right answer was written in other words. How often? The bonds of the reference are true
+    # (table source), so: of its bonds that gave an answer, the share judged wrong is P(wrong verdict | true bond).
     # A false bond cannot give the teacher's answer, so P(wrong verdict | false bond) = 1, and the verdict weighs
     # ln(1 / P(wrong verdict | true bond)): it speaks against the bond with the reliability 1 / (1 + that share).
     n, k = g.execute("""select count(*), coalesce(sum(bad), 0) from (select max(sign < 0) bad from say e where who = 'experience' and exists
-                        (select 1 from say c where c.src = e.src and c.concept = e.concept and c.obj = e.obj and c.who = 'card') group by src, concept, obj)""").fetchone()
+                        (select 1 from say c where c.src = e.src and c.concept = e.concept and c.obj = e.obj and c.who = ?) group by src, concept, obj)""", ((ref(g) or ("",))[0],)).fetchone()
     q = 1.0 / (1.0 + B.rate(k, n)); g.execute("update source set q = ?, right = ?, total = ? where who = 'experience'", (q, k, n)); g.commit(); return q, k, n
 def witness(who, way): return who + ":" + way if way else who                 # a witness is a name and a way of saying
 def origin(S, w): return S.get(w.partition(":")[0], (w.partition(":")[0],))[0]      # what a witness is made from, as table source tells it
@@ -281,12 +279,12 @@ def check(g):                                        # are the beliefs honest? t
     # the truth either: a value believed true at b, one of k named, agrees with the card at a_card * b + (1 - a_card) * (1 - b) / k.
     # An honest belief of 0.9 is right nine times of ten, and the way that is punished least by the logarithmic score
     # (a proper scoring rule: it cannot be gamed) describes the witnesses best.
-    S = sources(g); src = whose(S); share = depend(g, half=0, quiet=False); t0 = time.time(); ac = S.of.get("card", (1.0,))[0]; met = lambda b, k: B.trusted(b, ac, k)     # the card too is an origin of the same world: right, it says the true value; wrong, any of the k other states
+    S = sources(g); src = whose(S); share = depend(g, half=0, quiet=False); t0 = time.time(); R, RO = ref(g) or ("", ""); ac = S.of.get(RO, (1.0,))[0]; met = lambda b, k: B.trusted(b, ac, k)     # the reference (the card) too is an origin of the same world: right, it says the true value; wrong, any of the k other states
     ways = (("one layer, all independent", lambda T, R: B.judge(R), lambda b, k: b), ("two layers, the extractors of an origin independent", lambda T, R: B.judge(T, True, None, src), met),
             ("two layers, the measured copies", lambda T, R: B.judge(T, True, share, src), met))
     stat = {w: [0, 0, 0.0, 0.0, collections.defaultdict(lambda: [0, 0, 0.0])] for w, _, _ in ways}
     for _, ls in lines(g, "and src % 2 = 1", ()):
-        T = said(S, ls); card = [o for o, w, p, sign in T if w == "card" and sign > 0]; rest = [(t, r) for t, r in zip(T, said(S, ls, True)) if t[1] != "card"]
+        T = said(S, ls); card = [o for o, w, p, sign in T if w == R and sign > 0]; rest = [(t, r) for t, r in zip(T, said(S, ls, True)) if t[1] != R]
         if len(card) != 1 or len({t[1] for t, _ in rest if t[3] > 0}) < 2 or any((r[2] >= B.CERTAIN and src(r[1])[1] >= 1.0) or r[3] < 0 for _, r in rest): continue
         for w, f, see in ways:
             P = f([t for t, _ in rest], [r for _, r in rest]); o = max(P, key=P.get); b = min(0.999999, max(1e-6, see(P[o], len(P)))); r = o == card[0]; st = stat[w]
@@ -301,13 +299,13 @@ def extractors(g, quiet=True):                       # the precision and the rec
     # precision: of the values it read, the share that the card gives. recall: of the card values that its origin does
     # say (some extractor of the origin read it), the share that this one read. The recall takes no part in the beliefs:
     # it tells how much of what is written the extractor leaves unread.
-    S = sources(g); src = whose(S); said_ = collections.Counter(); right = collections.Counter(); found = collections.Counter()
+    S = sources(g); src = whose(S); said_ = collections.Counter(); right = collections.Counter(); found = collections.Counter(); R = (ref(g) or ("",))[0]
     for f, ls in lines(g, "", ()):
-        T = said(S, ls, True); card = {o for o, w, p, sign in T if w == "card" and sign > 0}
+        T = said(S, ls, True); card = {o for o, w, p, sign in T if w == R and sign > 0}
         if len(card) != 1: continue
         by = collections.defaultdict(lambda: collections.defaultdict(set))
         for o, w, p, sign in T:
-            if w != "card" and sign > 0: by[src(w)[0]][w].add(o)
+            if w != R and sign > 0: by[src(w)[0]][w].add(o)
         for org, ws in by.items():
             for w, v in ws.items(): said_[(w, f)] += 1; right[(w, f)] += bool(card & v)
             found[(org, f)] += any(card & v for v in ws.values())
@@ -330,7 +328,7 @@ def bonds(g, srcs=None):                             # the bonds are computed fr
     else:
         g.execute("create temp table if not exists touched(src integer primary key)"); g.execute("delete from touched"); g.executemany("insert or ignore into touched values (?)", [(a,) for a in srcs])
         g.execute("delete from edge where src in (select src from touched)"); scope += "src in (select src from touched) and "
-    g.execute(MARKS.replace("SCOPE", scope), (IS,)); out = []; whom = whose(S)
+    g.execute(MARKS.replace("SCOPE", scope), (IS,)); out = []; whom = whose(S); WHO = named(g)
     def close(src, lines):                           # one thing: its concepts one by one
         by = collections.defaultdict(list)
         for l in lines: by[l[0]].append(l[1:])
@@ -356,9 +354,6 @@ def bonds(g, srcs=None):                             # the bonds are computed fr
         for a in range(lo or 0, (hi or 0) + 1, PART): some(g.execute(LINES.replace("SCOPE", scope + "src >= ? and src < ? and "), (a, a + PART, IS)).fetchall())
         g.execute("create index edge_src on edge(src)")
     g.commit()
-def restage(g, stage, rows):                         # a stage built again replaces itself; -> the things whose bonds must be computed anew
-    old = {a for (a,) in g.execute("select distinct src from say where stage = ?", (stage,))}; g.execute("delete from say where stage = ?", (stage,))
-    g.executemany("insert into say values (?,?,?,?,?,?,?,?,?,?)", [(tuple(r) + (None, None))[:10] for r in rows]); g.commit(); return old | {r[0] for r in rows}
 def explain(g, src, concept=None):                   # who said what about a thing -> [(concept, [(value, its words, probability, the extractors, the origins)])]
     # an extractor: (witness, origin, its precision, sign, stage, the share that is its own word); an origin: (origin, how often it is right, how surely it says the value, the share that is its own word)
     S = sources(g); by = collections.defaultdict(list); out = []; many = {c for (c,) in g.execute("select concept from many")}; share = copied(g, S); whom = whose(S)
@@ -395,149 +390,27 @@ class Names:
             tot = sum(n for _, n in rows); n, a = max((n, a) for a, n in rows)
             if a != src and n >= 0.5 * tot and tot >= 3: return a, 0               # or the one that most people mean
         return None, 0
-def build(d, tokp):
-    t0 = time.time(); kb = KB(d, tokp); c = kb.c; g = opened(d); nm = Names(d)
-    off = np.fromfile(d + "/links/off.i64", np.int64); dst = np.memmap(d + "/links/dst.i32", dtype=np.int32, mode="r")
-    shape = dict(c.execute("select name, shape from concept")); art = {a: (p0, n, t) for a, p0, n, t in c.execute("select id, p0, np, title from art")}
-    rows = []; stat = collections.Counter(); res = collections.Counter(); things = 0
-    # A card speaks with the reliability of the cards (table source). A fact that the first school read from the text
-    # (kb/fill.py) speaks with the reliability of its rule: right in prec of the n cards that checked it.
-    # That the value of a card also stands somewhere in the text is no witness: it shows that the value belongs to the
-    # article, not that it is the value of this concept, and what it weighs cannot be measured without the truth.
-    rn = {}
-    for f, pr, n in c.execute("select concept, prec, n from rule"): rn[(f, round(pr, 6))] = min(n, rn.get((f, round(pr, 6)), n))
-    def one(a, items):
-        linked = None
-        for concept, val, key, card, prec in items:
-            sh = shape.get(concept, "word"); b = None
-            if sh not in ("year", "num"):
-                if linked is None: linked = set(int(x) for x in dst[int(off[a]):int(off[a + 1])])
-                b, _ = nm.thing(a, val, key, linked); res[(sh, b is not None)] += 1
-            if card: p = None
-            else: n = rn.get((concept, round(prec, 6)), 0); p = B.rate(prec * n, n)
-            stat[card] += 1; rows.append((a, concept, obj(b, key), key, val, "card" if card else "text", "school", 1, p, None if card else "rule"))
-    cur = None; items = []
-    for a, concept, val, key, card, prec in c.execute("select art, concept, val, key, 1, null from know union all select art, concept, val, val, 0, prec from fact order by 1").fetchall():
-        if a != cur:
-            if cur is not None: one(cur, items)
-            cur = a; items = []; things += 1
-        items.append((concept, val, key, card, prec))
-    if cur is not None: one(cur, items)
-    cards = {(r[0], r[1]): r[2] for r in rows if r[5] == "card"}; both = collections.Counter(); agree = collections.Counter(); said_ = []
-    # the first sentences: a typed template is a witness of its own; the textbook says which concept a template speaks for
-    of = {}; book = os.path.join(os.path.dirname(os.path.abspath(__file__)), "textbook.tsv"); nlead = 0
-    for l in open(book, encoding="utf-8"):
-        if l.strip() and not l.startswith("#"):
-            p = l.rstrip("\n").split("\t"); of.update({f.strip().lower(): p[0] for f in p[-1].split("|") if f.startswith("{{") or f in ("(1)", "(2)")})
-    try: leads = c.execute("select art, field, val from lead").fetchall()
-    except sqlite3.OperationalError: leads = []
-    # a place in the brackets is believed only for a thing whose owner has the concept; the owner is told as the school tells it
-    # (kb/fill.py): by the concepts of the card, or by the words of the first sentence
-    from teach import guess, ownerof
-    from common import stem, WORD
-    OW = {}; kw = {}; whose = {}
-    for c_, o in c.execute("select concept, owner from owner"): OW.setdefault(c_, []).append(o)
-    for x, o, lp in c.execute("select stem, owner, lp from kindword"): kw.setdefault(x, {})[o] = lp
-    prior = dict(c.execute("select owner, lp from kindprior")); tst = kb.titleindex()[1]
-    def owner(a):
-        if a not in whose:
-            mine = [f for f, in c.execute("select concept from know where art = ?", (a,)) if f in OW]; who = ownerof(mine, OW) if mine else None
-            if who is None:
-                p0 = c.execute("select p0 from art where id = ?", (a,)).fetchone()[0]; x = (kb.sents(p0) or [""])[0]
-                o, pr = guess(set([stem(y) for y in WORD.findall(x)][:40]) - set(tst[a]), kw, prior); who = o if pr >= 0.8 else ""
-            whose[a] = who
-        return whose[a]
-    # A date in the brackets means one thing in a sentence that has no typed template of the concept, and another thing
-    # next to one: there the template holds the date of birth, and the first plain date is the date of death. These are
-    # two ways of saying, and each is measured apart. (The measuring of the copies showed it: the first date in the
-    # brackets was right in 99 of 100 sentences without a template and in 1 of 300 next to one.)
-    typed = set(templates(c))
-    for a, field, val in leads:
-        concept = of.get(field)
-        if not concept or shape.get(concept) != "year": continue
-        if field[0] == "(" and owner(a) not in OW.get(concept, ()): continue
-        y = year(val)
-        if y:
-            if field[0] == "(" and (a, concept) in typed: field += " by a template"
-            o = obj(None, y); said_.append((len(rows), field)); rows.append((a, concept, o, y, val, "lead", "school", 1, None, field)); nlead += 1
-            if (a, concept) in cards: both[field] += 1; agree[field] += cards[(a, concept)] == o
-    # The first sentence speaks in several ways: a typed template of a date, or the first date in the brackets. Each way is
-    # measured apart, by how often it gives the year of the card, and every line carries the reliability of its way.
-    for i, field in said_: rows[i] = rows[i][:8] + (B.rate(agree[field], both[field]), field)
-    # The card is measured by the most exact witness there is, the typed templates. A card and a template are two origins
-    # and agree only when both are right, so the rate of their agreement is a lower bound of the reliability of a card.
-    typed = [f for f in both if f.startswith("{{")]; k = sum(agree[f] for f in typed); n = sum(both[f] for f in typed)
-    measured(g, "card", "card", k, n, "measured: a card and a typed template of the first sentence give the same year")
-    g.execute("insert or replace into source(who, origin, how) values ('lead', 'body', 'every line carries the reliability of its way of saying, measured against the cards')")
-    g.execute("insert or replace into source(who, origin, how) values ('text', 'body', 'every line carries the reliability of its own rule or pattern')")
-    touched = restage(g, "school", rows); print(f"  typed values of the first sentences taken as witnesses: {nlead}")
-    print(f"stage school: {things} things, {len(rows)} testimonies ({stat[1]} of cards, {stat[0]} read by the rules of the first school) [{time.time()-t0:.0f} s]")
-    for sh in ("name", "word"): print(f"  values of the shape '{sh}' that became a thing: {res[(sh, True)]} of {res[(sh, True)] + res[(sh, False)]}")
-    print(f"  a card and a typed template agree in {k} of {n}: the reliability of a card is {B.rate(k, n):.3f}")
-    for f in sorted(both, key=lambda f: -both[f]): print(f"    the first sentence, {f}: the year of the card in {agree[f]} of {both[f]}, reliability {B.rate(agree[f], both[f]):.3f}")
-    # the marks: a thing that shares a name with another thing is told from it by the words of its own definition and title
-    rival = set(); cur = None; grp = []
-    def close():
-        tot = sum(n for _, n in grp)
-        if tot >= SEEN:
-            big = [a for a, n in grp if n >= RIVAL * tot]
-            if len(big) > 1: rival.update(big)
-    for name, a, n in nm.c.execute("select name, art, n from name order by name"):
-        if name != cur: close(); cur = name; grp = []
-        grp.append((a, n))
-    close(); rows = []
-    for a in rival:
-        p0, n, title = art[a]; ts = set(stems(re.sub(r"\(.*?\)", "", title))); first = " ".join(kb.sents(p0))               # the lead paragraph is the definition (a sentence may be cut at a full stop inside a title)
-        inb = set(stems(" ".join(re.findall(r"\((.*?)\)", title)))); seen = set()
-        for t in inb:
-            rows.append((a, IS, t, t, "", "title", "marks", 1, None)); seen.add(t)
-        for t in list(dict.fromkeys(stems(first)))[:40]:
-            if t not in ts and len(t) > 2: rows.append((a, IS, t, t, "", "text", "marks", 1, None))
-    touched |= restage(g, "marks", rows); print(f"stage marks: {len(rival)} things have a namesake, {len(rows)} testimonies [{time.time()-t0:.0f} s]")
-    accuracy(g, quiet=False); depend(g, quiet=False); bonds(g); extractors(g); n, k = g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
-    print(f"graph: {n} bonds, {k} of them facts (believed at {FACT} or more) [{time.time()-t0:.0f} s]")
-def pour(d, tokp, who, path):                        # a typed file of a source; a line that breaks the template stops the lesson
-    kb = KB(d, tokp); c = kb.c; g = opened(d); nm = Names(d); shape = dict(c.execute("select name, shape from concept")); rows = []; stage = who + ":" + os.path.basename(path)
-    src = g.execute("select origin, p, how from source where who = ?", (who,)).fetchone()
-    if not src: sys.exit(f"there is no source «{who}»: name it first (source {who} ORIGIN)")
-    for n, l in enumerate(open(path, encoding="utf-8"), 1):
-        if not l.strip() or l.startswith("#"): continue
-        p = [x.strip() for x in l.rstrip("\n").split("\t")]; bad = lambda why: sys.exit(f"{path}, line {n}: {why}\n  {l.rstrip()}")
-        if len(p) != 4: bad(f"4 columns are needed (thing, concept, value, + or -), {len(p)} found")
-        title, concept, val, sg = p; r = c.execute("select id from art where title = ?", (title,)).fetchone()
-        if not r: bad(f"there is no thing with the title «{title}» (the title must be exact)")
-        if concept != IS and concept not in shape: bad(f"the concept «{concept}» is not in the textbook (kb/textbook.tsv) and is not «{IS}»")
-        if sg not in ("+", "-"): bad(f"the last column is «+» (it is so) or «-» (it is not so), found «{sg}»")
-        if not val: bad("the value is empty")
-        a = r[0]
-        if concept == IS:
-            st = stems(val)
-            if len(st) != 1: bad(f"a mark is one word, found «{val}»")
-            o = st[0]; key = st[0]
-        elif shape[concept] in ("year", "num"):
-            key = re.sub(r"[\s ]", "", val); o = key
-            if not re.fullmatch(r"\d+(?:[.,]\d+)?", key): bad(f"the concept «{concept}» takes a number, found «{val}»")
-        else:
-            b, _ = nm.thing(a, val, val); key = val; o = obj(b, val)
-        rows.append((a, concept, o, key, val, who, stage, 1 if sg == "+" else -1, None))
-    touched = restage(g, stage, rows); print(f"stage {stage}: {len(rows)} testimonies ({sum(r[7] < 0 for r in rows)} denials)")
-    if not (src[2] or "").startswith("declared"): weigh(g, who, quiet=False)
-    depend(g, who=who); bonds(g, touched)
-    for a, b, seen, ab, ba in g.execute("select a, b, seen, ab, ba from copies where a = ? or b = ? order by seen desc", (who, who)):
-        me, it, mine, its = (a, b, ab, ba) if a == who else (b, a, ba, ab); print(f"  «{me}» and {it} spoke of the same {seen} times: «{me}» copies {mine:.3f} of its words from {it}")
-def teach(d, tokp, path): pour(d, tokp, "teacher", path)
-def weigh(g, who, quiet=True):                       # a source is checked against the cards: where both speak of one concept of one thing, do they say the same?
-    row = g.execute("select origin, how from source where who = ?", (who,)).fetchone()
-    if not row: sys.exit(f"there is no source «{who}»")
-    if (row[1] or "").startswith("declared"): sys.exit(f"the reliability of «{who}» is declared, not measured; name the source again without P to measure it")
-    n, k = g.execute("select count(*), coalesce(sum(s.obj = c.obj), 0) from say s join say c on c.src = s.src and c.concept = s.concept and c.who = 'card' where s.who = ? and s.sign > 0", (who,)).fetchone()
-    measured(g, who, row[0], k, n, "measured: the source and a card say the same of one concept of one thing")
-    if row[0] == who:                                # a source of its own origin: a typed file is read exactly, so every miss is the origin's (or the card's); no surer than its checks allow
-        ac = g.execute("select a from origin where name = 'card'").fetchone(); a = min(B.rate(k, n) / (ac[0] if ac else 1.0), B.rate(n, n))
-        g.execute("insert or replace into origin values (?, ?, 'card', ?)", (who, a, f"measured: the source and a card say the same in {k} of {n}; the card is right in {ac[0] if ac else 1.0:.4f}"))
+def weigh(g, who, quiet=True):                       # a source is checked against the reference: where both speak of one concept of one thing, do they say the same?
+    row = g.execute("select origin from source where who = ?", (who,)).fetchone(); r = ref(g) or ("", "")
+    if not row: sys.exit(f"there is no witness «{who}»")
+    n, k = g.execute("select count(*), coalesce(sum(s.obj = c.obj), 0) from say s join say c on c.src = s.src and c.concept = s.concept and c.who = ? where s.who = ? and s.sign > 0", (r[0], who)).fetchone()
+    measured(g, who, k, n, "measured: the source and the reference say the same of one concept of one thing")
+    if row[0] == who:                                # a source of its own origin: a typed file is read exactly, so every miss is the origin's (or the reference's); no surer than its checks allow
+        ac = g.execute("select a from origin where name = ?", (r[1],)).fetchone(); a = min(B.rate(k, n) / (ac[0] if ac else 1.0), B.rate(n, n))
+        g.execute("insert or replace into origin values (?, ?, ?, ?)", (who, a, r[1], f"measured: the source and the reference say the same in {k} of {n}; the reference is right in {ac[0] if ac else 1.0:.4f}"))
     g.commit()
-    if not quiet: print(f"  the source «{who}» agrees with the cards in {k} of {n}: its reliability is {B.rate(k, n):.3f}" + ("" if n else " - nothing to check it by, it weighs nothing yet"))
-    return {a for (a,) in g.execute("select distinct src from say where who = ?", (who,))}
+    if not quiet: print(f"  the witness «{who}» agrees with the reference in {k} of {n}: its reliability is {B.rate(k, n):.3f}" + ("" if n else " - nothing to check it by, it weighs nothing yet"))
+def weights(g):                                      # everything the bonds of every thing depend on, as one value: did a measure move?
+    return repr([g.execute(q).fetchall() for q in ("select who, origin, p, q from source order by 1", "select name, a from origin order by 1", "select a, b, ab, ba from copies order by 1, 2",
+                                                     "select name, value from model order by 1", "select who, way, p from say where who in (select who from source where mode = 'ways') group by 1, 2", "select concept from many order by 1")])
+def settle(g, touched=None, quiet=True):             # after new knowledge: the witnesses are measured, then the bonds are judged -> were the bonds of every thing judged?
+    # A measure belongs to a witness, not to a thing: when one moves, every bond that the witness speaks of moves with it.
+    # So the bonds of the touched things are judged anew when no measure moved, and all of them when one did.
+    was = weights(g) if touched is not None and g.execute("select 1 from edge limit 1").fetchone() else None
+    accuracy(g, quiet)
+    for w, in g.execute("select who from source where mode is null and who in (select distinct who from say)").fetchall(): weigh(g, w, quiet)
+    depend(g, quiet=quiet); every = was is None or weights(g) != was
+    bonds(g, None if every else touched); extractors(g); return every
 def show(d, tokp, name):
     kb = KB(d, tokp); g = opened(d); nm = Names(d); rows = nm.meant(name); tot = sum(n for _, n in rows) or 1
     for a, n in sorted(rows, key=lambda r: -r[1])[:6]:
@@ -564,15 +437,9 @@ def why(d, tokp, title, concept=None):               # the testimonies about a t
                     print(f"            {'for' if sign > 0 else 'against'}: {who} (origin {org}, stage {stage}): {how_}")
 if __name__ == "__main__":
     d, tokp, cmd = sys.argv[1:4]; arg = sys.argv[4:]
-    if cmd == "build": build(d, tokp)
-    elif cmd == "teach": teach(d, tokp, arg[0])
-    elif cmd == "pour": pour(d, tokp, arg[0], arg[1])
-    elif cmd == "source":
-        g = opened(d); p = float(arg[2]) if len(arg) > 2 else None
-        if p is not None and not 0.5 <= p <= 1.0: sys.exit("a declared reliability lies between 0.5 (weighs nothing) and 1 (certain)")
-        g.execute("insert or replace into source(who, origin, p, how) values (?, ?, ?, ?)", (arg[0], arg[1], p, f"declared: {p}" if p is not None else "not checked yet")); g.commit()
-        print(f"the source «{arg[0]}» of the origin «{arg[1]}»: " + (f"reliability declared {p}" if p is not None else "it will be weighed against the cards when it is poured"))
-    elif cmd == "weigh": g = opened(d); bonds(g, weigh(g, arg[0], quiet=False))
+    if cmd == "settle":
+        t0 = time.time(); g = opened(d); settle(g, quiet=False); n, k = g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
+        print(f"graph: {n} bonds, {k} of them facts (believed at {FACT} or more) [{time.time()-t0:.0f} s]")
     elif cmd == "sources":
         for who, origin, p, right, total, how_, q in opened(d).execute("select who, origin, p, right, total, how, q from source order by who"):
             print(f"{who} (origin {origin}): " + ("-" if p is None else "certain" if p >= B.CERTAIN else f"{p:.3f}") + (f", against {q:.3f}" if q is not None else "") + (f", {right} of {total}" if total is not None else "") + f"; {how_}")
@@ -581,13 +448,6 @@ if __name__ == "__main__":
         if not srcs: sys.exit(f"there is no stage «{arg[0]}»")
         g.execute("insert or ignore into stageoff values (?)" if cmd == "off" else "delete from stageoff where name = ?", (arg[0],)); g.commit(); bonds(g, srcs)
         print(f"stage {arg[0]} is {'left out' if cmd == 'off' else 'back'}: the bonds of {len(srcs)} things are computed anew")
-    elif cmd == "retract":
-        g = opened(d); srcs = {a for (a,) in g.execute("select distinct src from say where stage = ?", (arg[0],))}
-        if not srcs: sys.exit(f"there is no stage «{arg[0]}»")
-        n = g.execute("delete from say where stage = ?", (arg[0],)).rowcount; g.execute("delete from stageoff where name = ?", (arg[0],))
-        left = {witness(w, y) for w, y in g.execute("select distinct who, way from say")}                     # a witness that says nothing any more copies from nobody
-        g.executemany("delete from copies where a = ? and b = ?", [(a, b) for a, b in g.execute("select a, b from copies").fetchall() if a not in left or b not in left]); bonds(g, srcs)
-        print(f"stage {arg[0]} is taken back: {n} testimonies, the bonds of {len(srcs)} things are computed anew")
     elif cmd == "stages":
         g = opened(d); off = {n for (n,) in g.execute("select name from stageoff")}
         for st, n, k, dn in g.execute("select stage, count(*), count(distinct src), sum(sign < 0) from say group by stage"): print(f"{st}: {n} testimonies about {k} things, {dn} denials" + (" (left out)" if st in off else ""))
@@ -606,4 +466,4 @@ if __name__ == "__main__":
         print(f"graph: {n} bonds, {k} of them facts (believed at {FACT} or more) [{time.time()-t0:.0f} s]")
     elif cmd == "show": show(d, tokp, arg[0])
     elif cmd == "why": why(d, tokp, arg[0], arg[1] if len(arg) > 1 else None)
-    else: sys.exit("build | teach FILE | source NAME ORIGIN [P] | pour NAME FILE | weigh NAME | sources | depend | copies | check | off STAGE | on STAGE | retract STAGE | stages | bonds | show NAME | why TITLE [CONCEPT]")
+    else: sys.exit("settle | sources | depend | copies | check | origins | extractors | off STAGE | on STAGE | stages | bonds | show NAME | why TITLE [CONCEPT]")
