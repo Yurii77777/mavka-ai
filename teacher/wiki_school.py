@@ -11,6 +11,7 @@
 # teacher/wiki_claims.py writes the clean cards as claims; teacher/wiki_fill.py reads the text by the rules.
 # usage: python3 -I teacher/wiki_school.py data/kb data/tok.json teacher/textbook.tsv [articles per concept, default 3000]
 import sys, os, re, math, random, time
+from fractions import Fraction
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wiki
 from common import stems, stem, WORD
@@ -65,11 +66,13 @@ def textbook(path):                                  # the textbook is typed: a 
         names.add(c_); out.append((c_, sh, ow, fs))
     return out
 def ownerof(concepts, OW):                           # the owner that the concepts of a card point to, when they agree
+    # The shares are added as exact fractions: a sum of 1/2 and 1/3 in floating point depends on the order of the concepts,
+    # and two owners that tie exactly must tie in every run (then the card names no owner).
     sc = {}
     for c_ in concepts:
-        for o in OW[c_]: sc[o] = sc.get(o, 0.0) + 1.0 / len(OW[c_])
-    top = sorted(sc.items(), key=lambda x: -x[1])
-    return top[0][0] if top and top[0][1] >= 1.0 and (len(top) == 1 or top[0][1] > top[1][1]) else None
+        for o in OW[c_]: sc[o] = sc.get(o, 0) + Fraction(1, len(OW[c_]))
+    top = sorted(sc.items(), key=lambda x: (-x[1], x[0]))
+    return top[0][0] if top and top[0][1] >= 1 and (len(top) == 1 or top[0][1] > top[1][1]) else None
 def guess(st, kw, prior):                            # the owner by the words of the first sentence: (owner, how sure)
     sc = dict(prior)
     for x in set(st):
