@@ -1,4 +1,4 @@
-# The store made again from events only (data/kb2) against the control (data/kb, commit ec6aba8), 2026-12-05
+# The store made again from events only (then data/kb2, now data/kb) against the control (then data/kb, now data/kb-old, commit ec6aba8), 2026-12-05
 # teacher/*.py wrote the events from the raw dump; kb/pour.py poured them; the model learned (kb/school.py, kb/exp.py feed).
 # The vectors, near.sqlite and reader.npz were copied: they are learned on the same text (the training of vectors is not repeatable bit for bit).
 same    art: 1267177 | 1267177
@@ -32,6 +32,10 @@ same    wshape: 636 | 636
 # say read: one line of 1 359 241 differs, and the reliability of one pattern (it spoke 1449 times, not 1448).
 # Cause: teacher/wiki_read.py tells the owner of an article from a set of concepts; the order of a set is random in every run,
 # and the sum of fractions ties for «Ойбурзьке озеро» (місце = водойма). edge, copies, model follow from that line.
+# How far the bonds moved: all 7 776 461 bonds of the control are in the new store, one to one. No bond changed between
+# "fact" and "doubt". The belief moved by more than 0.000001 in 21 361 bonds, by more than 0.001 in 1 bond. One bond
+# names other witnesses (the line of «Ойбурзьке озеро»). The share of copying lead:(1) -> text:read is 0.8424897 in both
+# and differs in the 8th digit.
 
 # Exams on data/kb2 (the control numbers are the same):
 all: right 334/461; said as a fact 273, wrong of them 21; weak keys 2
