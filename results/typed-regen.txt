@@ -41,3 +41,11 @@ same    wshape: 636 | 636
 all: right 334/461; said as a fact 273, wrong of them 21; weak keys 2
 kb/questions18.tsv: right 75/112; said as a fact 57, wrong of them 8; weak keys 0
 all: right 342/454; said as a fact 281, wrong of them 14; weak keys 4
+
+# Why an exact match of copies, model and edge cannot be had, by any rebuild:
+# 1. The line of the reading: the old tool chose the owner of an article by the order of a set, random in every run.
+# 2. The control measured who copies whom (graph depend) while the lines of experience of the cycle before were still in
+#    the log; they were taken back after it and fed again. Those older lines are gone. Tried on a copy of the new store
+#    with the reading of the control put in: with the lines of experience present, model is the same and one share of
+#    22 differs in the 8th digit; without them model differs too.
+# So the control was not a fixed point of its own pipeline. The store made from events is: the same events give it again.
