@@ -65,11 +65,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
 from common import WORD
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = "це"
-TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog"); MEASURES = ("ways", "lines", "marks")
+TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
 SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1
 USES = ("argument", "possessor", "reference", "ask"); TARGETS = ("entity", "place", "time", "number")     # what a form of the language does in a question, and what it stands for or asks for
 GENDERS = ("m", "f", "n"); NUMBERS = ("sg", "pl"); REFKINDS = ("person", "place", "work", "body")          # how a thing is pointed at; what a thing is
+READINGS = ("chain", "flat", "unsupported"); SLOT = "*"; DEEP = 3    # how a nested question is read; the place of a construction for a name or another construction; the most bonds in a chain
 SLOTS = ("subject", "answer", "concept")             # what a turn of a dialog leaves for the turns after it
 VALUES = ("thing", "date", "number", "range", "text"); DATE = re.compile(r"-?\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?"); NUMBER = re.compile(r"-?\d+(\.\d+)?")
 def value(v):                                        # is it a value of the template?
@@ -172,6 +173,27 @@ def record(r):                                       # -> what is wrong with a r
             if not isinstance(f, dict) or any(k not in ("subject", "concept") for k in f) or not all(origin(o, i) for o in f.values()): return f"turn {i + 1}: from says where the subject and the concept are from: \"current\", or [an earlier turn, one of: {', '.join(SLOTS)}]"
             if isinstance(f.get("concept"), list) and f["concept"][1] != "concept" or isinstance(f.get("subject"), list) and f["subject"][1] == "concept": return f"turn {i + 1}: a subject is from a subject or an answer, a concept from a concept"
         return None
+    if t == "construction":                          # a run of words of the language with one place for a thing: the bonds that lead from that thing to the thing the run means
+        bad = only(r, ("lang", "match", "emit"), ("is", "class"))
+        if bad: return bad
+        m = r["match"]; e = r["emit"]; k = r.get("is", [])
+        if not isinstance(k, list) or len(set(k)) != len(k) or not all(x in REFKINDS for x in k) or ("is" in r and not k): return f"is: what the thing in the place is, of: {', '.join(REFKINDS)}"
+        if "class" in r and (not text(r["class"], 60) or r["class"] != r["class"].lower() or r["emit"]): return "class: the noun of the class in its dictionary form, small letters; only where the run has no bond"
+        if not text(r["lang"], 8) or not isinstance(m, list) or m.count(SLOT) != 1 or len(m) < 2 or len(m) > 12 or not all(x == SLOT or (text(x, 60) and x == x.lower() and re.fullmatch(r"[\w'-]+", x)) for x in m):
+            return f"match is a list of words in small letters with one «{SLOT}» for the thing"
+        if not isinstance(e, list) or len(e) > DEEP or not all(text(x, 200) for x in e): return f"emit is the bonds from the thing outwards, up to {DEEP}; none - the run means the very thing (a noun of its class before a name)"
+        return None
+    if t == "composition":                           # a nested question with its chain: the lesson and the measure of kb/compose.py
+        bad = only(r, ("stage", "q", "reading", "key"), ("anchor", "steps"))
+        if bad: return bad
+        if not text(r["stage"], 120) or not text(r["q"]) or r["reading"] not in READINGS: return f"a composition has a stage, a question and a reading ({', '.join(READINGS)})"
+        if not text(r["key"]) or any(mark.kind(w) is None for w in r["key"].split("|")): return "the key has a way that is neither a name, a number nor a range (kb/mark.py)"
+        if r["reading"] == "unsupported": return None if "anchor" not in r and "steps" not in r else "an unsupported question has no chain"
+        st = r.get("steps")
+        if not text(r.get("anchor"), 200) or not isinstance(st, list) or not all(isinstance(x, dict) and only({"type": 0, **x}, ("concept",), ("thing",)) is None and text(x["concept"], 200) and ("thing" not in x or text(x["thing"], 200)) for x in st):
+            return "a composition has an anchor (a thing) and steps: {concept, and the thing it leads to}"
+        if (r["reading"] == "flat") != (len(st) == 1) or not 1 <= len(st) <= DEEP or any("thing" not in x for x in st[:-1]): return f"a flat question has one step, a chain two to {DEEP}; every step but the last leads to a thing"
+        return None
     bad = only(r, ("question", "stage"), ("key", "verdict"))
     if bad: return bad
     if not text(r["question"]) or not text(r["stage"], 120): return "a question and a stage are short lines of text"
@@ -240,6 +262,11 @@ def selftest():
     tn = lambda **k: {"q": "Де?", "key": "Рим", "subject": "t:1", "concept": "столиця", **k}; dg = lambda *t: ok({"type": "dialog", "stage": "s", "dialog": "d", "turns": list(t)})
     assert dg(tn(), tn(**{"from": {"subject": [0, "answer"], "concept": "current"}})) is None and dg() and dg(tn(**{"from": {"subject": [0, "subject"]}})) and dg(tn(), tn(**{"from": {"subject": [1, "subject"]}})) and dg(tn(), tn(**{"from": {"concept": [0, "answer"]}}))
     assert dg(tn(key="?", subject=None, concept=None)) is None and dg(tn(key="1..")) and dg(tn(shape="year")) is None and dg(tn(shape="place")) and dg(tn(), tn(**{"from": {"subject": "current", "concept": [0, "concept"]}}, full="Де Рим?")) is None
+    cn = lambda **k: ok({"type": "construction", "lang": "uk", "match": ["автора", "*"], "emit": ["автор"], **k})
+    assert cn() is None and cn(match=["автора"]) and cn(match=["Автора", "*"]) and cn(match=["*", "*", "x"]) and cn(emit=[]) is None and cn(emit=[], **{"is": ["work"]}) is None and cn(emit=[], **{"is": ["work"], "class": "роман"}) is None and cn(**{"class": "роман"}) and cn(emit=[], **{"class": "Роман"}) and cn(**{"is": ["film"]}) and cn(emit=["a", "b", "c", "d"]) and cn(match=["країни", "де", "народився", "*"], emit=["місце народження", "країна"]) is None and cn(match=["у якій", "*"])
+    cp = lambda **k: ok({"type": "composition", "stage": "s", "q": "Хто батько автора «Кобзаря»?", "reading": "chain", "key": "Шевченк", "anchor": "t:3", "steps": [{"concept": "автор", "thing": "t:1"}, {"concept": "батько"}], **k})
+    assert cp() is None and cp(reading="flat") and cp(reading="flat", steps=[{"concept": "автор"}]) is None and cp(steps=[{"concept": "автор"}, {"concept": "батько"}]) and cp(key="1..") and cp(reading="deep")
+    assert ok({"type": "composition", "stage": "s", "q": "Скільки?", "reading": "unsupported", "key": "3"}) is None and cp(reading="unsupported")
     a = json.loads(event("a", "t", c, doc="7")); b = json.loads(event("a", "t", dict(reversed(list(c.items()))), doc="7")); assert check(a) is None and digest(a) == digest(b) and digest(a) != digest(json.loads(event("a", "t", {**c, "key": "Рим."}, doc="7")))
     print("typed: the template holds")
 if __name__ == "__main__":

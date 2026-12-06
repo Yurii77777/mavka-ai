@@ -51,6 +51,12 @@
 # time, so what was true in that year cannot be answered. The model says so ({"cannot": "time", "time": the year})
 # and does not guess. Resolving the time and answering by it are two abilities; only the first is here.
 #
+# Many users. The state is of one talk: every user has a Session of their own, and so a stack of their own (the stack
+# of a nested question lives in one call, kb/compose.py). The model itself is one and is not made for two questions at
+# once (it keeps the reading of the question it is answering on itself, and its books are opened by one thread): a Hub
+# owns the model in one thread and answers the questions in the order they come; a user sees only their own frames.
+# What a talk left can be taken out and put back (Session.state, restore): it is numbers of things and names of bonds.
+#
 # The file: data/kb/session.npz. Dialogs are never fed to experience (kb/exp.py): a form read wrongly says nothing
 # against a bond.
 #
@@ -58,7 +64,7 @@
 #        python3 -I kb/session.py exam data/kb data/tok.json NOTEBOOK [out=turns.tsv]   an exam of dialogs (teacher/dialogs.py describes the notebook)
 #        python3 -I kb/session.py data/kb data/tok.json "question" "question" ...       a dialog, turn by turn
 #        python3 kb/session.py                                                 checks the mathematics
-import sys, os, json, time, collections, statistics, sqlite3
+import sys, os, json, time, collections, statistics, sqlite3, threading, queue, copy
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
@@ -99,10 +105,13 @@ def agreement(kb, back, a):                          # the forms of the question
         elif v and all(x is False for x in v): bad += 1
     return float(ok > 0 and bad == 0), float(bad > 0)
 class Alone:                                         # a question answered with no state, and what its reading left behind
-    def __init__(s, kb, q):
+    def __init__(s, kb, q, nested=True):
         import choose
         s.r = kb.answer(q); s.named = getattr(kb, "_named", None); s.title = next(iter(getattr(kb, "_wide", ())), None); s.cands = list(dict.fromkeys(list(getattr(kb, "_cands", None) or [])[:8] + list(getattr(kb, "_wide", ()))[:8] + loose(kb, q))); s.back = [[x for x in rd if x[0] != "ask"] for _, rd in kb.forms(q)]; s.back = [b for b in s.back if b]
         G = choose.graph_side(kb, q); s.v = G[1][0] if G else 0.0      # the score of its best path, whoever answered
+        if nested:                                   # a question that asks of a thing it does not name (kb/compose.py); its stack is in that call
+            import compose
+            if compose.load(kb) is not None: kb.byname(q); s.r = compose.answer(kb, q, flat=s.r)
 class Session:
     def __init__(s, kb, rule=None):                  # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
         import choose
@@ -112,6 +121,8 @@ class Session:
     @property
     def frame(s): return s.frames[0] if s.frames else None
     def keep(s, F): s.frames = [F] + s.frames[:DEPTH - 1]
+    def state(s): return [list(F) for F in s.frames]                 # what the talk left, as plain lists: to be kept outside the model and put back
+    def restore(s, st): s.frames = [Frame(*F) for F in (st or [])[:DEPTH]]; return s
     def has(s, a, f):                                # how usual the concept f is for things of the kind of a, against the kind it is most usual for (0..1)
         ref = s.kb.referent(a); row = s.kinds.get(f) if f else None
         return max((row.get(k, 0.0) for k in ((ref[0] if ref else "") or "-").split(",")), default=0.0) if row else 0.0
@@ -189,6 +200,37 @@ def kinds(kb):                                       # {concept: {kind: the shar
     for f, c in cnt.items():
         sh = {k: c[k] / tot[k] for k in c if tot[k]}; m = max(sh.values(), default=0.0); out[f] = {k: v / m for k, v in sh.items()} if m else {}
     return out
+class Hub:                                           # many users, one model: a thread owns the model, every user has a state of their own
+    def __init__(s, make, session=None, most=10000, idle=1800.0):    # make() -> the model, called in the thread that will own it; session(model) -> a fresh state
+        s.q = queue.Queue(); s.most = most; s.idle = idle; s.users = collections.OrderedDict(); s.ready = threading.Event(); s.err = None
+        s.t = threading.Thread(target=s.run, args=(make, session or Session), daemon=True); s.t.start(); s.ready.wait()
+        if s.err: raise s.err
+    def run(s, make, session):
+        try: kb = make(); first = session(kb)
+        except Exception as e: s.err = e; s.ready.set(); return
+        s.ready.set()
+        while True:
+            job = s.q.get()
+            if job is None: return
+            user, what, arg, done = job; now = time.monotonic()
+            try:
+                for u in [u for u, (_, at) in s.users.items() if now - at > s.idle]: del s.users[u]      # a talk left alone is forgotten
+                if user not in s.users:
+                    S = copy.copy(first); S.frames = []; s.users[user] = (S, now)
+                    while len(s.users) > s.most: s.users.popitem(last=False)
+                S = s.users[user][0]; s.users[user] = (S, now); s.users.move_to_end(user)
+                done["r"] = S.ask(arg) if what == "ask" else S.state() if what == "state" else S.restore(arg) and None if what == "restore" else s.users.pop(user) and None
+            except Exception as e: done["e"] = e
+            done["ok"].set()
+    def call(s, user, what, arg=None):
+        done = {"ok": threading.Event()}; s.q.put((user, what, arg, done)); done["ok"].wait()
+        if "e" in done: raise done["e"]
+        return done.get("r")
+    def ask(s, user, q): return s.call(user, "ask", q)               # the answer to the question of this user, read with the state of this user
+    def state(s, user): return s.call(user, "state")
+    def restore(s, user, st): return s.call(user, "restore", st)
+    def forget(s, user): return s.call(user, "forget")
+    def close(s): s.q.put(None); s.t.join()
 # ---- the dialogs of the teacher: fitting and the exam
 def by_name(kb, word):                               # the thing people mean by a word, when they mean one thing by it more often than all the others (the book of names)
     if not hasattr(kb, "_names"): f = kb.d + "/links/names.sqlite"; kb._names = sqlite3.connect(f) if os.path.exists(f) else None
@@ -272,6 +314,19 @@ def check():
     assert meant(T(1, "жанр", [0, "subject"], "current"), R) == 1 and meant(T(2, "жанр", [0, "answer"], "current"), R) == 2 and meant(T(3, "автор", "current", [0, "concept"]), R) == 3
     assert meant(T(2, "автор", [0, "answer"], [0, "concept"]), R) == 4 and meant(T(3, "жанр", "current", "current"), R) == 0 and meant(T(9, "жанр", [0, "subject"], "current"), R) is None
     assert meant(T(1, "жанр", [0, "subject"], "current", "?"), R) is None and meant(T(1, "жанр", [0, "subject"], "current", "?"), R + [rd("ask back", None, None)]) == 6 and meant(T(3, "жанр", "current", [0, "concept"]), R) is None and meant(T(7, "жанр", [0, "subject"], "current"), R) == 5
+    class Fake:                                      # many users at once: each sees their own talk, in their own order, and the model is touched by one thread
+        def __init__(s, kb): s.kb = kb; s.frames = []
+        def ask(s, q): s.kb["threads"].add(threading.get_ident()); time.sleep(0.0005 * (hash(q) % 3)); s.frames = s.frames + [q]; return list(s.frames)
+        def state(s): return list(s.frames)
+        def restore(s, st): s.frames = list(st); return s
+    kb = {"threads": set()}; H = Hub(lambda: kb, Fake, most=50); got = {}
+    def user(u): got[u] = [H.ask(u, f"{u}/{i}") for i in range(20)]
+    T = [threading.Thread(target=user, args=(u,)) for u in range(16)]; [t.start() for t in T]; [t.join() for t in T]
+    assert all(got[u][i] == [f"{u}/{k}" for k in range(i + 1)] for u in range(16) for i in range(20)) and len(kb["threads"]) == 1 and threading.get_ident() not in kb["threads"]
+    st = H.state(3); H.forget(3); assert H.state(3) == [] and H.restore(3, st) is None and H.ask(3, "x")[-2:] == ["3/19", "x"]
+    for u in range(100, 160): H.ask(u, "q")
+    assert len(H.users) == 50 and 0 not in H.users and 159 in H.users; H.close()                                     # the oldest talks are forgotten when there are too many
+    F = Frame(1, "автор", 2, "sure", 1.0, 0.9, "1814"); S = Session.__new__(Session); S.frames = [F]; assert Session.__new__(Session).restore(json.loads(json.dumps(S.state()))).frames == [F]
     print("session: the mathematics holds")
 def table(name, W, later=True):                      # the lines of a walk -> one line of the report
     L = [x for x in W if x[2]["i"]] if later else W; fact = [x for x in L if x[1] and x[1].get("level") == "sure"]
@@ -345,6 +400,34 @@ if __name__ == "__main__":
         if out:
             with open(out, "w", encoding="utf-8") as o:
                 for x, y in zip(W, N): o.write("\t".join(str(v) for v in (x[2]["q"], x[2]["key"], x[2]["sort"], (x[1] or {}).get("key", ""), int(x[0]), (x[1] or {}).get("reading", ""), (x[1] or {}).get("level", ""), (y[1] or {}).get("key", ""), int(y[0]))) + "\n")
+    elif cmd == "users":                             # many users at once on the living model: every talk must come out as it does alone
+        a = sys.argv[2:4]; n = int(sys.argv[5]) if len(sys.argv) > 5 else 12; D = [[t["q"] for t in d] for d in mark.dialogs(sys.argv[4])][:n]
+        if len(sys.argv) > 6:                        # nested questions too (teacher/compositions.py): each user asks two between the turns of their talk, and a turn after leans on what the chain left
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "teacher")); import compositions
+            C = [t["q"] for t in compositions.read(sys.argv[6]) if t["kind"] == "chain"]; D = [d[:1] + [C[2 * u]] + d[1:] + [C[2 * u + 1]] for u, d in enumerate(D)]
+        kb = KB(*a); one = []; key = lambda r: None if not r else (r.get("key"), "chain" if r.get("hops") is not None else r.get("reading"), (r.get("stopped") or {}).get("says"))
+        for d in D:
+            S = Session(kb); one.append([key(S.ask(q)) for q in d])
+        H = Hub(lambda: KB(*a)); many = {}
+        def user(u): many[u] = [key(H.ask(u, q)) for q in D[u]]
+        T = [threading.Thread(target=user, args=(u,)) for u in range(len(D))]; t0 = time.perf_counter(); [t.start() for t in T]; [t.join() for t in T]; dt = time.perf_counter() - t0
+        st = [H.state(u) for u in range(len(D))]; H.close(); same = sum(many[u] == one[u] for u in range(len(D))); nq = sum(len(d) for d in D); nest = sum(1 for u in many for k in many[u] if k and k[1] == "chain")
+        print(f"{len(D)} users at once, {nq} questions in {dt:.1f} s ({1000 * dt / nq:.0f} ms a question), {nest} of them read as nested: the talks that came out as they do alone: {same}/{len(D)}; states kept apart: {len({json.dumps(x) for x in st})} different of {len(st)}")
+        if same != len(D): sys.exit(1)
+        # the hardest crossing: the talks are dealt out turn by turn, one question of every user in a row, so that every question of a user comes right after a question of another;
+        # then a state is taken out, the hub is closed, a new hub is opened, the state is put back, and the talk goes on
+        H = Hub(lambda: KB(*a)); deal = {u: [] for u in range(len(D))}; half = {u: len(D[u]) // 2 for u in deal}
+        for k in range(max(len(d) for d in D)):
+            for u in deal:
+                if k < half[u]: deal[u].append(key(H.ask(u, D[u][k])))
+        st = {u: json.loads(json.dumps(H.state(u))) for u in deal}; H.close(); H = Hub(lambda: KB(*a))
+        for u in deal: H.restore(u, st[u])
+        for k in range(max(len(d) for d in D)):
+            for u in reversed(list(deal)):
+                if half[u] <= k < len(D[u]): deal[u].append(key(H.ask(u, D[u][k])))
+        H.close(); same2 = sum(deal[u] == one[u] for u in deal); lean = sum(1 for u in deal for x in one[u] if x and x[1] not in ("alone", "chain", None))
+        print(f"dealt out turn by turn, the states taken out and put back into a new hub in the middle: the talks that came out as they do alone: {same2}/{len(D)}; turns that leaned on the state of their own user: {lean}")
+        if same2 != len(D): sys.exit(1)
     else:
         kb = KB(*sys.argv[1:3]); S = Session(kb)
         for q in sys.argv[3:]:

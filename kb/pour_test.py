@@ -116,4 +116,14 @@ pour(write("n", [E("f1b", FM("f"), "replace", "f1"), E("r3b", RF(["m", "f"]), "r
 assert c2.execute("select count(*), min(gender) from form").fetchone() == (2, "f") and c2.execute("select gender from referent").fetchall() == [("mf",)] and not g.execute("select 1 from dialog").fetchone()
 pour(write("o", [E("f2", FM("f"))]), ok=False); pour(write("p", [E("r4", RF(["f"]))]), ok=False); pour(write("q", [E("d2", DG("d2", "t:99"))]), ok=False)
 pour(write("r", [E("r3c", {**RF(["f"]), "thing": T(1)}, "replace", "r3b")]), ok=False)
+print("12. a construction of the language and a nested question: poured, replaced, taken back, refused")
+CN = lambda e: {"type": "construction", "lang": "uk", "match": ["автора", "*"], "emit": e}
+CP = lambda q, th: {"type": "composition", "stage": "composition-fit", "q": q, "reading": "chain", "key": "Моринц", "anchor": T(3), "steps": [{"concept": "автор", "thing": th}, {"concept": "місце народження"}]}
+pour(write("s12", [E("z12k1", CN(["автор"])), E("z12n1", CP("Де народився автор «Кобзаря»?", T(1)))]))
+assert c2.execute("select words, emit from construction").fetchall() == [("автора *", '["автор"]')]; pour(write("s12b", [E("z12i", {"type": "construction", "lang": "uk", "match": ["фільму", "*"], "emit": [], "is": ["work"]})])); assert c2.execute("select emit, kinds from construction where words = 'фільму *'").fetchall() == [("[]", "work")]
+pour(write("s12c", [E("z12j", {"type": "construction", "lang": "uk", "match": ["автора", "*"], "emit": [], "is": ["person"], "class": "автор"})])); assert c2.execute("select count(*), max(cls) from construction where words = 'автора *'").fetchall() == [(2, "автор")] and g.execute("select reading, anchor, steps from composition").fetchall() == [("chain", 2, '[["автор", 0], ["місце народження", null]]')]
+pour(write("t12", [E("z12k2", CN(["автор"]))]), ok=False); pour(write("u12", [E("z12k3", {**CN(["автор"]), "match": ["творця", "*"], "emit": ["творець"]})]), ok=False); pour(write("v12", [E("z12n2", CP("Де?", "t:99"))]), ok=False)
+pour(write("w12", [E("z12n3", CP("Де народився автор «Кобзаря»?", T(1)))]), ok=False)
+pour(write("x12", [E("z12k1b", CN(["автор", "місце народження"]), "replace", "z12k1"), E("z12n1w", None, "withdraw", "z12n1")]))
+assert c2.execute("select emit from construction where words = 'автора *' order by emit").fetchall() == [('["автор", "місце народження"]',), ("[]",)] and not g.execute("select 1 from composition").fetchone()
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

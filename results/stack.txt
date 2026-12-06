@@ -1,0 +1,336 @@
+stack.txt - the stack (branch stack): a question that asks of a thing it does not name. Measured 2026-12-06.
+
+What was built
+  typed records construction and composition (kb/typed.py, kb/pour.py); the teacher's table of constructions of the
+  language, teacher/constructions.tsv (2377 runs: a run of words with one place for a name or another construction, and
+  the bonds from that thing outwards; 323 of them are nouns of a class before a name, with no bond); teacher/compositions.py
+  (notebooks of nested questions with their chains); kb/compose.py: the runs laid over a question, the plans, a learned
+  choice between the flat reading and the plans, the chain followed by ids of things, an honest stop when a bond is
+  missing. Paths over the graph are not searched. kb/session.py: Hub - many users, each with a state of their own, the
+  model owned by one thread; the stack lives in one call.
+  The core got no word of the language: the runs are the teacher's.
+
+The first slice, before any language: the teacher's own plan and thing, followed over the graph
+  development questions: 62 of 118 chains come to the right answer (59 by the very chain); 49 stop at a missing bond,
+  5 at a bond that leads to a word, 2 hold a wrong value. So about a half of nested questions is the most the stack can
+  give on this graph, however well the question is read.
+  lessons: 114 of 251 (108 by the very chain).
+
+The lessons: 446 questions written by agents from their own knowledge (251 chains, 153 flat controls, 42 unsupported),
+200 development questions; no named thing is shared between them (154 lessons were dropped for that).
+Each lesson answered by weights fitted on the other four parts (questions of one named thing in one part):
+  right 221/446, the flat model as it is 146; the reading meant chosen 215/227; chains finished 121, by the very chain 79.
+  Of the 110 chains of the lessons that the graph holds, the stack finds 81.
+  Development: right 99/200. The gate of the fact: 3 answers at P >= 0.9 where 60 are wanted: it does not hold, so
+  every nested answer is said as a doubt, never as a fact.
+
+Known before the exam, said plainly
+  - a question that begins "У якому році ..." is often read by the flat model as asking a place; the last bond of a chain
+    inherits that;
+  - a name behind a noun of a class the teacher's table lacks ("новели", "храм") is read as that noun;
+  - "країни, де народився режисер ..." needs the country of the place of birth; "У якій країні народився режисер ..."
+    is read as the country of the director, which the store does not hold: no projection is made up;
+  - the reader is not asked for a missing last bond (COMPOSE_READER=1 allows it; not measured, so off);
+  - joins, counting, comparing, time, inverse bonds are not built.
+
+The limits the sealed exam must keep. Written BEFORE the exam (kb/compose-exam.tsv: 200 chains of two bonds, 100 of
+three, 300 flat controls, 60 unsupported; written by four agents who were given the list of things of the lessons to
+avoid; never read by the one who wrote the code) was opened.
+  1. nested questions: right at least 0.10 above the flat model, and the lower end of the paired interval above 0
+  2. of the very chains that the teacher's plan and thing finish, the stack finds at least 0.75
+  3. flat controls read as nested: at most 0.02
+  4. flat controls right flat and wrong with the stack: at most 0.01 of all controls
+  5. nested answers said as a fact: none while the gate does not hold; unsupported or unfinished chains said as a nested fact: 0
+  6. the time of a whole question with the stack, 95%: at most twice the flat one
+  7. single-question exams 20, 19, 18 and the sixth dialog exam (a regression): no worse than before by more than 3 answers
+A limit that is not kept is reported as not kept; nothing is changed after the exam is opened.
+
+The sealed exam, opened once; nothing was changed after it (kb/compose-exam.tsv is spent now; it is never poured)
+
+kb/compose-exam.tsv: 660 questions: chains 300 (two bonds 200, three 100), flat 300, unsupported 60
+the nested questions:
+  the flat model as it is                        right    4/300; said as a fact 136, wrong of them 134
+  the stack                                      right   96/300; said as a fact 15, wrong of them 15
+  the teacher's plan, the name read by the model right  127/300
+  the teacher's plan and the teacher's thing     right  140/300
+of them two bonds:
+  the flat model as it is                        right    3/200; said as a fact 98, wrong of them 97
+  the stack                                      right   72/200; said as a fact 11, wrong of them 11
+  the teacher's plan, the name read by the model right   90/200
+  the teacher's plan and the teacher's thing     right  100/200
+of them three bonds:
+  the flat model as it is                        right    1/100; said as a fact 38, wrong of them 37
+  the stack                                      right   24/100; said as a fact 4, wrong of them 4
+  the teacher's plan, the name read by the model right   37/100
+  the teacher's plan and the teacher's thing     right   40/100
+  the very chain meant: the stack 86, the teacher's plan and thing 136; of those the stack finds 86 (0.63)
+  right answer by another chain: 12
+  asked as a talk, the teacher's things          right  182/300
+where the stack lost a nested question: missing bond 86; no plan was laid for the chain meant 46; the name was read as another thing 36; a wrong last value 21; a wrong thing inside the chain 8; unlinked value 6; the flat reading was chosen 1
+the bonds of the chains meant, looked up one by one with the teacher's thing: the store has 531 of 700; missing most: країна 31, батько 28, місце народження 18, дружина 14, композитор 12, засновник 12
+the flat questions (controls):
+  the flat model as it is                        right  229/300; said as a fact 173, wrong of them 17
+  the stack                                      right  225/300; said as a fact 169, wrong of them 16
+  read as nested: 5 of 300 (0.017); right flat and wrong with the stack: 4 (0.013); wrong flat and right with the stack: 0
+the unsupported questions: 60; the stack answered 45, as a nested chain 3, as a nested fact 0
+nested answers said as a fact: 0, wrong 0, the upper bound 1.000; chains that ended honestly with no answer: 145
+the gain over flat on the nested questions: +0.307; by things drawn again 2000 times, 95 of 100: from +0.250 to +0.363
+the time of a whole question: flat the middle one 30 ms, 95% under 452 ms; with the stack 33 ms, 95% under 456 ms
+
+Checked before the exam: the sixth dialog exam with the stack inside the session 159/354, facts 39, wrong 7 (the same as
+before); single questions 156/200, 105/160, 81/112 (the same); 12 users at once on the living model, 48 questions: all 12
+talks came out as they do alone, 319 ms a question.
+
+The limits, kept or not
+  1. nested: right at least 0.10 above flat, the lower end above 0     +0.307, from +0.250 to +0.363      kept
+  2. of the very chains the teacher's plan and thing finish, at least 0.75   86 of 136 = 0.63            NOT KEPT
+  3. flat controls read as nested, at most 0.02                        5 of 300 = 0.017                   kept
+  4. flat controls right flat and wrong with the stack, at most 0.01   4 of 300 = 0.013                   NOT KEPT, by one question
+  5. no nested fact while the gate does not hold; none unsupported      0 and 0                           kept
+  6. the time of a whole question, 95%, at most twice flat             456 ms against 452 ms              kept
+  7. the regressions                                                    the same numbers                  kept
+
+What it says
+  - The flat model answers 4 of 300 nested questions and says 134 wrong answers as facts on them. The stack answers 96
+    and says no nested answer as a fact; 145 chains end honestly with "the thing is found, the store has no such bond".
+    (The 15 wrong facts in the line of the stack are flat answers: questions over which no run of the teacher was laid.)
+  - The ceiling is the graph: with the teacher's plan and thing 140 of 300; the store has 531 of the 700 bonds of the
+    chains (missing most: країна, батько, місце народження, дружина). The stack reaches 96, that is 0.69 of that ceiling
+    in right answers and 0.63 in very chains.
+  - Where the stack itself loses (not the graph): no plan laid 46 (the table of the teacher lacks the run), the name read
+    as another thing 36, a wrong last value 21 (the flat reading of the words outside), a wrong thing inside 8.
+  - The same chains asked as a talk by a man, with the teacher's things: 182 of 300. That is above the graph-only ceiling
+    because a turn of a talk may read the text of the thing; the stack does not (COMPOSE_READER is off, not measured).
+  - A flat question is hardly touched: 5 of 300 read as nested, 4 spoiled, none gained.
+  - Three bonds: 24 of 100; two bonds: 72 of 200.
+
+Many users
+  A Hub (kb/session.py) owns the model in one thread and gives every user a Session of their own: the frames of their
+  talk. The stack of a nested question is in the locals of one call (kb/compose.py, answer) and is never kept on the
+  model. Checked: 16 threads on a model of straw (each sees only their own talk, in order; the model is touched by one
+  thread; the oldest talks are forgotten past the limit; a state is taken out and put back), and 12 users on the living
+  model. One model answers one question at a time: on this machine about three questions a second.
+
+Not built, on purpose: a parser of the language, "і"/"або", comparing, counting, time, bonds read backwards, a projection
+that the words do not say (the country of a man's place of birth for "У якій країні народився ...").
+
+---------------------------------------------------------------------------------------------------------------------
+The second round, 2026-12-06. Written BEFORE the second sealed exam (kb/compose-exam2.tsv) was opened.
+
+What changed after the first exam (it is spent and became development questions, teacher/compose-dev2.tsv)
+  - the teacher's table grew to 3492 runs: a noun of a class now carries the class word ("work:роман"), and the model
+    compares it with the word in the brackets of a title to tell namesakes apart ("Повія (роман)" from the film); titles
+    and professions before a name are nouns of a class of persons; one run may stand twice, with a bond and as a noun of
+    a class, and the learned choice weighs both; gaps of bond runs were filled;
+  - the asking word of a question is the first word the teacher marked as asking ("У якому році ..."), not its first
+    word; the teacher added "який" and its forms. The choice graph/reader and the working state were fitted again:
+    single questions 154/200, 110/160, 81/112 (were 156, 105, 81); the sixth dialog exam 166/354, facts 39, wrong 6 (was 159, 7).
+  - many users, with nested questions between the turns of their talks: 12 users at once on the living model, 72
+    questions, 21 of them read as nested: all 12 talks came out as they do alone, the 12 states are 12 different states.
+  Lessons, each answered by weights fitted on the other four parts: right 234/446 (flat 149); the reading meant 223/234;
+  of the 110 chains of the lessons that the graph holds the stack finds 92. Development (860): right 445.
+  The gate of the fact does not hold (0 answers at P >= 0.9): a nested answer stays a doubt.
+The second exam: 659 questions (200 chains of two bonds, 100 of three, 300 flat, 59 unsupported), four agents, the list
+of all things of the lessons and of the first exam to avoid (one question shared a thing and was dropped).
+The limits are the same seven. Nothing is changed after the exam is opened.
+
+The second sealed exam, opened once; nothing was changed after it (it is spent now: teacher/compose-fit3.tsv)
+
+kb/compose-exam2.tsv: 659 questions: chains 300 (two bonds 200, three 100), flat 300, unsupported 59
+the nested questions:
+  the flat model as it is                        right    4/300; said as a fact 140, wrong of them 137
+  the stack                                      right  102/300; said as a fact 14, wrong of them 13
+  the teacher's plan, the name read by the model right  124/300
+  the teacher's plan and the teacher's thing     right  126/300
+of them two bonds:
+  the flat model as it is                        right    4/200; said as a fact 92, wrong of them 89
+  the stack                                      right   77/200; said as a fact 9, wrong of them 8
+  the teacher's plan, the name read by the model right   92/200
+  the teacher's plan and the teacher's thing     right   91/200
+of them three bonds:
+  the flat model as it is                        right    0/100; said as a fact 48, wrong of them 48
+  the stack                                      right   25/100; said as a fact 5, wrong of them 5
+  the teacher's plan, the name read by the model right   32/100
+  the teacher's plan and the teacher's thing     right   35/100
+  the very chain meant: the stack 97, the teacher's plan and thing 121; of those the stack finds 97 (0.80)
+  right answer by another chain: 7
+  asked as a talk, the teacher's things          right  187/300
+where the stack lost a nested question: missing bond 95; no plan was laid for the chain meant 33; the name was read as another thing 30; a wrong last value 19; unlinked value 11; a wrong thing inside the chain 9; another plan was chosen 1
+the bonds of the chains meant, looked up one by one with the teacher's thing: the store has 516 of 700; missing most: країна 30, батько 28, місце народження 15, засновник 15, дружина 13, автор 12
+the flat questions (controls):
+  the flat model as it is                        right  210/300; said as a fact 170, wrong of them 27
+  the stack                                      right  197/300; said as a fact 161, wrong of them 26
+  read as nested: 15 of 300 (0.050); right flat and wrong with the stack: 13 (0.043); wrong flat and right with the stack: 0
+the unsupported questions: 59; the stack answered 55, as a nested chain 2, as a nested fact 0
+nested answers said as a fact: 0, wrong 0, the upper bound 1.000; chains that ended honestly with no answer: 151
+the gain over flat on the nested questions: +0.327; by things drawn again 2000 times, 95 of 100: from +0.270 to +0.390
+the time of a whole question: flat the middle one 28 ms, 95% under 515 ms; with the stack 31 ms, 95% under 537 ms
+
+The limits, kept or not
+  1. nested: right at least 0.10 above flat, the lower end above 0     +0.327, from +0.270 to +0.390      kept
+  2. of the very chains the teacher's plan and thing finish, at least 0.75   97 of 121 = 0.80            kept (was 0.63)
+  3. flat controls read as nested, at most 0.02                        15 of 300 = 0.050                  NOT KEPT (was 0.017)
+  4. flat controls right flat and wrong with the stack, at most 0.01   13 of 300 = 0.043                  NOT KEPT (was 0.013)
+  5. no nested fact while the gate does not hold; none unsupported      0 and 0                           kept
+  6. the time of a whole question, 95%, at most twice flat             537 ms against 515 ms              kept
+  7. the regressions                                                    measured before the exam, above   kept
+What moved: the richer table of the teacher finds more chains (limit 2 is kept now) and lays runs over more flat
+questions. The 15 flat questions read as nested are of two sorts: a year after the title ("Хто режисер фільму «...» 1998
+року?": the words left outside were taken for a question of their own), and a profession before a name ("Хто дружина
+композитора Густава Малера?": the run was read as a bond, not as a noun of a class). The choice had no lessons of
+either sort: the table that makes them possible was written after the lessons.
+
+---------------------------------------------------------------------------------------------------------------------
+The third round, 2026-12-06. Written BEFORE the third sealed exam (kb/compose-exam3.tsv) was opened.
+
+What changed after the second exam (both spent exams are lessons now: 1762 lessons, 851 chains)
+  - seven more signs of the choice of the reading, none of them a word of the language: the words outside hold a number;
+    how many words stand outside; the word that asks the bond outside stands after the stretch ("... на посаді
+    президента"); the share of the words after the stretch; a word of a run is written with a capital letter ("Мері"
+    is not "мер"); another plan reads a run of this one as a noun of the class of the named thing; and things of that
+    kind do not have the first bond ("президента Барака Обами").
+  Each lesson answered by weights fitted on the other four parts: right 890/1762 (flat 609); the reading meant 763/803.
+  The development questions (200, never lessons of the choice): the stack finds 50 of the 60 very chains (0.83); flat
+  controls read as nested 0 of 66, spoiled 0; the gain over flat on nested +0.398.
+  The gate of the fact does not hold: a nested answer stays a doubt.
+The third exam: four agents, the list of the 2549 things of all lessons to avoid. The limits are the same seven.
+Nothing is changed after the exam is opened.
+
+The third sealed exam, opened once; nothing was changed after it (it is spent now: teacher/compose-fit4.tsv)
+Before it: the sixth dialog exam 166/354, facts 39, wrong 6; 12 users at once with 21 nested questions: 12/12 talks as alone.
+
+kb/compose-exam3.tsv: 654 questions: chains 300 (two bonds 200, three 100), flat 300, unsupported 54
+the nested questions:
+  the flat model as it is                        right    4/300; said as a fact 139, wrong of them 136
+  the stack                                      right  106/300; said as a fact 17, wrong of them 17
+  the teacher's plan, the name read by the model right  133/300
+  the teacher's plan and the teacher's thing     right  140/300
+of them two bonds:
+  the flat model as it is                        right    4/200; said as a fact 93, wrong of them 90
+  the stack                                      right   82/200; said as a fact 12, wrong of them 12
+  the teacher's plan, the name read by the model right   93/200
+  the teacher's plan and the teacher's thing     right  100/200
+of them three bonds:
+  the flat model as it is                        right    0/100; said as a fact 46, wrong of them 46
+  the stack                                      right   24/100; said as a fact 5, wrong of them 5
+  the teacher's plan, the name read by the model right   40/100
+  the teacher's plan and the teacher's thing     right   40/100
+  the very chain meant: the stack 90, the teacher's plan and thing 125; of those the stack finds 90 (0.72)
+  right answer by another chain: 17
+  asked as a talk, the teacher's things          right  193/300
+where the stack lost a nested question: missing bond 109; no plan was laid for the chain meant 35; the name was read as another thing 21; a wrong last value 16; unlinked value 5; a wrong thing inside the chain 5; the flat reading was chosen 3
+the bonds of the chains meant, looked up one by one with the teacher's thing: the store has 526 of 700; missing most: країна 35, місце народження 16, батько 16, автор 14, композитор 13, засновник 9
+the flat questions (controls):
+  the flat model as it is                        right  231/300; said as a fact 172, wrong of them 19
+  the stack                                      right  229/300; said as a fact 170, wrong of them 18
+  read as nested: 5 of 300 (0.017); right flat and wrong with the stack: 2 (0.007); wrong flat and right with the stack: 0
+the unsupported questions: 54; the stack answered 52, as a nested chain 1, as a nested fact 0
+nested answers said as a fact: 0, wrong 0, the upper bound 1.000; chains that ended honestly with no answer: 145
+the gain over flat on the nested questions: +0.340; by things drawn again 2000 times, 95 of 100: from +0.280 to +0.397
+the time of a whole question: flat the middle one 32 ms, 95% under 515 ms; with the stack 38 ms, 95% under 530 ms
+
+The limits, kept or not                                                 exam 1      exam 2      exam 3
+  1. nested: right at least 0.10 above flat, lower end above 0         +0.307      +0.327      +0.340 (+0.280..+0.397)  kept
+  2. of the very chains the teacher's plan and thing finish, 0.75      0.63        0.80        90 of 125 = 0.72         NOT KEPT
+  3. flat controls read as nested, at most 0.02                        0.017       0.050       5 of 300 = 0.017         kept
+  4. flat controls spoiled, at most 0.01                               0.013       0.043       2 of 300 = 0.007         kept
+  5. no nested fact while the gate does not hold                       0           0           0                        kept
+  6. the time of a whole question, 95%, at most twice flat             456/452     537/515     530/515 ms               kept
+  7. the regressions                                                    same        better      same                     kept
+Nested questions right: flat 4, 4, 4 of 300; the stack 96, 102, 106; the ceiling of the graph 140, 126, 140.
+
+---------------------------------------------------------------------------------------------------------------------
+The fourth round, 2026-12-06. Written BEFORE the fourth sealed exam (kb/compose-exam4.tsv) was opened.
+
+What changed after the third exam (it is lessons now: 2416 lessons, 1151 chains)
+  - the teacher's table grew to 5153 runs, from general knowledge of the language: words of origin before a name or a
+    noun of a class ("британського *", no bond, no kind), ways of saying where a river flows, general heads for persons
+    with a clause ("чоловік, який заснував *"), more runs for makers of works, states and provinces, and runs with
+    words after the place ("наступник * на посаді президента"). No code of the core was changed.
+  Each lesson answered by weights fitted on the other four parts: right 1263/2416 (flat 851); the reading meant 1110/1153.
+  Development (200): the stack finds 51 of the 60 very chains (0.85); flat controls read as nested 0 of 66; gain +0.398.
+  The sixth dialog exam 166/354, facts 39, wrong 6; 12 users at once with 20 nested questions: 12/12 talks as alone.
+  The gate of the fact does not hold: a nested answer stays a doubt.
+The fourth exam: four agents, the list of the 3409 things of all lessons to avoid. The limits are the same seven.
+Nothing is changed after the exam is opened.
+
+The fourth sealed exam, opened once; nothing was changed after it (it is spent now: teacher/compose-spent4.tsv, not poured)
+
+kb/compose-exam4.tsv: 657 questions: chains 300 (two bonds 200, three 100), flat 300, unsupported 57
+the nested questions:
+  the flat model as it is                        right   12/300; said as a fact 116, wrong of them 110
+  the stack                                      right   90/300; said as a fact 11, wrong of them 10
+  the teacher's plan, the name read by the model right  107/300
+  the teacher's plan and the teacher's thing     right  115/300
+of them two bonds:
+  the flat model as it is                        right    9/200; said as a fact 84, wrong of them 80
+  the stack                                      right   67/200; said as a fact 7, wrong of them 7
+  the teacher's plan, the name read by the model right   80/200
+  the teacher's plan and the teacher's thing     right   85/200
+of them three bonds:
+  the flat model as it is                        right    3/100; said as a fact 32, wrong of them 30
+  the stack                                      right   23/100; said as a fact 4, wrong of them 3
+  the teacher's plan, the name read by the model right   27/100
+  the teacher's plan and the teacher's thing     right   30/100
+  the very chain meant: the stack 80, the teacher's plan and thing 106; of those the stack finds 80 (0.75)
+  right answer by another chain: 10
+  asked as a talk, the teacher's things          right  184/300
+where the stack lost a nested question: missing bond 118; no plan was laid for the chain meant 41; the name was read as another thing 22; a wrong last value 14; a wrong thing inside the chain 7; unlinked value 6; the flat reading was chosen 2
+the bonds of the chains meant, looked up one by one with the teacher's thing: the store has 485 of 700; missing most: батько 47, країна 33, місце народження 22, засновник 17, дружина 13, мати 12
+the flat questions (controls):
+  the flat model as it is                        right  215/300; said as a fact 154, wrong of them 25
+  the stack                                      right  210/300; said as a fact 152, wrong of them 24
+  read as nested: 7 of 300 (0.023); right flat and wrong with the stack: 5 (0.017); wrong flat and right with the stack: 0
+the unsupported questions: 57; the stack answered 55, as a nested chain 1, as a nested fact 0
+nested answers said as a fact: 0, wrong 0, the upper bound 1.000; chains that ended honestly with no answer: 155
+the gain over flat on the nested questions: +0.260; by things drawn again 2000 times, 95 of 100: from +0.200 to +0.327
+the time of a whole question: flat the middle one 30 ms, 95% under 497 ms; with the stack 38 ms, 95% under 500 ms
+
+The limits, kept or not                                           exam 1    exam 2    exam 3    exam 4
+  1. nested: right at least 0.10 above flat, lower end above 0   +0.307    +0.327    +0.340    +0.260 (+0.200..+0.327)   kept on all four
+  2. of the very chains the teacher's plan finishes, 0.75        0.63      0.80      0.72      80 of 106 = 0.755         kept on 2 and 4
+  3. flat controls read as nested, at most 0.02                  0.017     0.050     0.017     7 of 300 = 0.023          kept on 1 and 3
+  4. flat controls spoiled, at most 0.01                         0.013     0.043     0.007     5 of 300 = 0.017          kept on 3
+  5. no nested fact while the gate does not hold                 0         0         0         0                         kept on all four
+  6. the time of a whole question, 95%, at most twice flat       kept      kept      kept      500/497 ms                kept on all four
+  7. the regressions                                             kept      kept      kept      kept                      kept on all four
+Nested questions right of 300: flat 4, 4, 4, 12; the stack 96, 102, 106, 90; the ceiling of the graph 140, 126, 140, 115.
+
+What four exams say together
+  - Steady on every exam: the stack answers 90 to 106 of 300 nested questions where the flat model answers 4 to 12 and
+    says 110 to 137 wrong answers as facts; no nested answer is said as a fact; about a half of the chains end honestly
+    with "the thing is found, the store has no such bond"; the time of a question does not grow; talks and single
+    questions are not spoiled; many users are kept apart.
+  - At the edge of the limits, not steadily inside them: the share of the very chains found (0.63, 0.80, 0.72, 0.755
+    against 0.75) and the harm to flat questions (read as nested 0.017, 0.050, 0.017, 0.023 against 0.02; spoiled 0.013,
+    0.043, 0.007, 0.017 against 0.01). One exam has 300 controls: a share of 0.02 is known there to about +-0.008, so an
+    exam cannot tell 0.017 from 0.023. No exam kept all seven limits; the third kept six.
+  - The ceiling is the graph, exam after exam: the store has 485 to 531 of the 700 bonds of the chains; missing most:
+    батько, країна, місце народження, засновник, дружина. With the teacher's plan and thing 115 to 140 of 300.
+  - The same chains asked as a talk by a man with the teacher's things: 182 to 193 of 300: a turn of a talk may read the
+    text of the thing. Letting the stack read the text for a missing last bond (COMPOSE_READER=1) is built and not
+    measured: it is the next slice the adviser named, and it needs its own exam.
+
+---------------------------------------------------------------------------------------------------------------------
+After the fourth exam (the choice of the reading was not changed: only the belief in a finished chain, which is not
+used while its gate does not hold)
+
+Many users, on the living model (kb/session.py users)
+  40 users at once from 40 threads, 226 questions, 75 of them read as nested: all 40 talks came out as they do when asked
+  alone, and the 40 states are 40 different states; 294 ms a question.
+  The hardest crossing: the talks dealt out turn by turn, so that every question of a user comes right after a question
+  of another user; in the middle every state is taken out as plain lists, the hub is closed, a new hub with a new model
+  is opened and the states are put back; the talks go on. All 40 talks came out as they do alone; 69 of their turns
+  leaned on the state of their own user ("А де він помер?" after a different man for each).
+  The stack of a nested question is in the locals of one call; nothing of it is kept on the model or in the session.
+
+The belief in a finished chain: the calibration is done, and its answer is no
+  The spent fourth exam became development questions (857 with the 200). The logistic regression of the belief got 19
+  signs (the probability and lead of the reading, the beliefs of the bonds, rivals, the name and its class, ...), fitted
+  on 582 chains the model itself finished on the lessons, each by weights that did not see it. On the development
+  questions the model finished 182 chains, 129 of them the very chain meant (0.71). By the belief:
+      P >= 0.6: 149 chains, 35 not the very chain;  P >= 0.7: 95, 21;  P >= 0.8: 31, 5;  P >= 0.9: 2, 0.
+  At no level are there 60 chains with the upper bound of the wrong under 0.10 (the best bound is 0.296). So the gate
+  does not hold, and that is the measured answer, not a missing measurement: on this graph a finished nested chain is
+  the very chain meant about seven times of ten, and the signs at hand do not tell the other three apart. A nested
+  answer is a doubt. It will be a fact only when a later store and later lessons pass the same gate.

@@ -252,8 +252,8 @@ class KB:
         sch = s.school()
         if not sch: return None
         cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); w0 = ws[0] if ws else None
-        if w0 not in qs: w0 = next((w for w, rd in s.forms(q) if w in qs and any(x[0] == "ask" for x in rd)), w0)      # the word that asks is not the first one ("А коли ...?"): the teacher marked which word asks
-        ask = qs.get(w0)
+        w0 = next((w for w, rd in s.forms(q) if any(x[0] == "ask" for x in rd)), w0)      # the word that asks is the first one the teacher marked as asking ("А коли ...?", "У якому році ...?"), not the word the question begins with
+        ask = qs.get(w0)                              # a word that asks and was never the first word of a lesson tells no shape: the other words of the question do ("році")
         known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
         qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None; s._paths = []; s._qst = qst; s._best = None
         E = s.felt(); Ew, Ea, Es = E["all"], E["ask"], E["shape"]; s._w0 = w0
@@ -334,7 +334,7 @@ class KB:
                 if b is not None: key = s.label(b)
                 return {"key": key, "answer": f"{field}: {val}", "source": s.name(a), "articles": 1, "conf": bel, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
                         "forms": {key: 1}, "kind": kind, "bond": field, "witnesses": wit, "thing": a, "concept": field, "dst": b}
-        if given and given.get("concept"): return None      # the concept of the turn before is a bond of the graph: the reader has no words to look for
+        if given and (given.get("concept") or given.get("graph")): return None      # the concept of the turn before is a bond of the graph: the reader has no words to look for; "graph": only the graph is asked (kb/compose.py)
         # the reader: only now are the passages looked for, by the words and by the meaning. A question the graph answered never pays for it
         # When the state says the thing, only its own articles are read: the few words of "А де він помер?" would find the deaths of others.
         mine = bool(given and given.get("things")); ps = {}; V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))

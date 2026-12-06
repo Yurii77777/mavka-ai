@@ -5,7 +5,9 @@
 #   use     argument - it stands for a thing ("де він помер"); possessor - for the owner of what is asked ("її автор");
 #           reference - it points at a thing, a place or a time ("цей фільм", "там", "тоді"); ask - it asks for one ("де", "коли")
 #   target  entity, place, time, number
-# Left out on purpose: "та", "те", "ті", "тому", "це", "що", "як", "який": each is also a common word of another use.
+# Left out on purpose: "та", "те", "ті", "тому", "це", "що", "як": each is also a common word of another use.
+# "який" and its forms ask ("У якому році ...?", "В якій країні ...?"): what they ask for, the noun after them says.
+# Inside a question they also join a clause ("місто, в якому ..."): the model takes the first asking word of a question.
 він	argument	entity	m	sg
 вона	argument	entity	f	sg
 воно	argument	entity	n	sg
@@ -86,3 +88,21 @@
 звідки	ask	place		
 коли	ask	time		
 скільки	ask	number		
+який	ask	entity		
+яка	ask	entity		
+яке	ask	entity		
+які	ask	entity		
+якого	ask	entity		
+якої	ask	entity		
+яких	ask	entity		
+якому	ask	entity		
+якій	ask	entity		
+яким	ask	entity		
+якою	ask	entity		
+яку	ask	entity		
+котрий	ask	entity		
+котра	ask	entity		
+котре	ask	entity		
+котрого	ask	entity		
+котрому	ask	entity		
+котрій	ask	entity		
