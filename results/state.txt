@@ -1,0 +1,487 @@
+state.txt - the working state (branch state): a question may lean on the turn before. Measured 2026-12-06.
+
+What was built
+  typed records form, referent, dialog (kb/typed.py, kb/pour.py); the teacher's tools teacher/forms.py (77 forms, written by hand),
+  teacher/wiki_referent.py (1 259 203 things: kind, gender, number), teacher/dialogs.py (notebooks of dialogs);
+  kb/session.py: frames of the last three turns, readings of a question (alone, thing, answer, concept, answer+concept),
+  a conditional logit over the readings, fitted on 302 dialogs (stage dialog-fit), the margin of asking back chosen on 60 (dialog-dev).
+  The question is never rewritten: a reading is a structured query (the thing, the concept) to the graph and the reader.
+
+The exam: kb/dialogs1.tsv, 120 dialogs, 420 turns, written by an agent, never read by the one who wrote the code.
+No thing of the exam stands in the fit or the development dialogs. The exam was opened once; the numbers below are that run.
+
+the dialogs of the fit: 302, turns 1104; lessons 677; the frame before could not give the reading meant: 100
+  the reading meant is chosen: on the lessons themselves 615/677; each judged by the other four parts 612/677
+    -0.428  alone
+    +1.527  alone: a name was read
+    +4.596  alone: the score of the path
+    -0.543  alone: a form points back
+    +1.287  thing
+    +1.003  answer
+    +0.566  concept
+    -2.427  answer+concept
+    +3.409  the score of the path
+    +1.709  the forms agree
+    -1.637  the forms disagree
+    +0.543  a form points back
+    -3.634  a name was read
+    +0.428  the frame is sure
+    -1.973  turns further back
+    +0.000  the thing is held less firmly
+    -1.540  the new thing is only a title
+  the dialogs of the development: 60, turns 230; right with no margin 145, with the margin 0.000: 145
+  written: data/kb/session.npz
+kb/dialogs1.tsv: 120 dialogs, 420 turns, 300 of them after the first
+the turns after the first:
+  the working state                  right  188/300; said as a fact 204, wrong of them 38
+  no state (every question alone)    right   46/300; said as a fact 39, wrong of them 7
+  the thing before, always           right  115/300; said as a fact 109, wrong of them 15
+  the frames of the teacher          right  213/300; said as a fact 214, wrong of them 25
+  the questions written in full      right  262/300; said as a fact 220, wrong of them 11
+the first turns:
+  the working state                  right  103/120; said as a fact 92, wrong of them 6
+by what the turn leans on (right: the working state / no state / the questions in full; of):
+    thing              63 /    1 /   86   of 100
+    answer             27 /    0 /   43   of 45
+    concept            59 /   10 /   89   of 98
+    thing+concept       5 /    0 /    9   of 9
+    alone              34 /   35 /   35   of 38
+    asks back           0 /    0 /    0   of 10
+the reading: the thing is the one meant 226/290; the concept 208/290; both 182/290
+a question that stood alone, 38: read as leaning on the state 1; right with no state and wrong with it 1
+asked back: 0, rightly 0; turns where asking back was right: 10
+the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one 126 ms, 95% under 542 ms
+the gain over no state, by dialogs drawn again 2000 times: from 121 to 163 turns (95 of 100)
+
+Single questions, before (main, results/route.txt) -> after (the choice graph/reader fitted again on kb/calib.tsv):
+  exam 20: 157/200 facts 114 wrong 6 -> 156/200 facts 115 wrong 7
+  exam 19: 105/160 facts 62 wrong 10 -> 105/160 facts 62 wrong 10
+  exam 18:  81/112 facts 56 wrong 8  ->  81/112 facts 55 wrong 7
+  open:    374/461 facts 285 wrong 19 -> 372/461 facts 279 wrong 18
+  notebooks: 356/454 facts 286 wrong 21 -> 353/454 facts 281 wrong 21
+
+What the numbers say
+  The state gives 188/300 on later turns against 46/300 with no state and 115/300 by the rule "the thing before, always".
+  The ceiling of this graph and reader is 262/300 (the questions written in full); with the teacher's frames 213/300.
+  So 49 turns are lost by the injection itself (213 against 262), 25 more by the choice of the reading and by wrong frames.
+  A question that stands alone is almost never spoiled: 1 of 38.
+
+What is weak, said plainly
+  - Wrong facts: 38 of 204 later-turn answers said as a fact are wrong (19%); alone it is 6 of 92. The level of an answer
+    does not yet count how sure the reading is.
+  - Asking back: 0 of 10. On the development dialogs no margin gave a gain, so the margin is 0 and the model never asks back.
+  - No limits for harm and wrong facts were written down before the exam was opened. The exam is now spent: a change tuned
+    after this run needs a new sealed exam.
+  - The table of forms is written by hand; gender is read from word endings (two signs agree on 95.2% of 98 260 people).
+  - "тоді" (a time said before) is not supported: claims carry no time yet.
+  - An answer of the reader leaves no concept in the frame.
+  - 100 later turns of the fit could not be used: no frame gave the reading the teacher meant.
+  - The dialogs were written by agents from their own knowledge and checked only by teacher/dialogs.py.
+
+---------------------------------------------------------------------------------------------------------------------
+The second round, 2026-12-06. Written BEFORE the second exam (kb/dialogs2.tsv) was opened.
+
+What changed after the first exam
+  - asking back is a reading of its own with its own signs, learned from the turns the teacher keyed "?"; the margin is gone;
+  - an answer read through the state is a fact only when the reading is sure too (P >= 0.9, a logistic regression on the
+    development dialogs);
+  - when the state says the thing, the reader reads only the articles of that thing;
+  - the first exam (now teacher/dialogs-dev1.tsv) is spent and became development dialogs: nothing is fitted on the second.
+
+The limits the second exam must keep (the turns after the first)
+  right                                     at least 0.60 of the turns
+  wrong among the answers said as a fact    at most 0.10
+  a question that stood alone, spoiled      at most 0.05 of such turns (right with no state, wrong with it)
+  asked back rightly                        at least half of the turns where asking back is right
+  asked back wrongly                        at most 0.05 of the turns where it is not
+  single questions (exams 20, 19, 18)       no more than 3 answers lost against results/route.txt, wrong facts not above it by more than 2
+A limit that is not kept is reported as not kept; nothing is changed after the exam is opened.
+
+The second exam: kb/dialogs2.tsv, 120 dialogs, 469 turns, written by an agent, never read by the one who wrote the code.
+Fitted on 392 dialogs (302 + 90 written to teach asking back), the level of a fact on 180 development dialogs.
+Opened once; nothing was changed after it.
+
+kb/dialogs2.tsv: 120 dialogs, 469 turns, 349 of them after the first
+the turns after the first:
+  the working state                  right  201/349; said as a fact 83, wrong of them 10
+  no state (every question alone)    right   44/349; said as a fact 31, wrong of them 6
+  the thing before, always           right  131/349; said as a fact 124, wrong of them 21
+  the frames of the teacher          right  229/349; said as a fact 101, wrong of them 13
+  the questions written in full      right  273/349; said as a fact 216, wrong of them 13
+the first turns:
+  the working state                  right  100/120; said as a fact 85, wrong of them 5
+by what the turn leans on (right: the working state / no state / the questions in full; of):
+    thing              86 /    1 /  119   of 144
+    answer             17 /    0 /   32   of 43
+    concept            61 /    6 /   84   of 98
+    thing+concept       0 /    0 /    1   of 1
+    answer+concept      0 /    0 /    1   of 1
+    alone              35 /   37 /   36   of 45
+    asks back           2 /    0 /    0   of 17
+the reading: the thing is the one meant 241/332; the concept 217/332; both 189/332
+a question that stood alone, 45: read as leaning on the state 1; right with no state and wrong with it 2
+asked back: 27, rightly 2; turns where asking back was right: 17
+turn by turn, the state against no state: right only with the state 159, right only with no state 2
+the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one 70 ms, 95% under 218 ms
+by dialogs drawn again 2000 times (95 of 100): the gain over no state from 134 to 180 turns; right from 0.509 to 0.640; wrong among the facts from 0.056 to 0.195
+
+The limits, kept or not
+  right at least 0.60                       201/349 = 0.576   NOT KEPT
+  wrong among the facts at most 0.10        10/83   = 0.120   NOT KEPT (it was 38/204 = 0.186 on the first exam)
+  a question that stood alone, spoiled      2/45    = 0.044   kept
+  asked back rightly, at least half         2/17              NOT KEPT
+  asked back wrongly, at most 0.05          25/332  = 0.075   NOT KEPT
+  single questions                          156/200 w7, 105/160 w10, 81/112 w7: kept
+
+What it says
+  - The state works: 201 against 44 with no state and 131 by the rule; right only with the state 159 turns, only without 2.
+  - Asking back does not work on fresh dialogs: on the development dialogs it was 10 of 19, here 2 of 17 with 25 false
+    askings. The signs it has (a form points back, no thing agrees, more than one agrees) do not tell these turns apart.
+  - Facts are fewer and cleaner (83, 12% wrong) but the limit of 10% is not kept; the interval is wide (0.056 to 0.195).
+  - The ceiling of the graph and reader on these questions written in full is 273/349; the teacher's frames give 229.
+    44 turns are lost by the injection itself, 28 more by the reading and by frames the model built wrongly.
+  - 36 turns of the fit are still not used: a new thing named in few words that the book of names does not know
+    ("А Леоне?", a title in an oblique case). That is the reading of names, not the state.
+  - Still by hand: the table of 77 forms; gender by word endings. "тоді" is not supported. An answer of the reader
+    leaves no concept in the frame. The dialogs were written by agents and checked only by teacher/dialogs.py.
+  - kb/dialogs2.tsv is spent now. A next change needs a third sealed exam.
+
+---------------------------------------------------------------------------------------------------------------------
+The third round, 2026-12-06. Written BEFORE the third exam (kb/dialogs3.tsv) was opened.
+
+What changed after the second exam
+  - whether a thing can have what is asked is learned from the store: the share of things of each kind (the teacher's
+    referents) that have each concept (kinds.json); the concept the words ask is read whatever the thing is (kb.asked);
+  - asking back has two more signs: the best thing of the frames that fits (the forms do not refuse it, its kind has what
+    is asked) and the second best;
+  - a new thing named in few words is looked for among all the things the capital word may name and the titles near it:
+    the bond of the frame chooses. The turns of the fit that cannot be used fell from 36 to 12;
+  - the second exam (now teacher/dialogs-dev2.tsv) is spent and became development dialogs.
+The limits are the same six as for the second exam. Nothing is changed after the exam is opened.
+
+The third exam: kb/dialogs3.tsv, 120 dialogs, 397 turns, written by an agent, never read by the one who wrote the code.
+Fitted on 392 dialogs; the level of a fact on 300 development dialogs (the two spent exams among them). Opened once.
+
+the dialogs of the fit: 392, turns 1436; lessons 1424; the frame before could not give the reading meant: 12
+  the reading meant is chosen: on the lessons themselves 1251/1424; each judged by the other four parts 1243/1424
+    P >= 0.5: 419 facts, wrong 72
+    P >= 0.6: 387 facts, wrong 55
+    P >= 0.7: 367 facts, wrong 43
+    P >= 0.8: 333 facts, wrong 35
+    P >= 0.9: 168 facts, wrong 14
+  the dialogs of the development: 300, turns 1119, right 753; asked back 58, rightly 15, of 39
+    facts read through the state 445, wrong of them 85; said as a fact when the reading is sure too (P >= 0.9): 168, wrong of them 14
+  written: data/kb/session.npz
+kb/dialogs3.tsv: 120 dialogs, 397 turns, 277 of them after the first
+the turns after the first:
+  the working state                  right  158/277; said as a fact 68, wrong of them 11
+  no state (every question alone)    right   34/277; said as a fact 27, wrong of them 9
+  the thing before, always           right   92/277; said as a fact 89, wrong of them 21
+  the frames of the teacher          right  179/277; said as a fact 92, wrong of them 9
+  the questions written in full      right  191/277; said as a fact 142, wrong of them 13
+the first turns:
+  the working state                  right   95/120; said as a fact 71, wrong of them 4
+by what the turn leans on (right: the working state / no state / the questions in full; of):
+    thing              69 /    1 /   83   of 110
+    answer             21 /    0 /   32   of 41
+    concept            34 /    9 /   52   of 73
+    alone              23 /   24 /   24   of 29
+    asks back          11 /    0 /    0   of 24
+the reading: the thing is the one meant 185/253; the concept 168/253; both 138/253
+a question that stood alone, 29: read as leaning on the state 1; right with no state and wrong with it 1
+asked back: 23, rightly 11; turns where asking back was right: 24
+turn by turn, the state against no state: right only with the state 129, right only with no state 5
+the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one 82 ms, 95% under 209 ms
+by dialogs drawn again 2000 times (95 of 100): the gain over no state from 103 to 145 turns; right from 0.500 to 0.636; wrong among the facts from 0.077 to 0.254
+
+The limits, kept or not
+  right at least 0.60                       158/277 = 0.570   NOT KEPT (the questions written in full give 191/277 = 0.690 here)
+  wrong among the facts at most 0.10        11/68   = 0.162   NOT KEPT (interval 0.077 to 0.254)
+  a question that stood alone, spoiled      1/29    = 0.034   kept
+  asked back rightly, at least half         11/24             NOT KEPT (one short; it was 2/17 on the second exam)
+  asked back wrongly, at most 0.05          12/253  = 0.047   kept
+  single questions                          156/200 w7, 105/160 w10, 81/112 w7: kept
+
+What it says
+  - Three exams, three fresh sets of dialogs: the state gives 188/300, 201/349, 158/277 against 46, 44, 34 with no state.
+    Against the ceiling of the graph and reader (the questions in full): 0.72, 0.74, 0.83 of it.
+  - Asking back now works on fresh dialogs, half the time: 11 of 24 rightly, 12 false. The sign that did it is learned from
+    the store: whether a thing of that kind can have what is asked.
+  - Wrong facts are the weak place: 16% here. The level of a fact is judged on 445 facts of the development dialogs; on
+    them P >= 0.9 leaves 168 facts with 14 wrong (8%). It does not carry to fresh dialogs as well as that.
+  - The limit "right at least 0.60" was set without looking at the ceiling, which moves from exam to exam (0.87, 0.78, 0.69).
+  - 12 turns of the fit are still not used (a new thing named in few words that no book knows).
+  - Still by hand: the table of 77 forms; gender by word endings. "тоді" is not supported. An answer of the reader
+    leaves no concept in the frame. The dialogs were written by agents and checked only by teacher/dialogs.py.
+  - kb/dialogs3.tsv is spent now.
+
+---------------------------------------------------------------------------------------------------------------------
+The fourth round, 2026-12-06. Written BEFORE the fourth exam (kb/dialogs4.tsv) was opened.
+
+What changed after the third exam
+  - all the dialogs are lessons now (812: the three spent exams among them), and nothing is judged by weights that saw it:
+    the dialogs are cut in five parts, each walked by weights fitted on the other four. Judged so, the earlier figure of
+    the level of a fact (8% wrong at P >= 0.9) was too kind: it had been fitted and counted on the same dialogs;
+  - the level of a fact has more signs: the probability of asking back, the kind of the reading, how sure the reading was
+    that left the frame, whether the forms refuse the thing. Judged by the other four parts: 315 facts at P >= 0.9, 23 wrong;
+  - a frame carries how sure the reading was that left it.
+  Judged by the other four parts on the 812 dialogs: the reading meant 2600/2905; asked back rightly 66 of 178, 110 false.
+The limits are the same six, and one more: right at least 0.75 of what the questions written in full give (the ceiling
+moves from exam to exam: 0.87, 0.78, 0.69). Nothing is changed after the exam is opened.
+
+The fourth exam: kb/dialogs4.tsv, 120 dialogs, 402 turns, written by an agent, never read by the one who wrote the code.
+Fitted on 812 dialogs. Opened once; nothing was changed after it.
+
+kb/dialogs4.tsv: 120 dialogs, 402 turns, 282 of them after the first
+the turns after the first:
+  the working state                  right  181/282; said as a fact 62, wrong of them 7
+  no state (every question alone)    right   32/282; said as a fact 26, wrong of them 10
+  the thing before, always           right   94/282; said as a fact 97, wrong of them 23
+  the frames of the teacher          right  207/282; said as a fact 75, wrong of them 4
+  the questions written in full      right  211/282; said as a fact 158, wrong of them 14
+the first turns:
+  the working state                  right   96/120; said as a fact 77, wrong of them 8
+by what the turn leans on (right: the working state / no state / the questions in full; of):
+    thing              69 /    2 /   80   of 102
+    answer             14 /    0 /   23   of 26
+    concept            64 /    7 /   84   of 103
+    thing+concept       0 /    0 /    1   of 1
+    alone              20 /   23 /   23   of 26
+    asks back          14 /    0 /    0   of 24
+the reading: the thing is the one meant 206/258; the concept 184/258; both 166/258
+a question that stood alone, 26: read as leaning on the state 5; right with no state and wrong with it 3
+asked back: 22, rightly 14; turns where asking back was right: 24
+turn by turn, the state against no state: right only with the state 157, right only with no state 8
+the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one 75 ms, 95% under 184 ms
+by dialogs drawn again 2000 times (95 of 100): the gain over no state from 126 to 173 turns; right from 0.564 to 0.716; wrong among the facts from 0.043 to 0.200
+kb/questions20.tsv: right 156/200; said as a fact 115, wrong of them 7; weak keys 0
+  the graph answered 166: right 136; the time of a question, the middle one: 21 ms
+  the reader answered 34: right 20; the time of a question, the middle one: 281 ms
+kb/questions19.tsv: right 105/160; said as a fact 62, wrong of them 10; weak keys 0
+  the graph answered 128: right 90; the time of a question, the middle one: 27 ms
+  the reader answered 31: right 15; the time of a question, the middle one: 267 ms
+kb/questions18.tsv: right 81/112; said as a fact 55, wrong of them 7; weak keys 0
+  the graph answered 88: right 67; the time of a question, the middle one: 19 ms
+  the reader answered 24: right 14; the time of a question, the middle one: 322 ms
+all: right 372/461; said as a fact 279, wrong of them 18; weak keys 2
+  the graph answered 385: right 335; the time of a question, the middle one: 16 ms
+  the reader answered 76: right 37; the time of a question, the middle one: 269 ms
+all: right 353/454; said as a fact 281, wrong of them 21; weak keys 4
+  the graph answered 352: right 296; the time of a question, the middle one: 18 ms
+  the reader answered 102: right 57; the time of a question, the middle one: 222 ms
+
+The limits, kept or not
+  right at least 0.60                       181/282 = 0.642   kept
+  right at least 0.75 of the ceiling        181/211 = 0.858   kept
+  wrong among the facts at most 0.10        7/62    = 0.113   NOT KEPT, by one fact (interval 0.043 to 0.200)
+  a question that stood alone, spoiled      3/26    = 0.115   NOT KEPT (5 of 26 were read as leaning on the state)
+  asked back rightly, at least half         14/24             kept
+  asked back wrongly, at most 0.05          8/258   = 0.031   kept
+  single questions                          156/200 w7, 105/160 w10, 81/112 w7: kept
+
+Four exams, four fresh sets of dialogs
+                         1         2         3         4
+  the working state      188/300   201/349   158/277   181/282
+  no state                46/300    44/349    34/277    32/282
+  of the ceiling          0.72      0.74      0.83      0.86
+  wrong among the facts   0.186     0.120     0.162     0.113
+  asked back rightly      0/10      2/17      11/24     14/24
+  asked back wrongly      0         25        12        8
+
+What is still weak
+  - A question that stands alone is sometimes read as leaning on the state: 5 of 26 here, 3 spoiled. With more lessons of
+    asking back the model leans on the state more readily; the lessons hold few turns that stand alone after a pointing word.
+  - Wrong among the facts stays a little above 0.10 on fresh dialogs; with 60-80 facts an exam cannot tell 0.08 from 0.15.
+  - 47 turns of the 2952 cannot be used as lessons (a new thing named in few words that no book knows).
+  - By design of the project the teacher writes the table of forms (77 words) and reads gender from word endings; the
+    model only compares the marks. "тоді" is not supported: claims carry no time. An answer of the reader leaves no
+    concept in the frame. The dialogs were written by agents and checked only by teacher/dialogs.py.
+  - The reader with a thing given: its answer keeps the shape the question asks (kind2, with the teacher's asking forms)
+    and it reads only the articles of that thing.
+  - kb/dialogs4.tsv is spent now.
+
+---------------------------------------------------------------------------------------------------------------------
+The fifth round, 2026-12-06. Written BEFORE the fifth exam (kb/dialogs5.tsv) was opened.
+
+What changed after the fourth exam
+  - a full question was read as "a new thing and the concept before" when a namesake of some word of it had that bond.
+    Two signs now say whether the words of the question ask something themselves (kb.asked): for the reading alone and
+    against the reading "concept". Their weights came out +4.4 and -2.6;
+  - 90 dialogs written to teach a question that stands alone in the middle of a talk; the fourth exam became lessons.
+  Judged by the other four parts on 1022 dialogs: the reading meant 3315/3637; asked back rightly 82 of 209, 149 false of
+  3480; facts at P >= 0.9: 373, wrong 24.
+The fifth exam is larger (160 dialogs, 78 later turns that stand alone, 32 where asking back is right), so that the limits
+are measured on more than 26 turns. The limits are the same seven. Nothing is changed after the exam is opened.
+
+The fifth exam: 160 dialogs, 503 turns, written by an agent, never read by the one who wrote the code (kept after the
+exam as teacher/dialogs-exam5.tsv; not poured). Fitted on 1022 dialogs. Opened once; nothing was changed after it.
+
+kb/dialogs5.tsv: 160 dialogs, 503 turns, 343 of them after the first
+the turns after the first:
+  the working state                  right  186/343; said as a fact 73, wrong of them 3
+  no state (every question alone)    right   78/343; said as a fact 47, wrong of them 5
+  the thing before, always           right  130/343; said as a fact 95, wrong of them 15
+  the frames of the teacher          right  214/343; said as a fact 89, wrong of them 5
+  the questions written in full      right  235/343; said as a fact 152, wrong of them 6
+the first turns:
+  the working state                  right  120/160; said as a fact 84, wrong of them 12
+by what the turn leans on (right: the working state / no state / the questions in full; of):
+    thing              49 /    0 /   69   of 100
+    answer             21 /    2 /   47   of 57
+    concept            40 /   14 /   58   of 75
+    thing+concept       0 /    0 /    0   of 1
+    alone              60 /   62 /   61   of 78
+    asks back          16 /    0 /    0   of 32
+the reading: the thing is the one meant 243/311; the concept 174/311; both 160/311
+a question that stood alone, 78: read as leaning on the state 2; right with no state and wrong with it 2
+asked back: 41, rightly 16; turns where asking back was right: 32
+turn by turn, the state against no state: right only with the state 115, right only with no state 7
+the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one 63 ms, 95% under 194 ms
+by dialogs drawn again 2000 times (95 of 100): the gain over no state from 89 to 127 turns; right from 0.487 to 0.598; wrong among the facts from 0.000 to 0.091
+kb/questions20.tsv: right 156/200; said as a fact 115, wrong of them 7; weak keys 0
+kb/questions19.tsv: right 105/160; said as a fact 62, wrong of them 10; weak keys 0
+kb/questions18.tsv: right 81/112; said as a fact 55, wrong of them 7; weak keys 0
+all: right 372/461; said as a fact 279, wrong of them 18; weak keys 2
+all: right 353/454; said as a fact 281, wrong of them 21; weak keys 4
+
+The limits, kept or not
+  right at least 0.60                       186/343 = 0.542   NOT KEPT (the questions written in full give 0.685 here)
+  right at least 0.75 of the ceiling        186/235 = 0.791   kept
+  wrong among the facts at most 0.10        3/73    = 0.041   kept
+  a question that stood alone, spoiled      2/78    = 0.026   kept
+  asked back rightly, at least half         16/32             kept
+  asked back wrongly, at most 0.05          25/311  = 0.080   NOT KEPT
+  single questions                          156/200 w7, 105/160 w10, 81/112 w7: kept
+
+Five exams, five fresh sets of dialogs
+                              1         2         3         4         5
+  the working state           188/300   201/349   158/277   181/282   186/343
+  no state                     46        44        34        32        78
+  of the ceiling               0.72      0.74      0.83      0.86      0.79
+  wrong among the facts        0.186     0.120     0.162     0.113     0.041
+  a lone question spoiled      1/38      2/45      1/29      3/26      2/78
+  asked back rightly           0/10      2/17      11/24     14/24     16/32
+  asked back wrongly           0         25        12        8         25
+
+What stands and what does not
+  - The state itself stands on every exam: three to five times the right turns of no state, 0.72 to 0.86 of what the
+    graph and the reader can answer at all.
+  - Facts through the state are clean now (3 wrong of 73) and a lone question is not spoiled (2 of 78).
+  - Asking back is right half the time and is not steady: false askings move between 3% and 8% of the turns from exam
+    to exam. It is the weakest part.
+  - "right at least 0.60" is bound by the ceiling of the graph and the reader (0.685 here), not by the state.
+  - "тоді" is not supported: the claims of the store carry no time; that is work on the teacher's extraction of claims.
+  - 52 turns of 3689 cannot be lessons (a new thing named in few words that no book knows).
+  - By design the teacher writes the table of forms (77 words) and reads gender from word endings.
+
+---------------------------------------------------------------------------------------------------------------------
+After the fifth exam (no weight was changed; the fifth exam walked again gives the same 186/343, facts 73, wrong 3)
+
+What the adviser (Codex) asked for, point by point
+  the frame at the answer boundary, ids not words         done (kb/kb.py: thing, concept, dst in every answer)
+  a session outside KB.answer, no rewriting of questions   done (kb/session.py; a reading is a structured query)
+  typed records form, referent, dialog; dialogs not fed    done (kb/typed.py, kb/pour.py; never told to experience)
+  a learned ranker with a separate "not enough" outcome    done (a conditional logit; asking back is a reading of its own)
+  a short deque of frames if one frame loses references    done (three frames; one frame lost 19 of 195 turns)
+  the three controls and the diagnostic with gold frames   done (no state; the thing before always; questions in full; teacher's frames)
+  the report: by sort, by depth, resolution of thing and
+    concept, the referent among the candidates, false
+    carry-over, paired harm, wrong among the sure, time
+    middle and 95%, paired uncertainty by whole dialogs     done (kb/session.py exam)
+  the limits set before the exam is opened                 done from the second exam on (not for the first: said above)
+  "там"                                                    done (a place of the frame becomes the source of the bond)
+  "тоді": resolve the year; answering by it is a separate
+    ability that needs bonds with time                      the first is done (the frame holds the year, the model says
+                                                           "тоді is 1814, the store does not know what was true then");
+                                                           the second is not: no bond of the store carries a time
+His condition to ship: the state beats no state and the last-subject rule on sealed follow-ups, the harm to lone questions
+and the wrong among the sure inside limits set before the exam. On the fifth exam: 186 against 78 and 130; harm 2 of 78
+(limit 0.05); wrong among the facts 3 of 73 (limit 0.10). It is met there. On the fourth it was not (harm 3 of 26, facts 7 of 62).
+
+Two limits of my own are not kept on the fifth exam: "right at least 0.60" (0.542; the questions in full give 0.685) and
+"asked back wrongly at most 0.05" (0.080).
+
+The fifth exam, the new lines of the report
+  the reading meant was among the readings the frames gave: 238/286; right when it was there 163, when it was not 7.
+    So 48 turns lose the thing before any choice is made (a frame built from a wrong answer, a name not read), and 75 are
+    lost with the right reading at hand: by the choice or by the graph and the reader.
+  by how deep the turn is: turn 2: 77/160; turn 3: 92/158; turn 4: 17/25. Depth does not hurt.
+  a time said before was pointed at: 0 turns (no dialog of the teacher holds one yet).
+
+---------------------------------------------------------------------------------------------------------------------
+The sixth round, 2026-12-06. Written BEFORE the sixth exam (kb/dialogs6.tsv) was opened.
+
+Why false askings stayed: the lessons disagreed with one another. After "Хто батько X?" the question "А де він народився?"
+was an ordinary turn about the father in some notebooks and a turn to ask back in others, with the same signs.
+One rule was taken (the usual one; the owner of the project may turn it over): a pointing word after such a question means
+the ANSWER, the newest thing said. Asking back is right only when (1) the user named two things of one kind on equal
+footing, (2) the word fits nothing said, (3) the thing cannot have what is asked. An agent went through all 241 turns
+keyed "?" in the nine notebooks by this rule: 168 kept, 68 written again as ordinary turns, 4 dialogs deleted. The fifth
+exam became lessons. The sixth exam was written with the same rule in its brief. "тоді" is resolved to the year of a frame.
+Judged by the other four parts on 1178 dialogs: the reading meant 3725/4126; asked back rightly 70 of 168, 139 false of
+4012 (3.5%); facts at P >= 0.9: 281, wrong 16.
+The limits are the same seven. Nothing is changed after the exam is opened.
+
+The sixth exam: 160 dialogs, 514 turns, written by an agent, never read by the one who wrote the code (kept after the
+exam as teacher/dialogs-exam6.tsv; not poured). Fitted on 1178 dialogs. Opened once; nothing was changed after it.
+
+kb/dialogs6.tsv: 160 dialogs, 514 turns, 354 of them after the first
+the turns after the first:
+  the working state                  right  159/354; said as a fact 39, wrong of them 7
+  no state (every question alone)    right   53/354; said as a fact 32, wrong of them 10
+  the thing before, always           right  105/354; said as a fact 81, wrong of them 27
+  the frames of the teacher          right  192/354; said as a fact 51, wrong of them 6
+  the questions written in full      right  200/354; said as a fact 131, wrong of them 15
+the first turns:
+  the working state                  right  107/160; said as a fact 69, wrong of them 8
+by what the turn leans on (right: the working state / no state / the questions in full; of):
+    thing              42 /    0 /   59   of 95
+    answer             38 /    0 /   56   of 83
+    concept            18 /    4 /   36   of 71
+    alone              49 /   49 /   49   of 69
+    asks back          12 /    0 /    0   of 36
+the reading: the thing is the one meant 215/318; the concept 169/318; both 131/318
+  the reading meant was among the readings the frames gave: 228/304 (the rest is a lost thing, not a wrong choice); right when it was there 142, when it was not 5
+by how deep the turn is (right / of): turn 2: 72/160; turn 3: 56/149; turn 4: 31/45
+a time said before was pointed at: 0 turns; resolved to a year and not answered (the store has no time in its bonds): 0
+a question that stood alone, 69: read as leaning on the state 1; right with no state and wrong with it 0
+asked back: 26, rightly 12; turns where asking back was right: 36
+turn by turn, the state against no state: right only with the state 108, right only with no state 2
+the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one 71 ms, 95% under 224 ms
+by dialogs drawn again 2000 times (95 of 100): the gain over no state from 88 to 124 turns; right from 0.394 to 0.507; wrong among the facts from 0.065 to 0.314
+kb/questions20.tsv: right 156/200; said as a fact 115, wrong of them 7; weak keys 0
+kb/questions19.tsv: right 105/160; said as a fact 62, wrong of them 10; weak keys 0
+kb/questions18.tsv: right 81/112; said as a fact 55, wrong of them 7; weak keys 0
+all: right 372/461; said as a fact 279, wrong of them 18; weak keys 2
+all: right 353/454; said as a fact 281, wrong of them 21; weak keys 4
+
+The limits, kept or not
+  right at least 0.60                       159/354 = 0.449   NOT KEPT (the questions written in full give 0.565 here)
+  right at least 0.75 of the ceiling        159/200 = 0.795   kept
+  wrong among the facts at most 0.10        7/39    = 0.179   NOT KEPT (interval 0.065 to 0.314)
+  a question that stood alone, spoiled      0/69              kept
+  asked back rightly, at least half         12/36             NOT KEPT
+  asked back wrongly, at most 0.05          14/318  = 0.044   kept
+  single questions                          156/200 w7, 105/160 w10, 81/112 w7: kept
+
+Six exams, six fresh sets of dialogs
+                              1         2         3         4         5         6
+  the working state           188/300   201/349   158/277   181/282   186/343   159/354
+  no state                     46        44        34        32        78        53
+  the thing before, always    115       131        92        94       130       105
+  of the ceiling               0.72      0.74      0.83      0.86      0.79      0.80
+  wrong among the facts        0.186     0.120     0.162     0.113     0.041     0.179
+  a lone question spoiled      1/38      2/45      1/29      3/26      2/78      0/69
+  asked back rightly           0/10      2/17      11/24     14/24     16/32     12/36
+  asked back wrongly           0         25        12        8         25        14
+
+What six exams say together
+  - Steady: the state beats no state and the last-subject rule on every exam; it gives 0.72 to 0.86 of what the graph and
+    the reader can answer at all; a lone question is hardly ever spoiled (9 of 285 over the six exams).
+  - Not steady: the share of wrong among the facts (0.04 to 0.19; an exam has 40 to 80 such facts, so its interval is as
+    wide as the limit) and asking back (a third to a half rightly; 3% to 8% falsely).
+  - The adviser's condition to ship (harm and wrong facts inside limits set before) was met on the fifth exam and not on
+    the fourth and the sixth. Said plainly: the state is useful and measured; the level "fact" of an answer read through
+    the state is not yet to be trusted as much as the level "fact" of a single question (6 wrong of 92).
+  - The sixth exam is the hardest: the graph and the reader answer 107 of its 160 first turns and 0.565 of its later
+    turns written in full.

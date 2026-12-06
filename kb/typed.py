@@ -65,9 +65,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
 from common import WORD
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = "це"
-TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson"); MEASURES = ("ways", "lines", "marks")
+TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
 SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1
+USES = ("argument", "possessor", "reference", "ask"); TARGETS = ("entity", "place", "time", "number")     # what a form of the language does in a question, and what it stands for or asks for
+GENDERS = ("m", "f", "n"); NUMBERS = ("sg", "pl"); REFKINDS = ("person", "place", "work", "body")          # how a thing is pointed at; what a thing is
+SLOTS = ("subject", "answer", "concept")             # what a turn of a dialog leaves for the turns after it
 VALUES = ("thing", "date", "number", "range", "text"); DATE = re.compile(r"-?\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?"); NUMBER = re.compile(r"-?\d+(\.\d+)?")
 def value(v):                                        # is it a value of the template?
     if not isinstance(v, dict) or len(v) != 1 or next(iter(v)) not in VALUES: return False
@@ -88,6 +91,10 @@ def held(v, kind):                                   # how the store keeps a val
     return re.sub(r"\s+", " ", x).strip().lower()
 def text(x, most=400): return isinstance(x, str) and bool(x.strip()) and len(x) <= most and "\n" not in x and "\t" not in x
 def counts(x): return isinstance(x, dict) and bool(x) and all(text(k) and isinstance(v, int) and not isinstance(v, bool) and v > 0 for k, v in x.items())
+def agree(a):                                        # {"gender": ["f"], "number": ["sg"]}: the readings that may be; a missing one is not known
+    return isinstance(a, dict) and all(k in ("gender", "number") for k in a) and all(isinstance(v, list) and v and len(set(v)) == len(v) and all(x in (GENDERS if k == "gender" else NUMBERS) for x in v) for k, v in a.items())
+def origin(o, i):                                    # where a slot of the turn i is from: the question itself, a slot of an earlier turn, or not known
+    return o is None or o == "current" or (isinstance(o, list) and len(o) == 2 and isinstance(o[0], int) and not isinstance(o[0], bool) and 0 <= o[0] < i and o[1] in SLOTS)
 def only(r, must, may=()):                           # the record has the keys it must have and no key it may not
     lost = [k for k in must if k not in r]; odd = [k for k in r if k not in must and k not in may and k != "type"]
     return f"the key «{lost[0]}» is missing" if lost else f"the key «{odd[0]}» is not of this record" if odd else None
@@ -132,6 +139,38 @@ def record(r):                                       # -> what is wrong with a r
         if r.get("sign", 1) not in (1, -1): return "sign is 1 (it is so) or -1 (it is not so)"
         if "way" in r and not text(r["way"], 80): return "a way is a short line of text"
         if "p" in r and not (isinstance(r["p"], (int, float)) and 0.0 < r["p"] <= 1.0): return "p lies above 0, up to 1"
+        return None
+    if t == "form":
+        bad = only(r, ("lang", "surface", "readings"))
+        if bad: return bad
+        if not text(r["lang"], 8) or not text(r["surface"], 60) or r["surface"] != r["surface"].lower() or len(WORD.findall(r["surface"])) != 1: return "a form is one word in small letters, of a language"
+        rd = r["readings"]
+        if not isinstance(rd, list) or not rd or not all(isinstance(x, dict) and only({"type": 0, **x}, ("use", "target"), ("agree",)) is None and x["use"] in USES and x["target"] in TARGETS and agree(x.get("agree", {})) for x in rd):
+            return f"a reading has a use ({', '.join(USES)}), a target ({', '.join(TARGETS)}) and, when known, agree: gender ({', '.join(GENDERS)}), number ({', '.join(NUMBERS)})"
+        return None
+    if t == "referent":
+        bad = only(r, ("thing", "lang"), ("kinds", "agree"))
+        if bad: return bad
+        if not text(r["thing"], 200) or not text(r["lang"], 8): return "a referent is a thing, in a language"
+        k = r.get("kinds", [])
+        if not isinstance(k, list) or len(set(k)) != len(k) or not all(x in REFKINDS for x in k): return f"kinds are of: {', '.join(REFKINDS)}"
+        if not agree(r.get("agree", {})) or not (k or r.get("agree")): return f"a referent says what the thing is, or how it is pointed at: gender ({', '.join(GENDERS)}), number ({', '.join(NUMBERS)})"
+        return None
+    if t == "dialog":
+        bad = only(r, ("stage", "dialog", "turns"))
+        if bad: return bad
+        if not text(r["stage"], 120) or not text(r["dialog"], 200): return "a dialog has a stage and a name"
+        ts = r["turns"]
+        if not isinstance(ts, list) or not ts: return "a dialog has turns"
+        for i, x in enumerate(ts):
+            if not isinstance(x, dict): return "a turn is an object"
+            bad = only({"type": 0, **x}, ("q", "key"), ("subject", "concept", "shape", "from", "full"))
+            if bad: return f"turn {i + 1}: {bad}"
+            if not text(x["q"]) or not (x["key"] == "?" or (text(x["key"]) and all(mark.kind(w) is not None for w in x["key"].split("|")))): return f"turn {i + 1}: a question, and a key of kb/mark.py or «?» (the right answer is to ask back)"
+            if any(x.get(k) is not None and not text(x[k], 200) for k in ("subject", "concept", "full")) or x.get("shape") not in (None,) + KINDS: return f"turn {i + 1}: subject, concept and the question in full are short lines of text; shape is a kind of a concept"
+            f = x.get("from", {})
+            if not isinstance(f, dict) or any(k not in ("subject", "concept") for k in f) or not all(origin(o, i) for o in f.values()): return f"turn {i + 1}: from says where the subject and the concept are from: \"current\", or [an earlier turn, one of: {', '.join(SLOTS)}]"
+            if isinstance(f.get("concept"), list) and f["concept"][1] != "concept" or isinstance(f.get("subject"), list) and f["subject"][1] == "concept": return f"turn {i + 1}: a subject is from a subject or an answer, a concept from a concept"
         return None
     bad = only(r, ("question", "stage"), ("key", "verdict"))
     if bad: return bad
@@ -194,6 +233,13 @@ def selftest():
     assert check({"id": "b", "op": "withdraw", "target": "a", "origin": o}) is None and check({"id": "b", "op": "withdraw", "origin": o}) and check({"id": "b", "op": "withdraw", "target": "a", "origin": o, "record": c})
     assert check({"id": "b", "op": "replace", "target": "a", "origin": o, "record": c}) is None and check({"id": "b", "op": "replace", "target": "b", "origin": o, "record": c}) and ok(c, target="x")
     assert check({"id": "a", "op": "assert", "origin": {}, "record": c}) and check({"id": "a", "op": "assert", "origin": {"source": "t", "page": "3"}, "record": c}) and check({"id": "a", "op": "say", "origin": o, "record": c})
+    fm = lambda **k: ok({"type": "form", "lang": "uk", "surface": "її", "readings": [{"use": "possessor", "target": "entity", "agree": {"gender": ["f"], "number": ["sg"]}}], **k})
+    assert fm() is None and fm(surface="Її") and fm(surface="у неї") and fm(readings=[]) and fm(readings=[{"use": "ask", "target": "place"}]) is None and fm(readings=[{"use": "ask", "target": "city"}]) and fm(readings=[{"use": "ask", "target": "place", "agree": {"gender": ["x"]}}])
+    rf = lambda **k: ok({"type": "referent", "thing": "t:1", "lang": "uk", **k})
+    assert rf(kinds=["person"], agree={"gender": ["m"], "number": ["sg"]}) is None and rf(kinds=["place"]) is None and rf() and rf(kinds=["king"]) and rf(agree={"gender": []}) and rf(agree={"gender": ["m", "n"]}) is None
+    tn = lambda **k: {"q": "Де?", "key": "Рим", "subject": "t:1", "concept": "столиця", **k}; dg = lambda *t: ok({"type": "dialog", "stage": "s", "dialog": "d", "turns": list(t)})
+    assert dg(tn(), tn(**{"from": {"subject": [0, "answer"], "concept": "current"}})) is None and dg() and dg(tn(**{"from": {"subject": [0, "subject"]}})) and dg(tn(), tn(**{"from": {"subject": [1, "subject"]}})) and dg(tn(), tn(**{"from": {"concept": [0, "answer"]}}))
+    assert dg(tn(key="?", subject=None, concept=None)) is None and dg(tn(key="1..")) and dg(tn(shape="year")) is None and dg(tn(shape="place")) and dg(tn(), tn(**{"from": {"subject": "current", "concept": [0, "concept"]}}, full="Де Рим?")) is None
     a = json.loads(event("a", "t", c, doc="7")); b = json.loads(event("a", "t", dict(reversed(list(c.items()))), doc="7")); assert check(a) is None and digest(a) == digest(b) and digest(a) != digest(json.loads(event("a", "t", {**c, "key": "Рим."}, doc="7")))
     print("typed: the template holds")
 if __name__ == "__main__":

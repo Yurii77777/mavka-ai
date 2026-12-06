@@ -30,6 +30,9 @@
 | `witness` | Хто свідчить, з чого він зроблений і як йому вірити | `graph.sqlite`, `source`, `exact` |
 | `claim` | Свідок каже: річ — поняття — значення (так чи ні), у якому етапі, з якого уривка | `graph.sqlite`, `say`, `proof` |
 | `lesson` | Питання і ключ правильної відповіді (або вердикт), у якому етапі | `graph.sqlite`, `told` |
+| `form` | Слово мови, що вказує на сказане («вона», «там») або питає («де»): його прочитання | `kb.sqlite`, `form` |
+| `referent` | Чим є річ і як на неї вказують: вид, рід, число | `kb.sqlite`, `referent` |
+| `dialog` | Розмова з кількох ходів: питання, ключ, і на що спирається кожен хід | `graph.sqlite`, `dialog` |
 
 ## Вид слова
 
@@ -47,6 +50,22 @@
 | `-` | не відповідь: коротке слово, хвіст числа |
 
 Читач бере кандидатів лише за цими мітками. Мову знає інструмент учителя (`teacher/sorts.py`), не ядро.
+
+## Робочий стан: форми мови, референти, діалоги
+
+Питання може спиратися на попереднє: «А де він помер?». Модель тримає кадри трьох останніх ходів (`kb/session.py`):
+про яку річ питали, яке поняття, до якої речі привела відповідь. Слів мови ядро не знає: воно порівнює мітки вчителя.
+
+| Запис | Приклад | Що каже |
+|---|---|---|
+| `form` | `{"surface": "її", "readings": [{"use": "possessor", "target": "entity", "agree": {"gender": ["f"], "number": ["sg"]}}]}` | `use`: `argument`, `possessor`, `reference`, `ask`. `target`: `entity`, `place`, `time`, `number`. |
+| `referent` | `{"thing": "ukwiki:732", "kinds": ["person"], "agree": {"gender": ["m"], "number": ["sg"]}}` | `kinds`: `person`, `place`, `work`, `body`. Чого вчитель не знає, того не каже. |
+| `dialog` | `{"stage": "dialog-fit", "dialog": "a/3", "turns": [{"q": …, "key": …, "subject": …, "concept": …, "from": {"subject": [0, "answer"], "concept": "current"}}]}` | `from`: `"current"` (каже саме питання) або `[хід, "subject" \| "answer" \| "concept"]`. Ключ `?` — правильно перепитати. |
+
+- Форма мови сказана один раз; інше слово про неї — це `replace`.
+- Діалоги не йдуть у досвід (`kb/exp.py`): хибно прочитана форма не свідчить проти зв'язку.
+- Зміна форм, референтів чи діалогів знімає навчене на них (`session.npz`): `kb/session.py fit` вчить наново.
+- Діалог іспиту не доливають ніколи.
 
 ## Значення твердження
 
@@ -107,6 +126,8 @@ python3 -I kb/pour.py data/kb data/tok.json journal
 | `kb/exp.py data/kb data/tok.json feed ЕТАП` | відповідає на уроки етапу, рухає зв'язки й ланки, перенавчає читача | уроки, що долиті |
 | `kb/reader_train.py data/kb data/tok.json stage=reader` | читача школи | уроки етапу `reader` |
 | `kb/vec.py`, `build/vec` | вектори слів і уривків | уривки |
+| `kb/choose.py fit data/kb signs.tsv` | хто відповідає, граф чи читач, і коли граф відповідає сам | свіжі питання з ключами (`kb/calib.tsv`) |
+| `kb/session.py fit data/kb data/tok.json` | як питання спирається на попередній хід, коли перепитати, коли відповідь є фактом | діалоги етапів `dialog-fit` і `dialog-dev`; кожну п'яту частину судять ваги з решти чотирьох |
 
 ## Інструменти вчителя
 
@@ -122,6 +143,9 @@ python3 -I kb/pour.py data/kb data/tok.json journal
 | `teacher/wiki_reader.py` | текст: питання для школи читача | `lesson` (етап `reader`) |
 | `teacher/lessons.py` | зошит «питання — ключ» | `lesson` |
 | `teacher/wiki_keys.py` | зошит питань без ключів (`teacher/notebook6.tsv`) і картки на столі | зошит уроків: ключ узято з картки речі |
+| `teacher/forms.py` | таблиця форм мови руками (`teacher/forms.tsv`) | `form` |
+| `teacher/wiki_referent.py` | стіл учителя і перше речення статті: вид речі, рід за закінченням | `referent` |
+| `teacher/dialogs.py` | зошит діалогів (`teacher/dialogs-*.tsv`) | `dialog`; також перевірка зошита |
 | `teacher/claims_tsv.py` | таблиця руками: річ, поняття, значення, + чи − | `witness`, `claim` |
 | `teacher/withdraw.py` | журнал сховища | `withdraw` для цілого етапу |
 | `teacher/writer_lessons.py` | рядки тексту | уроки для письменника (`kb/write.py`) |

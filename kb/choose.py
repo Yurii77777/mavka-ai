@@ -46,19 +46,19 @@ def most(m, lo, hi):                                 # the most a side can give 
     mu, sd, w, b = m; x = np.where(w > 0, hi, lo); return prob(m, x)
 RLO, RHI = np.array([0.0, 0.0, math.log(3)]), np.array([1.0, 1.0, math.log(11)])     # the range of the reader's signs: a share, a lead, 2 to 10 articles (the vote counts ten at most)
 def said(p): return ("#", p["bond"][0]) if p.get("bond") and p["bond"][0] is not None else ("=", p["key"])
-def graph_side(kb, q):                               # the answer of the graph, whatever its path scored -> (answer, signs) or None
-    r = kb.answer(q, floor=-1.0)
+def graph_side(kb, q, given=None):                   # the answer of the graph, whatever its path scored -> (answer, signs) or None; given: the working state (kb/session.py)
+    r = kb.answer(q, floor=-1.0, given=given)
     if not r or not r.get("bond"): return None
     top = kb._best; other = max((p["v"] for p in kb._paths if said(p) != said(top)), default=0.0)
     return r, [top["v"], top["v"] - other, r["conf"]]
-def reader_side(kb, q):                              # the answer of the reader -> (answer, signs) or None
-    r = kb.answer(q, floor=float("inf"))
+def reader_side(kb, q, given=None):                  # the answer of the reader -> (answer, signs) or None
+    r = kb.answer(q, floor=float("inf"), given=given)
     return (r, [r["conf"], r["conf"] - r["next"], math.log(1 + min(r["articles"], 10))]) if r else None
 class Choice:
     def __init__(s, f): z = np.load(f); s.g = (z["gmu"], z["gsd"], z["gw"], float(z["gb"])); s.r = (z["rmu"], z["rsd"], z["rw"], float(z["rb"])); s.first = min(most(s.r, RLO, RHI), float(z["first"]))
-    def pick(s, kb, q):                              # -> the answer of the likelier side, with its probability and its level
-        G = graph_side(kb, q); pg = prob(s.g, G[1]) if G else 0.0
-        R = reader_side(kb, q) if pg < s.first else None; pr = prob(s.r, R[1]) if R else 0.0
+    def pick(s, kb, q, given=None):                  # -> the answer of the likelier side, with its probability and its level
+        G = graph_side(kb, q, given); pg = prob(s.g, G[1]) if G else 0.0
+        R = reader_side(kb, q, given) if pg < s.first else None; pr = prob(s.r, R[1]) if R else 0.0
         if not G and not R: return None
         r, p = (G[0], pg) if pg >= pr else (R[0], pr); r = dict(r); r["p"] = p      # the level stays the side's own: a bond is a fact by its witnesses (kb/graph.py), a word by its votes
         r["sides"] = {"graph": (G[0]["key"], pg) if G else None, "reader": (R[0]["key"], pr) if R else None}      # both sides, to be looked at

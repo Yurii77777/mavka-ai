@@ -1,0 +1,352 @@
+# session.py - the working state: what was spoken of a turn ago, and how the next question leans on it.
+#
+# A question may lean on the question before it: "Коли народився Тарас Шевченко?" - "А де він помер?" - "А там скільки
+# людей живе?" - "А Леся Українка?". One answer is not enough to answer the next one: the model must hold what the turn
+# left. It holds a frame for each of the last three turns (DEPTH):
+#   subject   the thing the question was about (the source of the bond that was asked)
+#   concept   the bond that was asked
+#   answer    the thing the bond led to. When the bond leads to a word and not to a thing ("засновник: Ілон Маск"), the
+#             thing people mean by that word most (the book of names): then the frame holds it less firmly
+# A frame holds numbers of things, not words: the graph found them, and a name read again could mean a namesake.
+# On the dialogs of the teacher one frame was not enough: in 19 turns of 195 the thing meant stood two turns back.
+#
+# The next question is read in every way it may lean on the frame, and alone:
+#   alone              it says its thing and its concept itself
+#   thing              its thing is the subject of the frame, its concept is in its own words     "А де він помер?"
+#   answer             its thing is the answer of the frame                                       "А там скільки людей живе?"
+#   concept            it names a new thing, its concept is the concept of the frame              "А Леся Українка?"
+#   answer+concept     the answer of the frame, the concept of the frame                          "А його?" after "Хто батько ...?"
+#   thing+concept      a thing of an earlier frame, the concept of the last one                   "А він?" after "А де вона народилася?"
+# A new thing named in few words ("А «Let It Be»?") may be any of its namesakes: all of them are given, and the one that
+# has the bond of the frame answers.
+# Each reading is a query to the graph (kb/kb.py, learned with "given"): the question is not written again in other words.
+#
+# Which reading is meant is learned, not declared. A reading has signs:
+#   what kind it is; the score of the path the graph built for it; whether a name of a thing was read in the question;
+#   or only a title of an article; how many turns back its frame is; how firmly the frame holds the thing;
+#   whether the forms of the language in the question ("він", "її", "там": the teacher marked them, kb/typed.py, a form)
+#   agree with how its thing is pointed at (the teacher said that too: a referent), or disagree; how sure the frame is.
+# The model does not know a word of the language: it compares the marks.
+# P(reading) = exp(w . x) / the sum of that over the readings of the question: a conditional logit. The weights are found
+# by Newton's method under the prior N(0, 1) on every weight, on dialogs the teacher prepared and marked (stage
+# "dialog-fit"): the maximum of the posterior, one point.
+#
+# Whether a thing can have what is asked at all is learned from the store, not declared: of the things of each kind the
+# teacher named (a referent: person, place, work, body), what share has each concept (kinds(), kinds.json). The words of
+# the question name a concept whatever the thing is (kb/kb.py, asked): "дружина" is asked of people, not of rivers.
+#
+# Asking back is one more reading, with signs of its own: the best thing of the frames that the forms do not refuse and
+# whose kind has what is asked, and the second best (two things fit alike); a form points back and no frame is there, or no thing of the
+# frames agrees with the forms, or more than one does; no name was read; no reading has a strong path. The teacher marked
+# the turns where a man would ask back (the key "?"): they are lessons like the others. No margin is declared.
+#
+# An answer read through the state is said as a fact only when the reading is sure too. How sure: a logistic regression,
+# P(the fact is right | the probability of the reading, its lead, the path, how sure the frame is and the reading that
+# left it, ...). Its lessons are the model's own walks: the dialogs are cut in five parts, each part is walked with its
+# own answers by weights fitted on the other four, so no dialog is judged by weights that saw it. A fact is said when
+# that is FACT (0.9, declared: nine of ten) or more. Both stages of dialogs ("dialog-fit", "dialog-dev") are lessons.
+#
+# A time said before ("тоді"): a frame holds the year its turn answered with, and a form the teacher marked as pointing
+# at a time is resolved to the year of the nearest frame that has one. That is all the store allows: its bonds carry no
+# time, so what was true in that year cannot be answered. The model says so ({"cannot": "time", "time": the year})
+# and does not guess. Resolving the time and answering by it are two abilities; only the first is here.
+#
+# The file: data/kb/session.npz. Dialogs are never fed to experience (kb/exp.py): a form read wrongly says nothing
+# against a bond.
+#
+# usage: python3 -I kb/session.py fit data/kb data/tok.json                    fits the readings on the dialogs poured, writes session.npz
+#        python3 -I kb/session.py exam data/kb data/tok.json NOTEBOOK [out=turns.tsv]   an exam of dialogs (teacher/dialogs.py describes the notebook)
+#        python3 -I kb/session.py data/kb data/tok.json "question" "question" ...       a dialog, turn by turn
+#        python3 kb/session.py                                                 checks the mathematics
+import sys, os, json, time, collections, statistics, sqlite3
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("LIVE", "1")
+Frame = collections.namedtuple("Frame", "subject concept answer level firm p time", defaults=(1.0, None)); DEPTH = 3      # p: how sure the reading was that left the frame       # firm: 1 - the answer is a thing the bond led to; 0.5 - a thing read from the word of the answer
+FACT = 0.9
+KINDS = ("alone", "thing", "answer", "concept", "answer+concept", "thing+concept"); RANK = {"sure": 1.0, "doubt": 0.5, "none": 0.0}
+SIGNS = ("alone", "alone: a name was read", "alone: the score of the path", "alone: a form points back", "thing", "answer", "concept", "answer+concept", "thing+concept",
+         "the score of the path", "the forms agree", "the forms disagree", "a form points back", "a name was read", "the frame is sure",
+         "turns further back", "the thing is held less firmly", "the new thing is only a title",
+         "ask back", "ask back: a form points back", "ask back: no name was read", "ask back: no frame", "ask back: the best path of any reading",
+         "ask back: a form points back and no thing agrees", "ask back: more than one thing agrees", "ask back: a form points back and no thing that agrees has a path",
+         "the kind of the thing has what is asked", "the words name a concept", "ask back: the best thing that fits", "ask back: the second thing that fits",
+         "concept: the words ask something themselves", "alone: the words ask something themselves")
+N = {n: i for i, n in enumerate(SIGNS)}
+def fit(E, prior=1.0):                               # E: [(the signs of the readings (k, d), which reading is right)] -> the weights of the conditional logit
+    d = E[0][0].shape[1]; w = np.zeros(d)
+    for _ in range(100):                             # Newton: the posterior is concave, so this comes to its one maximum
+        g = -prior * w; H = prior * np.eye(d)
+        for X, y in E:
+            z = X @ w; p = np.exp(z - z.max()); p /= p.sum(); g += X[y] - p @ X; H += X.T @ (np.diag(p) - np.outer(p, p)) @ X
+        step = np.linalg.solve(H, g); w = w + step
+        if np.abs(step).max() < 1e-10: break
+    return w
+def probs(w, X): z = X @ w; p = np.exp(z - z.max()); return p / p.sum()
+def suits(reading, ref):                             # a reading of a form and a referent -> True (they agree), False (they do not), None (not known)
+    use, target, g, n = reading; kinds, rg, rn = ref if ref else ("", "", "")
+    if target == "time": return False                # a thing is not a time
+    known = []
+    if target == "place" and kinds: known.append("place" in kinds.split(","))
+    if g and rg: known.append(bool(set(g) & set(rg)))
+    if n and rn: known.append(bool(set(n.split(",")) & set(rn.split(","))))
+    return all(known) if known else None
+def agreement(kb, back, a):                          # the forms of the question that point back, and a thing -> (they agree, they disagree)
+    ref = kb.referent(a); ok = bad = 0
+    for rd in back:
+        v = [suits(x, ref) for x in rd]
+        if any(x is True for x in v): ok += 1
+        elif v and all(x is False for x in v): bad += 1
+    return float(ok > 0 and bad == 0), float(bad > 0)
+class Alone:                                         # a question answered with no state, and what its reading left behind
+    def __init__(s, kb, q):
+        import choose
+        s.r = kb.answer(q); s.named = getattr(kb, "_named", None); s.title = next(iter(getattr(kb, "_wide", ())), None); s.cands = list(dict.fromkeys(list(getattr(kb, "_cands", None) or [])[:8] + list(getattr(kb, "_wide", ()))[:8] + loose(kb, q))); s.back = [[x for x in rd if x[0] != "ask"] for _, rd in kb.forms(q)]; s.back = [b for b in s.back if b]
+        G = choose.graph_side(kb, q); s.v = G[1][0] if G else 0.0      # the score of its best path, whoever answered
+class Session:
+    def __init__(s, kb, rule=None):                  # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
+        import choose
+        s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f = os.path.join(kb.d, "session.npz"); s.w = None; s.fact = None; s.pask = 0.0; k = os.path.join(kb.d, "kinds.json"); s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
+        # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)
+        if rule is None and os.path.exists(f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z else None
+    @property
+    def frame(s): return s.frames[0] if s.frames else None
+    def keep(s, F): s.frames = [F] + s.frames[:DEPTH - 1]
+    def has(s, a, f):                                # how usual the concept f is for things of the kind of a, against the kind it is most usual for (0..1)
+        ref = s.kb.referent(a); row = s.kinds.get(f) if f else None
+        return max((row.get(k, 0.0) for k in ((ref[0] if ref else "") or "-").split(",")), default=0.0) if row else 0.0
+    def readings(s, q, A):                           # -> [{"kind", "things", "concept", "x": the signs, "G": the graph's answer and signs}] ; the first is "alone", the last is "ask back"
+        import choose
+        kb = s.kb; back = float(bool(A.back)); name = float(A.named is not None); x = np.zeros(len(SIGNS)); x[:4] = 1.0, name, A.v, back
+        new = A.named if A.named is not None else A.title; x[N["alone: the words ask something themselves"]] = min(kb.asked(q, new)[1], 1.0) if new is not None else 0.0
+        out = [{"kind": "alone", "things": None, "concept": None, "x": x, "G": None}]; seen = set()
+        news = list(dict.fromkeys(([new] if new is not None else []) + A.cands)); f0 = s.frames[0].concept if s.frames else None
+        for j, F in enumerate(s.frames):             # the nearest frame first: of two frames that give one reading, the nearer gives it
+            todo = []
+            if F.subject is not None: todo.append(("thing", (F.subject,), None, 1.0))
+            if F.answer is not None and F.answer != F.subject: todo.append(("answer", (F.answer,), None, F.firm))
+            if news and F.concept and [a for a in news if a != F.subject]: todo.append(("concept", tuple(a for a in news if a != F.subject), F.concept, 1.0))
+            if F.answer is not None and F.concept: todo.append(("answer+concept", (F.answer,), F.concept, F.firm))
+            if j and f0 and F.subject is not None: todo.append(("thing+concept", (F.subject,), f0, 1.0))
+            for kind, things, f, firm in todo:
+                if (things, f) in seen: continue
+                seen.add((things, f)); G = choose.graph_side(kb, q, {"things": list(things), "concept": f}); x = np.zeros(len(SIGNS)); x[N[kind]] = 1.0
+                a = G[0].get("thing", things[0]) if G else things[0]
+                x[N["the score of the path"]] = G[1][0] if G else 0.0; x[N["the forms agree"]], x[N["the forms disagree"]] = agreement(kb, A.back, a) if kind != "concept" else (0.0, 0.0)
+                x[N["a form points back"]] = back; x[N["a name was read"]] = name if kind != "concept" else 0.0; x[N["the frame is sure"]] = RANK[F.level]
+                own = kb.asked(q, a); fq, vq = (f, 1.0) if f else own       # "А Леся Українка?" has no word for what is asked; "Яка довжина Суецького каналу?" has, and leans on nothing
+                x[N["concept: the words ask something themselves"]] = min(own[1], 1.0) if kind == "concept" else 0.0; x[N["the kind of the thing has what is asked"]] = s.has(a, fq); x[N["the words name a concept"]] = min(vq, 1.0)
+                x[N["turns further back"]] = j; x[N["the thing is held less firmly"]] = 1.0 - firm; x[N["the new thing is only a title"]] = float(kind == "concept" and A.named is None)
+                out.append({"kind": kind, "things": list(things), "concept": f, "x": x, "G": G, "fp": F.p})
+        x = np.zeros(len(SIGNS)); ag = [r for r in out[1:] if r["x"][N["the forms agree"]]]; fits = {r["things"][0] for r in ag}; path = max([r["x"][N["the score of the path"]] for r in ag], default=0.0)
+        x[N["ask back"]:N["ask back"] + 8] = 1.0, back, 1.0 - name, float(not s.frames), max([A.v] + [r["x"][N["the score of the path"]] for r in out[1:]]), float(back and not fits), float(len(fits) > 1), back * (1.0 - path)
+        fit_ = {}                                    # a thing fits when the forms do not refuse it and its kind has what is asked
+        for r in out[1:]:
+            if r["kind"] != "concept": a = r["things"][0]; fit_[a] = max(fit_.get(a, 0.0), (1.0 - r["x"][N["the forms disagree"]]) * r["x"][N["the kind of the thing has what is asked"]])
+        top = sorted(fit_.values(), reverse=True) + [0.0, 0.0]; x[N["ask back: the best thing that fits"]], x[N["ask back: the second thing that fits"]] = top[0], top[1]
+        out.append({"kind": "ask back", "things": None, "concept": None, "x": x, "G": None}); return out
+    def choose(s, R, A):                             # the readings -> (the one meant, its probability, its lead over the next)
+        if s.w is None:
+            k = next((i for i, r in enumerate(R) if r["kind"] == "thing"), 0) if s.rule == "thing" and A.named is None else 0; return R[k], 1.0, 1.0
+        p = probs(s.w, np.array([r["x"] for r in R])); o = np.argsort(-p); lead = float(p[o[0]] - (p[o[1]] if len(o) > 1 else 0.0))
+        s.pask = float(p[-1]) if R[-1]["kind"] == "ask back" else 0.0; return R[o[0]], float(p[o[0]]), lead
+    def ask(s, q, A=None, commit=True):              # -> the answer (kb/kb.py), with "reading", "lead"; {"clarify": True, ...} when the model asks back; None - it does not know
+        import choose
+        kb = s.kb; A = A or Alone(kb, q); key = (q, tuple(s.frames)); M = s.memo if s.memo is not None else {}
+        when = next((F.time for F in s.frames if F.time), None) if any(x[1] == "time" for rd in A.back for x in rd) else None
+        if when and s.rule is None:                  # the question points at a time said before; the bonds of the store carry no time
+            return {"cannot": "time", "time": when, "key": "", "level": "none", "reading": "time"}
+        R = M[key] if key in M else M.setdefault(key, s.readings(q, A)); s.last = R; best, p, lead = s.choose(R, A)
+        if best["kind"] == "ask back": return {"clarify": True, "key": "", "level": "none", "reading": "ask back", "lead": lead, "readings": [(r["kind"], r["things"]) for r in R]}
+        if best["kind"] == "alone": r = A.r; subject = (r or {}).get("thing") if r else A.named; concept = (r or {}).get("concept")
+        else:
+            given = {"things": best["things"], "concept": best["concept"]}
+            if "r" not in best: best["r"] = s.choice.pick(kb, q, given) if s.choice and not best["concept"] else (best["G"][0] if best["G"] else None)
+            r = best["r"]
+            concept = best["concept"] or (r or {}).get("concept"); subject = (r or {}).get("thing", best["things"][0])
+        if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))
+        if r is None: return None
+        r = dict(r); r["reading"] = best["kind"]; r["lead"] = lead; r["pr"] = p
+        r["fx"] = [p, lead, float(best["x"][N["the score of the path"]]), float(best["x"][N["the frame is sure"]]), float(best["x"][N["turns further back"]]), float(r.get("p", r.get("conf", 0.0))),
+                   float(best["x"][N["the kind of the thing has what is asked"]]), float(best["x"][N["the forms agree"]]), float(best.get("fp", 1.0)),
+                   s.pask, float(bool(r.get("bond"))), float(best["kind"] == "thing"), float(best["kind"] == "answer"), float(best["kind"] == "concept"), float(best["x"][N["the words name a concept"]]),
+                   float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
+        if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
+        return r
+def loose(kb, q):                                    # the things a capital word of the question may name, however rarely: the bond of the frame will choose among them
+    by_name(kb, ""); out = []
+    if kb._names is None: return out
+    ws = [w for w in __import__("re").findall(r"[\w'’-]+", q)]
+    for n in (3, 2, 1):
+        for i in range(1, len(ws) - n + 1):
+            if ws[i][:1].isupper(): out += [r[0] for r in kb._names.execute("select art from name where name = ? order by n desc limit 5", (" ".join(ws[i:i + n]).lower(),))]
+    return out[:10]
+def kinds(kb):                                       # {concept: {kind: the share of things of the kind that have it, against the kind that has it most}}; "-" - a thing of no kind said
+    K = {a: (k or "-").split(",") for a, k in kb.c.execute("select art, kinds from referent")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter)
+    for f, a in kb.graph().execute("select distinct concept, src from edge where p >= 0.5 and concept != 'це'"):
+        for k in K.get(a, ("-",)): cnt[f][k] += 1
+    out = {}
+    for f, c in cnt.items():
+        sh = {k: c[k] / tot[k] for k in c if tot[k]}; m = max(sh.values(), default=0.0); out[f] = {k: v / m for k, v in sh.items()} if m else {}
+    return out
+# ---- the dialogs of the teacher: fitting and the exam
+def by_name(kb, word):                               # the thing people mean by a word, when they mean one thing by it more often than all the others (the book of names)
+    if not hasattr(kb, "_names"): f = kb.d + "/links/names.sqlite"; kb._names = sqlite3.connect(f) if os.path.exists(f) else None
+    if kb._names is None or not word: return None
+    rows = kb._names.execute("select art, n from name where name = ?", (word.lower(),)).fetchall(); tot = sum(n for _, n in rows)
+    top = max(rows, key=lambda r: r[1], default=None); return top[0] if top and tot >= 5 and top[1] * 2 > tot else None
+def left(kb, subject, concept, r):                   # what a turn leaves: the frame of its subject, its concept and its answer
+    b = (r or {}).get("dst"); firm = 1.0
+    if b is None and r:                              # the answer is a word: a year and a number are no thing; a name is the thing most meant by it
+        shape = kb.school()[1].get(r["bond"]) if r.get("bond") and kb.school() else None
+        if (shape or r.get("kind")) not in ("year", "num"): b = by_name(kb, r["key"]); firm = 0.5
+    y = __import__("re").fullmatch(r"\d{3,4}", str((r or {}).get("key", "")).strip()) if r and ((r.get("bond") and kb.school() and kb.school()[1].get(r["bond"]) == "year") or r.get("kind") == "year") else None
+    return Frame(subject, concept, b, (r or {}).get("level", "none"), firm, 1.0, y.group(0) if y else None)
+def golden(kb, t, d=(), i=None):                     # a turn the teacher marked -> the frame it leaves when it is understood and answered rightly
+    a = t["subject"]; f = t["concept"]; g = kb.graph(); r = None; said = next((u["subject"] for u in d if u["from"][0] == [i, "answer"] and u["subject"] is not None), None)
+    if said is not None: return Frame(a, f, said, "sure", 1.0, 1.0, None)      # a later turn leans on the answer of this one: the teacher said which thing it is
+    if a is not None and f:
+        row = g.execute("select dst, key, val from edge where src = ? and concept = ? and p >= 0.5 order by p desc limit 1", (a, f)).fetchone()
+        if row: r = {"dst": row[0], "key": kb.label(row[0]) if row[0] is not None else row[1], "bond": f, "level": "sure"}
+    F = left(kb, a, f, r); return F._replace(level="sure")
+def meant(t, R):                                     # the reading the teacher marked, among the readings of the question -> its number, or None when no frame gives it
+    fs, fc = t["from"]
+    if t["key"] == "?": return len(R) - 1 if R[-1]["kind"] == "ask back" else None
+    if fs is None or fc is None: return None
+    if fs == "current" and fc == "current": return 0
+    f = None if fc == "current" else t["concept"]
+    return next((j for j, r in enumerate(R) if j and r["things"] and t["subject"] in r["things"] and r["concept"] == f and (r["kind"] == "concept") == (fs == "current")), None)
+def poured(kb, stage):                               # the dialogs of a stage, as they were poured -> [[turn, ...]]
+    D = collections.OrderedDict()
+    for dg, q, key, a, f, fs, fc, full in kb.graph().execute("select dialog, q, key, subject, concept, fsub, fcon, full from dialog where stage = ? order by dialog, turn", (stage,)):
+        D.setdefault(dg, []).append({"q": q, "key": key, "subject": a, "concept": f, "from": (json.loads(fs), json.loads(fc)), "full": full})
+    return list(D.values())
+def notebook(kb, path):                              # a notebook of dialogs (kb/mark.py) -> the same turns; the exam is never poured
+    import mark
+    one = lambda x: "current" if x == "here" else [int(x.split()[1]) - 1, {"thing": "subject"}.get(x.split()[0], x.split()[0])]; out = []
+    for d in mark.dialogs(path):
+        out.append([])
+        for t in d:
+            r = kb.c.execute("select id from art where title = ?", (t["thing"],)).fetchone() if t["thing"] else None
+            out[-1].append({"q": t["q"], "key": t["key"], "subject": r[0] if r else None, "concept": t["concept"] or None, "from": (one(t["from"][0]), one(t["from"][1])), "full": t["full"] or None})
+    return out
+def sort(t):                                         # what a turn leans on, as the teacher marked it
+    fs, fc = t["from"]
+    if t["key"] == "?": return "asks back"
+    if fs == "current": return "alone" if fc == "current" else "concept"
+    return ("thing" if fs[1] == "subject" else "answer") + ("" if fc == "current" else "+concept")
+def examples(kb, D):                                 # the dialogs, walked with the frames the teacher marked -> the lessons of the conditional logit: (signs, the reading meant, the dialog)
+    E = []; lost = 0; S = Session(kb, rule="none")
+    for di, d in enumerate(D):
+        S.frames = []
+        for i, t in enumerate(d):
+            A = Alone(kb, t["q"]); R = S.readings(t["q"], A); y = meant(t, R)
+            if y is None: lost += 1
+            else: E.append((np.array([r["x"] for r in R]), y, di))
+            S.keep(golden(kb, t, d, i))
+    return E, lost
+def walk(kb, D, S, gold=False, memo=None):      # the dialogs, walked by a session -> a line a turn: (right, the answer or None, the turn, the time)
+    import mark
+    out = []; memo = memo if memo is not None else {}
+    for d in D:
+        S.frames = []
+        for i, t in enumerate(d):
+            A = memo.get(t["q"]) or memo.setdefault(t["q"], Alone(kb, t["q"])); t0 = time.perf_counter(); r = S.ask(t["q"], A); ms = (time.perf_counter() - t0) * 1000
+            ask = bool(r and r.get("clarify")); ok = ask if t["key"] == "?" else bool(r) and not ask and mark.right(r["key"], t["key"])
+            out.append((ok, r, t, ms, S.frame, meant(t, S.last) is not None if getattr(S, "last", None) and not ask else None))
+            if gold: S.frames = S.frames[1:]; S.keep(golden(kb, t, d, i))
+    return out
+def check():
+    r = np.random.default_rng(5); w0 = np.array([1.2, -0.8, 0.5]); E = []
+    for _ in range(3000):
+        X = r.normal(size=(4, 3)); p = probs(w0, X); E.append((X, int(r.choice(4, p=p))))
+    w = fit(E, prior=1e-9); assert np.abs(w - w0).max() < 0.12, w                                                   # it finds the weights the choices were made with
+    w = fit(E[:200]); g = lambda v: sum(np.log(probs(v, X)[y]) for X, y in E[:200]) - 0.5 * (v ** 2).sum()
+    assert all(g(w) >= g(w + e) - 1e-9 for e in 0.01 * np.vstack([np.eye(3), -np.eye(3)]))                         # Newton stops at the maximum of the posterior
+    same = [(np.ones((3, 3)), 0)] * 10; assert np.allclose(probs(fit(same), np.ones((3, 3))), 1 / 3)                # signs that tell nothing choose nothing
+    she = ("argument", "entity", "f", "sg"); there = ("reference", "place", "", ""); then = ("reference", "time", "", "")
+    assert suits(she, ("person", "f", "sg")) is True and suits(she, ("person", "m", "sg")) is False and suits(she, ("person", "", "")) is None and suits(she, None) is None
+    assert suits(there, ("place", "f", "sg")) is True and suits(there, ("person", "m", "sg")) is False and suits(there, ("", "f", "sg")) is None and suits(then, ("place", "", "")) is False
+    T = lambda a, f, fs, fc, key="x": {"q": "", "key": key, "subject": a, "concept": f, "from": (fs, fc)}; rd = lambda k, a, f: {"kind": k, "things": [a] if a else None, "concept": f}
+    R = [rd("alone", None, None), rd("thing", 1, None), rd("answer", 2, None), rd("concept", 3, "автор"), rd("answer+concept", 2, "автор"), rd("thing", 7, None)]
+    assert meant(T(1, "жанр", [0, "subject"], "current"), R) == 1 and meant(T(2, "жанр", [0, "answer"], "current"), R) == 2 and meant(T(3, "автор", "current", [0, "concept"]), R) == 3
+    assert meant(T(2, "автор", [0, "answer"], [0, "concept"]), R) == 4 and meant(T(3, "жанр", "current", "current"), R) == 0 and meant(T(9, "жанр", [0, "subject"], "current"), R) is None
+    assert meant(T(1, "жанр", [0, "subject"], "current", "?"), R) is None and meant(T(1, "жанр", [0, "subject"], "current", "?"), R + [rd("ask back", None, None)]) == 6 and meant(T(3, "жанр", "current", [0, "concept"]), R) is None and meant(T(7, "жанр", [0, "subject"], "current"), R) == 5
+    print("session: the mathematics holds")
+def table(name, W, later=True):                      # the lines of a walk -> one line of the report
+    L = [x for x in W if x[2]["i"]] if later else W; fact = [x for x in L if x[1] and x[1].get("level") == "sure"]
+    return f"  {name:34s} right {sum(x[0] for x in L):4d}/{len(L)}; said as a fact {len(fact)}, wrong of them {sum(not x[0] for x in fact)}"
+if __name__ == "__main__":
+    if len(sys.argv) < 2: check(); sys.exit()
+    from kb import KB
+    import mark
+    cmd = sys.argv[1]
+    if cmd == "fit":
+        kb = KB(*sys.argv[2:4]); f = os.path.join(kb.d, "session.npz")
+        if os.path.exists(f): os.remove(f)
+        with open(os.path.join(kb.d, "kinds.json"), "w", encoding="utf-8") as o: json.dump(kinds(kb), o, ensure_ascii=False)
+        import choose
+        D = poured(kb, "dialog-fit") + poured(kb, "dialog-dev"); E3, lost = examples(kb, D); E = [(X, y) for X, y, _ in E3]; w = fit(E); hit = sum(int(np.argmax(probs(w, X))) == y for X, y in E)
+        print(f"the dialogs: {len(D)}, turns {sum(len(d) for d in D)}; lessons {len(E)}; no frame could give the reading meant: {lost}")
+        P = 0; W0 = []; S = Session(kb, rule="none"); S.memo = {}; memo = {}
+        for k in range(5):                           # every dialog judged, and walked with its own answers, by weights fitted on the other four parts
+            wk = fit([(X, y) for X, y, di in E3 if di % 5 != k]); P += sum(int(np.argmax(probs(wk, X))) == y for X, y, di in E3 if di % 5 == k)
+            S.w = wk; W0 += walk(kb, [d for di, d in enumerate(D) if di % 5 == k], S, memo=memo)
+        print(f"  the reading meant is chosen: on the lessons themselves {hit}/{len(E)}; each dialog judged by the other four parts {P}/{len(E)}")
+        bs = collections.Counter(); br = collections.Counter()
+        for x in W0: bs[sort(x[2])] += 1; br[sort(x[2])] += x[0]
+        print("  walked with its own answers, right by what the turn leans on: " + "; ".join(f"{k} {br[k]}/{bs[k]}" for k in sorted(bs)))
+        for n, x in zip(SIGNS, w): print(f"    {x:+.3f}  {n}")
+        L = [(x[1]["fx"], x[0]) for x in W0 if x[1] and x[1].get("level") == "sure" and x[1].get("reading") != "alone"]      # facts read through the state, the model's own frames
+        with open(os.path.join(kb.d, "session-facts.tsv"), "w", encoding="utf-8") as o:
+            for x in W0:
+                if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
+        m = choose.fit([a for a, _ in L], [float(y) for _, y in L]); kept = [y for a, y in L if choose.prob(m, a) >= FACT]
+        for b in (0.5, 0.6, 0.7, 0.8, 0.9): k = [y for a, y in L if choose.prob(m, a) >= b]; print(f"    P >= {b}: {len(k)} facts, wrong {sum(not y for y in k)}")
+        np.savez(f, w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3]); ab = [x for x in W0 if x[1] and x[1].get("clarify")]
+        print(f"  walked with its own answers by the other four parts: turns {len(W0)}, right {sum(x[0] for x in W0)}; asked back {len(ab)}, rightly {sum(x[0] for x in ab)}, of {sum(x[2]['key'] == '?' for x in W0)}")
+        print(f"    facts read through the state {len(L)}, wrong of them {sum(not y for _, y in L)}; said as a fact when the reading is sure too (P >= {FACT}): {len(kept)}, wrong of them {sum(not y for y in kept)}"); print(f"  written: {f}")
+    elif cmd == "exam":
+        kb = KB(*sys.argv[2:4]); path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); D = notebook(kb, path); memo = {}
+        for d in D:
+            for i, t in enumerate(d): t["i"] = i; t["sort"] = sort(t)
+        S = Session(kb); W = walk(kb, D, S, memo=memo); G = walk(kb, D, Session(kb), gold=True, memo=memo); C = walk(kb, D, Session(kb, rule="thing"), memo=memo)
+        N = [(bool(memo[t["q"]].r) and t["key"] != "?" and mark.right(memo[t["q"]].r["key"], t["key"]), memo[t["q"]].r, t, 0.0, None) for d in D for t in d]      # no state at all
+        Fu = []                                      # the question in full, as a man would ask it with no dialog: what the model can answer when nothing must be carried
+        for d in D:
+            for t in d:
+                r = kb.answer(t["full"]) if t["full"] else None; Fu.append((bool(r) and t["key"] != "?" and mark.right(r["key"], t["key"]), r, t, 0.0, None))
+        n = len(W); later = [x for x in W if x[2]["i"]]
+        print(f"{path}: {len(D)} dialogs, {n} turns, {len(later)} of them after the first")
+        print("the turns after the first:"); print(table("the working state", W)); print(table("no state (every question alone)", N)); print(table("the thing before, always", C))
+        print(table("the frames of the teacher", G)); print(table("the questions written in full", Fu))
+        print("the first turns:"); print(table("the working state", [x for x in W if not x[2]["i"]], later=False))
+        print("by what the turn leans on (right: the working state / no state / the questions in full; of):")
+        for k in ("thing", "answer", "concept", "thing+concept", "answer+concept", "alone", "asks back"):
+            I = [i for i, x in enumerate(W) if x[2]["i"] and x[2]["sort"] == k]
+            if I: print(f"    {k:16s} {sum(W[i][0] for i in I):4d} / {sum(N[i][0] for i in I):4d} / {sum(Fu[i][0] for i in I):4d}   of {len(I)}")
+        # was the question understood: the thing and the concept the answer was read from, against the marks of the teacher
+        und = [x for x in later if x[2]["key"] != "?"]; sub = sum(x[4].subject == x[2]["subject"] for x in und); con = sum(x[4].concept == x[2]["concept"] for x in und)
+        print(f"the reading: the thing is the one meant {sub}/{len(und)}; the concept {con}/{len(und)}; both {sum(x[4].subject == x[2]['subject'] and x[4].concept == x[2]['concept'] for x in und)}/{len(und)}")
+        got = [x for x in und if x[5] is not None]; print(f"  the reading meant was among the readings the frames gave: {sum(x[5] for x in got)}/{len(got)} (the rest is a lost thing, not a wrong choice); right when it was there {sum(x[0] for x in got if x[5])}, when it was not {sum(x[0] for x in got if not x[5])}")
+        print("by how deep the turn is (right / of): " + "; ".join(f"turn {k + 1}: {sum(x[0] for x in W if x[2]['i'] == k)}/{sum(1 for x in W if x[2]['i'] == k)}" for k in range(1, 5) if any(x[2]["i"] == k for x in W)))
+        tm = [x for x in W if x[1] and x[1].get("cannot")]; print(f"a time said before was pointed at: {len(tm)} turns; resolved to a year and not answered (the store has no time in its bonds): {len(tm)}")
+        al = [i for i, x in enumerate(W) if x[2]["i"] and x[2]["sort"] == "alone"]; carried = [i for i in al if W[i][1] is not None and W[i][1].get("reading") != "alone"]
+        print(f"a question that stood alone, {len(al)}: read as leaning on the state {len(carried)}; right with no state and wrong with it {sum(N[i][0] and not W[i][0] for i in al)}")
+        asked = [x for x in later if x[1] and x[1].get("clarify")]; print(f"asked back: {len(asked)}, rightly {sum(x[0] for x in asked)}; turns where asking back was right: {sum(x[2]['key'] == '?' for x in later)}")
+        I = [i for i, x in enumerate(W) if x[2]["i"]]; print(f"turn by turn, the state against no state: right only with the state {sum(W[i][0] and not N[i][0] for i in I)}, right only with no state {sum(N[i][0] and not W[i][0] for i in I)}")
+        ms = sorted(x[3] for x in later); print(f"the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one {statistics.median(ms):.0f} ms, 95% under {ms[int(0.95 * (len(ms) - 1))]:.0f} ms")
+        r = np.random.default_rng(1)
+        starts = np.cumsum([0] + [len(d) for d in D]); dif = []; bad = []; rt = []
+        for _ in range(2000):                        # whole dialogs drawn again: how far the gain over no state may be chance
+            pick = r.integers(0, len(D), len(D)); I = [i for k in pick for i in range(starts[k] + 1, starts[k + 1])]; dif.append(sum(W[i][0] for i in I) - sum(N[i][0] for i in I))
+            fc = [i for i in I if W[i][1] and W[i][1].get("level") == "sure"]; bad.append(sum(not W[i][0] for i in fc) / max(len(fc), 1)); rt.append(sum(W[i][0] for i in I) / max(len(I), 1))
+        dif.sort(); bad.sort(); rt.sort(); print(f"by dialogs drawn again 2000 times (95 of 100): the gain over no state from {dif[50]} to {dif[1949]} turns; right from {rt[50]:.3f} to {rt[1949]:.3f}; wrong among the facts from {bad[50]:.3f} to {bad[1949]:.3f}")
+        if out:
+            with open(out, "w", encoding="utf-8") as o:
+                for x, y in zip(W, N): o.write("\t".join(str(v) for v in (x[2]["q"], x[2]["key"], x[2]["sort"], (x[1] or {}).get("key", ""), int(x[0]), (x[1] or {}).get("reading", ""), (x[1] or {}).get("level", ""), (y[1] or {}).get("key", ""), int(y[0]))) + "\n")
+    else:
+        kb = KB(*sys.argv[1:3]); S = Session(kb)
+        for q in sys.argv[3:]:
+            r = S.ask(q); F = S.frame
+            print(f"? {q}\n  " + ("(перепитую: не розумію, про що мова)" if r and r.get("clarify") else f"(«тоді» — це {r['time']}; що було в тому році, сховище не знає)" if r and r.get("cannot") else "(не знаю)" if not r else f"{r['key']}   [{r['reading']}; {r['level']}]") + (f"\n  about: {kb.name(F.subject) if F.subject is not None else '-'}; asked: {F.concept or '-'}; led to: {kb.name(F.answer) if F.answer is not None else '-'}" if F else ""))

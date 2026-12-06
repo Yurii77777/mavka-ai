@@ -15,6 +15,7 @@ from near import Near
 QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
 NO, COMMON, NAME, PLACE, PATR, YEAR, NUM = (SORTS.index(x) + 1 for x in "-wNPFyn")     # the sorts of a word, as the store keeps them
 NAMES = (NAME, PLACE, PATR); FITS = {"year": (YEAR,), "num": (YEAR, NUM), "name": (NAME, PLACE), "place": (PLACE,), "any": (COMMON, NAME, PLACE, PATR)}   # the sorts that answer a question of a kind
+ASKS = {"entity": "name", "place": "place", "time": "year", "number": "num"}      # what a form of the language asks for (kb/typed.py, a form) -> the kind of the question
 OFTEN = 5                                              # a shared link of experience (a word, a question word) is full after so many different questions
 def spread_on():                                       # association (kb/spread.py) is a part of the living graph: LIVE=1 turns it on, SPREAD=0 turns it off
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
@@ -38,6 +39,17 @@ class KB:
             snt = s.tk.decode(t[i:j]); ws = WORD.findall(snt); so = m[i:j]; so = bytes(so[so != 0]); i = int(j) + 1
             if ws: out.append((snt, ws, so if len(so) == len(ws) else bytes([NO]) * len(ws)))
         return out
+    def forms(s, q):                                    # the forms of the language in a question, as the teacher marked them -> [(the word, [(use, target, genders, numbers)])]
+        if not hasattr(s, "_forms"):
+            s._forms = {}
+            try:
+                for f, use, target, g, n in s.c.execute("select surface, use, target, gender, number from form"): s._forms.setdefault(f, []).append((use, target, g, n))
+            except sqlite3.OperationalError: pass
+        return [(w, s._forms[w]) for w in WORD.findall(q.lower()) if w in s._forms] if s._forms else []
+    def referent(s, a):                                 # what a thing is and how it is pointed at, as the teacher said -> (kinds, genders, numbers), or None
+        try: r = s.c.execute("select kinds, gender, number from referent where art = ?", (a,)).fetchone()
+        except sqlite3.OperationalError: r = None
+        return r
     def title(s, p): return s.c.execute("select title from art where id = ?", (int(s.P[p, 1]),)).fetchone()[0]
     def name(s, a): return s.c.execute("select title from art where id = ?", (a,)).fetchone()[0]       # the title of a thing: it tells the thing from its namesakes
     def label(s, a): return s.c.execute("select label from art where id = ?", (a,)).fetchone()[0]      # how a thing is said in an answer
@@ -132,7 +144,7 @@ class KB:
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
         if not hasattr(s, "_names"):
             f = s.d + "/links/names.sqlite"; s._names = sqlite3.connect(f) if os.path.exists(f) else None
-        s._one = False; s._lit = None; s._cands = None; s._name = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
+        s._one = False; s._lit = None; s._cands = None; s._name = None; s._named = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
         if s._names is None: return s._wide[:3]
         ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None; near = {}; A = s.assoc(q)
         for n in range(min(4, len(ws)), 0, -1):                                    # a name written as a name: a capital letter past the first word; the longest wins
@@ -153,7 +165,7 @@ class KB:
             ctx = set(stems(q)) - set(stems(span))
             for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = 'це'", (a,)) if key in ctx)
         # where its own words do not tell the things apart, the links to the other names of the question do (near, from the association)
-        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._lit = lit
+        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._lit = lit; s._named = named[0] if named else None
         v = sorted(lit.values(), reverse=True); s._one = len(rows) == 1 or (len(v) > 1 and v[0] > v[1])     # the name has one thing, or the context chose it: a bond of a namesake is then an answer about another thing
         if A and A["senses"]:
             # A question may name several things ("Шевченко, який грав за «Мілан»"). Each name gets its sense in the context of the
@@ -191,6 +203,9 @@ class KB:
         if re.search(r"\bскільки\b|^\s*як\w+ (висот|температур|швидкіст|довжин|площ)", ql): return "num"
         if re.search(r"^\s*де\b", ql): return "place"
         if re.search(r"^\s*хто\b|\bяке місто\b", ql): return "name"
+        for _, rd in s.forms(q):                        # the forms the teacher marked say it wherever they stand: "А де він помер?"
+            for use, target, _, _ in rd:
+                if use == "ask": return ASKS[target]
         return "any"
     def vec(s):                                         # the vectors (kb/vec.py), when they are built
         if not hasattr(s, "_vec"):
@@ -231,16 +246,21 @@ class KB:
                 s._sch = (cw, sh, qs, wsh, {f: set(stems(f)) for f in sh})
             except sqlite3.OperationalError: pass
         return s._sch
-    def learned(s, q, floor=0.8, own=1.0):               # the answer of the living graph (kb/graph.py): a path from the words of the question to a bond of a thing
+    # given (kb/session.py, the working state): the things the question is about and, when the question names none, the concept
+    # it asks: {"things": [...], "concept": name or None}. Then the names of the question are not asked for the thing.
+    def learned(s, q, floor=0.8, own=1.0, given=None):   # the answer of the living graph (kb/graph.py): a path from the words of the question to a bond of a thing
         sch = s.school()
         if not sch: return None
-        cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); ask = qs.get(ws[0]) if ws else None
+        cw, shp, qs, wsh, cname = sch; idx, tstems, _ = s.titleindex(); ws = WORD.findall(q.lower()); w0 = ws[0] if ws else None
+        if w0 not in qs: w0 = next((w for w, rd in s.forms(q) if w in qs and any(x[0] == "ask" for x in rd)), w0)      # the word that asks is not the first one ("А коли ...?"): the teacher marked which word asks
+        ask = qs.get(w0)
         known = set(wsh) | set().union(*cname.values())      # a word the school knows is never a stop word ("автор")
         qst = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP or t in known]; best = None; s._paths = []; s._qst = qst; s._best = None
-        E = s.felt(); Ew, Ea, Es = E["all"], E["ask"], E["shape"]; s._w0 = ws[0] if ws else None
+        E = s.felt(); Ew, Ea, Es = E["all"], E["ask"], E["shape"]; s._w0 = w0
         seen = sum(Ea.get((s._w0, sh), 0) for sh in ("year", "num", "name", "word"))                 # in how many questions that began so the model was told the shape of the answer
         npass = s.titleindex()[2]; big = max((math.log(2 + npass[a]) for a in s._wide[:3]), default=1.0)
-        cands = getattr(s, "_cands", None)
+        cands = getattr(s, "_cands", None); mine = given.get("things") if given else None; f0 = given.get("concept") if given else None
+        if mine: cands = list(mine); s._nfirst = len(cands); s._share = {}; big = 1.0
         # How strongly a word speaks for a concept is judged among the concepts of one shape: "помер" stands near the cause of death
         # (a word) more often than near the date (a year), but of the years it means the date of death and nothing else.
         top = {}
@@ -251,8 +271,8 @@ class KB:
         s._tried = list(cands or s._wide[:1 if getattr(s, "_one", False) else 3])     # the things whose bonds are tried as the answer
         for rank, a in enumerate(s._tried):
             rest = [t for t in qst if t not in tstems[a]]
-            if not rest: continue
-            known_ = 0.5 + 0.5 * math.log(2 + npass[a]) / big      # of namesakes, the long article is the known one
+            if not rest and f0 is None: continue
+            known_ = 1.0 if mine else 0.5 + 0.5 * math.log(2 + npass[a]) / big      # of namesakes, the long article is the known one; a thing of the state is no namesake in doubt
             # A thing of another name of the question ("Франко" next to «Захар Беркут») is no namesake in doubt: the association chose its
             # sense. It is the subject only when the question names a bond it has ("помер" - the story has no date of death).
             guest = bool(cands) and rank >= s._nfirst; place = "guest" if guest else str(min(rank, 2))     # which sense of the name this is: the first, the second, a later one, or a thing of another name
@@ -268,8 +288,13 @@ class KB:
             most = {}
             for f, b, v, k, n, fc, who, p in s.graph().execute("select concept, dst, val, key, n, fact, who, p from edge where src = ? and concept != 'це' and p >= 0.5", (a,)):
                 if f not in most or p > most[f][4][4]: most[f] = (f, v, k, 1.0, (b, n, fc, who, p))
-            rows = list(most.values())
+            rows = [r for r in most.values() if f0 is None or r[0] == f0]
+            if given and given.get("all"): rows = [(f, None, None, 1.0, (None, 0, 0, None, 0.5)) for f in shp]      # asked(): what the words ask, whatever bonds the thing has
             for f, val, key, sure_, bond in rows:
+                if f0 is not None:                           # the concept is the one asked a turn before: the question has no word for it and needs none
+                    s._paths.append({"v": sure_ * known_ - 0.05 * rank, "concept": f, "val": val, "thing": a, "key": key, "bond": bond, "word": None, "named": False, "guest": False, "lex": 1.0, "shape": shp[f], "ask": 1.0, "known": known_, "place": "state"})
+                    if best is None or s._paths[-1]["v"] > best[0]: best = (s._paths[-1]["v"], f, val, a, key, bond); top1 = s._paths[-1]
+                    continue
                 # The question names the concept itself ("довжина Дунаю") by as much of its name as it says: "офіційна" is a half of
                 # "офіційна мова", "смерті" is a half of "дата смерті" and a half of "місце смерті". A whole name is a name.
                 words = cw.get(f, {}); part = sum(t in cname[f] for t in rest) / len(cname[f]) if cname[f] else 0.0; named = part >= 1.0
@@ -283,30 +308,41 @@ class KB:
                 if best is None or v > best[0]: best = (v, f, val, a, key, bond); top1 = s._paths[-1]
         if not best or best[0] < floor: return None
         s._bond = best[5]; s._best = top1; return best[1], best[4], best[3], best[2]
+    def asked(s, q, a):                              # the concept the words of the question ask of the thing a, as if it had every bond -> (concept, the score of the words) or (None, 0)
+        s.learned(q, float("inf"), 1.0, {"things": [a], "concept": None, "all": True}); P = getattr(s, "_paths", None) or []
+        t = max(P, key=lambda x: x["v"], default=None); return (t["concept"], float(t["v"])) if t else (None, 0.0)
     LOW = 0.3
-    def answer(s, q, sure=0.6, raw=False, floor=None):    # floor: the least score of a path of the graph that is said; None - the floor of the model (FLOOR, 0.8)
-        if floor is None and not raw and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers, and its probability is the level
+    # What an answer says about itself, for the turn after it (kb/session.py): "thing" - the thing it is about, "concept" and
+    # "dst" - the bond and the thing the bond leads to, when the graph answered. What is not known is None.
+    def answer(s, q, sure=0.6, raw=False, floor=None, given=None):    # floor: the least score of a path of the graph that is said; None - the floor of the model (FLOOR, 0.8)
+        if floor is None and not raw and given is None and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers, and its probability is the level
             if not hasattr(s, "_choice"): import choose; s._choice = choose.load(s.d)
             if s._choice is not None: return s._choice.pick(s, q)
         terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
         LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms)
         s._aq = None; s.assoc(q)
         if os.environ.get("NAMES") or LIVE: fa = s.byname(q)
+        if given and given.get("things"):                   # the state says what the question is about: its articles are read, its bonds are tried
+            fa = list(given["things"])[:3]
+            for a in fa: s._cov[a] = 1.0
         if LIVE and not raw and s.graph() is not None:      # the living graph answers first; the reader, when no path of the graph is strong enough
-            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)) if floor is None else floor, float(os.environ.get("OWN", 1.0)))
+            bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)) if floor is None else floor, float(os.environ.get("OWN", 1.0)), given)
             if bx:                                          # the answer is the thing the bond leads to; it is a fact when the bond is believed enough (FACT in kb/graph.py)
                 # a fact is said as a fact when the bond is believed (FACT in kb/graph.py) and the path to it is strong: a true bond that
                 # the question hardly points at (the choice may still say it, kb/choose.py) is a guess about the question
                 field, key, a, val = bx; b, wit, fc, _, bel = s._bond; lv = "sure" if fc and s._best["v"] >= float(os.environ.get("FLOOR", 0.8)) else "doubt"
                 if b is not None: key = s.label(b)
                 return {"key": key, "answer": f"{field}: {val}", "source": s.name(a), "articles": 1, "conf": bel, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
-                        "forms": {key: 1}, "kind": kind, "bond": field, "witnesses": wit}
+                        "forms": {key: 1}, "kind": kind, "bond": field, "witnesses": wit, "thing": a, "concept": field, "dst": b}
+        if given and given.get("concept"): return None      # the concept of the turn before is a bond of the graph: the reader has no words to look for
         # the reader: only now are the passages looked for, by the words and by the meaning. A question the graph answered never pays for it
-        top = sorted(terms, key=lambda t: -s.idf(t)); ps = dict.fromkeys(p for p, _ in s.search(terms, 60))
-        for n in sorted({len(top), 3, 2}, reverse=True):
-            if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
-        V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
-        if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
+        # When the state says the thing, only its own articles are read: the few words of "А де він помер?" would find the deaths of others.
+        mine = bool(given and given.get("things")); ps = {}; V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
+        if not mine:
+            top = sorted(terms, key=lambda t: -s.idf(t)); ps = dict.fromkeys(p for p, _ in s.search(terms, 60))
+            for n in sorted({len(top), 3, 2}, reverse=True):
+                if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
+            if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))    # the second way in: passages near in meaning
         for a in fa:
             p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); ps.update(dict.fromkeys(range(p0, p0 + min(n, 80))))
         # a common word of the question ("was born", "died") finds nothing in the search, but it tells which fact is asked
@@ -376,7 +412,8 @@ class KB:
         _, _, snt, i, sorts = best[k]; sp = [m.span() for m in WORD.finditer(snt)]              # the name that stands right before the answer: "Тараса" before "Шевченка"
         fore = snt[sp[i - 1][0]:sp[i - 1][1]] if i > 0 and sorts[i - 1] in NAMES and snt[sp[i - 1][1]:sp[i][0]].isspace() else None
         return {"key": shown[k], "answer": best[k][2], "source": s.title(best[k][1]), "articles": len(votes[k]), "conf": conf, "level": level,
-                "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind, "next": next_, "fore": fore}
+                "confirmed": shown[k] if ok else None, "others": [shown[x] for x in rk[1:4]], "passages": len(ps), "forms": forms[k], "kind": kind, "next": next_, "fore": fore,
+                "thing": fa[0] if given and given.get("things") else getattr(s, "_named", None), "concept": None, "dst": None}
     # Saying it. The question is turned into a statement and the fact is put in. Nothing is generated: the words are
     # the user's own, the fact is the reader's. The fact is given in its dictionary form: of all the forms seen in the
     # store, the one that titles of articles use most (a title stands in the nominative).

@@ -104,4 +104,16 @@ print("10. the claims are taken back, then the text: the model does not say the 
 pour(write("l", [E("k6w", None, "withdraw", "k6"), E("k1w", None, "withdraw", "k1b"), E("k2w", None, "withdraw", "k2"), E("x1w", None, "withdraw", "x1b")]))
 r0 = ask(Q, False); r1 = ask(Q, True); print("   the reader:", r0, " the graph:", r1)
 assert not g.execute("select 1 from proof").fetchone() and all(not r or r[0] not in ("1814", "1815") for r in (r0, r1))
+print("11. a form of the language, how a thing is pointed at, a dialog: poured, replaced, taken back, refused")
+c2 = sqlite3.connect(D + "/kb.sqlite"); FM = lambda g: {"type": "form", "lang": "uk", "surface": "її", "readings": [{"use": "possessor", "target": "entity", "agree": {"gender": [g], "number": ["sg"]}}, {"use": "argument", "target": "entity", "agree": {"gender": [g]}}]}
+RF = lambda g: {"type": "referent", "thing": T(3), "lang": "uk", "kinds": ["work"], "agree": {"gender": g, "number": ["sg"]}}
+DG = lambda n, th: {"type": "dialog", "stage": "dialog-fit", "dialog": n, "turns": [{"q": "Хто написав «Кобзар»?", "key": "Шевченк", "subject": T(3), "concept": "автор", "from": {"subject": "current", "concept": "current"}},
+                                                                             {"q": "А де він народився?", "key": "Моринц", "subject": th, "concept": "місце народження", "from": {"subject": [0, "answer"], "concept": "current"}}]}
+pour(write("m", [E("f1", FM("m")), E("r3", RF(["m"])), E("d1", DG("d1", T(1)))]))
+assert c2.execute("select count(*), min(gender) from form").fetchone() == (2, "m") and c2.execute("select kinds, gender from referent").fetchall() == [("work", "m")]
+assert g.execute("select turn, subject, concept, fsub from dialog order by turn").fetchall() == [(0, 2, "автор", '"current"'), (1, 0, "місце народження", '[0, "answer"]')]
+pour(write("n", [E("f1b", FM("f"), "replace", "f1"), E("r3b", RF(["m", "f"]), "replace", "r3"), E("d1w", None, "withdraw", "d1")]))
+assert c2.execute("select count(*), min(gender) from form").fetchone() == (2, "f") and c2.execute("select gender from referent").fetchall() == [("mf",)] and not g.execute("select 1 from dialog").fetchone()
+pour(write("o", [E("f2", FM("f"))]), ok=False); pour(write("p", [E("r4", RF(["f"]))]), ok=False); pour(write("q", [E("d2", DG("d2", "t:99"))]), ok=False)
+pour(write("r", [E("r3c", {**RF(["f"]), "thing": T(1)}, "replace", "r3b")]), ok=False)
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

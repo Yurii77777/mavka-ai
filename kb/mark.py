@@ -36,6 +36,17 @@ def number(t):                                       # the number an answer says
     x = float(re.sub(r"\D", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
     if m.group(3) is None: return x
     return x * SIZE[m.group(3).lower()] if m.group(3).lower() in SIZE else None
+def dialogs(path):                                   # a notebook of dialogs (teacher/dialogs.py describes it) -> [[turn, ...], ...]
+    out = [[]]                                       # a turn: {"line", "q", "key", "thing", "concept", "from": (where the thing is from, where the concept is from), "full", "cols"}
+    for n, l in enumerate(open(path, encoding="utf-8"), 1):
+        l = l.rstrip("\n")
+        if l.startswith("#"): continue
+        if not l.strip():
+            if out[-1]: out.append([])
+            continue
+        p = [x.strip() for x in l.split("\t")] + [""] * 7
+        out[-1].append({"line": n, "q": p[0], "key": p[1], "thing": p[2], "concept": p[3], "from": (p[4] or "here", p[5] or "here"), "full": p[6], "cols": len(l.split("\t"))})
+    return [d for d in out if d]
 def kind(way):                                       # a way of being right -> "number", "range", "name", or None when it is broken
     w = way.strip()
     if re.fullmatch(r"\d+", w): return "number"

@@ -58,8 +58,11 @@ class Store:
         s.nm = nm = sqlite3.connect(d + "/links/names.sqlite")
         nm.executescript("create table if not exists name(name text, art int, n int); create unique index if not exists name_i on name(name, art);"
                          "create table if not exists sname(key text, art int, n int); create unique index if not exists sname_i on sname(key, art);")
+        c.executescript("create table if not exists form(surface text, use text, target text, gender text, number text, eid integer); create index if not exists form_s on form(surface);"
+                        "create table if not exists referent(art integer primary key, kinds text, gender text, number text, eid integer);")
         import graph as G
-        s.G = G; s.g = G.opened(d); s.ids = None; s.tk = None; s.whole = {}
+        s.G = G; s.g = G.opened(d); s.g.executescript("create table if not exists dialog(eid integer, stage text, dialog text, turn integer, q text, key text, subject integer, concept text, fsub text, fcon text, full text); create index if not exists dialog_stage on dialog(stage);")
+        s.ids = None; s.tk = None; s.whole = {}
     def art(s, sid):                                 # the number of a thing in the store, or None
         if s.ids is not None: return s.ids.get(sid)
         r = s.c.execute("select id from art where sid = ?", (sid,)).fetchone(); return r[0] if r else None
@@ -73,7 +76,7 @@ class Store:
     def plan(s, files):
         j = s.j; kinds = dict(s.c.execute("select name, shape from concept")); wit = dict(s.g.execute("select who, mode from source")); heavy = sum(os.path.getsize(f) for f in files) > 50e6
         if heavy: s.all_ids()
-        new = {}; ended = set(); things = set(); gone = set(); texts = {}; cited = {}; asked = set(); old = 0; todo = 0  # new: id -> (type, thing) of the events of this batch; texts: thing -> its passages; cited: thing -> the claims that stand on its text
+        new = {}; ended = set(); things = set(); gone = set(); texts = {}; cited = {}; asked = set(); forms = set(); refs = set(); talks = set(); old = 0; todo = 0  # new: id -> (type, thing) of the events of this batch; texts: thing -> its passages; cited: thing -> the claims that stand on its text
         def alive(t):                                # an event that may be replaced or taken back -> (type, the name of its thing)
             if t in ended: return None
             if t in new: return new[t]
@@ -100,7 +103,7 @@ class Store:
                     tg = alive(e["target"])
                     if not tg: raise bad(f"the target «{e['target']}» is not an event that is alive")
                     if r and t != tg[0]: raise bad(f"a {tg[0]} is replaced by a {tg[0]}, not by a {t}")
-                    if r and t in ("thing", "text") and r["thing"] != tg[1]: raise bad("the record that replaces speaks of the same thing")
+                    if r and t in ("thing", "text", "referent") and r["thing"] != tg[1]: raise bad("the record that replaces speaks of the same thing")
                     if tg[0] == "thing" and not r:
                         a = s.art(tg[1]); left = [i for i, in j.execute("select id from event where thing = ? and state = 1 and type != 'thing'", (a,))] if a is not None else []
                         if [i for i in left if i not in ended] or any(v[1] == tg[1] and v[0] != "thing" for k, v in new.items() if k not in ended): raise bad(f"the thing «{tg[1]}» still has knowledge about it: take that back first")
@@ -116,7 +119,7 @@ class Store:
                 if t == "thing":
                     if e["op"] == "assert" and known(r["thing"]): raise bad(f"the thing «{r['thing']}» is known already")
                     things.add(r["thing"]); gone.discard(r["thing"])
-                elif not t in ("concept", "witness", "lesson") and not known(r["thing"]): raise bad(f"there is no thing «{r['thing']}»")
+                elif not t in ("concept", "witness", "lesson", "form", "dialog") and not known(r["thing"]): raise bad(f"there is no thing «{r['thing']}»")
                 if t == "text" and e["op"] == "assert":
                     a = s.art(r["thing"])
                     if texts.get(r["thing"]) or (a is not None and r["thing"] not in texts and any(i not in ended for i, in j.execute("select id from event where thing = ? and type = 'text' and state = 1", (a,)))): raise bad(f"the thing «{r['thing']}» has a text: replace it")
@@ -148,6 +151,21 @@ class Store:
                         if m == "marks": raise bad(f"the witness «{r['witness']}» says marks only")
                         if (m == "lines") != ("p" in r): raise bad(f"the witness «{r['witness']}» " + ("is measured line by line: the claim carries its p" if m == "lines" else "is not measured line by line: the claim carries no p"))
                         if m == "ways" and "way" not in r: raise bad(f"the witness «{r['witness']}» is measured by its ways: the claim names its way")
+                if t == "form":                      # a form of the language is said once; another saying of it replaces the first
+                    k = (r["lang"], r["surface"]); was = s.c.execute("select e from (select eid e from form where surface = ?) limit 1", (r["surface"],)).fetchone()
+                    if k in forms or (was and e["op"] == "assert"): raise bad(f"the form «{r['surface']}» is said already: replace it")
+                    forms.add(k)
+                if t == "referent":
+                    a = s.art(r["thing"])
+                    if r["thing"] in refs or (e["op"] == "assert" and a is not None and s.c.execute("select 1 from referent where art = ?", (a,)).fetchone()): raise bad(f"how «{r['thing']}» is pointed at is said already: replace it")
+                    refs.add(r["thing"])
+                if t == "dialog":
+                    k = (r["dialog"], r["stage"])
+                    if k in talks or (e["op"] == "assert" and s.g.execute("select 1 from dialog where dialog = ? and stage = ?", k).fetchone()): raise bad("the stage has this dialog already")
+                    talks.add(k)
+                    for x in r["turns"]:
+                        if x.get("subject") is not None and not known(x["subject"]): raise bad(f"there is no thing «{x['subject']}»")
+                        if x.get("concept") is not None and x["concept"] not in kinds: raise bad(f"there is no concept «{x['concept']}»")
                 if t == "lesson":
                     k = (r["question"], r["stage"])
                     if k in asked or s.g.execute("select 1 from told where q = ? and stage = ?", k).fetchone(): raise bad("the stage has this question already")
@@ -162,7 +180,7 @@ class Store:
         j = s.j; c = s.c; b = j.execute("insert into batch(files, events, at, done) values (?, ?, datetime('now'), 0)", (", ".join(os.path.basename(f) for f in files), todo)).lastrowid; j.commit()
         s.all_ids(); s.n = (j.execute("select max(n) from event").fetchone()[0] or 0); s.na = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1
         s.ntok = os.path.getsize(s.d + "/tok.u16") // 2; s.np = os.path.getsize(s.d + "/pass.u32") // 8; s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
-        s.ev = []; s.fts = []; s.say = []; s.proof = []; s.told = []; s.touched = set(); s.dn = []; s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.vec = s.vectors()
+        s.ev = []; s.fts = []; s.say = []; s.proof = []; s.told = []; s.touched = set(); s.dn = []; s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.unfit = False; s.vec = s.vectors()
         kinds = dict(c.execute("select name, shape from concept")); live = {}                       # live: id -> n of the events of this batch
         def num(t):                                  # the number of an event in the journal
             if t in live: return live[t]
@@ -190,7 +208,16 @@ class Store:
                         v = r["value"]; o = "#%d" % s.ids[v["thing"]] if "thing" in v else typed.held(v, kinds.get(r["concept"], "word"))
                         s.proof += [(n, s.ids[x["thing"]], x["passage"]) for x in r.get("evidence", ())]
                         s.say.append((a, r["concept"], o, r["key"], r.get("said", r["key"]) if r["concept"] != IS else "", r["witness"], r["stage"], r.get("sign", 1), r.get("p"), r.get("way"), n)); s.touched.add(a)
-                    else: s.told.append((r["question"], r.get("key"), r["stage"], n, r.get("verdict"))); a = None
+                    elif t == "form":
+                        j_ = lambda x, k: "".join(x.get("agree", {}).get(k, ())) if k == "gender" else ",".join(x.get("agree", {}).get(k, ()))
+                        c.executemany("insert into form values (?,?,?,?,?,?)", [(r["surface"], x["use"], x["target"], j_(x, "gender"), j_(x, "number"), n) for x in r["readings"]]); s.unfit = True
+                    elif t == "referent":
+                        g_ = r.get("agree", {}); c.execute("insert or replace into referent values (?,?,?,?,?)", (a, ",".join(r.get("kinds", ())), "".join(g_.get("gender", ())), ",".join(g_.get("number", ())), n)); s.unfit = True
+                    elif t == "dialog":
+                        fr = lambda x, k: json.dumps(x.get("from", {}).get(k))
+                        s.g.executemany("insert into dialog values (?,?,?,?,?,?,?,?,?,?,?)", [(n, r["stage"], r["dialog"], i, x["q"], x["key"], s.ids.get(x.get("subject")), x.get("concept"), fr(x, "subject"), fr(x, "concept"), x.get("full")) for i, x in enumerate(r["turns"])]); s.unfit = True
+                    elif t == "lesson": s.told.append((r["question"], r.get("key"), r["stage"], n, r.get("verdict"))); a = None
+                    else: raise Bad(f"the loader does not know the record «{t}»")
                 else: t = None
                 s.ev.append((n, e["id"], e["op"], t, tn, 1 if r else 0, None, typed.digest(e), b, a, r.get("stage") if r else None, body))
                 if len(s.ev) >= 200000: s.flush()
@@ -248,6 +275,9 @@ class Store:
         elif t == "links": s.relink.add(a)
         elif t == "claim":
             s.g.execute("delete from say where eid = ?", (tn,)); s.g.execute("delete from proof where eid = ?", (tn,)); s.touched.add(a)
+        elif t == "form": s.c.execute("delete from form where eid = ?", (tn,)); s.unfit = True
+        elif t == "referent": s.c.execute("delete from referent where eid = ?", (tn,)); s.unfit = True
+        elif t == "dialog": s.g.execute("delete from dialog where eid = ?", (tn,)); s.unfit = True
         elif t == "lesson":
             s.touched |= {x for x, in s.g.execute("select src from say where eid = ?", (tn,))}; s.untold = True
             for tb in ("say", "feel", "told"): s.g.execute(f"delete from {tb} where eid = ?", (tn,))
@@ -278,6 +308,8 @@ class Store:
         if s.untold:                                 # a lesson was taken back, and its lines with it: the bonds that experience spoke of are judged anew
             s.g.commit(); s.G.verdicts(s.g); s.G.bonds(s.g, s.touched | {a for a, in s.g.execute("select distinct src from say where who = 'experience' and sign < 0")})
             print("  a lesson was taken back: fit the reader again (kb/exp.py refit)")
+        if s.unfit and os.path.exists(d + "/session.npz"):     # the forms, the referents or the dialogs changed: what was fitted on them (kb/session.py) is no more
+            os.remove(d + "/session.npz"); print("  the working state was fitted on what has changed: fit it again (kb/session.py fit)")
     def pointed(s, a):                               # does a link of another thing lead to this one?
         f = s.d + "/links/dst.i32"; return os.path.exists(f) and bool((np.memmap(f, dtype=np.int32, mode="r") == a).any())
     def names(s):                                    # the book of names takes the new counts; a name that nobody uses any more leaves it

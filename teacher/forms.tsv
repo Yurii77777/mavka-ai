@@ -1,0 +1,88 @@
+# forms.tsv - the forms of Ukrainian that point at what was spoken of, and the forms that ask. Written by the teacher by hand.
+# The model does not know a word of the language: teacher/forms.py makes of these lines the events "form" (kb/typed.py).
+# Five columns, split by a tab: the form (one word, small letters); its use; its target; the genders it may agree with
+# (letters of: m f n; empty - any); the number (sg, pl; empty - any). A form with several readings has several lines.
+#   use     argument - it stands for a thing ("де він помер"); possessor - for the owner of what is asked ("її автор");
+#           reference - it points at a thing, a place or a time ("цей фільм", "там", "тоді"); ask - it asks for one ("де", "коли")
+#   target  entity, place, time, number
+# Left out on purpose: "та", "те", "ті", "тому", "це", "що", "як", "який": each is also a common word of another use.
+він	argument	entity	m	sg
+вона	argument	entity	f	sg
+воно	argument	entity	n	sg
+вони	argument	entity		pl
+його	argument	entity	mn	sg
+його	possessor	entity	mn	sg
+йому	argument	entity	mn	sg
+нього	argument	entity	mn	sg
+ньому	argument	entity	mn	sg
+ним	argument	entity	mn	sg
+її	argument	entity	f	sg
+її	possessor	entity	f	sg
+їй	argument	entity	f	sg
+неї	argument	entity	f	sg
+нею	argument	entity	f	sg
+ній	argument	entity	f	sg
+їх	argument	entity		pl
+їх	possessor	entity		pl
+їм	argument	entity		pl
+них	argument	entity		pl
+ними	argument	entity		pl
+їхній	possessor	entity		pl
+їхнього	possessor	entity		pl
+їхньому	possessor	entity		pl
+їхнім	possessor	entity		pl
+їхня	possessor	entity		pl
+їхньої	possessor	entity		pl
+їхню	possessor	entity		pl
+їхньою	possessor	entity		pl
+їхнє	possessor	entity		pl
+їхні	possessor	entity		pl
+їхніх	possessor	entity		pl
+їхніми	possessor	entity		pl
+цей	reference	entity	mn	sg
+цього	reference	entity	mn	sg
+цьому	reference	entity	mn	sg
+цим	reference	entity	mn	sg
+ця	reference	entity	f	sg
+цієї	reference	entity	f	sg
+цій	reference	entity	f	sg
+цю	reference	entity	f	sg
+цією	reference	entity	f	sg
+ці	reference	entity		pl
+цих	reference	entity		pl
+цими	reference	entity		pl
+той	reference	entity	mn	sg
+того	reference	entity	mn	sg
+тим	reference	entity	mn	sg
+тієї	reference	entity	f	sg
+тій	reference	entity	f	sg
+ту	reference	entity	f	sg
+тією	reference	entity	f	sg
+тих	reference	entity		pl
+тими	reference	entity		pl
+там	reference	place		
+тут	reference	place		
+туди	reference	place		
+сюди	reference	place		
+звідти	reference	place		
+звідтіля	reference	place		
+тамтешній	reference	place		
+тамтешня	reference	place		
+тамтешнє	reference	place		
+тамтешні	reference	place		
+тоді	reference	time		
+хто	ask	entity		
+кого	ask	entity		
+кому	ask	entity		
+ким	ask	entity		
+чий	ask	entity		
+чия	ask	entity		
+чиє	ask	entity		
+чиї	ask	entity		
+чийого	ask	entity		
+чиєї	ask	entity		
+де	ask	place		
+куди	ask	place		
+звідки	ask	place		
+коли	ask	time		
+скільки	ask	number		
