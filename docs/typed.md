@@ -115,12 +115,13 @@ python3 -I kb/pour.py data/kb data/tok.json journal
 | `teacher/wiki_text.py` | parquet із текстом Вікіпедії | `thing`, `text` |
 | `teacher/sorts.py` | речення українською | вид кожного слова для `text` |
 | `teacher/wiki_links.py` | сирий дамп: посилання й перенаправлення | `names`, `links` |
-| `teacher/wiki_boxes.py`, `wiki_leads.py` | сирий дамп: картки й перші речення | стіл учителя |
+| `teacher/wiki_boxes.py`, `wiki_leads.py` | сирий дамп: картки й перші речення (дати в дужках і місця після них) | стіл учителя |
 | `teacher/wiki_school.py`, `wiki_fill.py` | стіл і текст: чисті картки, правила, факти за правилами | стіл учителя |
 | `teacher/wiki_claims.py` | стіл учителя | `concept`, `witness`, `claim` (етапи `school`, `marks`) |
 | `teacher/wiki_read.py` | текст і стіл: шаблони речень | `claim` (етап `read`) з доказом |
 | `teacher/wiki_reader.py` | текст: питання для школи читача | `lesson` (етап `reader`) |
 | `teacher/lessons.py` | зошит «питання — ключ» | `lesson` |
+| `teacher/wiki_keys.py` | зошит питань без ключів (`teacher/notebook6.tsv`) і картки на столі | зошит уроків: ключ узято з картки речі |
 | `teacher/claims_tsv.py` | таблиця руками: річ, поняття, значення, + чи − | `witness`, `claim` |
 | `teacher/withdraw.py` | журнал сховища | `withdraw` для цілого етапу |
 | `teacher/writer_lessons.py` | рядки тексту | уроки для письменника (`kb/write.py`) |

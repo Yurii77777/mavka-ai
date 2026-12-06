@@ -2,7 +2,7 @@
 #   concept  every concept of the textbook (teacher/textbook.tsv)
 #   witness  card  - the cards; the reference the others are measured against
 #            text  - the text of the articles, read by a rule or a pattern; every claim carries the reliability of its rule
-#            lead  - the first sentence, by a typed template or by a date in the brackets; every way is measured apart,
+#            lead  - the first sentence, by a typed template, by a date in the brackets or by the place after it; every way is measured apart,
 #                    the typed templates are read exactly
 #            title - what stands in the brackets of a title; it says marks only
 #   claim    the clean cards (know), the facts read by the rules (fact), the typed first sentences (lead) - stage "school";
@@ -18,7 +18,7 @@ from common import stems, stem, WORD
 from typed import event, IS
 from kb import KB
 import graph as G, belief as B
-from wiki_school import textbook, guess, ownerof
+from wiki_school import textbook, guess, ownerof, clean
 RIVAL = 0.05; SEEN = 5                               # a namesake: a thing that 5% of the people mean by a name said 5 times or more
 d, tokp, tbp, out = sys.argv[1:5]; t0 = time.time(); BY = "teacher/wiki_claims.py"
 kb = KB(d, tokp); c = wiki.desk(d); nm = G.Names(d); off = np.fromfile(d + "/links/off.i64", np.int64); dst = np.memmap(d + "/links/dst.i32", dtype=np.int32, mode="r")
@@ -34,7 +34,8 @@ E(f"{wiki.SOURCE}/witness/title", {"type": "witness", "witness": "title", "of": 
 linked = (None, None)
 def value(a, concept, val, key):                     # the thing a value names, or the value in its one writing
     global linked
-    if shape.get(concept, "word") in ("year", "num"): return {"text": key}
+    if shape.get(concept, "word") == "num": x = wiki.number(key); return {"number": x} if x else {"text": key}
+    if shape.get(concept, "word") == "year": return {"text": key}
     if linked[0] != a: linked = (a, set(int(x) for x in dst[int(off[a]):int(off[a + 1])]))
     b, _ = nm.thing(a, val, key, linked[1]); res[b is not None] += 1
     return {"thing": sid[b]} if b is not None else {"text": key}
@@ -69,8 +70,12 @@ def owner(a):
 typed = set(wiki.templates(c, tbp))
 for a, field, val in c.execute("select art, field, val from lead order by rowid").fetchall():
     concept = of.get(field)
-    if not concept or shape.get(concept) != "year": continue
+    if not concept or shape.get(concept) not in ("year", "name"): continue
     if field[0] == "(" and owner(a) not in OW.get(concept, ()): continue
+    if shape[concept] == "name":                     # the place after a date of the brackets
+        key = clean(val, "name")
+        if key: E(f"{sid[a]}/lead/{field}", {"type": "claim", "thing": sid[a], "concept": concept, "value": value(a, concept, val, key), "key": key, "said": val, "witness": "lead", "way": field, "stage": "school"})
+        continue
     y = wiki.year(val)
     if y:
         way = field + " by a template" if field[0] == "(" and (a, concept) in typed else field

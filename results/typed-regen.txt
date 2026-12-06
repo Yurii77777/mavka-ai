@@ -79,3 +79,24 @@ all: right 342/454; said as a fact 282, wrong of them 14; weak keys 4
 # Not measured: kb/think.py. Not learned again: the vectors of words, near.sqlite, reader.npz (copied from the store before).
 # What still looks at the writing of a word in the model: the question of the user (kb.py kind2/qtype, think.py), the
 # drafts of the writer (write.py judges its own output), and school.py shape(), which tells the kind of a lesson key.
+
+# 2026-12-05, after the teacher stopped losing cards and the notebook 6 was written: a fourth store (then data/v4/kb, now data/kb), made
+# from events only, against data/kb (commit 87d11fc). The core is the same code.
+# The teacher (wiki_boxes, wiki_leads, wiki_school, wiki_claims, textbook.tsv):
+#   a card that stands after other templates on its line is read; a card with one filled field of four named is kept
+#   a number keeps all its digits and its word of size ("85,372,377", "1,41 млрд"); {{formatnum}} is read
+#   a kind of place before a name ("с.", "м.", "село") is taken off the value
+#   the place after a date in the brackets of the first sentence is read: (1м) 60 699, (2м) 49 012
+#   the textbook knows more names of fields; cards: 2 641 026 claims
+# The notebook 6 (teacher/notebook6.tsv, teacher/wiki_keys.py): 560 questions in many wordings, no thing of any exam;
+#   the key of each is taken from the card of the thing; 297 lessons had a card, 263 had not.
+# A = the teacher only. B = A and the lessons 6 fed (right 208/297 after four times).
+#                          data/kb          A                B
+# open 13/15/16/17         334/461 f274 w22  341/461 f284 w21  350/461 f292 w21
+# sealed 18                75/112 f57 w8     75/112 f59 w8     75/112 f59 w8
+# blind 19                 79/160 f57 w11    80/160 f61 w13    87/160 f69 w14
+# notebooks 2-4            342/454 f282 w14  348/454 f292 w18  345/454 f296 w21
+# Where the blind 19 lost, data/kb -> A -> B: no bond 24 -> 11 -> 11; no word 24 -> 30 -> 10; other concept 12 -> 17 -> 16;
+#   under the floor 14 -> 13 -> 26. The facts came and the words came; the answers now stop at the choice between the
+#   graph and the reader. The sealed 18 did not move. The share of wrong facts on the blind 19: 19% -> 21% -> 20%.
+# The exam 19 was written by another agent and I did not read it. I saw the wordings of the open exams when I dug.

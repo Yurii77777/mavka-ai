@@ -16,16 +16,28 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wiki
 from common import stems, stem, WORD
 from school import kstems, find, shape, SHAPES, YEARRE
+# What the teacher knows of the writing of the source. A place is written with its kind before the name ("с. Вороніж",
+# "місто Кременець"): the kind is not a part of the name. A number is written with spaces, with commas or points between
+# the thousands ("85,372,377"), or with a word of size ("1,41 млрд", "337,2 тис."): the whole of it is the number.
+KINDS = re.compile(r"(?:(?:[смхрc]|сел)\.|(?:село|місто|містечко|смт|селище міського типу|селище|с-ще|хутір|присілок|станиця|слобода|річка)(?![^\W\d_]))\s*")
+SIZES = {"тис": "тис", "тисяч": "тис", "тисячі": "тис", "млн": "млн", "мільйон": "млн", "мільйона": "млн", "мільйони": "млн", "мільйонів": "млн", "млрд": "млрд", "мільярд": "млрд", "мільярда": "млрд", "мільярди": "млрд", "мільярдів": "млрд"}
+NUM = re.compile(r"(\d{1,3}(?:[,.]\d{3}){2,}(?!\d)|\d[\d  ]*(?:[.,]\d+)?)(?:\s*([^\W\d_]+))?")
+def number(v):                                       # the number a value of a card begins to say, as it is written: "85 372 377", "1,41 млрд", "2061"
+    m = NUM.search(v)
+    if not m: return None
+    x = m.group(1).strip(); size = SIZES.get((m.group(2) or "").lower())
+    if re.fullmatch(r"\d{1,3}(?:[,.]\d{3}){2,}", x): x = re.sub(r"[,.]", " ", x)
+    return x + (" " + size if size else "")
 JUNK = re.compile(r"\d+px|\.svg|\.jpe?g|\.png|\.gif|https?:|www\.|\{\{|\}\}|\[\[|<", re.I)
 def clean(v, sh):                                    # the value of a raw card as the textbook wants it, or None
     v = (v or "").strip()
     if sh in ("year", "num"):
         if not v or len(v) > 80 or JUNK.search(v): return None
         if sh == "year": m = YEARRE.search(v); return m.group(0) if m else None
-        m = re.search(r"\d[\d  ]*(?:[.,]\d+)?", v); return m.group(0).strip() if m else None
+        return number(v)
     # a name or a word: what stands before the first comma, bracket or note, without the quotation marks around it
     # ("«Олд-Траффорд»", "Єрусалим (не визнана ...)", "Сукре <!-- ... "); the rest of the value is not judged
-    k = re.split(r"[,(;/<]", v)[0].strip().strip("«»\"„“”").strip(); w = WORD.findall(k)
+    k = re.split(r"[,(;/<]", KINDS.sub("", v, 1) if KINDS.match(v) else v)[0].strip().strip("«»\"„“”").strip(); w = WORD.findall(k)
     if not k or len(k) > 80 or JUNK.search(k): return None
     if not w or len(w) > 6 or w[0][0].isdigit() or (sh == "name" and not k[0].isupper()): return None
     return k
@@ -59,8 +71,8 @@ def textbook(path):                                  # the textbook is typed: a 
         if sh not in SHAPES: bad(f"the type «{sh}» is not one of: {', '.join(SHAPES)}")
         for o in ow:
             if o not in OWNERS: bad(f"the owner «{o}» is not one of: {', '.join(OWNERS)}")
-        if not all(fs): bad("an empty name of a raw field")
-        for f in fs:
+        if not all(fs) or "~" in fs: bad("an empty name of a raw field")
+        for f in [f.lstrip("~") for f in fs]:
             if f in owner: bad(f"the raw field «{f}» already belongs to the concept «{owner[f]}»")
             owner[f] = c_
         names.add(c_); out.append((c_, sh, ow, fs))
@@ -81,11 +93,20 @@ def guess(st, kw, prior):                            # the owner by the words of
             for o, lp in r.items(): sc[o] += lp
     m = max(sc.values()); z = sum(math.exp(v - m) for v in sc.values()); o = max(sc, key=sc.get)
     return o, 1.0 / z
+def test():
+    assert clean("с. Вороніж,, Чернігівська губернія", "name") == "Вороніж" and clean("м.Долина, тепер", "name") == "Долина" and clean("хутір Мотронівка", "name") == "Мотронівка"
+    assert clean("село Веселий Поділ Хорольського повіту", "name") == "Веселий Поділ Хорольського повіту" and clean("Селище (Крим)", "name") == "Селище" and clean("місто", "name") is None
+    assert clean("Москва, РРФСР", "name") == "Москва" and clean("біля Вінниці", "name") is None and clean("гривня", "word") == "гривня"
+    assert clean("85,372,377", "num") == "85 372 377" and clean("1.234.567 осіб", "num") == "1 234 567" and clean("1,41 млрд", "num") == "1,41 млрд" and clean("337,2 тис. осіб (2024)", "num") == "337,2 тис"
+    assert clean("287 135", "num") == "287 135" and clean("2061 м", "num") == "2061" and clean("85,372", "num") == "85,372" and clean("143.67", "num") == "143.67" and clean("9 березня 1814", "year") == "1814"
+    print("wiki_school: the tool holds")
 if __name__ == "__main__":
+    if len(sys.argv) == 1: test(); sys.exit()
     import wiki, school
     from kb import KB
     d, tokp, tbp = sys.argv[1:4]; CAP = int(sys.argv[4]) if len(sys.argv) > 4 else 3000; t0 = time.time()
     kb = KB(d, tokp); c = wiki.desk(d); rnd = random.Random(1); TB = textbook(tbp); SH = {c_: sh for c_, sh, ow, fs in TB}; OW = {c_: ow for c_, sh, ow, fs in TB}; f2c = {f: c_ for c_, sh, ow, fs in TB for f in fs}
+    loose = {f[1:]: c_ for f, c_ in f2c.items() if f.startswith("~")}
     # 1. the clean cards
     know = {}; raw = 0
     for a, f, v in c.execute("select art, field, val from box"):
@@ -93,13 +114,22 @@ if __name__ == "__main__":
         if not c_: continue
         raw += 1; k = clean(v, SH[c_])
         if k and (a, c_) not in know: know[(a, c_)] = (v.strip(), k)
+    # A loose field ("~рік": the year of a film, but also of a census or of a season) is taken only from a card whose
+    # other fields name an owner of its concept.
+    mine = {}; nl = 0
+    for a, c_ in know: mine.setdefault(a, []).append(c_)
+    for a, f, v in c.execute("select art, field, val from box") if loose else ():
+        c_ = loose.get(f)
+        if not c_ or (a, c_) in know or ownerof(mine.get(a, ()), OW) not in OW[c_]: continue
+        raw += 1; k = clean(v, SH[c_])
+        if k: know[(a, c_)] = (v.strip(), k); nl += 1
     c.executescript("drop table if exists know; create table know(art integer, concept text, val text, key text);")
     c.executemany("insert into know values (?,?,?,?)", [(a, c_, v, k) for (a, c_), (v, k) in know.items()]); c.execute("create index know_art on know(art)"); c.commit()
     has = {}; byc = {}
     for (a, c_), (v, k) in know.items(): has.setdefault(a, {})[c_] = kstems(k, SH[c_]); byc.setdefault(c_, []).append(a)
     NALL = c.execute("select count(*) from art").fetchone()[0]
     print(f"textbook: {len(TB)} concepts from {len(f2c)} raw fields (the raw cards have {c.execute('select count(distinct field) from box').fetchone()[0]})")
-    print(f"clean cards: {len(know)} of {raw} raw values, for {len(has)} articles of {NALL} [{time.time()-t0:.0f} s]", flush=True)
+    print(f"clean cards: {len(know)} of {raw} raw values ({nl} by a loose field), for {len(has)} articles of {NALL} [{time.time()-t0:.0f} s]", flush=True)
     # 2. the words of a concept: found as the model finds them (kb/school.py), on the same sample
     sample = school.chosen(byc, CAP, rnd); idx, tstems, _ = kb.titleindex(); read = lambda a: school.read(kb, a)
     cw, lex, said, tried, first = school.words(kb, sample, has, SH, tstems)

@@ -4,21 +4,26 @@
 # The other way people write them is the brackets after the name, with the day and the year as links:
 # "Руаль Амундсен ([[16 липня]] [[1872]] - [[18 червня]] [[1928]]) - норвезький ...". The first linked date in the brackets
 # is the field "(1)", the linked date after the dash is the field "(2)".
+# After a date of the brackets, behind a comma, people write the place: "(3 липня 1883, Прага, Богемія - 3 червня 1924,
+# Кірлінг)". What stands between that comma and the next one is the field "(1м)" for the first date and "(2м)" for the
+# date after the dash. Here a date is a linked one, a typed template, or a plain "3 липня 1883".
 # Which template or place speaks for which concept is said in the textbook (teacher/textbook.tsv): a field written as {{name}}, (1), (2).
-# Output: table lead(art, field, val) - field is "{{name}}", "(1)" or "(2)"; val is what stands there.
+# Output: table lead(art, field, val) - field is "{{name}}", "(1)", "(2)", "(1м)" or "(2м)"; val is what stands there.
 # The table stands on the desk of the teacher (teacher/wiki.py, desk).
 # usage: python3 -I teacher/wiki_leads.py data/kb data/wiki/ukwiki-raw.xml.bz2 teacher/textbook.tsv
 import sys, os, re, bz2, html, time, sqlite3, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wiki
 d, src, book = sys.argv[1:4]; t0 = time.time(); c = wiki.desk(d); ids = {t: a for a, t in c.execute("select id, title from art")}
+PLACES = ("(1)", "(2)", "(1м)", "(2м)")
 want = set()                                         # the templates the textbook names
 for l in open(book, encoding="utf-8"):
     if l.strip() and not l.startswith("#"):
-        fs = l.rstrip("\n").split("\t")[-1].split("|"); want.update(f[2:-2].strip().lower() for f in fs if f.startswith("{{") and f.endswith("}}")); want.update(f for f in fs if f in ("(1)", "(2)"))
+        fs = l.rstrip("\n").split("\t")[-1].split("|"); want.update(f[2:-2].strip().lower() for f in fs if f.startswith("{{") and f.endswith("}}")); want.update(f for f in fs if f in PLACES)
 if not want: sys.exit("the textbook names no template of the first sentence (a field written as {{name}})")
 TPL = re.compile(r"\{\{\s*([^|{}\n]{1,40})\|([^{}]*)\}\}"); rows = []; n = 0; seen = collections.Counter()
 MONTH = "січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня"
+PLAIN = re.compile(r"(?<![\d\x01])\d{1,2} (?:%s) \d{3,4}(?!\d)" % MONTH); AFTER = re.compile(r"[\x01\x02]\s*,\s*([^,;—–()\x01\x02]+)")
 DATE = re.compile(r"\[\[(\d{1,2} (?:%s))(?:\|[^\]]*)?\]\],?\s*\[\[(\d{3,4})(?:\|[^\]]*)?\]\]" % MONTH)
 def first(text):                                     # the first sentence: the first line that begins with the name in bold and stands in no template (a card has bold lines too)
     depth = 0; got = None
@@ -33,14 +38,34 @@ def first(text):                                     # the first sentence: the f
             got = [line]; continue
         depth += line.count("{{") - line.count("}}")
     return " ".join(got) if got else None
-def brackets(lead):                                  # the linked dates in the brackets before the dash of the definition: -> the first, the one after a dash
+def brackets(lead, typed=()):                        # the brackets before the dash of the definition -> the first linked date, the one after a dash, the place after each
     x = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<ref.*", "", lead[:4000]); dates = []
     x = DATE.sub(lambda m: dates.append(m.group(1) + " " + m.group(2)) or "\x01", x)
+    x = TPL.sub(lambda m: "\x02" if m.group(1).strip().lower() in typed else m.group(0), x)      # a typed date is a date for the place after it, and no linked date
     while True:
         y = re.sub(r"\{\{[^{}]*\}\}", "", x)
         if y == x: break
         x = y
-    x = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", x).replace("&nbsp;", " "); depth = 0; n = 0; one = two = None; dash = num = False
+    x = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", x).replace("&nbsp;", " ").replace("\xa0", " "); depth = 0; n = 0; one = two = None; dash = num = False
+    inner = None; at = None                          # the first brackets before the dash of the definition, whole
+    for i, ch in enumerate(x):
+        if ch == "(":
+            if depth == 0 and inner is None: at = i
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0 and at is not None and inner is None: inner = x[at + 1:i]
+        elif ch in "—–" and depth <= 0: break
+    pl = [None, None]
+    for part in (PLAIN.sub("\x02", inner).split(";") if inner else ()):      # the part of the brackets that holds the dates: before its dash the birth, after it the death
+        m = re.search(r"[\x01\x02]", part)
+        if not m: continue
+        d_ = re.search(r"[—–]", part[m.end():]); sides = (part[:m.end() + d_.start()], part[m.end() + d_.end():]) if d_ else (part,)
+        for k, side in enumerate(sides):
+            m = AFTER.search(side)
+            if m and m.group(1).strip(): pl[k] = m.group(1).strip()
+        break
+    depth = 0
     for ch in x:
         if ch == "(": depth += 1; num = False
         elif ch == ")": depth -= 1
@@ -53,14 +78,14 @@ def brackets(lead):                                  # the linked dates in the b
             if depth > 0 and not dash and one is None: one = dates[n]       # "(бл. 1096 - [[25 жовтня]] [[1154]])": a date after the dash is never the first
             elif depth > 0 and dash and two is None: two = dates[n]
             n += 1
-    return one, two
+    return one, two, pl[0], pl[1]
 def take(title, text):
     a = ids.get(title)
     if a is None: return
     lead = first(text)
     if not lead: return
-    if "(1)" in want or "(2)" in want:
-        for field, val in zip(("(1)", "(2)"), brackets(lead)):
+    if want & set(PLACES):
+        for field, val in zip(PLACES, brackets(lead, want)):
             if val and field in want: rows.append((a, field, val)); seen[field] += 1
     lead = lead[:900]; got = set()
     for m in TPL.finditer(lead):

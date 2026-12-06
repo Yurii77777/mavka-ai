@@ -22,17 +22,20 @@
 #               (1) and (2) are places in the brackets after the name in the first sentence: the first date written as links
 #               "([[16 липня]] [[1872]] - [[18 червня]] [[1928]])" and the date after the dash. A place is not typed as a template is,
 #               so it is believed only for an article whose owner has this concept (a battle has no date of birth).
+#               (1м) and (2м) are the places written after those dates, behind a comma: "(3 липня 1883, Прага - 3 червня 1924, Кірлінг)".
+#               A name that begins with ~ is a loose field: one name for different things in different cards ("рік" is the
+#               year of a film, of a census, of a season). It is taken only from a card whose other fields name an owner of the concept.
 #
 # TO ADD KNOWLEDGE: add a line in this form (or a raw field to a line), then run the school again:
 #   python3 -I teacher/wiki_school.py data/kb data/tok.json teacher/textbook.tsv    (about 2 minutes)
 #   python3 -I teacher/wiki_fill.py data/kb data/tok.json                           (about 2 minutes)
 # then write the claims (teacher/wiki_claims.py) and pour them (kb/pour.py): see docs/typed.md.
 # A new owner is added to OWNERS in teacher/wiki_school.py. The school refuses a textbook that breaks the template and says which line is wrong.
-дата народження	year	людина	дата народження|дата-народження|birth date|народився|{{дн}}|{{дн2}}|{{дата народження}}|(1)
+дата народження	year	людина	дата народження|дата-народження|birth date|народився|{{дн}}|{{дн2}}|{{дата народження}}|(1)|date of birth
 дата смерті	year	людина	дата смерті|дата-смерті|death date|помер|{{дс}}|{{дс2}}|{{дата смерті}}|(2)
-місце народження	name	людина	місце народження|місце-народження|birth place
-місце смерті	name	людина	місце смерті|місце-смерті|death place
-місце поховання	name	людина	поховання|місце поховання|похований
+місце народження	name	людина	місце народження|місце-народження|birth place|place of birth|cityofbirth|(1м)
+місце смерті	name	людина	місце смерті|місце-смерті|death place|(2м)
+місце поховання	name	людина	поховання|місце поховання|похований|похована
 повне ім'я	name	людина	повне ім'я|повне-ім'я|ім'я при народженні
 прізвисько	name	людина	прізвисько
 батько	name	людина	батько
@@ -56,41 +59,41 @@
 зріст	num	людина	зріст
 автор	name	твір	автор|author|автори|автор пісні
 режисер	name	твір	режисер|director|режисери
-сценарист	name	твір	сценарист
-композитор	name	твір	композитор|composer|композитори
-продюсер	name	твір	продюсер
+сценарист	name	твір	сценарист|сценаристи|сценарій|writer
+композитор	name	твір	композитор|composer|композитори|music
+продюсер	name	твір	продюсер|продюсери|producer
 актори	name	твір	актори
 художник	name	твір	художник
 виконавець	name	твір	виконавець
 жанр	word	твір	жанр|genre|жанри
 мова твору	word	твір	мова оригіналу|мова|мова творів
-видавництво	name	твір	видавництво|видавець|publisher
+видавництво	name	твір	видавництво|видавець|publisher|видавці
 кінокомпанія	name	твір	кінокомпанія
-лейбл	name	твір	лейбл
-дата виходу	year	твір	дата виходу|дата релізу|released|випущено|дата публікації|release date|published|pub date
-тривалість	num	твір	тривалість
+лейбл	name	твір	лейбл|лейбли|label
+дата виходу	year	твір	дата виходу|дата релізу|released|випущено|дата публікації|release date|published|pub date|випущений|дата випуску|прем'єра|releasedate|дата першого випуску|~рік|~year
+тривалість	num	твір	тривалість|runtime
 столиця	name	держава	столиця|capital
 валюта	word	держава	валюта|currency
-офіційна мова	word	держава	офіційна мова|оф мова
+офіційна мова	word	держава	офіційна мова|оф мова|official languages|офіційні мови|officiallang
 гімн	name	держава	national anthem
 президент	name	держава	президент|president
 прем'єр-міністр	name	держава	прем'єр-міністр
 мер	name	місце	мер
 голова	name	місце|організація	голова
-релігія	word	держава|людина	релігія|конфесія
-населення	num	місце|держава	населення|population total|population|population estimate|population census
-площа	num	місце|держава|водойма	площа|area total km2|area|загальна площа|area total|area km2|площа території
-густота населення	num	місце|держава	густота|густота населення|щільність
-висота	num	місце	висота|висота над рівнем моря|elevation m|elevation-m|elevation
+релігія	word	держава|людина	релігія|конфесія|religion|релігійна конфесія
+населення	num	місце|держава	населення|population total|population|population estimate|population census|населення згідно перепису|повне населення|оцінка населення|население
+площа	num	місце|держава|водойма	площа|area total km2|area|загальна площа|area total|area km2|площа території|площа км|area km|areatotal|totalarea|площадь
+густота населення	num	місце|держава	густота|густота населення|щільність|щільність населення|population density km2|density km2|population density|густота заселення
+висота	num	місце	висота|висота над рівнем моря|elevation m|elevation-m|elevation|висота центру нп|висота над р.м.|высота центра нп
 довжина	num	водойма	довжина|length|протяжність
-глибина	num	водойма	глибина|максимальна глибина|depth|max-depth
+глибина	num	водойма	глибина|максимальна глибина|depth|max-depth|глибина макс|найбільша глибина
 країна	name	місце|організація|твір|водойма	країна|country
 область	name	місце	область
 район	name	місце	район
 регіон	name	місце|водойма	регіон
-адміністративний центр	name	місце	центр
-рік заснування	year	місце|організація	засновано|заснований|заснована|засноване|заснування|рік заснування|дата заснування|датазаснування|founded|established|foundation|established date|утворена
-засновник	name	місце|організація	засновник|засновники
+адміністративний центр	name	місце	центр|адміністративний центр|адмін центр|адм центр
+рік заснування	year	місце|організація	засновано|заснований|заснована|засноване|заснування|рік заснування|дата заснування|датазаснування|founded|established|foundation|established date|утворена|утворений|утворено|дата створення|дата утворення|створений|створено|створення|рік створення|заснований у|засновані|час заснування|founding year
+засновник	name	місце|організація	засновник|засновники|founder|founders|засновник(и)
 перша згадка	year	місце	перша згадка
 гирло	name	водойма	гирло
 витік	word	водойма	витік
@@ -101,8 +104,8 @@
 хімічна формула	name	речовина	хімічна формула
 символ	name	речовина	символ|symbol
 густина	num	речовина	густина
-розробник	name	виріб	розробник
-виробник	name	виріб	виробник
-власник	name	організація	власник
+розробник	name	виріб	розробник|developer|розробники|розробник(и)
+виробник	name	виріб	виробник|manufacturer|компанія-виробник|виробники|підприємство-виробник
+власник	name	організація	власник|owner|owners
 тренер	name	організація	головний тренер
 стадіон	name	організація	стадіон|stadium|ground

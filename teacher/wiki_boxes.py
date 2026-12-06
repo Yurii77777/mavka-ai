@@ -2,9 +2,11 @@
 # a list of "field = value" (date of birth, capital, currency, height ...). The cleaned text lost them.
 # Two passes over the dump: for every article of the store, its fields go to the table box(art, field, val).
 #
-# Which template is the card: the first one that opens at the start of a line before the first heading of the article
-# and has four named fields or more that are filled. A citation stands inside a sentence and a navigation table stands
-# at the foot, so neither is taken; the place in the text is not measured in letters.
+# Which template is the card: the first one before the first heading of the article that stands at the start of a line,
+# or after other templates of that line ("{{Otheruses|...}}{{НП України ..."), and has four named fields or more, of
+# which one at least is filled (the rest of such a card is kept outside the dump). A citation stands inside a sentence and a navigation table stands at the foot, so neither is taken; the
+# place in the text is not measured in letters.
+# A number written through the function of the encyclopedia, "{{formatnum: 9596960}}", is that number.
 # An article that was renamed after the store was made stands in the dump as a redirect to its new title: the first
 # pass reads the redirects of the titles of the store, the second gives the card of the new page to the old article.
 # The table stands on the desk of the teacher (teacher/wiki.py, desk); the store of the model is only read (its things).
@@ -35,6 +37,7 @@ def parts(b):                                        # split by "|" outside of n
     out.append("".join(cur)); return out
 def clean(v):
     v = html.unescape(v); v = re.sub(r"<ref[^>]*?/>|<ref.*?</ref>|<!--.*?-->", "", v, flags=re.S); v = re.sub(r"<br\s*/?>", ", ", v); v = re.sub(r"<[^>]+>", "", v)
+    v = re.sub(r"\{\{\s*formatnum\s*:\s*([^{}|]*)[^{}]*\}\}", r"\1", v, flags=re.I)
     for _ in range(4): v = re.sub(r"\{\{([^{}]*)\}\}", lambda m: " ".join(x for x in m.group(1).split("|")[1:] if "=" not in x), v)   # {{ДН|9|3|1814}} -> 9 3 1814
     v = re.sub(r"\[\[(?:Файл|File|Зображення|Image):[^\]]*\]\]", "", v); v = re.sub(r"\[\[[^\]|]*\|([^\]]*)\]\]", r"\1", v); v = re.sub(r"\[\[([^\]]*)\]\]", r"\1", v)
     v = re.sub(r"\[https?://\S+\s*([^\]]*)\]", r"\1", v); v = v.replace("'''", "").replace("''", "").replace("\xa0", " ").replace("&nbsp;", " ")
@@ -60,14 +63,28 @@ def pages(src):                                      # the dump -> (title, text)
                 else: buf = [body]
 def card(text):                                      # the fields of the card of an article, or None
     m = re.search(r"^==", text, re.M); lead = text[:m.start()] if m else text
-    for m in re.finditer(r"^[ \t]*\{\{", lead, re.M):
-        b = block(text, m.end() - 2)
+    i = 0; free = 0                                  # free: where the line was still empty but for templates
+    while True:
+        j = lead.find("{{", i)
+        if j < 0: return None
+        free = max(free, lead.rfind("\n", 0, j) + 1); b = block(text, j)
         if b is None: return None
-        kv = [p.split("=", 1) for p in parts(b)[1:] if "=" in p]
-        kv = [(k.strip().lower().replace("_", " "), clean(v)) for k, v in kv]; kv = [(k, v) for k, v in kv if v and len(k) < 40 and len(v) < 300]
-        if len(kv) >= 4: return kv
-    return None
+        if not lead[free:j].strip():
+            kv = [p.split("=", 1) for p in parts(b)[1:] if "=" in p]; named = len(kv)
+            kv = [(k.strip().lower().replace("_", " "), clean(v)) for k, v in kv]; kv = [(k, v) for k, v in kv if v and len(k) < 40 and len(v) < 300]
+            if named >= 4 and kv: return kv
+            free = j + len(b) + 4                    # a template that is no card: the line stays empty after it
+        i = j + len(b) + 4
+def test():
+    f = "|a=1|b=2|c=3|d=4"
+    assert card("{{Card" + f + "}}\ntext") and card("{{Otheruses|x}}{{Card" + f + "}}\ntext") and card("{{Otheruses|x}} {{Other|y}}\n{{Card" + f + "}}")
+    assert card("The text {{cite" + f + "}} goes on.\n") is None and card("{{Otheruses|x}} words {{cite" + f + "}}") is None and card("== H ==\n{{Card" + f + "}}") is None
+    assert card("{{A|x={{B" + f + "}}}}\n{{Card" + f + "}}")[0] == ("a", "1") and card("{{Card" + f) is None
+    assert card("{{Card|a=|b=|c=3|d=}}\n") == [("c", "3")] and card("{{Card|a=|b=|c=|d=}}\n") is None and card("{{Card|a=1|b=2|c=3}}\n") is None
+    assert clean("{{Formatnum: 9596960}}") == "9596960" and clean("{{formatnum:1234|R}} км") == "1234 км" and clean("{{ДН|9|3|1814}}") == "9 3 1814"
+    print("wiki_boxes: the tool holds")
 if __name__ == "__main__":
+    if len(sys.argv) == 1: test(); sys.exit()
     src, d = sys.argv[1:3]; c = wiki.desk(d); t0 = time.time(); ids = {t: a for a, t in c.execute("select id, title from art")}
     moved = {}; nart = 0                             # the new title -> the articles of the store that were renamed to it
     for title, text in pages(src):

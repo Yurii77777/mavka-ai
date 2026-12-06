@@ -22,7 +22,13 @@ def fields(book=BOOK, brackets=False):               # which concept a typed tem
     of = {}
     for l in open(book, encoding="utf-8"):
         if l.strip() and not l.startswith("#"):
-            p = l.rstrip("\n").split("\t"); of.update({f.strip().lower(): p[0] for f in p[-1].split("|") if f.startswith("{{") or (brackets and f in ("(1)", "(2)"))})
+            p = l.rstrip("\n").split("\t"); of.update({f.strip().lower(): p[0] for f in p[-1].split("|") if f.startswith("{{") or (brackets and f[:1] == "(" and f[-1:] == ")")})
     return of
+def number(key):                                     # a number as the teacher wrote its key ("287 135", "1,41 млрд", "143.67") -> in digits with a point, or None
+    from decimal import Decimal
+    m = re.fullmatch(r"(\d+(?:[  ]\d{3})*|\d+)(?:[.,](\d+))?(?: (тис|млн|млрд))?", key.strip())
+    if not m: return None
+    x = Decimal(re.sub(r"\D", "", m.group(1)) + ("." + m.group(2) if m.group(2) else "")) * {None: 1, "тис": 10 ** 3, "млн": 10 ** 6, "млрд": 10 ** 9}[m.group(3)]
+    s = format(x, "f"); return s.rstrip("0").rstrip(".") if "." in s else s
 def templates(c, book=BOOK):                         # what the typed templates of the first sentences give -> {(article, concept): the template's value}
     of = fields(book); return {(a, of[field]): val for a, field, val in c.execute("select art, field, val from lead") if field.startswith("{{") and of.get(field)}
