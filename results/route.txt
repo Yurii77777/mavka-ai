@@ -1,0 +1,50 @@
+# route.txt - the graph or the reader: who answers, when the reader is asked at all, what is said as a fact.
+# 2026-12-06, branch route, store data/kb (commit eab3829). The measure is kb/mark.py.
+#
+# What was changed in the core:
+#   kb/kb.py     the graph answers before the passages are looked for; a question the graph answered does not pay for the search
+#   kb/kb.py     a word of the name of a concept names the concept by its share of the name ("офіційна" is a half of "офіційна мова")
+#   kb/kb.py     a fact is said as a fact when the bond is a fact and the path to it scored the floor (0.8) or more
+#   kb/choose.py the choice (data/kb/choice.npz): the likelier side answers; the graph answers alone from the bar the lessons gave
+#   kb/exam.py   the time of a question, for the graph and for the reader
+#
+# The lessons of the choice: kb/calib.tsv, 587 questions with keys, written by an agent from its own knowledge, never
+# poured and never fed. No thing of the exam 20 stands in them. Each lesson is judged by regressions fitted on the
+# other four parts:
+#   right: as the model is 391, by the choice 447, either side 477. The graph answers alone from P = 0.718: 346 of 587.
+#   the graph:  intercept +1.423; the score of the path +0.705; its lead +0.515; the belief in the bond +0.182
+#   the reader: intercept -0.022; the confidence +1.379; its lead -0.292; log(1 + articles) +0.262
+# Signs tried for the graph side on the same parts (right of 587; the logarithmic score, less is better):
+#   path, lead, belief                         447  0.4635   <- kept
+#   path, lead, belief, word, shape, known     445  0.4686
+#   word, shape, known, lead, belief           449  0.4707
+#   path alone                                 445  0.4710
+#   lead, belief                               435  0.4874
+# The shape of the answer as a sign of its own did not choose better: it is a factor of the score of the path already.
+# By the probability of the choice no answer is a fact: of 19 answers promised 0.95 or more, 16 were right.
+#
+# The exams. main = the code of main; floor = this branch, the choice off (CHOICE=0); choice = this branch.
+# right / said as a fact / wrong of the facts
+#                        main            floor           choice
+# sealed 20 (new)        144/200 122 8   141/200 117 6   157/200 114 6
+# blind 19               87/160  69 14   86/160  63 10   105/160 62 10
+# sealed 18              75/112  59 8    75/112  58 8    81/112  56 8
+# open 13/15/16/17       350/461 292 21  350/461 292 21  374/461 285 19
+# notebooks 2-4          345/454 296 21  339/454 290 21  356/454 286 21
+# The exam 20 was written by another agent after the code of the floor; I did not read it. The exam 19 I did not read.
+#
+# The time of a question on the exam 20, the middle one (one process, this machine):
+#   choice: the graph alone answered 157 of 200 (right 132) in 31 ms; the reader was asked for 43 (right 25), 375 ms
+#   floor:  the graph answered 110 (right 102) in 22 ms; the reader 88 (right 39), 197 ms
+#   the pour before this branch looked for the passages first: about 126 ms for a question the graph answered
+#
+# A control: the same choice with the old rule of a name (one word of the name names the concept):
+#   sealed 20  156/200 116 8;  blind 19  104/160 68 14;  sealed 18  81/112 57 8;  the lessons 443 of 587
+#   The share of the name gives one answer and takes four wrong facts off the exam 19, two off the exam 20.
+#
+# What is not done and what is weak:
+#   the floor of a fact (0.8) is still declared, not derived
+#   the links of experience were fed under the old rule of a name and were not fed again (the notebooks under the floor: 345 -> 339)
+#   keys written from memory: some "wrong" answers are right by Wikipedia ("Полянський" for the key "Поланськ")
+#   NOVEC=1 breaks the reader: 14 signs against weights fitted for 16. Not touched here.
+#   the bar "the graph alone" was chosen on the same held-out judgements it is reported on: a little too hopeful

@@ -270,9 +270,11 @@ class KB:
                 if f not in most or p > most[f][4][4]: most[f] = (f, v, k, 1.0, (b, n, fc, who, p))
             rows = list(most.values())
             for f, val, key, sure_, bond in rows:
-                words = cw.get(f, {}); named = any(t in cname[f] for t in rest)                 # the question names the concept itself ("довжина Дунаю")
+                # The question names the concept itself ("довжина Дунаю") by as much of its name as it says: "офіційна" is a half of
+                # "офіційна мова", "смерті" is a half of "дата смерті" and a half of "місце смерті". A whole name is a name.
+                words = cw.get(f, {}); part = sum(t in cname[f] for t in rest) / len(cname[f]) if cname[f] else 0.0; named = part >= 1.0
                 # or uses a word that the text uses about it; experience moves every such link up or down by a fifth for each time it was judged
-                lex, by = max(((min(1.0, max(0.0, (own if t in cname[f] else words.get(t, 0.0) / (top.get((t, shp[f])) or 1.0)) + Ew.get((t, f), 0.0))), t) for t in rest), key=lambda x: x[0], default=(0.0, None))
+                lex, by = max(((min(1.0, max(0.0, max(own * part if t in cname[f] else 0.0, words.get(t, 0.0) / (top.get((t, shp[f])) or 1.0)) + Ew.get((t, f), 0.0))), t) for t in rest), key=lambda x: x[0], default=(0.0, None))
                 if lex <= 0: continue
                 w = lex * (max(ask2[shp[f]], 0.8) if named and firm < 0.8 else ask2[shp[f]]) * sure_ * known_; v = w - 0.05 * rank
                 v += 1e-6 * bond[4]                          # of two bonds that are otherwise alike, the more believed
@@ -287,21 +289,24 @@ class KB:
             if not hasattr(s, "_choice"): import choose; s._choice = choose.load(s.d)
             if s._choice is not None: return s._choice.pick(s, q)
         terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
-        top = sorted(terms, key=lambda t: -s.idf(t)); ps = dict.fromkeys(p for p, _ in s.search(terms, 60))
-        for n in sorted({len(top), 3, 2}, reverse=True):
-            if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
-        V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
-        if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
         LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms)
         s._aq = None; s.assoc(q)
         if os.environ.get("NAMES") or LIVE: fa = s.byname(q)
         if LIVE and not raw and s.graph() is not None:      # the living graph answers first; the reader, when no path of the graph is strong enough
             bx = s.learned(q, float(os.environ.get("FLOOR", 0.8)) if floor is None else floor, float(os.environ.get("OWN", 1.0)))
             if bx:                                          # the answer is the thing the bond leads to; it is a fact when the bond is believed enough (FACT in kb/graph.py)
-                field, key, a, val = bx; b, wit, fc, _, bel = s._bond; lv = "sure" if fc else "doubt"
+                # a fact is said as a fact when the bond is believed (FACT in kb/graph.py) and the path to it is strong: a true bond that
+                # the question hardly points at (the choice may still say it, kb/choose.py) is a guess about the question
+                field, key, a, val = bx; b, wit, fc, _, bel = s._bond; lv = "sure" if fc and s._best["v"] >= float(os.environ.get("FLOOR", 0.8)) else "doubt"
                 if b is not None: key = s.label(b)
                 return {"key": key, "answer": f"{field}: {val}", "source": s.name(a), "articles": 1, "conf": bel, "level": lv, "confirmed": key if lv == "sure" else None, "others": [], "passages": 1,
                         "forms": {key: 1}, "kind": kind, "bond": field, "witnesses": wit}
+        # the reader: only now are the passages looked for, by the words and by the meaning. A question the graph answered never pays for it
+        top = sorted(terms, key=lambda t: -s.idf(t)); ps = dict.fromkeys(p for p, _ in s.search(terms, 60))
+        for n in sorted({len(top), 3, 2}, reverse=True):
+            if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
+        V = s.vec(); qv = s.qvec(q) if V else None; NV = int(os.environ.get("NVEC", 40))
+        if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))        # the second way in: passages near in meaning
         for a in fa:
             p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); ps.update(dict.fromkeys(range(p0, p0 + min(n, 80))))
         # a common word of the question ("was born", "died") finds nothing in the search, but it tells which fact is asked

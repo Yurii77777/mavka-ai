@@ -29,8 +29,8 @@
 #
 # usage: python3 -I kb/exam.py data/kb data/tok.json FILE [FILE ...] [out=answers.tsv]
 #        prints, for every file and for all of them: right of all, said as a fact, wrong of the facts, and the table of losses;
-#        out= writes a line for every question: file, question, key, answer, right, level, way, stage of the loss, a note
-import sys, os, re, collections
+#        out= writes a line for every question: file, question, key, answer, right, level, way, stage of the loss, a note, ms
+import sys, os, re, collections, time, statistics
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
 from kb import KB
@@ -41,21 +41,22 @@ class Exam:
     def title(s, a): return s.kb.label(a)
     def said(s, b, key): return s.title(b) if b is not None else key      # what a bond says as an answer: the thing it leads to, or its value
     def ask(s, q):                                    # the question answered as a user is answered -> (the answer, level, way, the name read, the paths, the things tried)
-        kb = s.kb; kb._paths = []; kb._best = None; kb._name = None; kb._tried = []; r = kb.answer(q)
+        kb = s.kb; kb._paths = []; kb._best = None; kb._name = None; kb._tried = []; t0 = time.perf_counter(); r = kb.answer(q); s.ms = (time.perf_counter() - t0) * 1000
         way = "graph" if r and r.get("bond") else "reader" if r else "nothing"
         return (r["key"] if r else ""), (r["level"] if r else "none"), way, kb._name, list(kb._paths), list(kb._tried)
     def had(s, q, key):                               # was a right word among the candidates of the reader?
         c = s.kb.answer(q, raw=True); return bool(c) and any(mark.right(c[2][k], key) for k in c[0])
     def one(s, q, key):                               # -> (the answer, right, level, way, stage of the loss, note)
         kb = s.kb; ans, level, way, name, paths, tried = s.ask(q); ok = mark.right(ans, key)
-        if ok: return ans, ok, level, way, "", ""
+        ms = s.ms
+        if ok: return ans, ok, level, way, "", "", ms
         stage, note = s.lost(key, name, paths, tried, way)
         if stage == "no bond":
             whole = [mark.words(t) for t in re.findall(r"«([^»]+)»", q)]; sp = mark.words(name[0]) if name else []
             if sp and whole and sp not in whole and any(len(sp) < len(t) and any(t[i:i + len(sp)] == sp for i in range(len(t))) for t in whole): stage = "name in part"
         if way != "graph":                            # the reader answered, or nobody: was the right word among its candidates?
             note += ("; " if note else "") + ("the reader had it" if s.had(q, key) else "the reader did not have it")
-        return ans, ok, level, way, stage, note
+        return ans, ok, level, way, stage, note, ms
     def lost(s, key, name, paths, tried, way):        # the first stage that lost the right bond -> (stage, note)
         if not name and not tried: return "no name", ""
         span, every, kept = name or ("", [], []); kept_ = {a for a, _ in kept}; total = sum(k for _, k in every) or 1; gold = []
@@ -81,10 +82,13 @@ class Exam:
         if top is w: return ("under the floor", f"the path scored {w['v']:.2f}") if way != "graph" else ("said wrong", "")
         if top["thing"] == w["thing"]: return "other concept", f"{top['concept']} ({top['v']:.2f}) over {w['concept']} ({w['v']:.2f})"
         return "other thing", f"{s.title(top['thing'])} --{top['concept']}--> ({top['v']:.2f}) over {s.title(w['thing'])} --{w['concept']}--> ({w['v']:.2f})"
-def table(rows, name):                               # rows: (file, q, key, answer, right, level, way, stage, note)
+def table(rows, name):                               # rows: (file, q, key, answer, right, level, way, stage, note, ms)
     n = len(rows); ok = sum(r[4] for r in rows); fact = [r for r in rows if r[5] == "sure"]; bad = [r for r in rows if not r[4]]
     print(f"{name}: right {ok}/{n}; said as a fact {len(fact)}, wrong of them {sum(not r[4] for r in fact)}; weak keys {sum(mark.weak(r[2]) for r in rows)}")
     by = collections.Counter((r[7], r[5] == "sure") for r in bad); had = collections.Counter(r[7] for r in bad if r[8].endswith("the reader had it"))
+    for w in ("graph", "reader"):
+        t = [r[9] for r in rows if r[6] == w]
+        if t: print(f"  the {w} answered {len(t)}: right {sum(r[4] for r in rows if r[6] == w)}; the time of a question, the middle one: {statistics.median(t):.0f} ms")
     if not bad: return
     print(f"  where the {len(bad)} wrong answers were lost (as a fact / not as a fact; of all: the reader had the right word among its candidates):")
     for st in STAGES:
@@ -98,4 +102,4 @@ if __name__ == "__main__":
     if len(files) > 1: table(rows, "all")
     if out:
         with open(out, "w", encoding="utf-8") as o:
-            for r in rows: o.write("\t".join(str(x) for x in r) + "\n")
+            for r in rows: o.write("\t".join(str(x) for x in r[:9]) + f"\t{r[9]:.0f}\n")
