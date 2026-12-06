@@ -178,6 +178,7 @@ def chain(kb, R, reader=False):                      # a nested reading -> its a
         if a is None: stops.append({"why": "unlinked value", "thing": tr[-1]["thing"], "concept": tr[-1]["concept"], "value": tr[-1]["key"], "trace": tr}); continue
         G = choose.graph_side(kb, qo, {"things": [a]}); pg = choose.prob(ch.g, G[1]) if G and ch else 0.0      # the last bond is asked in the words of the question, of the thing found: as a turn of a talk is (kb/session.py)
         r = G[0] if G and (pg >= 0.5 or not ch) else ch.pick(kb, qo, {"things": [a]}) if reader and ch else None      # the graph's answer when it is likelier right than wrong (kb/choose.py); else, when allowed, the text of the thing
+        if r is not None and not (G and r is G[0]) and r.get("p", 0.0) < 0.5: r = None      # the text is believed by the same rule: an answer likelier wrong than right is no answer
         if r and r.get("bond"): A.append(tr + [{"thing": a, "concept": r["bond"], "dst": r.get("dst"), "key": r["key"], "val": r["key"], "p": r["conf"], "fact": int(r["level"] == "sure"), "n": r.get("witnesses") or 0}])
         elif r: A.append(tr + [{"thing": a, "concept": None, "dst": None, "key": r["key"], "val": r["key"], "p": r["conf"], "fact": 0, "n": 0, "read": True}])      # the store has no such bond: the text of the thing was read
         else: stops.append({"why": "missing bond", "thing": a, "concept": kb.asked(qo, a)[0] or "?", "trace": tr})

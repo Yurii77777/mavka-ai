@@ -334,3 +334,12 @@ The belief in a finished chain: the calibration is done, and its answer is no
   does not hold, and that is the measured answer, not a missing measurement: on this graph a finished nested chain is
   the very chain meant about seven times of ten, and the signs at hand do not tell the other three apart. A nested
   answer is a doubt. It will be a fact only when a later store and later lessons pass the same gate.
+
+The next slice the adviser named: reading the text of the thing found, when the store lacks the last bond
+  Built (COMPOSE_READER=1): the text of the thing the chain came to is read with the words left outside; the answer is
+  taken by the rule of kb/choose.py, only when it is likelier right than wrong; it is marked as read and is never a fact.
+  Measured on the 418 chains of the development questions, the same model with it and without:
+      newly right 3; an honest "the store has no such bond" turned into a wrong answer 8; lost 0.
+  It gives less than it spoils, so it stays off. Why it gives so little, when the same chains asked as a talk come to
+  182-193 of 300: in that control the teacher gives the right thing at every step, and most chains break at an inner
+  bond (батько, країна, місце народження), where no last-bond reading helps. The way up is the graph, not the reader.
