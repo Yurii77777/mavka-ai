@@ -1,0 +1,30 @@
+The reader of a user's words, step 2 of the facts of a talk: what was tried
+
+1. A trial of a ready parser: UDPipe 1 with the Ukrainian model (ukrainian-iu-ud-2.5-191206.udpipe, 16.9 MB as a
+   file, from LINDAT; the Python package ufal.udpipe 1.4.0.1). Tried on 16 sayings of the first scope (docs/talk.md).
+
+   The cost, measured on this machine
+     the model loaded                547 ms
+     memory of its own               +206 MB (19 MB before, 225 MB after; it stays so after 200 sentences)
+     a sentence, the whole pipeline  0.7 ms the middle one, 1.5 ms the most
+   The model of Mavka itself holds 120-200 MB. The parser alone would more than double it.
+
+   What it read (16 sayings)
+     right enough to stand on      lemmas and parts of speech of common words; a plain order of words ("Іра поклала
+                                   його в шухляду", "Ключ лежить на столі", "Я живу у Львові")
+     wrong                         "Оля дала Ірі ключ": "Ірі" read as an adjective of "ключ"
+                                   "Ключ Ірі дала Оля": "ключ" the root, "Ірі" a subject
+                                   "Тарас сховав гаманець під подушку": "гаманець" a second subject
+                                   "У шухляду ключ поклала Іра": "шухляду" the locative, masculine; "ключ" a subject
+                                   "Ні, не в шухляду, а в сумку": "сумку" the locative, masculine
+                                   "Мою сестру звуть Зоряна": "сестру" the genitive, masculine
+     6 of 16 sayings have a case or a role read wrong, and they are the ones with a free order of words or a name
+     in an oblique case: the very thing the reader is needed for.
+
+   The licence: the model is trained on UD Ukrainian-IU, CC BY-NC-SA 4.0 (not for commercial use).
+
+   The verdict: not taken. Too much memory for a weak machine, and where the order of words is free its roles are
+   not to be trusted. Its lemmas and parts of speech are good, but a dictionary of forms gives those too, with all
+   the readings of a form kept apart instead of one guess.
+
+   Not measured: Linux, a cap of memory, a larger set of sayings. 16 sayings is a look, not an examination.
