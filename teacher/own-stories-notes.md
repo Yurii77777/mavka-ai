@@ -1,0 +1,9 @@
+# Open questions in the talk-store contract
+
+- **Teacher declarations.** The contract adds `changes` to a concept declaration. The current `typed.record` accepts `many` as an optional field and rejects `changes`. The stories use the contract's declaration syntax in the teacher setup. The contract also leaves open how to handle repeated teacher declarations that disagree about a concept.
+- **Competing refusal reasons.** A turn can exceed the journal limit and also contain an invalid event. The contract gives a result for each condition separately and leaves their precedence open.
+- **Targeting a withdrawal.** An accepted withdrawal keeps its id and takes no place in claim order. The contract leaves open whether that event can itself be withdrawn and what effect that would have on its original target.
+- **Replacing a thing under its existing name.** The dependency rule singles out replacements that change the name. The name-occupancy rule leaves implicit whether the target registration is discounted when validating a same-name replacement.
+- **Optional evidence.** The typed claim template can name things in passage citations. The talk contract enumerates dependencies through the claim subject, its thing-valued answer, names and referents. It leaves the handling of passage citations in a talk unspecified.
+- **Overlapping namespaces.** The contract gives talk things an `own:` prefix. It leaves ownership and lookup precedence open if shared-store setup contains an identifier in that namespace.
+- **Restoration.** The contract specifies the observable result of restoring a valid snapshot. It leaves error handling for damaged snapshots open. It also requires compatibility with old frame lists. The story format exposes a round trip of a talk's own snapshot and provides no step for supplying a legacy frame list or observing frames.

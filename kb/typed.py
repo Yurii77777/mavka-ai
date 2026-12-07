@@ -29,6 +29,8 @@
 #            which things its text points at, and how many times.
 #   concept  {"type": "concept", "concept": "дата народження", "kind": "year"}
 #            a named bond a thing may have. kind: year | num | name | word. "many": true - it holds several values at once.
+#            "changes": true - it holds one value at a time, and a later one takes the place of an earlier one ("місце");
+#            not together with "many". Read by the facts of a talk (kb/own.py, docs/own.md); the store of the world does not take it yet.
 #   witness  {"type": "witness", "witness": "card", "of": "card", ...}
 #            who says the claims, and what it is made of ("of": the origin: two witnesses of one origin read one text).
 #            How it is believed is one of:
@@ -117,7 +119,8 @@ def record(r):                                       # -> what is wrong with a r
     if t == "names": return only(r, ("thing", "names")) or (None if text(r["thing"], 200) and counts(r["names"]) and all(k == k.lower() for k in r["names"]) else "names: {a name in small letters: how many times}")
     if t == "links": return only(r, ("thing", "to")) or (None if text(r["thing"], 200) and counts(r["to"]) else "to: {a thing: how many times}")
     if t == "concept":
-        return only(r, ("concept", "kind"), ("many",)) or (None if text(r["concept"], 80) and r["concept"] != IS and r["kind"] in KINDS and isinstance(r.get("many", False), bool) else f"a concept has a name and a kind, one of: {', '.join(KINDS)}")
+        bad = only(r, ("concept", "kind"), ("many", "changes")) or (None if text(r["concept"], 80) and r["concept"] != IS and r["kind"] in KINDS and isinstance(r.get("many", False), bool) and isinstance(r.get("changes", False), bool) else f"a concept has a name and a kind, one of: {', '.join(KINDS)}")
+        return bad or ("a concept that holds several values at once does not change by succession: many or changes, not both" if r.get("many") and r.get("changes") else None)
     if t == "witness":
         bad = only(r, ("witness", "of"), ("p", "reference", "measure", "exact", "how"))
         if bad: return bad
@@ -241,6 +244,7 @@ def selftest():
     assert ok({"type": "names", "thing": "t:1", "names": {"рим": 3}}) is None and ok({"type": "names", "thing": "t:1", "names": {"Рим": 3}}) and ok({"type": "names", "thing": "t:1", "names": {"рим": 0}})
     assert ok({"type": "links", "thing": "t:1", "to": {"t:2": 1}}) is None and ok({"type": "links", "thing": "t:1", "to": {}})
     assert ok({"type": "concept", "concept": "столиця", "kind": "name"}) is None and ok({"type": "concept", "concept": "столиця", "kind": "date"}) and ok({"type": "concept", "concept": IS, "kind": "word"})
+    assert ok({"type": "concept", "concept": "місце", "kind": "name", "changes": True}) is None and ok({"type": "concept", "concept": "місце", "kind": "name", "changes": True, "many": True}) and ok({"type": "concept", "concept": "місце", "kind": "name", "changes": 1})
     assert ok({"type": "witness", "witness": "book", "of": "book"}) is None and ok({"type": "witness", "witness": "a:b", "of": "book"}) and ok({"type": "witness", "witness": "b", "of": "b", "p": 0.2})
     assert ok({"type": "witness", "witness": "b", "of": "b", "p": 1, "reference": True}) and ok({"type": "witness", "witness": "b", "of": "b", "measure": "ways", "exact": ["{{x}}"]}) is None
     c = {"type": "claim", "thing": "t:1", "concept": "столиця", "value": {"thing": "t:2"}, "key": "Рим", "witness": "book", "stage": "book:1"}

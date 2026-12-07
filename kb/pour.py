@@ -134,6 +134,7 @@ class Store:
                         if not known(x): raise bad(f"there is no thing «{x}»")
                 if t == "concept":
                     if r["concept"] in kinds: raise bad(f"the concept «{r['concept']}» is known already")
+                    if r.get("changes"): raise bad(f"the concept «{r['concept']}» changes by succession: the store of the world holds no order of sayings, such a concept is of a talk (docs/own.md)")
                     kinds[r["concept"]] = r["kind"]
                 if t == "witness":
                     if r["witness"] in wit: raise bad(f"the witness «{r['witness']}» is known already")

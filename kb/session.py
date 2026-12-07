@@ -113,16 +113,30 @@ class Alone:                                         # a question answered with 
             import compose
             if compose.load(kb) is not None: kb.byname(q); s.r = compose.answer(kb, q, flat=s.r)
 class Session:
-    def __init__(s, kb, rule=None):                  # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
-        import choose
+    def __init__(s, kb, rule=None, concepts=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
+        import choose, own                           # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
+        s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None
         s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f = os.path.join(kb.d, "session.npz"); s.w = None; s.fact = None; s.pask = 0.0; k = os.path.join(kb.d, "kinds.json"); s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
         # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)
         if rule is None and os.path.exists(f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z else None
     @property
     def frame(s): return s.frames[0] if s.frames else None
     def keep(s, F): s.frames = [F] + s.frames[:DEPTH - 1]
-    def state(s): return [list(F) for F in s.frames]                 # what the talk left, as plain lists: to be kept outside the model and put back
-    def restore(s, st): s.frames = [Frame(*F) for F in (st or [])[:DEPTH]]; return s
+    def known(s, sid): return s.kb.c.execute("select 1 from art where sid = ?", (sid,)).fetchone() is not None    # is it a thing of the shared store, by its name there?
+    def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
+        import own
+        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); return S
+    def tell(s, events): return s.own.tell(events)   # a turn of typed events the user's words were read into (kb/own.py): taken whole or not at all
+    def holds(s, thing, concept): return s.own.holds(thing, concept)
+    def state(s):                                    # what the talk left, as plain data: to be kept outside the model and put back. A talk with no facts of its own: the frames alone, as before
+        F = [list(F) for F in s.frames]; return {"v": 1, "frames": F, "own": s.own.state()} if s.own.log else F
+    def restore(s, st):                              # nothing is changed when the state does not hold
+        import own
+        new = isinstance(st, dict); O = own.Own(s.concepts, s.known)
+        if new:
+            if st.get("v") != 1 or not isinstance(st.get("frames"), list): raise ValueError("not a state of a talk")
+            O.restore(st["own"])
+        s.frames = [Frame(*F) for F in ((st["frames"] if new else st) or [])[:DEPTH]]; s.own = O; return s
     def has(s, a, f):                                # how usual the concept f is for things of the kind of a, against the kind it is most usual for (0..1)
         ref = s.kb.referent(a); row = s.kinds.get(f) if f else None
         return max((row.get(k, 0.0) for k in ((ref[0] if ref else "") or "-").split(",")), default=0.0) if row else 0.0
@@ -201,7 +215,8 @@ def kinds(kb):                                       # {concept: {kind: the shar
         sh = {k: c[k] / tot[k] for k in c if tot[k]}; m = max(sh.values(), default=0.0); out[f] = {k: v / m for k, v in sh.items()} if m else {}
     return out
 class Hub:                                           # many users, one model: a thread owns the model, every user has a state of their own
-    def __init__(s, make, session=None, most=10000, idle=1800.0):    # make() -> the model, called in the thread that will own it; session(model) -> a fresh state
+    def __init__(s, make, session=None, most=10000, idle=1800.0, room=32 << 20):    # make() -> the model, called in the thread that will own it; session(model) -> a fresh state
+        s.room = room; s.held = 0                    # room: the bytes the facts of all the talks may take together (kb/own.py); over it the talks left alone longest are forgotten
         s.q = queue.Queue(); s.most = most; s.idle = idle; s.users = collections.OrderedDict(); s.ready = threading.Event(); s.err = None
         s.t = threading.Thread(target=s.run, args=(make, session or Session), daemon=True); s.t.start(); s.ready.wait()
         if s.err: raise s.err
@@ -214,12 +229,20 @@ class Hub:                                           # many users, one model: a 
             if job is None: return
             user, what, arg, done = job; now = time.monotonic()
             try:
-                for u in [u for u, (_, at) in s.users.items() if now - at > s.idle]: del s.users[u]      # a talk left alone is forgotten
+                size = lambda S: getattr(getattr(S, "own", None), "b", 0); drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
+                for u in [u for u, (_, at) in s.users.items() if now - at > s.idle]: drop(u)             # a talk left alone is forgotten
                 if user not in s.users:
-                    S = copy.copy(first); S.frames = []; s.users[user] = (S, now)
-                    while len(s.users) > s.most: s.users.popitem(last=False)
-                S = s.users[user][0]; s.users[user] = (S, now); s.users.move_to_end(user)
-                done["r"] = S.ask(arg) if what == "ask" else S.state() if what == "state" else S.restore(arg) and None if what == "restore" else s.users.pop(user) and None
+                    S = first.fresh(); s.users[user] = (S, now)                  # never a copy of a talk: what is its own would be shared
+                    while len(s.users) > s.most: drop(next(iter(s.users)))
+                S = s.users[user][0]; s.users[user] = (S, now); s.users.move_to_end(user); was = size(S)
+                if what == "ask": done["r"] = S.ask(arg)
+                elif what == "tell": done["r"] = S.tell(arg)
+                elif what == "holds": done["r"] = S.holds(*arg)
+                elif what == "state": done["r"] = S.state()
+                elif what == "restore": S.restore(arg)
+                else: drop(user); was = 0; S = None
+                s.held += size(S) - was
+                while s.held > s.room and len(s.users) > 1: drop(next(iter(s.users)))                     # the talk that was just spoken in is the last to go
             except Exception as e: done["e"] = e
             done["ok"].set()
     def call(s, user, what, arg=None):
@@ -227,6 +250,8 @@ class Hub:                                           # many users, one model: a 
         if "e" in done: raise done["e"]
         return done.get("r")
     def ask(s, user, q): return s.call(user, "ask", q)               # the answer to the question of this user, read with the state of this user
+    def tell(s, user, events): return s.call(user, "tell", events)   # what this user said, as typed events (kb/own.py)
+    def holds(s, user, thing, concept): return s.call(user, "holds", (thing, concept))
     def state(s, user): return s.call(user, "state")
     def restore(s, user, st): return s.call(user, "restore", st)
     def forget(s, user): return s.call(user, "forget")
@@ -318,6 +343,7 @@ def check():
         def ask(s, q): s.kb["threads"].add(threading.get_ident()); time.sleep(0.0005 * (hash(q) % 3)); s.frames = s.frames + [q]; return list(s.frames)
         def state(s): return list(s.frames)
         def restore(s, st): s.frames = list(st); return s
+        def fresh(s): return Fake(s.kb)
     kb = {"threads": set()}; H = Hub(lambda: kb, Fake, most=50); got = {}
     def user(u): got[u] = [H.ask(u, f"{u}/{i}") for i in range(20)]
     T = [threading.Thread(target=user, args=(u,)) for u in range(16)]; [t.start() for t in T]; [t.join() for t in T]
@@ -325,7 +351,28 @@ def check():
     st = H.state(3); H.forget(3); assert H.state(3) == [] and H.restore(3, st) is None and H.ask(3, "x")[-2:] == ["3/19", "x"]
     for u in range(100, 160): H.ask(u, "q")
     assert len(H.users) == 50 and 0 not in H.users and 159 in H.users; H.close()                                     # the oldest talks are forgotten when there are too many
-    F = Frame(1, "автор", 2, "sure", 1.0, 0.9, "1814"); S = Session.__new__(Session); S.frames = [F]; assert Session.__new__(Session).restore(json.loads(json.dumps(S.state()))).frames == [F]
+    import own, typed
+    class NoKB: c = sqlite3.connect(":memory:"); d = "/nonexistent"
+    NoKB.c.execute("create table art(sid text)"); NoKB.c.execute("insert into art values ('w:1')")
+    C = own.declared([{"type": "concept", "concept": "місце", "kind": "name", "changes": True}]); ev = lambda i, r: json.loads(typed.event(i, "talk", r))
+    turn = lambda place: [ev("k", {"type": "thing", "thing": "own:key", "title": "ключ"}), ev("1", {"type": "claim", "thing": "own:key", "concept": "місце", "value": place, "key": "k", "witness": "user", "stage": "talk"})]
+    F = Frame(1, "автор", 2, "sure", 1.0, 0.9, "1814"); S = Session.__new__(Session); S.kb = NoKB; S.concepts = C; S.own = own.Own(C, S.known); S.frames = [F]
+    N = lambda: S.fresh(); assert N().restore(json.loads(json.dumps(S.state()))).frames == [F] and S.state() == [list(F)]           # a talk with no facts of its own: the state of the old shape, and it is still taken
+    A = N(); B = N(); assert A.tell(turn({"thing": "w:1"})) == {"taken": True} and A.tell(turn({"thing": "w:2"}))["refused"] == "1" and B.holds("own:key", "місце")["status"] == "unknown" and B.own.log == [] and S.own.log == []      # every talk has its own
+    A.frames = [F]; st = json.loads(json.dumps(A.state())); R = N().restore(st); assert st["v"] == 1 and R.frames == [F] and R.holds("own:key", "місце") == A.holds("own:key", "місце") == {"status": "known", "values": [{"value": {"thing": "w:1"}, "by": "1"}]}
+    bad = dict(st, own={"v": 1, "events": st["own"]["events"][1:]})
+    try: R.restore(bad); assert False
+    except ValueError: assert R.frames == [F] and R.holds("own:key", "місце")["status"] == "known"                                  # a state that does not hold changes nothing
+    R.restore([]); assert R.frames == [] and R.own.log == []
+    class Talk(Fake):                                # the hub gives every user a talk of their own, and keeps its facts apart
+        def __init__(s, kb): Fake.__init__(s, kb); s.own = own.Own(C, {"w:1"}.__contains__)
+        def fresh(s): return Talk(s.kb)
+        tell = Session.tell; holds = Session.holds
+    H = Hub(lambda: kb, Talk); assert H.tell("a", turn({"thing": "w:1"})) == {"taken": True} and H.tell("b", turn({"text": "стіл"})) == {"taken": True}
+    assert H.holds("a", "own:key", "місце")["values"][0]["value"] == {"thing": "w:1"} and H.holds("b", "own:key", "місце")["values"][0]["value"] == {"text": "стіл"} and H.holds("c", "own:key", "місце")["status"] == "unknown"
+    one = H.users["b"][0].own.b; assert H.held == H.users["a"][0].own.b + one and H.forget("a") is None and H.held == one; H.close()
+    H = Hub(lambda: kb, Talk, room=3 * one); [H.tell(u, turn({"text": "стіл"})) for u in "abcde"]                    # the facts of all the talks have a bound together: the talks left alone longest go
+    assert list(H.users) == ["c", "d", "e"] and H.held == 3 * one and H.holds("a", "own:key", "місце")["status"] == "unknown" and H.holds("e", "own:key", "місце")["status"] == "known"; H.close()
     print("session: the mathematics holds")
 def table(name, W, later=True):                      # the lines of a walk -> one line of the report
     L = [x for x in W if x[2]["i"]] if later else W; fact = [x for x in L if x[1] and x[1].get("level") == "sure"]
