@@ -29,7 +29,9 @@ class KB:
         if not os.path.exists(f) or os.path.getsize(f) != len(s.tok): sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py): pour it again")
         s.S = np.memmap(f, dtype=np.uint8, mode="r") if len(s.tok) else np.zeros(0, np.uint8)
     def df(s, t):
-        if t not in s._df: r = s.c.execute("select doc from temp.fv where term = ?", (t,)).fetchone(); s._df[t] = r[0] if r else 0
+        if t not in s._df:
+            if len(s._df) >= 50_000: s._df.clear()   # what was asked of the store is kept to be asked once; not without end
+            r = s.c.execute("select doc from temp.fv where term = ?", (t,)).fetchone(); s._df[t] = r[0] if r else 0
         return s._df[t]
     def idf(s, t): d = s.df(t); return math.log(1 + (s.np - d + 0.5) / (d + 0.5))
     def toks(s, p): a = int(s.P[p, 0]); b = int(s.P[p + 1, 0]) if p + 1 < s.np else len(s.tok); return s.tok[a:b]

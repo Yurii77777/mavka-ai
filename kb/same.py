@@ -46,7 +46,7 @@ def check():
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
     cmd = sys.argv[1]; seed = next((a[5:] for a in sys.argv if a.startswith("seed=")), "0")
-    if cmd in ("dump", "mem") and os.environ.get("PYTHONHASHSEED") != seed:      # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said
+    if cmd in ("dump", "mem", "step") and os.environ.get("PYTHONHASHSEED") != seed:      # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said
         os.execve(sys.executable, [sys.executable, "-s", "-P"] + sys.argv, {**os.environ, "PYTHONHASHSEED": seed})
     if cmd == "diff":
         A = open(sys.argv[2], encoding="utf-8").read().splitlines(); B = open(sys.argv[3], encoding="utf-8").read().splitlines(); bad = collections.Counter(); n = collections.Counter(); first = {}
@@ -85,6 +85,24 @@ if __name__ == "__main__":
                     if k < len(d): W("hub", f"{u}/{k}", {"q": d[k]["q"], "r": H.ask(u, d[k]["q"]), "frames": H.state(u)}); n += 1
             H.close()
         print(f"{sys.argv[4]}: {n} questions asked, {time.time() - t0:.0f} s")
+    elif cmd == "step":                              # one part of the model alone, in a process of its own: what it costs in memory
+        k = sys.argv[4]; Q = [q for f in SINGLE for q in questions(T(f))][::35][:30]; f0 = footprint()
+        if k == "1":
+            for q in Q: kb.search(kb.qterms(q), 60)
+        elif k == "2":
+            kb.titleindex()
+            for q in Q: kb.focus(kb.qterms(q))
+        elif k in ("3", "4"):
+            from spread import Spread
+            sp = Spread(kb); f0 = footprint() if k == "4" else f0
+            if k == "4":
+                for q in Q: sp.think(q, top=300)
+        elif k == "5":
+            v = kb.vec()
+            for q in Q:
+                for w in mark.words(q)[:4]: v.close(w)
+        what = {"1": "30 searches of the texts", "2": "the index of titles, 30 questions", "3": "the links opened", "4": "30 associations (the links already open)", "5": "the vectors, the words near 120 words"}[k]
+        print(f"  step {k}: {what:42s} before {f0:6.0f} MB, after {footprint():6.0f} MB, the most {footprint(True):6.0f} MB")
     elif cmd == "mem":
         N = int(sys.argv[4]) if len(sys.argv) > 4 else 300; say = lambda what, t0=None: print(f"  {what:44s} {footprint():7.0f} MB" + (f"   {1000 * (time.time() - t0):6.0f} ms" if t0 else ""), flush=True)
         say("the model opened"); t = time.time(); r = kb.answer("Де народився Тарас Шевченко?"); say("after the first answer of the graph", t)
@@ -92,9 +110,9 @@ if __name__ == "__main__":
         S = session.Session(kb); t = time.time()
         for q in ("Хто написав «Кобзар»?", "А де він помер?", "А скільки там людей живе?"): S.ask(q)
         say("after a talk of three turns", t); t = time.time(); compose.answer(kb, "Яка столиця країни, де народився Шопен?"); say("after a nested question", t)
-        Q = [q for f in SINGLE for q in questions(T(f))]; Q = Q[::max(1, len(Q) // N)][:N]; ms = []
+        Q = list(dict.fromkeys([q for f in SINGLE for q in questions(T(f))] + [t["q"] for f in NESTED for t in compositions.read(T(f))] + [t["q"] for f in DIALOGS for d in mark.dialogs(T(f)) for t in d])); Q = Q[::max(1, len(Q) // N)][:N]; ms = []
         for k, q in enumerate(Q, 1):
             t = time.time(); kb.answer(q); ms.append(1000 * (time.time() - t))
-            if k in (10, 100, 300, 1000, len(Q)): say(f"after {k} different questions")
+            if k in (10, 100, 300, 1000, 2000, len(Q)): say(f"after {k} different questions")
         ms.sort(); print(f"  the time of a question: the middle one {ms[len(ms) // 2]:.0f} ms, 95% under {ms[int(0.95 * (len(ms) - 1))]:.0f} ms")
         print(f"  the most memory of its own the process ever held: {footprint(True):.0f} MB (with the pages of the store that the system keeps for everyone: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.0f} MB)")

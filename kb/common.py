@@ -40,7 +40,7 @@ class Tok:
 
 # A crude Ukrainian stemmer: drop the reflexive ending, drop one inflection ending, keep at most 6 letters.
 SUF = sorted("ями ами ові еві єві ого ому ими іми ої ою ею єю ій ий их іх ім им ах ях ів їв ев ов ям ам ом ем єм ую юю ая яя еє ла ло ли ти ть в а у і и о е я ю ь й є ї".split(), key=len, reverse=True)
-_sc = {}
+_sc = {}; STEMS = 200_000                         # the stems cut are kept to be cut once; no more of them than this, so that a long life of the model does not fill its memory
 def stem(w):
     r = _sc.get(w)
     if r is not None: return r
@@ -51,6 +51,6 @@ def stem(w):
             if x.endswith(s) and len(x) - len(s) >= 3: x = x[:-len(s)]; break
         x = x[:6]
     else: x = x[:10]
-    if len(_sc) < 3_000_000: _sc[w] = x
-    return x
+    if len(_sc) >= STEMS: _sc.clear()
+    _sc[w] = x; return x
 def stems(text): return [t for t in (stem(w) for w in WORD.findall(text)) if t]

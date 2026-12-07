@@ -41,8 +41,8 @@ class Vec:
                     for c in b[j:j + n].encode("utf-8"): h = ((h ^ c) * 16777619) & 0xFFFFFFFF
                     rows.append(h % s.NG)
             r = (unit(np.asarray(s.ng[sorted(rows)]).mean(0)) if rows else np.zeros(s.D, dtype=np.float32), 1.0)
-        if len(s._c) < 200000: s._c[w] = r
-        return r
+        if len(s._c) >= 20_000: s._c.clear()         # the vectors of the words met are kept to be made once; not without end
+        s._c[w] = r; return r
     def text(s, t):                                     # the weighted sum of the words, not yet centred
         v = np.zeros(s.D, dtype=np.float32)
         for w in WORD.findall(t) if isinstance(t, str) else t: x, k = s.word(w); v += k * x

@@ -56,12 +56,30 @@ nothing else running)
   the time of a question, the middle one     30 ms        16 ms
   the time of a question, 95% under         407 ms       322 ms
 
+Every step alone, each in a process of its own, the model before against the model after (kb/same.py step)
+                                                         before                 after          promised
+  1. 30 searches of the texts                        30 -> 276 MB           28 ->  29 MB       about 180 MB
+  2. the index of titles, 30 questions               24 -> 648 MB           25 ->  30 MB       about 570 MB
+  3. the links opened                                24 -> 481 MB           24 ->  25 MB       about 455 MB
+  4. 30 associations (the links already open)       481 -> 1024 MB          25 ->  37 MB       tens of MB a question
+  5. the vectors, the words near 120 words           24 -> 356 MB           24 ->  34 MB       about 250 MB
+  Each step gives what was promised of it or more: 246, 619, 456, 531 and 322 MB.
+
+The sixth step of the adviser, done too: the memory grew with the number of different questions, because four things
+were kept without a limit: the stems cut (kb/common.py), the counts of words asked of the store (kb/kb.py), the uses of
+phrases (kb/spread.py), the vectors of the words met (kb/vec.py). Each now holds no more than a number of entries and
+starts anew when full; they only spare work, so no answer can hang on them - and that was measured, not assumed:
+  the same answers with the bounded caches: seed 0: 4157 records, differing 0; seed 1: 4157 records, differing 0
+  the memory over 2403 different questions (all there are in the spent exams, the lessons and the talks):
+    after 10: 91 MB; after 100: 122 MB; after 300: 158 MB; after 1000: 198 MB; after 2000: 200 MB; after 2403: 137 MB
+    the most of its own the process ever held: 304 MB; the middle question 18 ms, 95% under 401 ms
+  So the memory of the model levels at about 200 MB and does not grow with the number of questions.
+
 Said plainly
-  - The steps were measured together, not one by one: the plan promised about 180 + 570 + 455 + tens + 250 MB; all five
-    together give 2052 MB at a thousand questions.
-  - The memory still grows slowly with the number of DIFFERENT questions (91 MB after ten, 201 MB after a thousand):
-    the model keeps without a limit the counts of words it has asked the store for, the stems it has cut and the
-    vectors of words it has met. That is the sixth step of the adviser's plan (bounded caches); it is not done here.
+  - NOT measured, and why: a machine with 2 GB of memory (macOS cannot cap a process; a small Linux machine or a
+    memory group is needed: the Docker image at hand has no Python, and nothing was downloaded without the owner's
+    word) and slow storage (the file cache of this machine cannot be emptied without the owner's password; there is no
+    slow disk at hand). Until they are measured, "works on a weak machine" is an expectation, not a result.
   - With the pages of the store that the system keeps for everyone the process showed 4.4 GB resident on this machine
     with 171 GB free: those pages are the file cache, the system takes them back under pressure. What a 2 GB machine
     does was not measured: macOS cannot cap a process, it needs a small Linux machine or a memory group.

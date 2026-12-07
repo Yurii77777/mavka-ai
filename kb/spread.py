@@ -41,6 +41,7 @@ class Spread:
     def uses(s, st):                                 # in how many passages the words stand, as a phrase
         key = " ".join(st)
         if key not in s._uses:
+            if len(s._uses) >= 20_000: s._uses.clear()
             try: s._uses[key] = s.kb.df(st[0]) if len(st) == 1 else s.kb.c.execute("select count(*) from f where f match ?", ('body : "' + key + '"',)).fetchone()[0]
             except sqlite3.OperationalError: s._uses[key] = 0
         return s._uses[key]
