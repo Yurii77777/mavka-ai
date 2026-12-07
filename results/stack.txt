@@ -343,3 +343,57 @@ The next slice the adviser named: reading the text of the thing found, when the 
   It gives less than it spoils, so it stays off. Why it gives so little, when the same chains asked as a talk come to
   182-193 of 300: in that control the teacher gives the right thing at every step, and most chains break at an inner
   bond (батько, країна, місце народження), where no last-bond reading helps. The way up is the graph, not the reader.
+
+---------------------------------------------------------------------------------------------------------------------
+The fifth sealed exam. Written BEFORE it (kb/compose-exam5.tsv) was opened.
+The model is the one the fourth exam measured: the choice of the reading has the same lessons and the same weights, the
+reader for a missing last bond is off, no nested answer is a fact. So the fifth exam is a second sample of the same
+model, and the two together (600 nested questions, 600 flat controls) say twice as sharply whether the limits hold.
+The limits are the same seven; they are judged on the fifth exam alone, and on the fourth and fifth together.
+
+The fifth sealed exam, opened once; nothing was changed (it is spent now: teacher/compose-spent5.tsv, not poured)
+
+kb/compose-exam5.tsv: 657 questions: chains 300 (two bonds 200, three 100), flat 300, unsupported 57
+the nested questions:
+  the flat model as it is                        right    7/300; said as a fact 121, wrong of them 117
+  the stack                                      right  101/300; said as a fact 11, wrong of them 11
+  the teacher's plan, the name read by the model right  116/300
+  the teacher's plan and the teacher's thing     right  124/300
+of them two bonds:
+  the flat model as it is                        right    6/200; said as a fact 88, wrong of them 85
+  the stack                                      right   75/200; said as a fact 9, wrong of them 9
+  the teacher's plan, the name read by the model right   76/200
+  the teacher's plan and the teacher's thing     right   81/200
+of them three bonds:
+  the flat model as it is                        right    1/100; said as a fact 33, wrong of them 32
+  the stack                                      right   26/100; said as a fact 2, wrong of them 2
+  the teacher's plan, the name read by the model right   40/100
+  the teacher's plan and the teacher's thing     right   43/100
+  the very chain meant: the stack 80, the teacher's plan and thing 114; of those the stack finds 80 (0.70)
+  right answer by another chain: 23
+  asked as a talk, the teacher's things          right  183/300
+where the stack lost a nested question: missing bond 90; no plan was laid for the chain meant 38; the name was read as another thing 25; a wrong last value 21; unlinked value 12; a wrong thing inside the chain 8; the flat reading was chosen 3; another plan was chosen 2
+the bonds of the chains meant, looked up one by one with the teacher's thing: the store has 513 of 700; missing most: країна 33, батько 24, автор 17, місце народження 15, місце смерті 13, композитор 11
+the flat questions (controls):
+  the flat model as it is                        right  236/300; said as a fact 173, wrong of them 20
+  the stack                                      right  233/300; said as a fact 171, wrong of them 20
+  read as nested: 4 of 300 (0.013); right flat and wrong with the stack: 3 (0.010); wrong flat and right with the stack: 0
+the unsupported questions: 57; the stack answered 52, as a nested chain 2, as a nested fact 0
+nested answers said as a fact: 0, wrong 0, the upper bound 1.000; chains that ended honestly with no answer: 131
+the gain over flat on the nested questions: +0.313; by things drawn again 2000 times, 95 of 100: from +0.253 to +0.377
+the time of a whole question: flat the middle one 31 ms, 95% under 499 ms; with the stack 37 ms, 95% under 506 ms
+
+The limits, on the fifth exam alone and on the fourth and fifth together (one model, 600 nested, 600 flat)
+                                                                   exam 5                       exams 4 and 5
+  1. nested: right at least 0.10 above flat, lower end above 0    +0.313 (+0.253..+0.377) kept  (191 - 19) / 600 = +0.287   kept
+  2. of the very chains the teacher's plan finishes, 0.75         80 of 114 = 0.70   NOT KEPT   160 of 220 = 0.727          NOT KEPT
+  3. flat controls read as nested, at most 0.02                   4 of 300 = 0.013   kept       11 of 600 = 0.018           kept
+  4. flat controls spoiled, at most 0.01                          3 of 300 = 0.010   kept       8 of 600 = 0.013            NOT KEPT, by two questions
+  5. no nested fact while the gate does not hold                  0                  kept       0                           kept
+  6. the time of a whole question, 95%, at most twice flat        506/499 ms         kept       kept                        kept
+  7. the regressions                                              the model is the same         kept
+The fifth exam keeps six of the seven limits, as the third did. The model as it stands, on 600 and 600 questions:
+it finds 0.73 of the chains the graph can finish (the limit asked 0.75), reads 1.8% of flat questions as nested and
+spoils 1.3% of them (the limit asked 1.0%). It answers 191 of 600 nested questions where the flat model answers 19.
+Where the stack itself loses a chain the graph holds: no run of the teacher was laid (38 and 41), the name was read as
+another thing (25 and 22), a wrong last value from the flat reading of the words outside (21 and 14).
