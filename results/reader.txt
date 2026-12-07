@@ -78,3 +78,61 @@ The reader of a user's words, step 2 of the facts of a talk: what was tried
    - A correction ("ні, не в шухляду, а в сумку") and a denial are not read.
    - The reader is not joined to the session and the hub yet (kb/session.py): no user can type to it.
    - The sealed file is spent: it cannot measure the next version.
+
+4. The reader made again: by the questions of the cases, with no list of verbs (the owner's thought: a child learns
+   the cases and reads a new verb by them).
+   - teacher/grammar.jsonl holds constants of the grammar only: куди? ("в, на, під, за" + the accusative, "до" + the
+     genitive), де? ("в, на" + the locative, "під, за, над" + the instrumental ...), звідки?, the verbs and nouns of
+     naming, the word of a year, the numerals, the conjunctions that hang one sentence on another, the words that deny.
+   - The reader gives every reading the cases allow, each with marks of how it was said (the verb, its tense and
+     aspect, a denial, a verb under another, a conjunction, the words left over, the case the thing stood in).
+   - Which readings say a fact that holds is learned: a logistic regression over the marks (teacher/talk_fit.py),
+     fitted on the 250 dialogs that were open or spent (1815 readings: 937 right, 878 wrong). A verb never seen has
+     the weight 0 and is judged by the grammar around it.
+   - Hard rules, all of the grammar: a question states nothing; what will be or is told to be done is not so yet;
+     a verb in "-ся" has nothing it is done to; куди? is asked of a verb; "не X, а Y" keeps Y.
+   - The reader is joined to the session and the hub (Session.hear, teacher/hear.py): a fact of the user is kept,
+     a question about the talk is answered from it, any other question goes to the store as before.
+     The record of all old answers (kb/same.py, seed 0): 4157 records, differing 0.
+
+   On the 250 dialogs, each fifth judged by weights fitted on the other four:
+     all turns right 1479, declined 157, wrong 111 of 1747 (0.85); a fact said and not kept 65; a wrong fact kept 15
+     (1.5 in 100); answers said as sure 298, wrong of them 3.
+   This number is too kind: the weights did not see the dialogs they judged, but the rules of the grammar were
+   written looking at all of them.
+
+   THE SECOND SEALED EXAMINATION (teacher/sealed/talk-exam2.jsonl, by the same examiner, from the contract alone;
+   the code frozen at commit e6b4956, the weights sha256 0946e44111effdea; opened once): 150 dialogs, 1017 turns.
+   76% of its statements use a verb that is in neither earlier file; 151 of its 168 outside turns are made to look
+   like a fact (a thing and a place in the right cases, with a verb that puts nothing there).
+     all turns          right 646   declined 210   wrong 161    0.64 right     (the first reader, on its own exam: 0.20)
+     statements         right 378   declined 115   wrong 124    0.61 right
+     questions          right 268   declined  95   wrong  37    0.67 right
+     whole dialogs right: 50 of 150                                              (the first reader: 1 of 150)
+   The 617 statements, each by the fact it added itself:
+     449 that say a fact (21 of them corrections): kept what was said 333 (0.74), kept nothing 71, kept a wrong fact 45
+     168 that must keep nothing:                   kept nothing 146 (0.87), kept a wrong fact 22
+     a wrong fact kept: 67 of 617, 10.9 in 100                                    (the first reader: 2.5 in 100)
+   The answers: 257 given; said as sure 48, wrong of them 4; said as not sure 209, wrong of them 33.
+   By tag, right of all: askback 18 of 18; unknown 30 of 35; pronoun 40 of 50; two 49 of 62; placement 205 of 287;
+   far 21 of 31; order 15 of 22; correction 14 of 21; update 72 of 109; age 59 of 97; outside 99 of 168;
+   name 54 of 96; omitted 33 of 59; state 144 of 255; mine 51 of 99; speaker 31 of 107.
+
+   What it says
+   - Reading by the cases reaches verbs nobody listed: three quarters of the facts said with new verbs are kept
+     (the list of verbs kept a third on an easier examination).
+   - The price is the one that was named beforehand: a reading the grammar allows is now believed unless the
+     weights know better, and a verb never seen has no weight. 22 of 168 look-alikes fooled it ("уві сні я тягала
+     ятку на стадіон", "тарілки в ямі шукали, та даремно"), and 45 plain statements were kept on the wrong thing or
+     at the wrong place: 10.9 wrong facts in 100 statements, against 2.5 before. Honesty fell where coverage rose.
+   - Weakest: the speaker's own place and name (31 of 107): "Я саме співаю на хорах", "я вже прибув у Сухі Рови" -
+     a verb with nothing it is done to, where the reader puts a thing left out; and a name said in a new way.
+   - The gate of sure answers held less well than before: 4 wrong of 48 (before: 0 of 49). Most answers are said
+     as not sure (209 of 257), which is honest and of little use.
+
+   Not done, said plainly
+   - Whether a verb takes a thing it is done to is not known to the reader for a verb it never saw; the dictionary
+     of forms does not say it. This is the largest single cause of the wrong facts.
+   - Which thing a pronoun means is still a rule, not learned.
+   - Both sealed files are spent. They are lessons now (400 dialogs); the next version needs a third sealed file.
+   - No real user has typed to it. The dialogs are written by one examiner, a model, in its own manner.
