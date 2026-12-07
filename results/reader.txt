@@ -28,3 +28,53 @@ The reader of a user's words, step 2 of the facts of a talk: what was tried
    the readings of a form kept apart instead of one guess.
 
    Not measured: Linux, a cap of memory, a larger set of sayings. 16 sayings is a look, not an examination.
+
+2. A dictionary of forms instead of a parser: pymorphy3 2.0.6 with pymorphy3-dicts-uk (from PyPI).
+     the dictionary loaded   23 ms, +29 MB of memory of its own
+     a word                  77 us, ALL the readings of a form (the case, the gender, the number), nothing guessed
+   Taken. Its data come from VESUM, CC BY-NC-SA 4.0: not for commercial use; the owner said the project is not commercial.
+
+3. The reader (teacher/utter.py, teacher/senses.jsonl) and the talk (kb/talk.py), the first scope (docs/talk.md).
+   The contract was written first; the dialogs of the examination by another hand (Codex, gpt-6.2-astra, high effort)
+   from the contract alone: 100 open (teacher/talk-dev.jsonl), 150 sealed (teacher/sealed/talk-exam.jsonl). In the
+   sealed file 44% of the statements use verbs that are in no open dialog, on purpose. The code was frozen (commit
+   dbef3a9) and the sealed file opened once.
+
+   The open dialogs (the reader was written looking at the first 60 and at every second of the other 40)
+     the 60 looked at       right 370, declined  6, wrong 8 of 384 turns (0.96)
+     the other 40           right 259, declined 16, wrong 9 of 284 turns (0.91)
+
+   THE SEALED EXAMINATION: 150 dialogs, 1079 turns
+     all turns          right 211   declined 729   wrong 139    0.20 right
+     statements         right  83   declined 408   wrong 116    0.14 right   (the whole state must be the examiner's)
+     questions          right 128   declined 321   wrong  23    0.27 right
+     whole dialogs right: 1 of 150
+   A statement is judged by the whole state, so one unread statement makes every later one of its dialog "wrong".
+   The same 607 statements, each by the fact it added itself:
+     kept what was said                      173
+     kept nothing, and nothing was to keep    96
+     kept nothing, a fact was said           323     (53 of 100: the reader did not read it, and said so)
+     kept a wrong fact                        15     (2.5 of 100)
+   Of the 15: 12 are a right fact on a new thing, because the sentence that named the thing was not read ("Шафран
+   зараз перебуває в альтанці" after an unread naming of the parrot); 3 are misreadings ("Дарина кликала Цедру на
+   тахту" read as a naming; a thing left out bound where the noun of the sentence was meant, twice).
+   The answers: 107 given; said as sure 49, wrong of them 0; said as not sure 58, wrong of them 23.
+   By tag, right of all: unknown 40 of 43; order 4 of 8; omitted 10 of 28; two 35 of 125; speaker 43 of 165;
+   age 44 of 180; name 34 of 148; placement 38 of 204; pronoun 5 of 65; far 1 of 15; outside 7 of 97 by the whole
+   state (an outside turn after an unread one cannot be right by it).
+
+   What it says
+   - The reader reads what the teacher wrote senses for and nothing else. The senses were written from 60 open
+     dialogs; the sealed ones say the same three things with other verbs ("маю 48 років", "залишила на тумбі",
+     "опинилася в торбі", "знайшовся", "сповнилося", "трирічна"), and the reader does not read them. From 0.91 on
+     open dialogs to 0.20 on sealed ones: the open number measured the examiner's phrases, not the language.
+   - Where it does not read, it says so and keeps nothing: 323 statements declined, 15 wrong facts kept, and no
+     answer given as sure was wrong (49 of 49). The fall is in what it covers, not in what it claims.
+   - A list of verbs written by hand from examples does not reach the language. This is the sign of a crutch the
+     consultation named beforehand: "the teacher and the examiner converge on a dialect".
+
+   Not done, said plainly
+   - Which thing a pronoun means is a rule (it agrees and was spoken of last), not learned.
+   - A correction ("ні, не в шухляду, а в сумку") and a denial are not read.
+   - The reader is not joined to the session and the hub yet (kb/session.py): no user can type to it.
+   - The sealed file is spent: it cannot measure the next version.
