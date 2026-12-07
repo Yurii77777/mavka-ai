@@ -54,16 +54,18 @@ SIGNS = ("flat", "flat: a name was read", "flat: it is a fact", "flat: its proba
          "the name is written as a name", "the name: how many words", "a word of the stretch lies in the name the flat reading read", "the kind of the named thing has the first bond",
          "the stretch is the longest laid", "the words outside are all taken", "a noun of its class says what the name is", "the thing most meant by the name is of that class", "the title of the thing says that class", "the title of the thing says another class", "the words outside hold a number", "how many words outside",
          "the word that asks the bond outside stands after the stretch", "the share of the words after the stretch", "a word of a run is written with a capital letter",
-         "another plan reads a run of this one as a noun of the class of the named thing", "and things of that kind do not have the first bond")
+         "another plan reads a run of this one as a noun of the class of the named thing", "and things of that kind do not have the first bond",
+         "a noun of a class stands outside the stretch", "the share of the words outside that neither ask nor name a class")
 N = {n: i for i, n in enumerate(SIGNS)}
 # ---- the constructions of the teacher, laid over a question
 def constructions(kb):                               # {the first word: [(the words before the place, the words after it, the bonds)]}
     if not hasattr(kb, "_runs"):
         kb._runs = {}
         try:
-            kb._classes = set()
+            kb._classes = set(); kb._nouns = set()
             for words, emit, kd, cls in kb.c.execute("select words, emit, kinds, cls from construction"):
                 w = words.split(); k = w.index("*"); kb._classes.add(cls)
+                if emit == "[]" and kd and k == 1 and len(w) == 2: kb._nouns.add(w[0])      # a noun of a class, in a form of its own ("гурт", "місто")
                 if k: kb._runs.setdefault(w[0], []).append((tuple(w[:k]), tuple(w[k + 1:]), tuple(json.loads(emit)), (tuple(x for x in (kd or "").split(",") if x), cls)))
         except Exception: pass
     return kb._runs
@@ -142,6 +144,8 @@ def readings(kb, q, flat):                           # -> [{"kind", "x", ...}]: 
         x[N["the share of the words after the stretch"]] = len(after) / max(len(toks), 1); x[N["a word of a run is written with a capital letter"]] = float(any(toks[k][:1].isupper() for k in cue if k > 0))
         x[N["another plan reads a run of this one as a noun of the class of the named thing"]] = float(any(o.anchor == p.anchor and o.kinds and len(o.hops) < len(p.hops) and set(((kb.referent(a0) or ("",))[0] or "").split(",")) & set(o.kinds) for o in P))
         x[N["and things of that kind do not have the first bond"]] = x[N["another plan reads a run of this one as a noun of the class of the named thing"]] * (1.0 - (has(kb, a0, p.hops[0]) if p.hops else 0.0))
+        lw = [w.lower() for w in rest]; fm = {w for w, rd in kb.forms(qo)} if rest else set()
+        x[N["a noun of a class stands outside the stretch"]] = float(any(w in kb._nouns for w in lw)); x[N["the share of the words outside that neither ask nor name a class"]] = sum(w not in kb._nouns and w not in fm for w in lw) / max(len(lw), 1)
         x[N["the words outside hold a number"]] = float(any(w.isdigit() for w in rest)); x[N["how many words outside"]] = min(len(rest), 8) / 8
         out.append({"kind": "chain", "x": x, "plan": p, "anchors": [a for a, _ in cands], "share": cands[0][1], "hops": p.hops, "outer": qo if outer else None})
     return out

@@ -397,3 +397,67 @@ it finds 0.73 of the chains the graph can finish (the limit asked 0.75), reads 1
 spoils 1.3% of them (the limit asked 1.0%). It answers 191 of 600 nested questions where the flat model answers 19.
 Where the stack itself loses a chain the graph holds: no run of the teacher was laid (38 and 41), the name was read as
 another thing (25 and 22), a wrong last value from the flat reading of the words outside (21 and 14).
+
+---------------------------------------------------------------------------------------------------------------------
+The sixth round. Written BEFORE the sixth sealed exam (kb/compose-exam6.tsv) was opened.
+What changed after the fifth exam (the fourth and fifth are lessons now: 3730 lessons, 1751 chains)
+  - the flat questions the stack spoiled were of one sort: "Який гурт є виконавцем альбому «...»?", "Яке місто є
+    адміністративним центром ... району?": the words left outside ("який гурт є") were taken for one more bond. Two
+    signs more, no word of the language in them: a noun of a class the teacher named stands outside the stretch; the
+    share of the words outside that neither ask (the teacher's forms) nor name a class.
+  Each lesson answered by weights fitted on the other four parts: right 1917/3730 (flat 1337); the reading meant 1656/1727.
+  Development (200): 51 of the 60 very chains (0.85); flat controls read as nested 0 of 66. The sixth dialog exam 166/354.
+  The gate of the fact does not hold. The reader for a missing last bond is off.
+The limits are the same seven. Nothing is changed after the exam is opened.
+
+The sixth sealed exam, opened once; nothing was changed after it (it is spent now: teacher/compose-spent6.tsv, not poured)
+
+kb/compose-exam6.tsv: 654 questions: chains 300 (two bonds 200, three 100), flat 298, unsupported 56
+the nested questions:
+  the flat model as it is                        right    6/300; said as a fact 121, wrong of them 116
+  the stack                                      right  101/300; said as a fact 4, wrong of them 4
+  the teacher's plan, the name read by the model right  118/300
+  the teacher's plan and the teacher's thing     right  119/300
+of them two bonds:
+  the flat model as it is                        right    5/200; said as a fact 88, wrong of them 83
+  the stack                                      right   83/200; said as a fact 3, wrong of them 3
+  the teacher's plan, the name read by the model right   89/200
+  the teacher's plan and the teacher's thing     right   88/200
+of them three bonds:
+  the flat model as it is                        right    1/100; said as a fact 33, wrong of them 33
+  the stack                                      right   18/100; said as a fact 1, wrong of them 1
+  the teacher's plan, the name read by the model right   29/100
+  the teacher's plan and the teacher's thing     right   31/100
+  the very chain meant: the stack 76, the teacher's plan and thing 113; of those the stack finds 76 (0.67)
+  right answer by another chain: 25
+  asked as a talk, the teacher's things          right  176/300
+where the stack lost a nested question: missing bond 105; a wrong last value 28; no plan was laid for the chain meant 27; the name was read as another thing 19; a wrong thing inside the chain 13; unlinked value 7
+the bonds of the chains meant, looked up one by one with the teacher's thing: the store has 511 of 700; missing most: країна 39, батько 28, автор 18, засновник 16, місце народження 15, гирло 12
+the flat questions (controls):
+  the flat model as it is                        right  214/298; said as a fact 161, wrong of them 21
+  the stack                                      right  214/298; said as a fact 160, wrong of them 20
+  read as nested: 1 of 298 (0.003); right flat and wrong with the stack: 0 (0.000); wrong flat and right with the stack: 0
+the unsupported questions: 56; the stack answered 55, as a nested chain 1, as a nested fact 0
+nested answers said as a fact: 0, wrong 0, the upper bound 1.000; chains that ended honestly with no answer: 129
+the gain over flat on the nested questions: +0.317; by things drawn again 2000 times, 95 of 100: from +0.257 to +0.377
+the time of a whole question: flat the middle one 28 ms, 95% under 499 ms; with the stack 32 ms, 95% under 501 ms
+
+The limits, kept or not                                           exam 1   exam 2   exam 3   exam 4   exam 5   exam 6
+  1. nested: right at least 0.10 above flat, lower end above 0   +0.307   +0.327   +0.340   +0.260   +0.313   +0.317 (+0.257..+0.377)  kept on all six
+  2. of the very chains the teacher's plan finishes, 0.75        0.63     0.80     0.72     0.755    0.70     76 of 113 = 0.67         NOT KEPT
+  3. flat controls read as nested, at most 0.02                  0.017    0.050    0.017    0.023    0.013    1 of 298 = 0.003         kept
+  4. flat controls spoiled, at most 0.01                         0.013    0.043    0.007    0.017    0.010    0 of 298                 kept
+  5. no nested fact while the gate does not hold                 0        0        0        0        0        0                        kept on all six
+  6. the time of a whole question, 95%, at most twice flat       kept     kept     kept     kept     kept     501/499 ms               kept on all six
+  7. the regressions                                             kept     kept     kept     kept     kept     kept                     kept on all six
+Nested questions right of 300: flat 4, 4, 4, 12, 7, 6; the stack 96, 102, 106, 90, 101, 101; the graph's ceiling 140, 126, 140, 115, 124, 119.
+
+The sixth exam keeps six of the seven limits. The harm to flat questions is gone here (one of 298 read as nested, none
+spoiled): the two signs about a noun of a class outside the stretch did what they were added for.
+The second limit is not kept as it is written: 76 of 113 very chains. Looked at after the exam, with nothing changed:
+the stack gives 101 right answers where the teacher's plan and thing give 119 (0.85), and of its 25 right answers "by
+another chain" 18 follow the very bonds of the teacher to the very things, but start from another article of the same
+name than the notebook wrote («Жерміналь (роман)» where the notebook has a bare title: the writers of the exam could
+check only that a title exists, and said so), 4 end in another article of the same name as the key, 3 pass another
+thing inside. The measure "the very chain" counts the teacher's choice of a namesake as part of the chain. The limit
+stays reported as not kept; a fairer measure of it needs notebooks whose things were checked against the articles.
