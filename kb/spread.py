@@ -32,7 +32,7 @@ import disk
 SEEN = 5; SPAN = 4; TINY = 0.001
 class Spread:
     def __init__(s, kb):                             # every array is a file read in place (kb/disk.py makes the derived ones): nothing as large as the store is held in memory
-        d = kb.d + "/links"; s.kb = kb; s.names = kb.names(); disk.links(d); M = lambda f, t: np.memmap(d + "/" + f, dtype=t, mode="r")
+        d = kb.d + "/links"; s.kb = kb; s.names = kb.names(); disk.links(d); M = lambda f, t: disk.mm(d + "/" + f, t)
         s.off = M("off.i64", np.int64); s.dst = M("dst.i32", np.int32); s.cnt = M("cnt.u8", np.uint8); s.N = len(s.off) - 1
         s.W = M("w.f64", np.float64)                 # W: how many links a thing has
         s.ioff = M("in_off.i64", np.int64); s.isrc = M("in_src.i32", np.int32); s.icnt = M("in_cnt.u8", np.uint8)      # the same links read backwards

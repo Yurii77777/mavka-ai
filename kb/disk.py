@@ -22,12 +22,16 @@
 # usage: python3 -I kb/disk.py data/kb             makes what is missing
 #        python3 -I kb/disk.py check data/kb       the files against the old pickles and the old computation, value by value
 #        python3 kb/disk.py                        checks the mathematics
-import sys, os, sqlite3, time
+import sys, os, sqlite3, time, mmap
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 CACHE = 8192                                         # KiB of pages a connection keeps for itself; the rest is the system's file cache, shared by every model on the machine
-def ro(path, cache=CACHE):                           # a store is read, never written, by the model: one connection, a small cache of its own, the file mapped
-    c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, check_same_thread=True); c.execute(f"pragma cache_size=-{cache}"); c.execute("pragma mmap_size=2147418112"); return c
+def ro(path, cache=CACHE):                           # a store is read, never written, by the model: one connection, a small cache of its own. The file is NOT mapped: a mapped
+    c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, check_same_thread=True); c.execute(f"pragma cache_size=-{cache}"); return c   # page drags its neighbours from the disk with it (results/disk.txt)
+def mm(path, dtype):                                 # an array of the store, read in place at places far from each other: the system must not read ahead around every one of them,
+    m = np.memmap(path, dtype=dtype, mode="r")       # or a machine of little memory reads the disk over and over (results/disk.txt)
+    if len(m) and hasattr(mmap, "MADV_RANDOM"): m._mmap.madvise(mmap.MADV_RANDOM)
+    return m
 class LRU:                                           # the last things asked for, and no more than that
     def __init__(s, n): s.n = n; s.d = {}
     def get(s, k, make):
@@ -70,7 +74,7 @@ class Post:                                          # stem -> the articles whos
         return v
     def __contains__(s, t): return s.n(t) > 0
 class Stems:                                         # article -> the stems of its title
-    def __init__(s, d): s.off = np.memmap(d + "/tstem.off.u64", dtype=np.uint64, mode="r"); s.b = np.memmap(d + "/tstem.bytes", dtype=np.uint8, mode="r"); s.has = np.memmap(d + "/tstem.has.u8", dtype=np.uint8, mode="r"); s.N = len(s.has); s.m = LRU(4096)
+    def __init__(s, d): s.off = mm(d + "/tstem.off.u64", np.uint64); s.b = mm(d + "/tstem.bytes", np.uint8); s.has = mm(d + "/tstem.has.u8", np.uint8); s.N = len(s.has); s.m = LRU(4096)
     def read(s, a): x = bytes(s.b[int(s.off[a]):int(s.off[a + 1])]).decode("utf-8"); return tuple(x.split("\x00")) if x else ()
     def __contains__(s, a): return isinstance(a, (int, np.integer)) and 0 <= a < s.N and bool(s.has[a])
     def __getitem__(s, a):
@@ -78,7 +82,7 @@ class Stems:                                         # article -> the stems of i
         return s.m.get(int(a), s.read)
     def get(s, a, default=()): return s[a] if a in s else default
 class Count:                                         # article -> how many passages it has
-    def __init__(s, d, has): s.v = np.memmap(d + "/tnp.i32", dtype=np.int32, mode="r"); s.has = has
+    def __init__(s, d, has): s.v = mm(d + "/tnp.i32", np.int32); s.has = has
     def __getitem__(s, a):
         if a not in s.has: raise KeyError(a)
         return int(s.v[a])
@@ -125,7 +129,7 @@ def make_vocab(d, A):
     o = sqlite3.connect(f); o.execute("create table word(word text primary key, id integer) without rowid"); o.executemany("insert or replace into word values (?,?)", ((w, i) for i, w in enumerate(ws))); o.commit(); o.close()      # of a word written twice the later number stands, as in the dictionary
     for n in VOCAB: os.replace(d + "/" + n + ".new", d + "/" + n)
 class Words:                                         # number -> word, read in place
-    def __init__(s, d): s.off = np.memmap(d + "/vocab.off.u32", dtype=np.uint32, mode="r"); s.b = np.memmap(d + "/vocab.bytes", dtype=np.uint8, mode="r")
+    def __init__(s, d): s.off = mm(d + "/vocab.off.u32", np.uint32); s.b = mm(d + "/vocab.bytes", np.uint8)
     def __len__(s): return len(s.off) - 1
     def __getitem__(s, i): return bytes(s.b[int(s.off[i]):int(s.off[i + 1])]).decode("utf-8")
 class Ids:                                           # word -> number
@@ -134,11 +138,11 @@ class Ids:                                           # word -> number
     def __contains__(s, w): return s.get(w) is not None
 def vocab(d, A):
     if not all(os.path.exists(d + "/" + f) for f in VOCAB) or os.path.getmtime(d + "/wt.f32") < os.path.getmtime(d + "/vocab.tsv"): make_vocab(d, A)
-    c = ro(d + "/vocab.sqlite", 2048); return Words(d), Ids(c), np.memmap(d + "/wt.f32", dtype=np.float32, mode="r")
+    c = ro(d + "/vocab.sqlite", 2048); return Words(d), Ids(c), mm(d + "/wt.f32", np.float32)
 def unit_rows(d, wv, top, unit):                     # the first `top` words as unit vectors: made once by the very expression of kb/vec.py, then mapped
     f = d + f"/wvn{top}.f32"
     if not os.path.exists(f) or os.path.getmtime(f) < os.path.getmtime(d + "/wv.f32"): unit(np.asarray(wv[:top])).astype(np.float32).tofile(f + ".new"); os.replace(f + ".new", f)
-    return np.memmap(f, dtype=np.float32, mode="r").reshape(-1, wv.shape[1])
+    return mm(f, np.float32).reshape(-1, wv.shape[1])
 def check():
     import tempfile, shutil
     d = tempfile.mkdtemp(); c = sqlite3.connect(d + "/kb.sqlite"); c.execute("create table art(id integer primary key, sid text, title text, label text, p0 integer, np integer)")

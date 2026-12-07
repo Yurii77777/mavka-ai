@@ -18,14 +18,14 @@ def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
 class Vec:
     def __init__(s, d):
         s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
-        s.wv = np.memmap(d + "/wv.f32", dtype=np.float32, mode="r").reshape(s.V, -1); s.D = s.wv.shape[1]
-        s.ng = np.memmap(d + "/ng.f32", dtype=np.float32, mode="r").reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
+        s.wv = disk.mm(d + "/wv.f32", np.float32).reshape(s.V, -1); s.D = s.wv.shape[1]
+        s.ng = disk.mm(d + "/ng.f32", np.float32).reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
         f = d + "/vecmeta.npz"; s.meta = dict(np.load(f)) if os.path.exists(f) else None
         s.pv = np.memmap(d + "/pv.i8", dtype=np.int8, mode="r").reshape(-1, s.D) if os.path.exists(d + "/pv.i8") else None
         s.cell = None
         if os.path.exists(d + "/pvc.i8"):
             s.cell = np.fromfile(d + "/cell.f32", dtype=np.float32).reshape(-1, s.D); s.cstart = np.fromfile(d + "/cstart.i64", dtype=np.int64)
-            s.crow = np.memmap(d + "/crow.i32", dtype=np.int32, mode="r"); s.pvc = np.memmap(d + "/pvc.i8", dtype=np.int8, mode="r").reshape(-1, s.D)
+            s.crow = disk.mm(d + "/crow.i32", np.int32); s.pvc = np.memmap(d + "/pvc.i8", dtype=np.int8, mode="r").reshape(-1, s.D)
         lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "libvs.dylib"); s.lib = ctypes.CDLL(lib) if os.path.exists(lib) else None
     def word(s, w):                                     # a unit vector and a weight; a word never seen is built from its pieces
         w = w.lower(); r = s._c.get(w)

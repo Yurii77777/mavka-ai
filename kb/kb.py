@@ -24,10 +24,10 @@ class KB:
     def __init__(s, d, tokp):
         s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
         s.c.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
-        s.tok = np.memmap(d + "/tok.u16", dtype=np.uint16, mode="r"); s.P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)
+        s.tok = disk.mm(d + "/tok.u16", np.uint16); s.P = disk.mm(d + "/pass.u32", np.uint32).reshape(-1, 2)
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
         if not os.path.exists(f) or os.path.getsize(f) != len(s.tok): sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py): pour it again")
-        s.S = np.memmap(f, dtype=np.uint8, mode="r") if len(s.tok) else np.zeros(0, np.uint8)
+        s.S = disk.mm(f, np.uint8) if len(s.tok) else np.zeros(0, np.uint8)
     def df(s, t):
         if t not in s._df:
             if len(s._df) >= 50_000: s._df.clear()   # what was asked of the store is kept to be asked once; not without end
@@ -86,7 +86,7 @@ class KB:
         A = getattr(s, "_as", None) if getattr(s, "_aq", None) is not None and spread_on() else None; lit = {a: v for a, v, _ in A["things"]} if A else {}
         if (not fa and not lit) or pr is None: return None
         if not hasattr(s, "_g"):
-            f = s.d + "/links/off.i64"; s._g = (np.memmap(f, dtype=np.int64, mode="r"), np.memmap(s.d + "/links/dst.i32", dtype=np.int32, mode="r")) if os.path.exists(f) else None
+            f = s.d + "/links/off.i64"; s._g = (disk.mm(f, np.int64), disk.mm(s.d + "/links/dst.i32", np.int32)) if os.path.exists(f) else None
         if s._g is None: return None
         off, dst = s._g; w = {k: float(pr[i]) for i, k in enumerate(rk)}; w = dict(sorted(w.items(), key=lambda x: -x[1])[:10]); top = rk[0]; sc = {}
         near = {int(x) for f in fa for x in dst[int(off[f]):int(off[f + 1])]} | set(lit)                 # the things the subject links to, and the things the question brings to mind

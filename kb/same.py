@@ -35,6 +35,8 @@ def line(kind, name, x): return f"{kind}\t{name}\t" + json.dumps(canon(x), ensur
 def questions(path):                                 # the questions of a file of an exam or of lessons, in their order
     return [l.split("\t")[0] for l in open(path, encoding="utf-8").read().split("\n") if l.strip() and not l.startswith("#")]
 def footprint(peak=False):                                     # the memory that is the process's own (macOS: vmmap), MB; elsewhere what the system holds for it
+    if sys.platform.startswith("linux"):             # Linux: the pages that are the process's own and no file's (RssAnon); at most - all it ever held, the pages of files with them (VmHWM)
+        st = dict(l.split(":", 1) for l in open("/proc/self/status")); return int(st["VmHWM" if peak else "RssAnon"].split()[0]) / 1024
     try:
         o = subprocess.run(["vmmap", "-summary", str(os.getpid())], capture_output=True, text=True).stdout
         v = next(l.split(":")[1].strip() for l in o.splitlines() if l.startswith("Physical footprint (peak):" if peak else "Physical footprint:")); return float(v[:-1]) * {"K": 1 / 1024, "M": 1.0, "G": 1024.0}[v[-1]]
@@ -115,4 +117,5 @@ if __name__ == "__main__":
             t = time.time(); kb.answer(q); ms.append(1000 * (time.time() - t))
             if k in (10, 100, 300, 1000, 2000, len(Q)): say(f"after {k} different questions")
         ms.sort(); print(f"  the time of a question: the middle one {ms[len(ms) // 2]:.0f} ms, 95% under {ms[int(0.95 * (len(ms) - 1))]:.0f} ms")
-        print(f"  the most memory of its own the process ever held: {footprint(True):.0f} MB (with the pages of the store that the system keeps for everyone: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.0f} MB)")
+        if sys.platform.startswith("linux"): print(f"  the most the process ever held, the pages of the store's files with its own: {footprint(True):.0f} MB")
+        else: print(f"  the most memory of its own the process ever held: {footprint(True):.0f} MB (with the pages of the store that the system keeps for everyone: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.0f} MB)")

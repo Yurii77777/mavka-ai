@@ -76,13 +76,28 @@ starts anew when full; they only spare work, so no answer can hang on them - and
   So the memory of the model levels at about 200 MB and does not grow with the number of questions.
 
 Said plainly
-  - NOT measured, and why: a machine with 2 GB of memory (macOS cannot cap a process; a small Linux machine or a
-    memory group is needed: the Docker image at hand has no Python, and nothing was downloaded without the owner's
-    word) and slow storage (the file cache of this machine cannot be emptied without the owner's password; there is no
-    slow disk at hand). Until they are measured, "works on a weak machine" is an expectation, not a result.
-  - With the pages of the store that the system keeps for everyone the process showed 4.4 GB resident on this machine
-    with 171 GB free: those pages are the file cache, the system takes them back under pressure. What a 2 GB machine
-    does was not measured: macOS cannot cap a process, it needs a small Linux machine or a memory group.
-  - Slow storage was not measured. The reader still reads about 144 MB of pages of the search index for one question.
+  - A machine of little memory, measured: a Linux container (Python 3.11, numpy 2.4.6), the memory capped by a memory
+    group, the store copied to the disk of the machine itself (journal.sqlite is not needed to answer), 200 questions.
+        memory, how the files are opened                        read from the disk   middle     95%
+        1 GB,   SQLite mapped, the arrays read ahead (before)        637 GB          314 ms   3397 ms
+        1 GB,   SQLite not mapped                                    172 GB           59 ms    962 ms
+        1 GB,   SQLite not mapped, the arrays without read-ahead     22.5 GB          44 ms    698 ms
+        512 MB, SQLite not mapped, the arrays without read-ahead      82 GB           51 ms    960 ms
+    Why: a mapped page drags its neighbours from the disk with it; under a cap they push out the pages the next
+    question needs, and the disk is read over and over. Now the stores of SQLite are read without a mapping
+    (disk.ro) and the arrays read at far places are opened without read-ahead (disk.mm). The memory of its own after
+    200 questions: 119 MB (102 MB before); no process was killed. No answer changes: seed 0, 4157 records, differing 0.
+  - An earlier measure through a folder shared with the host (2 GB, 1 GB, 512 MB; 2403 questions; 127 MB of its own,
+    middle 41 / 40 / 51 ms) is right about the memory of its own and too kind about the time: the host kept the files.
+    The old model under 2 GB there: about 1070 MB of its own. Old against new on Linux: 4157 records, differing 0.
+  - Slow storage, measured: 1 GB, the disk capped at 20 MB a second (a memory card), 60 questions: middle 459 ms,
+    95% under 16 s, the first answer of the reader from a cold disk 56 s. An answer of the graph lives there; an
+    answer of the reader is slow, for it touches hundreds of MB of the files (the passages, their sorts, the cells
+    of vectors, the search index). A disk of 150 reads a second was not measured: by the count of reads (about 19
+    thousand a question) a cold answer of the reader would take minutes. To make the reader touch less is not done.
+  - Without a cap, 300 questions bring 7.9 GB of the 9.7 GB of the store into the file cache: with memory to spare
+    the system keeps it all, and gives it back under pressure.
+  - The store needs SQLite 3.43 or newer (the search index is made with contentless_delete); Debian 12 has 3.40 and
+    cannot open it.
   - The derived files are made by whoever builds the store (16 s here for all of them); the loader still needs a big
     machine (it holds all the numbers of things and copies the gigabyte of passage vectors).
