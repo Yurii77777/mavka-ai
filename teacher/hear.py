@@ -1,0 +1,25 @@
+# hear.py - a talk with the model as a user has it: every line is said to it, and what it does is shown.
+# A fact of the user's own is kept for that user (kb/own.py), a question about it is answered from the talk, any
+# other question goes to the store. The reader of the words (teacher/utter.py) and the weights of its marks
+# (teacher/talk_fit.py, data/kb/talk.json) are given to the core here: the core itself knows no word.
+#
+# usage: python3 -I teacher/hear.py data/kb data/tok.json "Оля дала Ірі ключ." "Іра поклала його в шухляду." "Де ключ?"
+#        python3 -I teacher/hear.py data/kb data/tok.json            lines from the keyboard, an empty line ends
+import sys, os, json
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
+import own, session, utter, talk_exam
+from kb import KB
+def hub(d, tokp):
+    R = utter.Reader(); w = json.load(open(os.path.join(d, "talk.json"), encoding="utf-8")) if os.path.exists(os.path.join(d, "talk.json")) else None; C = own.declared(talk_exam.CONCEPTS)
+    return session.Hub(lambda: KB(d, tokp), lambda kb: session.Session(kb, concepts=C, reader=R, weights=w))
+def words(r):                                        # what the model did -> a line for the one who talks to it
+    if r is None: return "Не знаю."
+    if r.get("clarify"): return "Про що саме: " + (" чи ".join(r["of"]) + "?" if r.get("of") else "уточни, будь ласка.")
+    if "told" in r: return ("Запам'ятала." if r["told"] else "Не зрозуміла, що запам'ятати.") + (f" (не прочитала речень: {r['unread']})" if r["told"] and r.get("unread") else "")
+    if r.get("cannot"): return "На це не відповім: у базі немає часу."
+    if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
+    return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
+if __name__ == "__main__":
+    H = hub(sys.argv[1], sys.argv[2]); L = sys.argv[3:] or iter(input, "")
+    for l in L: print(f"> {l}\n  {words(H.hear('me', l))}")
+    H.close()

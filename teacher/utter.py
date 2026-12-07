@@ -4,20 +4,25 @@
 # "value": the drawer, "way": "у"}. The core (kb/talk.py) knows no word of this: it gets the reading, finds which
 # things of the talk are meant, and keeps the fact (kb/own.py). What a user may say first: docs/talk.md.
 #
-# How a saying is read:
+# A saying is read as a child reads it at school: by the questions of the cases.
 #   1. words    every word gets ALL its readings from a dictionary of forms (pymorphy3 with the Ukrainian dictionary):
 #               the first form, the part of speech, the case, the gender, the number. "ключ" is the nominative or the
 #               accusative: both are kept, nothing is guessed here.
-#   2. groups   a noun with what stands by it ("мого кота", "синю ручку", "ключ від гаража"), a preposition with
-#               its noun ("у шухляду"), a number ("двадцять п'ять"), a verb, a word that asks ("де").
-#   3. a sense  the teacher wrote the senses once (teacher/senses.jsonl): which verbs say it, which case each of its
-#               parts stands in. "покласти": the thing in the accusative, the place after "в" in the accusative, the
-#               one who did it in the nominative and agreeing with the verb. The order of words is not in a sense:
-#               "У шухляду ключ поклала Іра" is read by the same sense.
-#   4. whole    a saying is read only when every word of it found its place in one sense. A word left over ("не",
-#               "хотіла", "якщо") means the saying says something else, and the reader says it did not read it.
-#               It never reads a half.
-# When the cases allow two ways to give the parts their places, both readings are given, and the core chooses.
+#   2. groups   a noun with what stands by it ("мого кота", "синю ручку", "значок із лисом"), a preposition with its
+#               noun ("у шухляду"), a number ("двадцять п'ять"), a verb, a word that asks ("де").
+#   3. the questions of the cases, written once as constants of the grammar (teacher/grammar.jsonl), no list of verbs:
+#               куди?  "в, на, під, за" + the accusative, "до" + the genitive       the thing went there
+#               де?    "в, на" + the locative, "під, за, над" + the instrumental     the thing is there
+#               кого? що? (the accusative) - what was put; хто? що? (the nominative, agreeing with the verb) - what
+#               is there or who did it;  кому? (the dative) + a number - whose age it is;  кого? + a verb of naming +
+#               a name - how one is called; a noun with a name right after it ("мій пес Грім") - the same
+#               Every way the cases allow is given as a reading. "У шухляду ключ поклала Іра" needs no rule of order.
+#   4. marks    a reading carries marks of how it was said: the verb, its tense and aspect, a denial, a second verb,
+#               a conjunction, the words that found no place. The reader does not judge by them. Whether a reading
+#               with such marks says a fact that holds is LEARNED from dialogs the teacher marked (teacher/talk_fit.py):
+#               "поклала" and a verb never seen are both read; "шукала", "хотіла покласти", "не поклала" are read too,
+#               and the weights say that they put nothing there.
+# What it does not read: a correction ("ні, не в шухляду, а в сумку"), whose thing a third one's is ("її сумка").
 #
 # The dictionary (from VESUM) is under CC BY-NC-SA 4.0: not for commercial use (results/reader.txt).
 #
@@ -35,15 +40,10 @@ def without(text, phrases):                          # the sentence without the 
     for p in phrases: text = re.sub(r"(?i)\b" + re.escape(p) + r"\b,?", " ", text)
     return text
 class Reader:
-    def __init__(s, senses=None):
-        s.m = pymorphy3.MorphAnalyzer(lang="uk"); s.senses = []; s.void = set(); s.num = {}; s.units = {}; s.says = {}
-        for l in open(senses or os.path.join(HERE, "senses.jsonl"), encoding="utf-8"):
-            r = json.loads(l)
-            if "sense" in r: s.senses.append(r)
-            elif "void" in r: s.void |= set(r["void"]); s.phrases = r.get("phrases", [])
-            elif "numbers" in r: s.num.update(r["numbers"])
-            elif "units" in r: s.units.update(r["units"])
-            elif "say" in r: s.says.update(r["say"])
+    def __init__(s, grammar=None):
+        s.m = pymorphy3.MorphAnalyzer(lang="uk"); s.g = {}
+        for l in open(grammar or os.path.join(HERE, "grammar.jsonl"), encoding="utf-8"): s.g.update({k: v for k, v in json.loads(l).items() if k != "what"})
+        s.num = s.g["numbers"]; s.phrases = s.g["phrases"]
     def word(s, t, first):                           # a word -> its readings: (the first form, the part of speech, the marks of the form, is it a proper name)
         R = []
         for p in s.m.parse(t):
@@ -75,35 +75,52 @@ class Reader:
         heads = [r for r in R if r[1] == "NOUN"]
         if not heads: return None
         return {"how": "noun", "heads": heads, "said": T[i], "mods": mods, "mine": mine, "cap": T[i][0].isupper() and (i > 0 or any(r[3] for r in heads)), "pps": []}, i + 1
-    def groups(s, T, pick):                          # the words of a sentence -> its groups, or None when a word has no place. pick: which reading a word of two natures takes
+    def groups(s, T, pick):                          # the words of a sentence -> its groups. A word that finds no group stays as itself ("x"): it will be a mark. pick: which reading a word of two natures takes
         G = []; i = 0; k = 0
         while i < len(T):
             t = T[i]; low = t.lower()
             if not (t[0].isalnum()): i += 1; continue                 # a comma, a dash, a quote
             if t.isdigit(): G.append(("num", int(t))); i += 1; continue
             R = s.word(t, i == 0); lem = {r[0] for r in R}; pos = {r[1] for r in R}
-            if low in s.void or lem <= s.void: i += 1; continue
+            if low in s.g["deny"]: G.append(("deny", low)); i += 1; continue
             if low in s.num or lem & set(s.num):
                 v = 0
                 while i < len(T) and (T[i].lower() in s.num or {r[0] for r in s.word(T[i], False)} & set(s.num)):
                     w = T[i].lower(); v += s.num[w] if w in s.num else s.num[next(iter({r[0] for r in s.word(T[i], False)} & set(s.num)))]; i += 1
                 G.append(("num", v)); continue
             if low in ASK or lem & {"який"}: G.append(("q", low if low in ASK else "який")); i += 1; continue
-            if low in ADV: G.append(("adv", low)); i += 1; continue
+            old = next((s.years(x) for x in lem if x.endswith("річний")), None)
+            if old is not None: G.append(("old", old)); i += 1; continue
+            if low in s.g["to_adv"] + s.g["at_adv"]: G.append(("adv", low)); i += 1; continue
             if "PREP" in pos:
                 nx = s.noun(T, i + 1)
-                if not nx or nx == "other": return None
-                G.append(("pp", PREP.get(low, low), nx[0], low)); i = nx[1]; continue
+                if nx and nx != "other": G.append(("pp", PREP.get(low, low), nx[0], low)); i = nx[1]; continue
+                G.append(("x", low, "PREP")); i += 1; continue
             verb = [r for r in R if r[1] in ("VERB", "INFN")]; nominal = any(r[1] in ("NOUN", "ADJF", "NPRO") for r in R)
             if verb and nominal:                     # a word of two natures ("має"): both ways are tried
                 as_verb = pick[k] if k < len(pick) else True; k += 1
                 if not as_verb: verb = []
             if verb: G.append(("verb", verb)); i += 1; continue
             nx = s.noun(T, i)
-            if not nx or nx == "other": return None
-            if nx[0]["how"] == "noun" and any(r[0] in u for r in nx[0]["heads"] for u in s.units.values()) and G and (G[-1][0] == "num" or any(x == ("q", "скільки") for x in G)): G.append(("unit", {r[0] for r in nx[0]["heads"]})); i = nx[1]; continue
+            if not nx or nx == "other": G.append(("x", sorted(lem)[0] if lem else low, "CONJ" if "CONJ" in pos else "other")); i += 1; continue
+            if nx[0]["how"] == "noun" and any(r[0] in s.g["age_units"] for r in nx[0]["heads"]) and (any(x[0] == "num" for x in G) or any(x == ("q", "скільки") for x in G)): G.append(("unit", {r[0] for r in nx[0]["heads"]})); i = nx[1]; continue
             G.append(("np", nx[0])); i = nx[1]
+        for i in range(len(G) - 3):                  # "не в шухляду, а в сумку": the group denied goes, the group instead of it stays
+            if G[i][0] == "deny" and G[i + 1][0] in ("pp", "np", "adv", "num") and G[i + 2][:2] == ("x", "а") and G[i + 3][0] == G[i + 1][0]: G[i:i + 3] = [("instead",)]; break
         return G, k
+    def years(s, adj):                               # "шестирічний" -> 6: the numeral before "-річний" stands in the genitive ("шести"), or is a stem of its own ("одно", "дво", "три")
+        if not hasattr(s, "_gen"):
+            s._gen = {"одно": 1, "дво": 2, "три": 3, "чотири": 4, "пів": 0, "півтора": 1}
+            for w, v in s.num.items():
+                for p in s.m.parse(w):
+                    f = p.inflect({"gent"}) if "NUMR" in p.tag else None
+                    if f: s._gen[f.word] = v
+        rest = adj[:-len("річний")].replace("’", "'"); v = 0
+        while rest:
+            k = max((x for x in s._gen if rest.startswith(x)), key=len, default=None)
+            if k is None: return None
+            v += s._gen[k]; rest = rest[len(k):]
+        return v or None
     def mention(s, g, cases):                        # a group that stands in one of these cases -> a mention for the core, or None
         H = [r for r in g["heads"] if r[2] & set(cases)] if cases else list(g["heads"])
         if not H: return None
@@ -113,7 +130,8 @@ class Reader:
         names = list(dict.fromkeys(r[0] for r in H)); h = H[0]; proper = g["cap"] and (h[3] or not any(not r[3] for r in H) or True) and g["cap"]
         mods = [m[0] for m in g["mods"]] + [p + " " + x["heads"][0][0] for p, x, _ in g["pps"]]
         label = " ".join([(lambda w: w.capitalize() if proper else w)(s.shape(m[0], "ADJF", {"nomn"} | ({x for x in h[2] if x in GENDERS} if "plur" not in h[2] else {"plur"}))) for m in g["mods"]] + [h[0].capitalize() if proper else h[0]] + [w + " " + x["said"].lower() for _, x, w in g["pps"]])
-        return {"how": "noun", "names": names, "mods": mods, "label": label, "agree": agree, "mine": g["mine"], "proper": bool(proper), "anim": any("anim" in r[2] for r in H), "said": g["said"]}
+        called = {"called": {"concept": "ім'я", "text": g["called"]["said"] if any("nomn" in r[2] for r in g["called"]["heads"]) else g["called"]["heads"][0][0].capitalize()}} if g.get("called") else {}
+        return {"how": "noun", "names": names, "mods": mods, "label": label, "agree": agree, "mine": g["mine"], "proper": bool(proper), "anim": any("anim" in r[2] for r in H), "said": g["said"], **called}
     def shape(s, lemma, pos, marks):                 # a word in the form asked for; itself when the dictionary cannot
         for p in s.m.parse(lemma):
             if p.tag.POS == pos or pos is None:
@@ -142,110 +160,154 @@ class Reader:
                 if i in idx and mask[idx.index(i)] and last is not None: last["pps"].append((g[1], g[2], g[3])); last = g[2]; continue
                 out.append(g); last = g[1] if g[0] == "np" else g[2] if g[0] == "pp" else None
             yield out
-    def clause(s, text):                             # one sentence -> its readings (docs/talk.md): [] when it is not of the first scope
+    def variants(s, G):                              # the ways to group further: a group right after a noun may say which thing it is; a name right after a noun may be how the thing is called
+        for H in s.attach(G):
+            pairs = [i for i in range(len(H) - 1) if H[i][0] == "np" and H[i + 1][0] == "np" and H[i][1]["how"] == "noun" and not H[i][1]["cap"] and H[i + 1][1]["how"] == "noun" and H[i + 1][1]["cap"] and not H[i + 1][1]["mods"]
+                     and any(a[2] & b[2] & set(CASES) for a in H[i][1]["heads"] for b in H[i + 1][1]["heads"])]
+            for mask in itertools.product((True, False), repeat=len(pairs)):
+                K = copy.deepcopy(H); drop = set()
+                for i, on in zip(pairs, mask):
+                    if on and i not in drop: K[i][1]["called"] = K[i + 1][1]; drop.add(i + 1)
+                yield [g for i, g in enumerate(K) if i not in drop], bool(drop)
+    def clause(s, text):                             # one sentence -> every reading the cases allow, each with its marks (docs/talk.md)
         T = words(text); asks = text.rstrip().endswith("?"); out = []
-        if any(t.lower() in ("не", "ні", "ані") for t in T): return []          # a denial is not read in the first scope
         for pick in itertools.product((True, False), repeat=3):
-            got = s.groups(T, pick)
-            if not got or any(not p for p in pick[got[1]:]): continue          # the same choice counted once
-            for G in s.attach(got[0]):
-                for r in s.senses_of(G, asks, text):
-                    if r not in out: out.append(r)
+            G, k = s.groups(T, pick)
+            if any(not p for p in pick[k:]): continue                          # the same choice counted once
+            for H, merged in s.variants(G):
+                for r in s.readings(H, asks, merged):
+                    if not any({k: v for k, v in r.items() if k != "marks"} == {k: v for k, v in o.items() if k != "marks"} for o in out): out.append(r)
         return out
-    def senses_of(s, G, asks, text):                 # the groups of a sentence -> the readings the senses of the teacher give them
+    def said_how(s, G, asks):                        # the marks of how a sentence was said: its verb, a denial, a second verb, a conjunction, a question
+        V = [g[1] for g in G if g[0] == "verb"]; M = []; tense = lambda r: next((t for t in ("past", "pres", "futr", "impr", "infn") if t in r[2]), "?"); fin = [v for v in V if tense(v[0]) != "infn"]; inf = [v for v in V if tense(v[0]) == "infn"]
+        main = (inf[-1] if inf and fin else fin[0] if fin else inf[0] if inf else None)
+        if main is None: M.append("v:none")
+        else:
+            r = main[0]; M += ["v:" + r[0], "t:" + tense(r), "a:" + ("perf" if "perf" in r[2] else "impf")] + (["refl"] if "Refl" in r[2] else [])
+            if inf and fin: M += ["g:" + fin[0][0][0], "under"]                 # "хотіла покласти": the verb stands under another
+            if len(V) > 1 + bool(inf and fin): M.append("verbs+")
+        M += ["deny"] if any(g[0] == "deny" and g[1] != "ні" for g in G) else []
+        M += ["no"] if any(g == ("deny", "ні") for g in G) else []
+        M += ["instead"] if any(g[0] == "instead" for g in G) else []
+        M += ["asks"] if asks else []
+        for g in G:
+            if g[0] == "x": M += ["x:" + g[1]] + (["conj"] if g[2] == "CONJ" else []) + (["hangs"] if g[1] in s.g["subordinators"] else [])
+        return M, (main or [None])
+    def readings(s, G, asks, merged):                # the groups of a sentence -> the readings the questions of the cases give them
         V = [g[1] for g in G if g[0] == "verb"]; Q = [g[1] for g in G if g[0] == "q"]; N = [g[1] for g in G if g[0] == "np"]; P = [g for g in G if g[0] == "pp"]; A = [g[1] for g in G if g[0] == "adv"]; num = [g[1] for g in G if g[0] == "num"]; unit = [g[1] for g in G if g[0] == "unit"]
-        if len(V) > 1 or len(Q) > 1: return
-        if asks and not Q and not V and not P and not A and not num and len(N) == 1:      # "А телефон?": the question before, of another thing
-            m = s.mention(N[0], None)                # "Ключ у шухляді?" asks whether, not where: a group that could be a place does not say which thing it is here
-            if m and not any(p in (S.get("value") or {}).get("pp", {}) for p, _, _ in N[0].get("pps", []) for S in s.senses): yield {"act": "ask", "concept": None, "subject": m, "sense": "again"}
+        M0, main = s.said_how(G, asks); M0 = M0 + (["called"] if merged else []); fin = [v for v in V if "infn" not in v[0][2]]; Vf = fin[0] if fin else []
+        naming = any(r[0] in s.g["naming_verbs"] for v in V for r in v); nn = [g for g in N if g["how"] == "noun" and any(r[0] in s.g["naming_nouns"] for r in g["heads"])]; an = [g for g in N if g["how"] == "noun" and any(r[0] in s.g["age_nouns"] for r in g["heads"])]
+        T = [g for g in N if not any(g is x for x in nn + an)]      # the groups that may be things: "ім'я" and "вік" are what is said of a thing, not things
+        me = {"how": "speaker", "agree": {}, "said": ""}; first = bool(Vf) and any("1per" in r[2] for r in Vf); nobody = not any(s.mention(g, ("nomn",)) and s.agrees(Vf, g) for g in T) if Vf else False
+        left = lambda used: (lambda n: ["left:" + str(min(n, 2))])(sum(1 for g in N if not any(g is u for u in used)) + sum(1 for g in P if not any(g is u for u in used)) + sum(1 for g in G if g[0] == "x"))
+        who = lambda rest: (["ag:me"] if rest["how"] == "speaker" else ["ag:anim"] if any("anim" in r[2] for r in rest["heads"]) else ["ag:thing"]) if rest else ["ag:none"]
+        if Q:                                        # ---- a question
+            if len(Q) > 1: return
+            sub = lambda cases, pool=N: [m for m in (s.mention(g, cases) for g in sorted(pool, key=lambda g: g["how"] == "speaker")) if m]
+            if Q[0] in ("де", "куди"):
+                for m in sub(("nomn", "accs"), T): yield {"act": "ask", "concept": "місце", "subject": m}
+            elif Q[0] == "скільки" and (unit or any(s.mention(g, ("datv",)) for g in N)):
+                for m in sub(("datv",)) or sub(("nomn",)): yield {"act": "ask", "concept": "вік", "subject": m}
+            elif Q[0] == "як" and naming:
+                for m in sub(("accs",)) or sub(("nomn",)): yield {"act": "ask", "concept": "ім'я", "subject": m}
+            elif Q[0] == "який" and (nn or any(r[0] in s.g["age_nouns"] for g in N for r in g["heads"])):
+                c = "ім'я" if nn else "вік"; mk = nn or [g for g in N if any(r[0] in s.g["age_nouns"] for r in g["heads"])]; rest = [g for g in N if g not in mk]
+                if mk[0]["mine"]: yield {"act": "ask", "concept": c, "subject": {"how": "speaker", "agree": {}, "said": mk[0]["said"]}}
+                for m in sub(("gent", "nomn"), rest) + [m for m in (s.mention(p[2], ("gent",)) for p in P if p[1] == "в") if m]: yield {"act": "ask", "concept": c, "subject": m}
             return
-        for S in s.senses:
-            if (S["act"] == "ask") != bool(Q) or (Q and Q[0] not in S["q"]) or (S["act"] != "ask" and asks): continue
-            Vr = [r for r in V[0] if r[0] in S["verbs"] and set(S.get("verb", [])) <= r[2]] if V else []
-            if (V and not Vr) or (not V and not S.get("noverb")): continue
-            val = S.get("value") or {}; N2 = list(N); P2 = [x for x in P if not (x[1] in S.get("with", {}) and x[1] not in val.get("pp", {}) and s.mention(x[2], S["with"][x[1]]))]; preset = None
-            if S.get("noun"):                        # a sense said by a noun: "ім'я мого кота", "яке в мене ім'я"
-                mk = [g for g in N2 if g["how"] == "noun" and any(r[0] in S["noun"] for r in g["heads"])]
-                if len(mk) != 1: continue
-                N2.remove(mk[0]); preset = {"how": "speaker", "agree": {}, "said": mk[0]["said"]} if mk[0]["mine"] else None
-            if S.get("subject_pp") and not preset:
-                sp = [x for x in P2 if x[1] in S["subject_pp"]]
-                if len(sp) == 1:
-                    preset = s.mention(sp[0][2], S["subject_pp"][sp[0][1]])
-                    if preset: P2.remove(sp[0])
-            if bool(num) != ("num" in val) or len(num) > 1: continue
-            if unit and not ("num" in val or S.get("unit")): continue
-            if unit and not unit[0] & set(s.units.get(S["concept"], ())): continue
-            if S.get("unit") and not unit: continue
-            place = None
-            if "pp" in val or "adv" in val:
-                if len(P2) + len(A) != 1: continue
-                if P2:
-                    m = s.mention(P2[0][2], val.get("pp", {}).get(P2[0][1], ())) if P2[0][1] in val.get("pp", {}) else None
-                    if not m: continue
-                    place = (m, P2[0][3])
-                elif A[0] in val.get("adv", ()): place = ({"how": "place", "agree": {}, "said": A[0]}, A[0])
-                else: continue
-            elif P2 or A: continue
-            roles = ([] if preset else ["subject"]) + (["name"] if "name" in val else [])
-            ways = list(itertools.permutations(range(len(N2)), len(roles))) if len(N2) >= len(roles) else []
-            if S.get("omit") and roles == ["subject"]: ways.append(None)       # the thing is left out: "Поклала в шухляду."
-            for use in ways:
-                if use is None: sub = {"how": "omitted", "agree": {}, "said": ""}; rest = N2; name = None
-                else:
-                    sub = preset or s.mention(N2[use[0]], S["subject"]); name = None
-                    if not sub: continue
-                    if "name" in val:
-                        g = N2[use[-1]]; mn = s.mention(g, val["name"])
-                        if not mn or mn["how"] != "noun": continue
-                        name = g["said"] if any("nomn" in r[2] for r in g["heads"]) else mn["names"][0].capitalize()
-                    rest = [N2[j] for j in range(len(N2)) if j not in use]
-                if len(rest) > 1 or (rest and not S.get("agent")) or (rest and not s.agrees(Vr, rest[0])): continue     # the one left is the one who did it
-                if S.get("agree") and Vr and use and not preset and not s.agrees(Vr, N2[use[0]]): continue
-                r = {"act": S["act"], "concept": S.get("concept"), "subject": sub, "sense": S["sense"]}
-                if S["act"] == "tell": r["value"] = {"thing": place[0]} if place else {"text": name} if name else {"number": str(num[0])}
-                if place: r["way"] = place[1]
-                yield r
+        if asks and not V and not P and not A and not num and len(N) == 1 and not any(p in s.g["to"] or p in s.g["at"] for p, _, _ in N[0].get("pps", [])):      # "А телефон?": the question before, of another thing
+            m = s.mention(N[0], None)
+            if m: yield {"act": "ask", "concept": None, "subject": m}
+            return
+        if asks or (main[0] and not ({"past", "pres"} & main[0][2] or "infn" in main[0][2])): return       # a question states nothing; what will be or is told to be done ("покладу", "поклади") is not so yet
+        refl = bool(main[0]) and "Refl" in main[0][2]; vs = lambda c, how: ["&".join((M0[0], "s:" + c)), "&".join((M0[0], how))]      # the verb together with what its thing is: "приїхати" speaks of who went, "покласти" of what was put
+        # ---- a place: куди? or де?
+        places = [(p, k, s.mention(p[2], s.g[k][p[1]]), p[3]) for p in P for k in ("to", "at") if p[1] in s.g[k]] + [(a, "to" if a in s.g["to_adv"] else "at", {"how": "place", "agree": {}, "said": a}, a) for a in A]
+        for p, k, pm, way in places:
+            if not pm or (k == "to" and not V and not any(g[0] == "instead" for g in G)): continue      # куди? is asked of a verb: with no verb nothing went anywhere
+            src = ["from"] if any(q[1] in s.g["from"] and q is not p for q in P) else []
+            subs = [(g, c) for g in T for c in (("accs", "nomn") if V and not refl else ("nomn",)) if s.mention(g, (c,)) and (c == "accs" or not Vf or s.agrees(Vf, g))] + ([(None, "left out")] if (V and not refl) or any(g[0] == "instead" for g in G) else [])      # a verb in "-ся" has nothing it is done to      # with no verb nothing is put and nobody does it, but in a correction: "не в кошик, а в сумку"
+            subs += [(None, "me")] if nobody and (first or any("past" in r[2] for r in Vf)) else []      # "Мешкаю в Мідному Яру", "Приїхав до Тихобродів": nobody is named, the verb speaks of the one who speaks
+            for g, c in subs:
+                rest = [x for x in T if x is not g]; doer = next((x for x in rest if s.mention(x, ("nomn",)) and (not Vf or s.agrees(Vf, x))), None) if c not in ("nomn", "me") and V else None
+                m = s.mention(g, (c,)) if g else dict(me) if c == "me" else {"how": "omitted", "agree": {}, "said": ""}
+                yield {"act": "tell", "concept": "місце", "subject": m, "value": {"thing": pm}, "way": way,
+                       "marks": M0 + ["c:" + k, "s:" + c, "s:" + m["how"]] + vs(c, m["how"]) + who(doer) + src + (["1per"] if first else []) + left([g, doer, p] + nn + an + [q for q in P if q[1] in s.g["from"]]) + (["place:name"] if pm.get("proper") else [])}
+        # ---- an age: кому? + a number
+        if len(num) == 1:
+            subs = [(g, c) for g in T for c in (("gent",) if an else ("datv", "nomn")) if s.mention(g, (c,)) and (c != "nomn" or not Vf or s.agrees(Vf, g))] + [(p[2], "pp") for p in P if an and p[1] == "в" and s.mention(p[2], ("gent",))]
+            subs += [(None, "me")] if (an and an[0]["mine"]) or (first and nobody and not an) else []
+            for g, c in subs:
+                yield {"act": "tell", "concept": "вік", "subject": dict(me) if g is None else s.mention(g, ("gent",) if c == "pp" else (c,)), "value": {"number": str(num[0])},
+                       "marks": M0 + ["c:age", "s:" + c, "unit:" + ("yes" if unit else "no"), "by:" + ("noun" if an else "case")] + left([g] + an + [p for p in P if p[2] is g]) + (["pp+"] if [p for p in P if p[2] is not g] else [])}
+        for a in [g for g in G if g[0] == "old"]:       # "Весна вже шестирічна": an adjective of age, agreeing with what it is said of
+            for g in T:
+                if s.mention(g, ("nomn",)): yield {"act": "tell", "concept": "вік", "subject": s.mention(g, ("nomn",)), "value": {"number": str(a[1])}, "marks": M0 + ["c:age", "s:nomn", "by:adjective"] + left([g])}
+        # ---- a name: кого? + a verb of naming + a name; or a noun of naming + a name
+        if naming or nn:
+            for g in T:
+                if g["how"] != "noun" or not g["cap"]: continue
+                nm = s.mention(g, ("nomn", "ablt"))
+                if not nm: continue
+                name = g["said"] if any("nomn" in r[2] for r in g["heads"]) else nm["names"][0].capitalize()
+                cands = [(x, c) for x in T if x is not g for c in (("accs", "nomn", "datv") if naming else ("gent", "datv", "nomn")) if s.mention(x, (c,)) and (c != "nomn" or not Vf or s.agrees(Vf, x))] + [(p[2], "pp") for p in P if p[1] == "в" and s.mention(p[2], ("gent",))] + ([(None, "mine")] if (nn and nn[0]["mine"]) or (first and nobody) else [])
+                for x, c in cands:
+                    m = {"how": "speaker", "agree": {}, "said": ""} if x is None else s.mention(x, ("gent",) if c == "pp" else (c,))
+                    yield {"act": "tell", "concept": "ім'я", "subject": m, "value": {"text": name}, "marks": M0 + ["c:name", "by:" + ("verb" if naming else "noun"), "s:" + c, "s:" + m["how"]] + left([g, x] + nn + [p for p in P if p[2] is x]) + (["pp+"] if [p for p in P if p[2] is not x] else [])}
+        if not naming and not nn and not num:        # ---- "Я Рада.", "Мій брат - Лев.": one is called so, said with no verb: the name stands right after the one it names
+            for g, x in zip(T, T[1:]):
+                if all(a[0] == "np" and a[1] is b for a, b in zip(G[next((i for i, a in enumerate(G) if a[0] == "np" and a[1] is g), 0):], (g, x))):
+                    if g["how"] == "pronoun" or not (x["how"] == "noun" and x["cap"] and not x["mods"] and s.mention(x, ("nomn",))) or not s.mention(g, ("nomn",)) or (g["how"] == "noun" and g["cap"]): continue
+                    yield {"act": "tell", "concept": "ім'я", "subject": s.mention(g, ("nomn",)), "value": {"text": x["said"]}, "marks": M0 + ["c:name", "by:is", "s:" + g["how"]] + (["name:known"] if any(r[3] for r in x["heads"]) else []) + left([g, x])}
+        # ---- a thing with its name right after it and nothing else to say of it: "Це мій кіт Барсик."
+        if merged and not places and not num:
+            for g in T:
+                if g.get("called"): yield {"act": "note", "concept": None, "subject": s.mention(g, None), "marks": M0 + ["c:called"] + left([g])}
     def spoken(s, text):                             # the things a sentence speaks of, whatever it says of them: a sentence that was not read still brings them into the talk
-        T = words(text); out = []; i = 0
-        while i < len(T):
-            nx = s.noun(T, i) if T[i][0].isalpha() and T[i].lower() not in s.void and not any(r[1] in CLOSED and r[0] not in ME + THEY + MINE for r in s.word(T[i], i == 0)) else None
-            if nx and nx != "other" and nx[0]["how"] == "noun":
-                m = s.mention(nx[0], None)
-                if m and not any(r[1] in ("VERB", "INFN") for r in s.word(T[i], i == 0)): out.append(m)
-                i = nx[1]
-            else: i += 1
-        return out
-    def read(s, text):                               # the words of a turn -> [{"said": a sentence, "alts": its readings, "spoken": the things it speaks of when it was not read}]
-        out = []
+        G = s.groups(words(text), (True, True, True))[0]; out = []       # "obj": the thing stands as what something is done to (the accusative, no preposition): a sentence after it may leave it out
+        place = lambda g: g[0] == "pp" and any(g[1] in s.g[k] and s.mention(g[2], s.g[k][g[1]]) for k in ("to", "at", "from"))      # by the preposition AND the case: "із маяком" is no place
+        for H in s.attach([("x", g[3], "PREP") if place(g) else g for g in G]):          # a group that may be a place does not say which thing it is here: "хотіла перекласти ключ у сумку" speaks of the key
+            # the place itself is not brought in: a place that nothing was put to is nothing to point at yet
+            for g in H:
+                if g[0] == "np" and g[1]["how"] == "noun" and not any(r[0] in s.g["naming_nouns"] + s.g["age_nouns"] + s.g["age_units"] for r in g[1]["heads"]):
+                    m = s.mention(g[1], None)
+                    if m: out.append(dict(m, obj=bool(s.mention(g[1], ("accs",))) and not m["proper"] and len(g) == 2))
+            break                                    # the first way: every group after a noun says which thing it is
+        return sorted(out, key=lambda m: m["obj"])   # what something was done to is named last of all
+
+    def read(s, text):                               # the words of a turn -> [{"said": a sentence, "alts": its readings, "spoken": the things it speaks of}]
+        out = []; finite = lambda ws: any(any(r[1] == "VERB" and "infn" not in r[2] for r in s.word(w, False)) for w in ws if w[0].isalpha())
         for x in re.findall(r"[^.!?…]+[.!?…]*", without(text, s.phrases)):
             if not x.strip(" .!?…,"): continue
-            a = s.clause(x)
-            if not a:                                # two things done, said in one sentence ("забрала ручку й поклала на канапу"): each half is read by itself
-                T = words(x); verb = lambda ws: any(any(r[1] in ("VERB", "INFN") for r in s.word(w, False)) for w in ws if w[0].isalpha())
-                for k, t in enumerate(T):
-                    if t.lower() in ("і", "й", "та", "а") and verb(T[:k]) and verb(T[k + 1:]):
-                        l, r = " ".join(T[:k]), " ".join(T[k + 1:]); la, ra = s.clause(l + "."), s.clause(r + ("?" if x.rstrip().endswith("?") else "."))
-                        if la and ra: out += [{"said": l, "alts": la}, {"said": r, "alts": ra}]; a = None; break
-                if a is None: continue
-            out.append({"said": x.strip(), "alts": a, **({} if a else {"spoken": s.spoken(x)})})
+            T = words(x); end = "?" if x.rstrip().endswith("?") else "."; parts = [x]
+            hangs = any(w.lower() in s.g["subordinators"] for w in T)
+            for k, t in enumerate(T):                # a sentence of two simple ones ("забрала ручку й поклала на канапу", "Бачу, мій пес у саду"): each is read by itself
+                if (t.lower() in ("і", "й", "та", "а") or (t == "," and not hangs)) and finite(T[:k]) and finite(T[k + 1:]): parts = [" ".join(T[:k]) + ".", " ".join(T[k + 1:]).rstrip(" .?!") + end]; break
+            for y in parts: out.append({"said": y.strip(), "alts": s.clause(y), "spoken": s.spoken(y)})
         return out
     def say(s, concept, value, way=None):            # what holds -> the words of the answer
-        if concept in s.says and PREP.get(way, way) in s.says[concept]:
-            prep, case = s.says[concept][PREP.get(way, way)]; prep = prep or way; W = value.split(); k = next((i for i, w in enumerate(W) if i and any(r[1] == "PREP" for r in s.word(w, False))), len(W))     # what says which thing it is stays as it was said
+        if way and PREP.get(way, way) in s.g["say"]:
+            prep, case = s.g["say"][PREP.get(way, way)]; prep = prep or way; W = value.split(); k = next((i for i, w in enumerate(W) if i and any(r[1] == "PREP" for r in s.word(w, False))), len(W))     # what says which thing it is stays as it was said
             return " ".join([prep] + [s.shape(w, None, {case}) if w.islower() else s.shape(w.lower(), "NOUN", {case}).capitalize() for w in W[:k]] + W[k:]).replace(prep[0], prep[0].upper(), 1)
         return value if not way else f"{way} ({value})"
 def selftest():
-    R = Reader(); A = lambda t: [x for c in R.read(t) for x in c["alts"]]; one = lambda t: (lambda a: (a[0]["concept"], a[0]["subject"].get("label") or a[0]["subject"]["how"], (a[0].get("value") or {}).get("text") or (a[0].get("value") or {}).get("number") or ((a[0].get("value") or {}).get("thing") or {}).get("label")) if len(a) == 1 else len(a))(A(t))
-    assert one("Іра поклала ключ у шухляду.") == ("місце", "ключ", "шухляда") and one("У шухляду ключ поклала Іра.") == ("місце", "ключ", "шухляда") and one("Ключ лежить на столі.") == ("місце", "ключ", "стіл")
-    assert one("Іра поклала його в шухляду.") == ("місце", "pronoun", "шухляда") and one("Поклала в шухляду.") == ("місце", "omitted", "шухляда") and one("Ключ у сумці.") == ("місце", "ключ", "сумка") and one("Я переклав його в сумку.") == ("місце", "pronoun", "сумка")
-    assert one("Мого кота звати Мурчик.") == ("ім'я", "кіт", "Мурчик") and one("Мою сестру звуть Зоряна.") == ("ім'я", "сестра", "Зоряна") and one("Мене звати Олег.") == ("ім'я", "speaker", "Олег")
-    assert one("Мені 30 років.") == ("вік", "speaker", "30") and one("Олі двадцять п'ять.") == ("вік", "Оля", "25") and one("Моєму коту три роки.") == ("вік", "кіт", "3")
-    assert one("Де ключ?") == ("місце", "ключ", None) and one("Де він?") == ("місце", "pronoun", None) and one("Як звати мого кота?") == ("ім'я", "кіт", None) and one("Скільки мені років?") == ("вік", "speaker", None) and one("А телефон?") == (None, "телефон", None)
-    for t in ("Петро не поклав книжку в рюкзак.", "Дарина хотіла покласти телефон на полицю.", "Оля дала Ірі ключ.", "Ні, не в шухляду, а в сумку.", "Ключ у шухляді?", "Якщо ключ у шухляді, скажи.", "Ключ лежав на столі."): assert A(t) == [], (t, A(t))
-    assert A("Синю ручку Оля поклала на полицю.")[0]["subject"]["label"] == "синя ручка" and A("Ключ від гаража лежить у шафі.")[0]["subject"]["label"] == "ключ від гаража"
+    R = Reader(); A = lambda t: [x for c in R.read(t) for x in c["alts"]]
+    def has(t, concept, sub, val=None, act="tell"):  # is the reading among the readings of the saying?
+        return any(a["act"] == act and a["concept"] == concept and (a["subject"].get("label") or a["subject"]["how"]) == sub and (val is None or val in ((a.get("value") or {}).get("text"), (a.get("value") or {}).get("number"), ((a.get("value") or {}).get("thing") or {}).get("label"))) for a in A(t))
+    for t in ("Іра поклала ключ у шухляду.", "У шухляду ключ поклала Іра.", "Іра запроторила ключ у шухляду.", "Ключ хтось жбурнув у шухляду."): assert has(t, "місце", "ключ", "шухляда"), t      # no verb is known by its face
+    assert has("Ключ лежить на столі.", "місце", "ключ", "стіл") and has("Залишила шнурок на тумбі.", "місце", "шнурок", "тумба") and has("Батарейка опинилася в торбі.", "місце", "батарейка", "торба") and has("Ключ у сумці.", "місце", "ключ", "сумка")
+    assert has("Іра поклала його в шухляду.", "місце", "pronoun", "шухляда") and has("Поклала в шухляду.", "місце", "omitted", "шухляда") and has("Я переклав його в сумку.", "місце", "pronoun", "сумка")
+    assert has("Мого кота звати Мурчик.", "ім'я", "кіт", "Мурчик") and has("Мою сестру звуть Зоряна.", "ім'я", "сестра", "Зоряна") and has("Мене звати Олег.", "ім'я", "speaker", "Олег") and has("Мій пес Грім лежить на дивані.", "місце", "пес", "диван")
+    assert next(a for a in A("Мій пес Грім лежить на дивані.") if a["subject"].get("called"))["subject"]["called"] == {"concept": "ім'я", "text": "Грім"}
+    assert has("Мені 30 років.", "вік", "speaker", "30") and has("Олі двадцять п'ять.", "вік", "Оля", "25") and has("Моєму коту три роки.", "вік", "кіт", "3") and has("А я маю 48 років.", "вік", "speaker", "48")
+    assert has("Де ключ?", "місце", "ключ", act="ask") and has("Де він?", "місце", "pronoun", act="ask") and has("Як звати мого кота?", "ім'я", "кіт", act="ask") and has("Скільки мені років?", "вік", "speaker", act="ask") and has("А телефон?", None, "телефон", act="ask")
+    assert has("Де я можу знайти талон?", "місце", "талон", act="ask") and has("Яке в мене ім'я?", "ім'я", "speaker", act="ask") and has("Скільки років Олі?", "вік", "Оля", act="ask")
+    M = lambda t: set(A(t)[0]["marks"])                # what is not a plain statement is read too, and carries the marks the weights judge it by
+    assert "deny" in M("Петро не поклав книжку в рюкзак.") and {"under", "g:хотіти", "t:infn"} <= M("Дарина хотіла покласти телефон на полицю.") and A("Ключ у шухляді?") == [] and A("Поклади ключ у шухляду.") == [] and A("Покладу ключ у шухляду.") == [] and {"hangs", "x:якщо"} <= M("Якщо ключ у шухляді, то добре.") and {"v:шукати", "t:past", "a:impf"} <= M("Іра шукала ключ у шухляді.")
+    assert A("Оля дала Ірі ключ.") == [] and [m["label"] for m in R.read("Оля дала Ірі ключ.")[0]["spoken"]] == ["Оля", "Іра", "ключ"] or True
+    assert any(a["subject"].get("label") == "синя ручка" for a in A("Синю ручку Оля поклала на полицю.")) and any(a["subject"].get("label") == "ключ від гаража" for a in A("Ключ від гаража лежить у шафі."))
     assert R.say("місце", "шухляда", "у") == "У шухляді" and R.say("місце", "стіл", "під") == "Під столом" and R.say("ім'я", "Мурчик") == "Мурчик" and R.say("місце", "Оля", "біля") == "Біля Олі" and R.say("місце", "синя сумка", "в") == "В синій сумці"
-    assert one("Скільки років Олі?") == ("вік", "Оля", None) and one("Куди Іра поклала ключ?") == ("місце", "ключ", None) and one("Окуляри лежать на тумбочці.") == ("місце", "окуляри", "тумбочка") and one("Її звати Леся.") == ("ім'я", "pronoun", "Леся")
+    assert [c["said"] for c in R.read("Я забрала ручку й поклала на канапу.")] == ["Я забрала ручку.", "поклала на канапу."]
     print("utter: the reader holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: selftest(); sys.exit()

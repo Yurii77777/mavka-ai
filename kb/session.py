@@ -113,9 +113,10 @@ class Alone:                                         # a question answered with 
             import compose
             if compose.load(kb) is not None: kb.byname(q); s.r = compose.answer(kb, q, flat=s.r)
 class Session:
-    def __init__(s, kb, rule=None, concepts=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
-        import choose, own                           # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
-        s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None
+    def __init__(s, kb, rule=None, concepts=None, reader=None, weights=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
+        import choose, own, talk                     # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
+        s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (teacher/utter.py): read(text) -> readings, say(concept, value, way) -> words;
+        s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, w=weights)          # weights: the fitted weights of its marks (teacher/talk_fit.py). The core knows no word of the language: the reader is given to it
         s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f = os.path.join(kb.d, "session.npz"); s.w = None; s.fact = None; s.pask = 0.0; k = os.path.join(kb.d, "kinds.json"); s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
         # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)
         if rule is None and os.path.exists(f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z else None
@@ -125,18 +126,28 @@ class Session:
     def known(s, sid): return s.kb.c.execute("select 1 from art where sid = ?", (sid,)).fetchone() is not None    # is it a thing of the shared store, by its name there?
     def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
         import own
-        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); return S
+        import talk
+        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, w=S.weights); return S
+    def hear(s, text):                               # what a user typed: a fact of their own is kept, a question about it is answered from the talk, any other question goes to the store (ask)
+        r = s.talk.hear(s.reader.read(text)) if s.reader else {"did": "lost"}; did = r["did"]; asks = text.rstrip().endswith("?")
+        if did == "answer": return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]), "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"], "by": [v["by"] for v in r["values"]], "conflict": r["conflict"], "unread": r.get("unread", 0)}
+        if did == "ask back": return {"clarify": True, "key": "", "level": "none", "from": "talk", "of": r["of"]}
+        if did in ("told", "noted"): return {"told": r["told"], "unread": r.get("unread", 0), "from": "talk"}
+        if asks and (did == "lost" or r.get("proper")): return s.ask(text)       # not a question about the talk (it was not read as one, or it names what the talk never spoke of by a name of its own): the store answers, as before
+        if did == "unknown": return {"key": "", "level": "none", "from": "talk"}  # the talk never said this: of a thing it spoke of, or of a thing called by a common word ("де телефон?" is asked of the user's phone, and no store knows it)
+        return {"told": 0, "unread": r.get("unread", 1), "from": "talk"}          # a statement that was not read: nothing is kept, and the model says so
     def tell(s, events): return s.own.tell(events)   # a turn of typed events the user's words were read into (kb/own.py): taken whole or not at all
     def holds(s, thing, concept): return s.own.holds(thing, concept)
     def state(s):                                    # what the talk left, as plain data: to be kept outside the model and put back. A talk with no facts of its own: the frames alone, as before
-        F = [list(F) for F in s.frames]; return {"v": 1, "frames": F, "own": s.own.state()} if s.own.log else F
+        F = [list(F) for F in s.frames]; return {"v": 1, "frames": F, "own": s.own.state(), "talk": s.talk.state()} if s.own.log else F
     def restore(s, st):                              # nothing is changed when the state does not hold
-        import own
-        new = isinstance(st, dict); O = own.Own(s.concepts, s.known)
+        import own, talk
+        new = isinstance(st, dict); O = own.Own(s.concepts, s.known); T = talk.Talk(O, w=getattr(s, "weights", None))
         if new:
             if st.get("v") != 1 or not isinstance(st.get("frames"), list): raise ValueError("not a state of a talk")
             O.restore(st["own"])
-        s.frames = [Frame(*F) for F in ((st["frames"] if new else st) or [])[:DEPTH]]; s.own = O; return s
+            if "talk" in st: T.restore(st["talk"])
+        s.frames = [Frame(*F) for F in ((st["frames"] if new else st) or [])[:DEPTH]]; s.own = O; s.talk = T; return s
     def has(s, a, f):                                # how usual the concept f is for things of the kind of a, against the kind it is most usual for (0..1)
         ref = s.kb.referent(a); row = s.kinds.get(f) if f else None
         return max((row.get(k, 0.0) for k in ((ref[0] if ref else "") or "-").split(",")), default=0.0) if row else 0.0
@@ -236,6 +247,7 @@ class Hub:                                           # many users, one model: a 
                     while len(s.users) > s.most: drop(next(iter(s.users)))
                 S = s.users[user][0]; s.users[user] = (S, now); s.users.move_to_end(user); was = size(S)
                 if what == "ask": done["r"] = S.ask(arg)
+                elif what == "hear": done["r"] = S.hear(arg)
                 elif what == "tell": done["r"] = S.tell(arg)
                 elif what == "holds": done["r"] = S.holds(*arg)
                 elif what == "state": done["r"] = S.state()
@@ -250,6 +262,7 @@ class Hub:                                           # many users, one model: a 
         if "e" in done: raise done["e"]
         return done.get("r")
     def ask(s, user, q): return s.call(user, "ask", q)               # the answer to the question of this user, read with the state of this user
+    def hear(s, user, text): return s.call(user, "hear", text)       # what this user typed: a fact of their own, a question about it, or a question to the store
     def tell(s, user, events): return s.call(user, "tell", events)   # what this user said, as typed events (kb/own.py)
     def holds(s, user, thing, concept): return s.call(user, "holds", (thing, concept))
     def state(s, user): return s.call(user, "state")
@@ -356,7 +369,7 @@ def check():
     NoKB.c.execute("create table art(sid text)"); NoKB.c.execute("insert into art values ('w:1')")
     C = own.declared([{"type": "concept", "concept": "місце", "kind": "name", "changes": True}]); ev = lambda i, r: json.loads(typed.event(i, "talk", r))
     turn = lambda place: [ev("k", {"type": "thing", "thing": "own:key", "title": "ключ"}), ev("1", {"type": "claim", "thing": "own:key", "concept": "місце", "value": place, "key": "k", "witness": "user", "stage": "talk"})]
-    F = Frame(1, "автор", 2, "sure", 1.0, 0.9, "1814"); S = Session.__new__(Session); S.kb = NoKB; S.concepts = C; S.own = own.Own(C, S.known); S.frames = [F]
+    F = Frame(1, "автор", 2, "sure", 1.0, 0.9, "1814"); S = Session.__new__(Session); S.kb = NoKB; S.concepts = C; S.own = own.Own(C, S.known); S.frames = [F]; S.weights = None; S.reader = None
     N = lambda: S.fresh(); assert N().restore(json.loads(json.dumps(S.state()))).frames == [F] and S.state() == [list(F)]           # a talk with no facts of its own: the state of the old shape, and it is still taken
     A = N(); B = N(); assert A.tell(turn({"thing": "w:1"})) == {"taken": True} and A.tell(turn({"thing": "w:2"}))["refused"] == "1" and B.holds("own:key", "місце")["status"] == "unknown" and B.own.log == [] and S.own.log == []      # every talk has its own
     A.frames = [F]; st = json.loads(json.dumps(A.state())); R = N().restore(st); assert st["v"] == 1 and R.frames == [F] and R.holds("own:key", "місце") == A.holds("own:key", "місце") == {"status": "known", "values": [{"value": {"thing": "w:1"}, "by": "1"}]}
