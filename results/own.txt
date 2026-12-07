@@ -1,0 +1,54 @@
+The facts of a talk, step 1: the store of every user's own facts (kb/own.py, docs/own.md)
+
+What it is
+  A user says things no store holds ("Оля дала Ірі ключ. Іра поклала його в шухляду."). Every talk now has a store of
+  its own that takes the same typed events as the store of the world (things, names, referents, claims) and answers
+  what holds for a thing and a concept, and by which event. It knows no language. Who reads the words of a user into
+  events (the reader of the teacher's side) is the next step and is NOT here: a user cannot yet say a fact in words.
+
+How the work was divided
+  The contract (docs/own.md) was written first. The model's side (kb/own.py, kb/session.py) was written by one hand;
+  the stories that examine it by another (Codex, gpt-6.2-astra, high effort), from the contract alone, before the
+  code existed. The sealed stories were not read by the writer of the code until the code was frozen (commit 5a91a23).
+
+The examination
+  teacher/own-stories-dev.jsonl      40 stories,  382 steps: differing 0   (open while the code was written)
+  teacher/sealed/own-stories-exam.jsonl  120 stories, 1029 steps: differing 0   (opened once, after the freeze)
+    the sealed steps: 459 turns taken, 151 turns refused, 236 answers "known", 83 "unknown", 44 "conflict",
+    38 save-and-restore, 18 forget. No sealed story has the name of a dev story; 2 of 120 have the shape of one.
+  Do the stories bite? Four wrong models, each wrong in one thing, on the sealed stories:
+    conflicts healed by the latest saying              fails 30 of 120
+    a turn that is not taken whole                     fails 26 of 120
+    a correction that takes the last place             fails 28 of 120
+    a thing let go while a claim still names it        fails 23 of 120
+  What this does not show: the stories and the code lean on one contract. A mistake of the contract itself (a rule
+  that is wrong for real talk) is seen by neither. The examiner named seven places where the contract was silent
+  (teacher/own-stories-notes.md); they are decided and written into docs/own.md, and no story examines them.
+
+What was found on the way
+  - The talks of the hub were shallow copies of one talk (kb/session.py, Hub): a store added to it would have been
+    shared by all users. Every user now gets a talk of their own (Session.fresh), and a test holds it.
+  - Kept as objects of Python, a talk of 20 events took 37.6 KiB, 367 MiB for 10000 talks. The events are now kept
+    as bytes of JSON with their few names beside them: 8.7 KiB, 85 MiB for 10000 talks.
+
+The cost (one talk, this machine)
+  events   in memory   as JSON    holds     a turn of one event   restore
+      20     8.7 KiB    4.2 KiB    4 us           33 us            0.2 ms
+     200    85.7 KiB   40.8 KiB    7 us           66 us            2.9 ms
+    2000   874.7 KiB  414.1 KiB   59 us           72 us          146.6 ms
+  The bounds: 2000 events and 262144 bytes of JSON a talk (a turn over it is refused whole, nothing is forgotten
+  silently); 32 MiB of JSON for all the talks of a hub together, about 68 MiB of memory (over it the talks left
+  alone longest are forgotten whole).
+
+The old answers
+  The state of a talk with no facts of its own has the old shape. The record of all answers (kb/same.py, seed 0):
+  4157 records, differing 0.
+
+Said plainly
+  - Nothing a user types reaches this store yet. Step 1 is the keeping; the reading is step 2.
+  - The bound of 2000 events is a choice, not a measure: no real talk was looked at.
+  - The memory of 10000 talks together with the model under a cap of 512 MB was not measured.
+  - A concept that "changes" is not taken by the store of the world (kb/pour.py refuses it): the world's store
+    holds no order of sayings.
+  - Time inside a story (a flashback, "before that") is not held: the order is the order of saying, and a correction
+    takes the place of what it corrects.
