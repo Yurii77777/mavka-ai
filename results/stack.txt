@@ -461,3 +461,70 @@ name than the notebook wrote («Жерміналь (роман)» where the note
 check only that a title exists, and said so), 4 end in another article of the same name as the key, 3 pass another
 thing inside. The measure "the very chain" counts the teacher's choice of a namesake as part of the chain. The limit
 stays reported as not kept; a fairer measure of it needs notebooks whose things were checked against the articles.
+
+---------------------------------------------------------------------------------------------------------------------
+The seventh sealed exam. Written BEFORE it (kb/compose-exam7.tsv) was opened.
+The model is the one the sixth exam measured: nothing of it was changed. What changed is the notebook of the exam: the
+teacher got a tool, teacher/look.py, that shows the articles of a name each with its first sentence, and the four
+writers had to look at every title they wrote (about 1570 titles looked at; 51 changed to the article that is the
+thing meant, 40 questions dropped). So the measure "the very chain" no longer counts a wrong namesake in the notebook
+against the stack. The limits are the same seven, judged as they are written.
+
+The seventh sealed exam, opened once; the model was not changed (it is spent now: teacher/compose-spent7.tsv, not poured)
+
+kb/compose-exam7.tsv: 640 questions: chains 300 (two bonds 200, three 100), flat 299, unsupported 41
+the nested questions:
+  the flat model as it is                        right    7/300; said as a fact 92, wrong of them 90
+  the stack                                      right  108/300; said as a fact 4, wrong of them 4
+  the teacher's plan, the name read by the model right  126/300
+  the teacher's plan and the teacher's thing     right  141/300
+of them two bonds:
+  the flat model as it is                        right    5/200; said as a fact 66, wrong of them 64
+  the stack                                      right   80/200; said as a fact 3, wrong of them 3
+  the teacher's plan, the name read by the model right   91/200
+  the teacher's plan and the teacher's thing     right  100/200
+of them three bonds:
+  the flat model as it is                        right    2/100; said as a fact 26, wrong of them 26
+  the stack                                      right   28/100; said as a fact 1, wrong of them 1
+  the teacher's plan, the name read by the model right   35/100
+  the teacher's plan and the teacher's thing     right   41/100
+  the very chain meant: the stack 99, the teacher's plan and thing 139; of those the stack finds 99 (0.71)
+  right answer by another chain: 8
+  asked as a talk, the teacher's things          right  217/300
+where the stack lost a nested question: missing bond 78; no plan was laid for the chain meant 48; the name was read as another thing 33; a wrong last value 15; unlinked value 13; a wrong thing inside the chain 3; another plan was chosen 1; the flat reading was chosen 1
+the bonds of the chains meant, looked up one by one with the teacher's thing: the store has 541 of 700; missing most: країна 40, автор 15, місце народження 15, батько 14, композитор 11, дружина 9
+the flat questions (controls):
+  the flat model as it is                        right  227/299; said as a fact 175, wrong of them 22
+  the stack                                      right  221/299; said as a fact 171, wrong of them 22
+  read as nested: 6 of 299 (0.020); right flat and wrong with the stack: 6 (0.020); wrong flat and right with the stack: 0
+the unsupported questions: 41; the stack answered 40, as a nested chain 0, as a nested fact 0
+nested answers said as a fact: 0, wrong 0, the upper bound 1.000; chains that ended honestly with no answer: 122
+the gain over flat on the nested questions: +0.337; by things drawn again 2000 times, 95 of 100: from +0.273 to +0.400
+the time of a whole question: flat the middle one 35 ms, 95% under 595 ms; with the stack 40 ms, 95% under 636 ms
+
+The limits, on the seventh exam alone and on the sixth and seventh together (one model, 600 nested, 597 flat)
+                                                                   exam 7                        exams 6 and 7
+  1. nested: right at least 0.10 above flat, lower end above 0    +0.337 (+0.273..+0.400) kept   (209 - 13) / 600 = +0.327   kept
+  2. of the very chains the teacher's plan finishes, 0.75         99 of 139 = 0.71    NOT KEPT   175 of 252 = 0.69           NOT KEPT
+  3. flat controls read as nested, at most 0.02                   6 of 299 = 0.020    kept       7 of 597 = 0.012            kept
+  4. flat controls spoiled, at most 0.01                          6 of 299 = 0.020    NOT KEPT   6 of 597 = 0.010            at the limit
+  5. no nested fact while the gate does not hold                  0                   kept       0                           kept
+  6. the time of a whole question, 95%, at most twice flat        636/595 ms          kept       kept                        kept
+  7. the regressions                                              the model is the same          kept
+
+What the checked notebook settled
+  With every thing of the notebook checked against its article, "right answer by another chain" fell from 25 to 8: that
+  part of the sixth exam was the notebook's namesakes. But the share of the very chains found is 0.71 all the same. So
+  the second limit is not kept by the stack as it is, and the measure is not the cause. The stack finds seven of ten
+  chains the graph can finish. What it misses, on this exam: no run of the teacher was laid over the question (48), the
+  name was read as another thing (33), a wrong last value (15). These are the teacher's table and the reading of names:
+  a long tail, each round of which gave a few points and moved the harm to flat questions.
+
+Seven exams, said together
+  Kept on all seven: the gain over the flat model (+0.26 to +0.34; the stack 90 to 108 right of 300 nested where flat is
+  4 to 12); no nested answer said as a fact; an honest stop where a bond is missing (122 to 155 chains an exam); the
+  time of a question; talks and single questions not spoiled; many users kept apart.
+  Not kept steadily: the share of the very chains found (0.63 to 0.80; the model as it stands 0.69 on 600 questions,
+  against 0.75) and the harm to flat questions (the model as it stands spoils 1.0% of them on 597, against 1.0%).
+  The gate of the fact was measured and does not hold: a finished chain is the very chain meant seven times of ten.
+  The ceiling is the graph: it holds 485 to 541 of the 700 bonds of the chains.
