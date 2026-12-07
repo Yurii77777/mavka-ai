@@ -136,3 +136,43 @@ The reader of a user's words, step 2 of the facts of a talk: what was tried
    - Which thing a pronoun means is still a rule, not learned.
    - Both sealed files are spent. They are lessons now (400 dialogs); the next version needs a third sealed file.
    - No real user has typed to it. The dialogs are written by one examiner, a model, in its own manner.
+
+5. Whether a verb has a thing it is done to: from the dictionary, not from texts (the owner: grammar is learned from
+   the official sources, not from an encyclopedia).
+   - VESUM 6.8.6 (dict_corp_vis.txt.bz2, 18.2 MB, github.com/brown-uk/dict_uk; CC BY-NC-SA 4.0) says for 35915 of its
+     49746 verbs which cases they govern: 20900 govern the accusative, 15015 do not. teacher/vesum.py takes the
+     table out (data/vesum/government.json, beside the store, not in the repository).
+   - The rule of the school grammar is a constant of the reader: a verb that does not govern the accusative has
+     nothing it is done to. "Я живу у Львові" speaks of the one who lives.
+   - The table of prepositions and cases written by hand (teacher/grammar.jsonl) was held against the government of
+     prepositions in the same dictionary: no disagreement.
+   - The weights were fitted again on 400 dialogs (the open ones and both spent examinations): 3045 readings.
+
+   THE THIRD SEALED EXAMINATION (teacher/sealed/talk-exam3.jsonl; the code frozen at commit 334ca07, the weights
+   sha256 774446eafee61078; opened once): 150 dialogs, 1139 turns. Asked of the examiner: half of the statements
+   about the speaker (312 of 617), said with verbs of being, living, working, arriving as freely as with verbs of
+   putting; 53% of the statements with a verb in none of the three earlier files; 95 of 105 outside turns look-alikes.
+     all turns          right 502   declined 414   wrong 223    0.44 right     (the second examination: 0.64)
+     statements         right 232   declined 180   wrong 205    0.38 right
+     questions          right 270   declined 234   wrong  18    0.52 right
+     whole dialogs right: 8 of 150
+   The 617 statements, each by the fact it added itself:
+     about the speaker (312):    kept what was said 179, kept nothing 87, kept a wrong fact 46
+     about other things (200):   kept what was said 146, kept nothing 32, kept a wrong fact 22
+     must keep nothing (105):    kept nothing 103, kept a wrong fact 2
+     a wrong fact kept: 70 of 617, 11.3 in 100
+   The answers: 196 given; said as sure 73, wrong of them 2; said as not sure 123, wrong of them 16.
+
+   What it says
+   - The look-alikes no longer fool it: 103 of 105 held (the second examination: 146 of 168).
+   - The fall is in one place, and the dictionary did not mend it: "У шевській будці латаю черевики", "Я зараз
+     обрізаю дерева в яблуневому гаю". The verb governs the accusative, the thing it is done to is named, and the
+     place answers де?. The reader keeps "the boots are in the booth"; the examiner wants "the speaker is in the
+     booth". The cases allow both; the reader had learned from verbs of putting that the thing done to is the one
+     at the place. Where something is DONE (де? with a lasting present) the one who does it is there; where
+     something is PUT (куди?, or a done past) the thing is. The marks did not carry the tense together with the
+     question of the place, so the weights could not tell the two apart.
+   - The second cause is the old one: a name said in a new way is not read ("Никифор. Це я так звуся"), and the
+     thing is then met again under its name as a new thing ("Шурхіт маскується на бамбуку" - the gecko).
+   - Three sealed examinations by one examiner, each asked to be harder where the reader was weak: 0.20, 0.64, 0.44.
+     The numbers are not a line that climbs; each measures another mix of sayings.
