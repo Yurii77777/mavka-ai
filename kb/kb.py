@@ -10,6 +10,7 @@ import os, re, math, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import Tok, stems, stem, WORD
+import disk
 from typed import SORTS
 from near import Near
 QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
@@ -21,7 +22,7 @@ def spread_on():                                       # association (kb/spread.
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
 class KB:
     def __init__(s, d, tokp):
-        s.d = d; s.c = sqlite3.connect(d + "/kb.sqlite"); s.c.execute("pragma cache_size=-200000")
+        s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
         s.c.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = np.memmap(d + "/tok.u16", dtype=np.uint16, mode="r"); s.P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
@@ -67,20 +68,12 @@ class KB:
     def count(s, terms, limit=50):                                      # passages that hold all the terms
         q = " AND ".join(f'"{t}"' for t in terms)
         return [r[0] - 1 for r in s.c.execute("select rowid from f where f match ? limit ?", (q, limit))]
-    def titleindex(s):                                  # stem of a title word -> the articles whose title has it
-        if not hasattr(s, "_ti"):
-            import pickle; f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "titleindex.pkl")
-            if os.path.exists(f): s._ti = pickle.load(open(f, "rb"))
-            else:
-                idx = {}; ts = {}; npass = {}
-                for a, t, n in s.c.execute("select id, title, np from art"):
-                    st = tuple(dict.fromkeys(stems(t))); ts[a] = st; npass[a] = n
-                    for x in st: idx.setdefault(x, []).append(a)
-                s._ti = (idx, ts, npass); pickle.dump(s._ti, open(f, "wb"))
+    def titleindex(s):                                  # (stem of a title word -> the articles whose title has it, article -> the stems of its title, article -> its passages): tables on the disk, read in place (kb/disk.py)
+        if not hasattr(s, "_ti"): s._tc, *t = disk.titles(s.d); s._ti = tuple(t)
         return s._ti
     def focus(s, terms):                                # articles whose title is inside the question (one extra word allowed for two-word matches)
         idx, tst, npass = s.titleindex(); got = {}; T = set(terms); s._cov = {}; tot = sum(s.idf(t) for t in T) or 1
-        for t in sorted(T, key=lambda t: len(idx.get(t, ())))[:3]:
+        for t in sorted(T, key=lambda t: idx.n(t))[:3]:
             for a in idx.get(t, ())[:200000]:
                 if a in got: continue
                 ts = set(tst[a]); hit = ts & T
@@ -91,7 +84,7 @@ class KB:
         A = getattr(s, "_as", None) if getattr(s, "_aq", None) is not None and spread_on() else None; lit = {a: v for a, v, _ in A["things"]} if A else {}
         if (not fa and not lit) or pr is None: return None
         if not hasattr(s, "_g"):
-            f = s.d + "/links/off.i64"; s._g = (np.fromfile(f, np.int64), np.memmap(s.d + "/links/dst.i32", dtype=np.int32, mode="r")) if os.path.exists(f) else None
+            f = s.d + "/links/off.i64"; s._g = (np.memmap(f, dtype=np.int64, mode="r"), np.memmap(s.d + "/links/dst.i32", dtype=np.int32, mode="r")) if os.path.exists(f) else None
         if s._g is None: return None
         off, dst = s._g; w = {k: float(pr[i]) for i, k in enumerate(rk)}; w = dict(sorted(w.items(), key=lambda x: -x[1])[:10]); top = rk[0]; sc = {}
         near = {int(x) for f in fa for x in dst[int(off[f]):int(off[f + 1])]} | set(lit)                 # the things the subject links to, and the things the question brings to mind
@@ -110,9 +103,12 @@ class KB:
                 s._sp = Spread(s) if os.path.exists(s.d + "/links/names.sqlite") else None
             s._aq = q; s._as = s._sp.think(q, top=300) if s._sp else None
         return s._as
+    def names(s):                                       # the book of names: one connection for all who read it (the association, the names of a question, a talk)
+        if not hasattr(s, "_names"): f = s.d + "/links/names.sqlite"; s._names = disk.ro(f, 2048) if os.path.exists(f) else None
+        return s._names
     def graph(s):
         if not hasattr(s, "_gr"):
-            f = s.d + "/graph.sqlite"; s._gr = sqlite3.connect(f) if os.path.exists(f) else None
+            f = s.d + "/graph.sqlite"; s._gr = disk.ro(f, 2048) if os.path.exists(f) else None
         return s._gr
     def felt(s):                                        # experience (kb/exp.py): how the shared links of an answer were judged
         # Two kinds of links, both shared by many questions:
@@ -142,8 +138,7 @@ class KB:
                         for k in h: h[k] /= n
         return s._felt
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
-        if not hasattr(s, "_names"):
-            f = s.d + "/links/names.sqlite"; s._names = sqlite3.connect(f) if os.path.exists(f) else None
+        s.names()
         s._one = False; s._lit = None; s._cands = None; s._name = None; s._named = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
         if s._names is None: return s._wide[:3]
         ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None; near = {}; A = s.assoc(q)
@@ -417,16 +412,8 @@ class KB:
     # Saying it. The question is turned into a statement and the fact is put in. Nothing is generated: the words are
     # the user's own, the fact is the reader's. The fact is given in its dictionary form: of all the forms seen in the
     # store, the one that titles of articles use most (a title stands in the nominative).
-    def titlewords(s):                                  # stem -> {first word of a title: in how many titles}
-        if not hasattr(s, "_tw"):
-            import pickle; f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "titlefirst.pkl")
-            if os.path.exists(f): s._tw = pickle.load(open(f, "rb"))
-            else:
-                s._tw = {}
-                for (t,) in s.c.execute("select title from art"):
-                    w = WORD.findall(t)
-                    if w: d = s._tw.setdefault(stem(w[0]), {}); d[w[0]] = d.get(w[0], 0) + 1
-                pickle.dump(s._tw, open(f, "wb"))
+    def titlewords(s):                                  # stem -> {first word of a title: in how many titles}: a table on the disk (kb/disk.py)
+        if not hasattr(s, "_tw"): s.titleindex(); s._tw = disk.First(s._tc)
         return s._tw
     def lemma(s, forms):                                # a title begins with its head word in the nominative
         tw = s.titlewords().get(stem(next(iter(forms))), {}); low = {w.lower(): (c, w) for w, c in tw.items()}

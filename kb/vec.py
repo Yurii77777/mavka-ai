@@ -12,14 +12,12 @@ import sys, os, time, ctypes, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import WORD
+import disk
 A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
 class Vec:
     def __init__(s, d):
-        s.d = d; ws = []; cn = []
-        for l in open(d + "/vocab.tsv", encoding="utf-8"):
-            w, c = l.rstrip("\n").split("\t"); ws.append(w); cn.append(int(c))
-        s.words = ws; s.id = {w: i for i, w in enumerate(ws)}; s.V = len(ws); cn = np.array(cn, dtype=np.float64); s.wt = (A / (A + cn / cn.sum())).astype(np.float32)
+        s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
         s.wv = np.memmap(d + "/wv.f32", dtype=np.float32, mode="r").reshape(s.V, -1); s.D = s.wv.shape[1]
         s.ng = np.memmap(d + "/ng.f32", dtype=np.float32, mode="r").reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
         f = d + "/vecmeta.npz"; s.meta = dict(np.load(f)) if os.path.exists(f) else None
@@ -59,7 +57,7 @@ class Vec:
         else: n = s.lib.vs_top(P(s.pv.ctypes.data), ctypes.c_long(len(s.pv)), s.D, P(q.ctypes.data), k, P(idx.ctypes.data), P(sc.ctypes.data))
         return [(int(idx[i]), float(sc[i]) / 1000 / float(s.meta["scale"])) for i in range(n)]
     def close(s, w, k=8, tau=0.72, top=300000):          # the common words nearest in meaning to w: [(word, cosine)]
-        if not hasattr(s, "_M"): s._M = unit(np.asarray(s.wv[:top]))
+        if not hasattr(s, "_M"): s._M = disk.unit_rows(s.d, s.wv, top, unit)      # the common words as unit vectors: a file made once and read in place
         x, _ = s.word(w); c = s._M @ x; o = np.argsort(-c)[:k + 1]
         return [(s.words[i], float(c[i])) for i in o if c[i] >= tau and s.words[i] != w.lower()][:k]
     def cos(s, a, b): return float(unit(a) @ unit(b))

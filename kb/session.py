@@ -233,8 +233,7 @@ class Hub:                                           # many users, one model: a 
     def close(s): s.q.put(None); s.t.join()
 # ---- the dialogs of the teacher: fitting and the exam
 def by_name(kb, word):                               # the thing people mean by a word, when they mean one thing by it more often than all the others (the book of names)
-    if not hasattr(kb, "_names"): f = kb.d + "/links/names.sqlite"; kb._names = sqlite3.connect(f) if os.path.exists(f) else None
-    if kb._names is None or not word: return None
+    if kb.names() is None or not word: return None
     rows = kb._names.execute("select art, n from name where name = ?", (word.lower(),)).fetchall(); tot = sum(n for _, n in rows)
     top = max(rows, key=lambda r: r[1], default=None); return top[0] if top and tot >= 5 and top[1] * 2 > tot else None
 def left(kb, subject, concept, r):                   # what a turn leaves: the frame of its subject, its concept and its answer

@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import Tok, stems, PIECE, WORD
 import typed
+import disk
 from typed import IS, Bad
 DEAD = 0xFFFFFFFF                                    # the article of a passage that was taken back
 BIG = 100000                                         # so many new passages: the index of the search is packed again
@@ -313,9 +314,11 @@ class Store:
         c = s.c; d = s.d
         if s.ended_things(): s.retitle = True
         c.commit()
-        if s.retitle:                                # what is counted once from the titles is counted again when it is asked next
-            for f in ("titleindex.pkl", "titlefirst.pkl"):
-                if os.path.exists(d + "/" + f): os.remove(d + "/" + f)
+        # What is counted once from the titles is counted again when it is asked next (kb/disk.py). The count of passages
+        # of an article stands in that table too, and a text poured or taken back changes it: before, such a pour left
+        # the old count in the index, and the count weighs in the choice of a namesake.
+        for f in (("titleindex.pkl", "titlefirst.pkl") + disk.TITLES if s.retitle else ("tnp.i32",) if s.added or s.dead else ()):
+            if os.path.exists(d + "/" + f): os.remove(d + "/" + f)
         if s.dead:
             P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r+").reshape(-1, 2); P[s.dead, 1] = DEAD; P.flush(); del P
         if s.added >= BIG: c.execute("insert into f(f) values ('optimize')"); c.commit(); print(f"  the index of the search is packed  [{time.time()-t0:.0f} s]", flush=True)
@@ -363,7 +366,7 @@ class Store:
         for a, (bs, vs) in mine.items(): ndst[noff[a]:noff[a + 1]] = bs; ncnt[noff[a]:noff[a + 1]] = vs
         for f, x in (("off.i64", noff), ("dst.i32", ndst), ("cnt.u8", ncnt)): x.tofile(d + f + ".new")
         for f in ("off.i64", "dst.i32", "cnt.u8"): os.replace(d + f + ".new", d + f)
-        for f in ("in_off.i64", "in_src.i32", "in_cnt.u8"):           # the same links read backwards are made again when they are asked next (kb/spread.py)
+        for f in disk.LINKS:                         # how many links a thing has, and the same links read backwards, are made again when they are asked next (kb/disk.py)
             if os.path.exists(d + f): os.remove(d + f)
 if __name__ == "__main__":
     if len(sys.argv) < 4: sys.exit("usage: pour.py data/kb data/tok.json FILE.jsonl [FILE.jsonl ...] | journal")

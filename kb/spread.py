@@ -28,18 +28,14 @@ import sys, os, re, math, sqlite3
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import stem
+import disk
 SEEN = 5; SPAN = 4; TINY = 0.001
 class Spread:
-    def __init__(s, kb):
-        d = kb.d + "/links"; s.kb = kb; s.names = sqlite3.connect(d + "/names.sqlite")
-        s.off = np.fromfile(d + "/off.i64", np.int64); s.dst = np.memmap(d + "/dst.i32", dtype=np.int32, mode="r"); s.cnt = np.memmap(d + "/cnt.u8", dtype=np.uint8, mode="r")
-        s.N = len(s.off) - 1; s.W = np.zeros(s.N); nz = s.off[1:] > s.off[:-1]                        # W: how many links a thing has
-        s.W[nz] = np.add.reduceat(np.asarray(s.cnt, np.float64), s.off[:-1][nz]); s.E = s.W.sum()
-        s.In = np.bincount(s.dst, weights=np.asarray(s.cnt, np.float64), minlength=s.N)              # In: how many links lead to a thing
-        if not os.path.exists(d + "/in_off.i64"):                                                    # the same links read backwards, made once
-            src = np.repeat(np.arange(s.N, dtype=np.int32), np.diff(s.off)); o = np.argsort(s.dst, kind="stable")
-            np.concatenate([[0], np.cumsum(np.bincount(s.dst, minlength=s.N))]).astype(np.int64).tofile(d + "/in_off.i64"); src[o].tofile(d + "/in_src.i32"); np.asarray(s.cnt)[o].tofile(d + "/in_cnt.u8")
-        s.ioff = np.fromfile(d + "/in_off.i64", np.int64); s.isrc = np.memmap(d + "/in_src.i32", dtype=np.int32, mode="r"); s.icnt = np.memmap(d + "/in_cnt.u8", dtype=np.uint8, mode="r")
+    def __init__(s, kb):                             # every array is a file read in place (kb/disk.py makes the derived ones): nothing as large as the store is held in memory
+        d = kb.d + "/links"; s.kb = kb; s.names = kb.names(); disk.links(d); M = lambda f, t: np.memmap(d + "/" + f, dtype=t, mode="r")
+        s.off = M("off.i64", np.int64); s.dst = M("dst.i32", np.int32); s.cnt = M("cnt.u8", np.uint8); s.N = len(s.off) - 1
+        s.W = M("w.f64", np.float64)                 # W: how many links a thing has
+        s.ioff = M("in_off.i64", np.int64); s.isrc = M("in_src.i32", np.int32); s.icnt = M("in_cnt.u8", np.uint8)      # the same links read backwards
         s._uses = {}
     def meant(s, key): return s.names.execute("select art, n from sname where key = ?", (key,)).fetchall()
     def uses(s, st):                                 # in how many passages the words stand, as a phrase
@@ -67,29 +63,31 @@ class Spread:
         to = np.asarray(s.dst[o0:o1]); wo = np.asarray(s.cnt[o0:o1], np.float64); fr = np.asarray(s.isrc[i0:i1]); wi = np.asarray(s.icnt[i0:i1], np.float64) / np.maximum(s.W[fr], 1.0)
         wo = wo / wo.sum() if len(wo) else wo; wi = wi / wi.sum() if len(wi) else wi; h = 0.5 if len(wo) and len(wi) else 1.0
         return np.concatenate([to, fr]), np.concatenate([wo * h, wi * h]) * s.N
-    def light(s, src):                               # for every source: how many times more likely than a blind guess its light reaches each thing
-        L = np.zeros((len(src), s.N))
-        for i, x_ in enumerate(src):
-            for a, p in x_[4]:
-                x, w = s.step(a); np.add.at(L[i], x, p * w)
-        return L
+    def light(s, src, more=()):                      # for every source: how many times more likely than a blind guess its light reaches each thing
+        # Only the things the light reaches have a column (and those named in `more`): cols are their numbers in rising order.
+        # The numbers in a column are added in the very order they were added when every thing of the store had one.
+        P = [[(x, p * w) for a, p in x_[4] for x, w in (s.step(a),)] for x_ in src]
+        cols = np.unique(np.concatenate([x for ps in P for x, _ in ps] + [np.asarray(list(more), np.int64)]).astype(np.int64)) if src else np.zeros(0, np.int64)
+        L = np.zeros((len(src), len(cols)))
+        for i, ps in enumerate(P):
+            for x, v in ps: np.add.at(L[i], np.searchsorted(cols, x), v)
+        return cols, L
     def think(s, q, top=10):
         n, src = s.sources(q)
         if not src: return {"sources": [], "senses": [], "things": []}
-        k = np.array([x_[3] for x_ in src]); L = s.light(src); senses = []
+        k = np.array([x_[3] for x_ in src]); named = [a for x_ in src for a, _ in x_[4]]; cols, L = s.light(src, named); at = {int(a): j for j, a in enumerate(cols.tolist())}; senses = []
         for j, (i, m, span, kj, ss) in enumerate(src):      # the sense in context: what people mean by the name, times how well the other sources reach the thing
             oth = [o for o in range(len(src)) if o != j]; ko = sum(k[o] for o in oth) or 1.0
-            sc = [(p * math.exp(sum(k[o] * math.log(L[o, a] + 1.0) for o in oth) / ko), a, p) for a, p in ss]; z = sum(x[0] for x in sc) or 1.0
+            sc = [(p * math.exp(sum(k[o] * math.log(L[o, at[a]] + 1.0) for o in oth) / ko), a, p) for a, p in ss]; z = sum(x[0] for x in sc) or 1.0
             senses.append((span, kj, sorted(((v / z, a, p) for v, a, p in sc), reverse=True)))
         src2 = [x_[:4] + ([(a, v) for v, a, _ in ss],) for x_, (_, _, ss) in zip(src, senses)]
-        L = s.light(src2)                             # the light again, from the senses the context chose
+        cols, L = s.light(src2, named)                # the light again, from the senses the context chose
         # The meeting: the chances of the sources are multiplied, each to the power of its weight. Where a source does not
         # reach, the thing keeps the chance of a blind guess (the 1 under the logarithm: the light is counted against it).
         score = (k[:, None] * np.log(L + 1.0)).sum(0) / k.sum(); hit = (L > 0).sum(0)
-        for x_ in src:                                # a thing the question names itself is not the answer
-            for a, _ in x_[4]: hit[a] = 0
+        hit[np.searchsorted(cols, np.asarray(named, np.int64))] = 0      # a thing the question names itself is not the answer
         cand = np.nonzero(hit)[0]; o = cand[np.argsort(-score[cand])][:top]
-        return {"sources": src2, "senses": senses, "things": [(int(a), float(score[a]), int(hit[a])) for a in o]}
+        return {"sources": src2, "senses": senses, "things": [(int(cols[a]), float(score[a]), int(hit[a])) for a in o]}
 if __name__ == "__main__":
     from kb import KB
     kb = KB(sys.argv[1], sys.argv[2])

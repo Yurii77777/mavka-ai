@@ -70,8 +70,7 @@ def constructions(kb):                               # {the first word: [(the wo
         except Exception: pass
     return kb._runs
 def names(kb):
-    if not hasattr(kb, "_names"): f = kb.d + "/links/names.sqlite"; kb._names = __import__("sqlite3").connect(f) if os.path.exists(f) else None
-    return kb._names
+    return kb.names()
 def name_at(kb, low, i, memo):                       # the name that begins at the word i -> (its end, [(thing, share)], how often it is said); or None
     if i in memo: return memo[i]                     # the longest run people use as a name; a run in quotation marks is one name, whole or not at all
     out = None; nm = names(kb); j = memo.get("quoted", {}).get(i)

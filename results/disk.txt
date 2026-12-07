@@ -1,0 +1,70 @@
+disk.txt - the tables the model looks things up in lie on the disk, not in its memory (branch disk). Measured 2026-12-07.
+
+Why. The knowledge of a store was on the disk (11 GB: texts, graph, vectors: mapped files and tables). The model's own
+memory was not small: the index of titles was a pickle unpickled into Python dictionaries, the words of the vectors a
+Python list and a dictionary, the weights of the links arrays made anew at every start, the association a table with a
+column for every thing of the store for every name of a question, and the store's database had 195 MB of page cache.
+That memory was the process's own (it cannot be given back under pressure) and it grew with the number of things.
+
+What was done, by the steps of the plan
+  0. kb/same.py: the measure "the same answers, to the last bit". 2672 questions of the spent exams and the lessons, asked
+     the ways the model is used: alone (1059), nested (840), as talks turn by turn with the frames after every turn (741),
+     through the hub of many users (32); with them the whole association (1059), the words near in meaning (213) and
+     the answer as it is said (213). 4157 records; every number written by its bits.
+     Found by it in the model AS IT WAS: one question of 2672 got another answer in another run of the same code (the
+     reader read 108 passages or 112). The choice of title words breaks a tie by the order of a Python set, and Python
+     draws that order anew at every start. It is NOT mended here (the rule of this work is: no answer changes); the
+     records are made under a seed that is said and compared seed with seed.
+  1. One connection to each book of the store, opened for reading; 8 MB of pages of its own for the main book, 2 MB for
+     the graph, the names, the titles and the words (was 195 MB for the main one alone, and the book of names opened
+     three times); the files mapped, so the pages are the system's and shared by every model on the machine.
+  2. The index of titles: title.sqlite (stem -> the articles, packed, in their order; stem -> the first words of
+     titles, in the order met), tstem.* (article -> the stems of its title), tnp.i32 (article -> its passages). Read in
+     place through views that behave as the dictionaries did (kb/disk.py).
+  3. links/w.f64 (how many links a thing has) and links/in_* (the links read backwards) are files made by the builder;
+     at opening nothing is computed over all the links. Two arrays nothing used (In, E) are gone.
+  4. The association has a column only for the things the light reaches; the numbers in a column are added in the very
+     order as before.
+  5. vocab.sqlite, vocab.off.u32, vocab.bytes, wt.f32 (the words of the vectors, their numbers, their weights) and
+     wvn300000.f32 (the common words as unit vectors, made once by the very expression) are files read in place.
+  A fault of the loader found on the way and mended: a pour of text alone left the old count of passages in the index of
+  titles, and that count weighs in the choice of a namesake. The count is now made again after such a pour.
+
+The files on the disk against what the model held in memory, value by value (kb/disk.py check)
+  the index of titles: 418109 stems, 1267177 articles; differing 0
+  the weights of the links: 1267177 things; differing 0
+
+The same answers (kb/same.py diff, the model before against the model after)
+  seed 0: 4157 records, differing 0
+  seed 1: 4157 records, differing 0
+  40 users at once on the new model, with nested questions in their talks: 40/40 talks as alone; dealt out turn by turn
+  with the states taken out and put back into a new hub: 40/40. The self-tests of the core and of the teacher hold.
+
+The memory of one model (kb/same.py mem; macOS, the process's own memory - "physical footprint"; one after the other,
+nothing else running)
+                                            before        after
+  the model opened                           24 MB        24 MB
+  after the first answer of the graph      1126 MB        34 MB
+  after the first answer of the reader     1536 MB        45 MB
+  after a talk of three turns              1536 MB        50 MB
+  after a nested question                  1638 MB        87 MB
+  after 10 different questions             1843 MB        91 MB
+  after 100 different questions            1946 MB       122 MB
+  after 300 different questions            2150 MB       144 MB
+  after 1000 different questions           2253 MB       201 MB
+  the most of its own it ever held         2253 MB       201 MB
+  the time of a question, the middle one     30 ms        16 ms
+  the time of a question, 95% under         407 ms       322 ms
+
+Said plainly
+  - The steps were measured together, not one by one: the plan promised about 180 + 570 + 455 + tens + 250 MB; all five
+    together give 2052 MB at a thousand questions.
+  - The memory still grows slowly with the number of DIFFERENT questions (91 MB after ten, 201 MB after a thousand):
+    the model keeps without a limit the counts of words it has asked the store for, the stems it has cut and the
+    vectors of words it has met. That is the sixth step of the adviser's plan (bounded caches); it is not done here.
+  - With the pages of the store that the system keeps for everyone the process showed 4.4 GB resident on this machine
+    with 171 GB free: those pages are the file cache, the system takes them back under pressure. What a 2 GB machine
+    does was not measured: macOS cannot cap a process, it needs a small Linux machine or a memory group.
+  - Slow storage was not measured. The reader still reads about 144 MB of pages of the search index for one question.
+  - The derived files are made by whoever builds the store (16 s here for all of them); the loader still needs a big
+    machine (it holds all the numbers of things and copies the gigabyte of passage vectors).
