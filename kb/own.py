@@ -73,12 +73,14 @@ class Own:
             s.ev[e["target"]] = t[:3] + (False,) + t[4:]; place = t[2]
         r = new or {}; v = r.get("value")              # a withdraw is no saying: it is never live, and it is not taken back
         s.ev[i] = (raw, d, place, new is not None, r.get("type"), r.get("thing"), r.get("concept"), v.get("thing") if isinstance(v, dict) else None); s.log.append(i); s.b += size
+    def keep(s): return (dict(s.ev), len(s.log), s.n, s.b)                                                      # the talk as it is now, to come back to
+    def back(s, keep): s.ev, n, s.n, s.b = keep; s.ev = dict(s.ev); del s.log[n:]
+    def event(s, i): return json.loads(s.ev[i][0])                                                                 # an accepted event, as it was said
     def tell(s, events):                              # a turn -> {"taken": True} | {"taken": False, "refused": the id of the event (or "full"), "why": ...}
-        keep = (dict(s.ev), len(s.log), s.n, s.b)
+        keep = s.keep()
         try:
             for e in events: s.take(e)
-        except Refused as x:
-            s.ev, n, s.n, s.b = keep; del s.log[n:]; return {"taken": False, "refused": x.id, "why": x.why}
+        except Refused as x: s.back(keep); return {"taken": False, "refused": x.id, "why": x.why}
         return {"taken": True}
     def holds(s, thing, concept):                     # -> {"status": "known" | "unknown" | "conflict", "values": [{"value": V, "by": the id of the claim that supports it}]}
         c = s.concepts.get(concept); out = lambda st, L: {"status": st, "values": [{"value": r["value"], "by": i} for _, i, r in L]}
