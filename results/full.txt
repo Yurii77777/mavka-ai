@@ -1,0 +1,28 @@
+Step 6, the first half: the whole store built in shadow (2026-12-08)
+
+What was done
+  kb/world.py build data/events/ukwiki data/world/full/w.sqlite
+  Every event of the encyclopedia poured into the new store, one transaction a batch.
+  The store of today (data/kb, 11 GB) was not touched and still answers.
+
+The numbers
+  events      14 423 699 taken, 82 known already (the head of the claims, given twice), 0 refused
+  rows        things 1 267 177; claims 9 543 935; passages 10 457 029; names 4 865 734; links 26 025 743
+  size        12.91 GB in one file (895 bytes an event; the pilot said 1830 before the texts were packed)
+  time        9927 s (2 h 45 min), one thread, 1453 events a second on the average
+  pointers that lead nowhere: 0, counted over the whole store
+
+The time by part
+  texts (10 files)   2 534 436 events    530 s   4780 a second
+  names and links    2 345 328 events    941 s   2490 a second
+  claims             8 073 658 events   3841 s   2100 a second
+  read.jsonl         1 470 277 events   4602 s    320 a second
+
+Said plainly
+  - The size is 12.9 GB against 11 GB of the store of today, and the store of today holds the vectors of
+    passages too. The new store is not smaller. It is whole: one file, one transaction, every row owned.
+  - The last part runs seven times slower than the claims. The cause is not looked for yet.
+  - Only the records are here. No vectors of passages, no weighing of witnesses, no period of validity.
+  - The model does not answer from this store. The readers of the core (kb/kb.py and beside it) still read
+    data/kb. To carry them over with the same answers to a bit is the second half of the step. Not begun.
+  - The switch by one pointer is therefore not possible yet.
