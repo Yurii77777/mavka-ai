@@ -14,7 +14,7 @@
 #
 # usage: python3 -I teacher/read_shadow.py sids OUT                     the things the questions of the teacher name
 #        python3 -I teacher/read_shadow.py STORE.sqlite data/kb         the measure
-import sys, os, re, glob, json, sqlite3, time, collections
+import sys, os, re, glob, json, sqlite3, time, collections, zlib
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
 import mark
@@ -45,7 +45,7 @@ if __name__ == "__main__":
         open(sys.argv[2], "w").write("".join(x + "\n" for x in sorted({g[2] for g in gold("data/kb")}))); sys.exit()
     from vec import Vec
     Wd = World(sys.argv[1]); c = Wd.c; V = Vec(sys.argv[2]); t0 = time.time()
-    P = c.execute("select id, thing, ord, body from passage order by id").fetchall(); text = {p[0]: " ".join(json.loads(p[3])) for p in P}; at = {p[0]: (p[1], p[2]) for p in P}; ids = np.array([p[0] for p in P]); of = collections.defaultdict(list)
+    P = c.execute("select id, thing, ord, body from passage order by id").fetchall(); text = {p[0]: " ".join(json.loads(zlib.decompress(p[3]))) for p in P}; at = {p[0]: (p[1], p[2]) for p in P}; ids = np.array([p[0] for p in P]); of = collections.defaultdict(list)
     for p in P: of[p[1]].append(p[0])
     M = np.stack([V.place(V.text(text[i])) for i in ids]).astype(np.float32); size = {i: len(text[i].encode("utf-8")) for i in text}
     print(f"{len(P)} passages of {len(of)} things, {sum(size.values()) / 1e6:.1f} MB of text; their vectors made in {time.time() - t0:.0f} s (the plain way: the weighted words of the passage)")

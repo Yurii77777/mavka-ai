@@ -22,7 +22,8 @@
 # usage: python3 -I kb/world.py                                    the self-test
 #        python3 -I kb/world.py subset EVENTS_DIR N OUT.jsonl [SIDS]   a closed subset: the first N things (and those named in the file SIDS) with all that is said of them
 #        python3 -I kb/world.py pilot OUT.jsonl DIR                the proofs and the measures of step 3
-import sys, os, json, sqlite3, time, random, subprocess, collections
+#        python3 -I kb/world.py build EVENTS_DIR STORE.sqlite      every event of the directory into one store (it goes on where it was stopped)
+import sys, os, json, sqlite3, time, random, subprocess, collections, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed
 from common import stems
@@ -32,7 +33,7 @@ create table thing(sid text primary key, title text, label text, ev integer not 
 create table concept(name text primary key, kind text, many integer, changes integer, ev integer not null) without rowid;
 create table witness(name text primary key, body text, ev integer not null) without rowid;
 create table claim(ev integer primary key, thing text, concept text, obj text, held text, value text, key text, said text, sign integer, witness text, stage text, way text, p real, valid_from text, valid_to text);
-create table passage(id integer primary key, ev integer not null, thing text, ord integer, body text, sorts text);
+create table passage(id integer primary key, ev integer not null, thing text, ord integer, body blob, sorts text);      -- body: the sentences as JSON, packed (zlib): the texts are most of a store
 create table proof(claim integer, thing text, ord integer);
 create table alias(ev integer, thing text, name text, n integer);
 create table link(ev integer, src text, dst text, n integer);
@@ -55,7 +56,7 @@ class World:
     def apply(s, events):                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
         c = s.c; c.execute("begin immediate")
         try:
-            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set()
+            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set()
             for e in events:
                 why = typed.check(e)
                 if why: raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")
@@ -98,11 +99,11 @@ class World:
             if held is None: raise Refused(f"the concept «{r['concept']}» does not take such a value")
             c.execute("insert into claim values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (n, r["thing"], r["concept"], obj, held, json.dumps(v, ensure_ascii=False, sort_keys=True), r["key"], r.get("said"), r.get("sign", 1), r["witness"], r["stage"], r.get("way"), r.get("p"), (r.get("valid") or {}).get("from"), (r.get("valid") or {}).get("to")))
             c.executemany("insert into proof values (?,?,?)", [(n, x["thing"], x["passage"]) for x in r.get("evidence", ())])
-            things.add(r["thing"]); things.add(obj) if obj else None; texts.update((x["thing"], x["passage"]) for x in r.get("evidence", ()))
+            s.said.add(r["concept"]); things.add(r["thing"]); things.add(obj) if obj else None; texts.update((x["thing"], x["passage"]) for x in r.get("evidence", ()))
         elif t == "text":
             if c.execute("select 1 from passage where thing = ? limit 1", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» has a text: replace it")
             for i, (p, so) in enumerate(zip(r["passages"], r["sorts"])):
-                pid = c.execute("insert into passage(ev, thing, ord, body, sorts) values (?,?,?,?,?)", (n, r["thing"], i, json.dumps(p, ensure_ascii=False), json.dumps(so))).lastrowid
+                pid = c.execute("insert into passage(ev, thing, ord, body, sorts) values (?,?,?,?,?)", (n, r["thing"], i, zlib.compress(json.dumps(p, ensure_ascii=False).encode("utf-8"), 1), "\n".join(so))).lastrowid
                 c.execute("insert into f(rowid, body) values (?,?)", (pid, " ".join(stems(" ".join(p)))))      # the keys of the search are the language's (lang/): the legacy keys, as the store of today
             things.add(r["thing"])
         elif t == "names": c.executemany("insert into alias values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["names"].items()]); things.add(r["thing"])
@@ -111,7 +112,7 @@ class World:
     def drop(s, n, things, texts):                   # every row an event owns goes, in every index
         c = s.c; t = c.execute("select type from event where n = ?", (n,)).fetchone()[0]
         if t == "thing": sid = c.execute("select sid from thing where ev = ?", (n,)).fetchone()[0]; c.execute("delete from thing where ev = ?", (n,)); things.add(sid)
-        elif t == "concept": c.execute("delete from concept where ev = ?", (n,))
+        elif t == "concept": s.said.add(c.execute("select name from concept where ev = ?", (n,)).fetchone()[0]); c.execute("delete from concept where ev = ?", (n,))
         elif t == "witness": c.execute("delete from witness where ev = ?", (n,))
         elif t == "claim": c.execute("delete from claim where ev = ?", (n,)); c.execute("delete from proof where claim = ?", (n,))
         elif t == "text":
@@ -129,7 +130,8 @@ class World:
                 if c.execute(sql, (sid,)).fetchone(): raise Refused(f"there is no thing «{sid}», and there is {what}")
         for th, o in texts:
             if c.execute("select 1 from proof where thing = ? and ord = ? limit 1", (th, o)).fetchone() and not c.execute("select 1 from passage where thing = ? and ord = ?", (th, o)).fetchone(): raise Refused(f"a claim stands on the passage {o} of «{th}», and it is not there")
-        for (k,) in c.execute("select claim.concept from claim left join concept on concept.name = claim.concept where concept.name is null and claim.concept != ? limit 1", (typed.IS,)): raise Refused(f"claims are said of the concept «{k}», and it is not there")
+        for k in s.said - {typed.IS}:                 # the concepts the batch said claims of, or took back
+            if not c.execute("select 1 from concept where name = ?", (k,)).fetchone() and c.execute("select 1 from claim where concept = ? limit 1", (k,)).fetchone(): raise Refused(f"claims are said of the concept «{k}», and it is not there")
     # ---- the three ways to a record, and where it is from
     def by_name(s, name): return s.c.execute("select thing, sum(n) from alias where name = ? group by thing order by 2 desc", (name,)).fetchall()
     def claims(s, thing, concept=None): return s.c.execute("select ev, concept, value, witness, sign from claim where thing = ?" + (" and concept = ?" if concept else ""), (thing, concept) if concept else (thing,)).fetchall()
@@ -141,6 +143,7 @@ class World:
         return out
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
+    def passage(s, thing, ord): r = s.c.execute("select body from passage where thing = ? and ord = ?", (thing, ord)).fetchone(); return r and json.loads(zlib.decompress(r[0]))      # the sentences of a passage
     def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
     def dangling(s):                                 # the whole store: every pointer that leads nowhere (the check of a test; a batch checks only what it touched)
         q = ("select 'claim', ev from claim where thing not in (select sid from thing)", "select 'value', ev from claim where obj is not null and obj not in (select sid from thing)", "select 'passage', ev from passage where thing not in (select sid from thing)",
@@ -153,7 +156,7 @@ class World:
         out += [("thing",) + r for r in c.execute("select sid, title, label from thing order by 1")]
         out += [("concept",) + r for r in c.execute("select name, kind, many, changes from concept order by 1")] + [("witness",) + r for r in c.execute("select name, body from witness order by 1")]
         out += [("claim",) + r for r in c.execute("select thing, concept, value, key, said, sign, witness, stage, way, p, obj, held, valid_from, valid_to, (select group_concat(thing || '#' || ord, ' ') from (select thing, ord from proof where claim = claim.ev order by 1, 2)) from claim order by 1, 2, 3, 7, 8, 4, 5, 6, 9, 10")]
-        out += [("passage",) + r for r in c.execute("select thing, ord, body, sorts from passage order by 1, 2")]
+        out += [("passage", a, b, zlib.decompress(x).decode("utf-8"), y) for a, b, x, y in c.execute("select thing, ord, body, sorts from passage order by 1, 2")]
         out += [("alias",) + r for r in c.execute("select name, thing, sum(n) from alias group by 1, 2 order by 1, 2")] + [("link",) + r for r in c.execute("select src, dst, sum(n) from link group by 1, 2 order by 1, 2")]
         out += [("other",) + r for r in c.execute("select type, body from other order by 1, 2")]
         return out
@@ -196,6 +199,18 @@ def subset(d, N, out, also=()):                      # a closed subset: the firs
     with open(out, "w", encoding="utf-8") as o:
         for e in E: o.write(json.dumps(e, ensure_ascii=False) + "\n")
     print(f"{out}: {len(E)} events: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(e['record']['type'] for e in E).items()) + f"; {len(S)} things with all said of them, {len(bare)} bare things; {dict(lost)}; {time.time() - t0:.0f} s")
+def build(d, out):                                   # every event of a directory into one store, batch by batch. Stopped and started again, it goes on: an event known already is passed by
+    W = World(out, write=True); t0 = time.time(); n = known = 0; files = ["claims.head"] + sorted(x for x in os.listdir(d) if x.startswith("text-")) + ["links.jsonl", "claims.jsonl", "read.jsonl"]
+    for f in files:
+        b = []; head = f == "claims.head"       # the concepts and the witnesses stand at the head of claims.jsonl and are needed first
+        for l in open(os.path.join(d, "claims.jsonl" if head else f), encoding="utf-8"):
+            if head and '"type": "claim"' in l[:600]: break
+            b.append(json.loads(l))
+            if len(b) == 5000: r = W.apply(b); n += r["taken"]; known += r["known"]; b = []
+        if b: r = W.apply(b); n += r["taken"]; known += r["known"]
+        print(f"  {f}: {n} events taken, {known} known already, {time.time() - t0:.0f} s, the store {os.path.getsize(out) / 1e9:.2f} GB", flush=True)
+    W.c.execute("pragma wal_checkpoint(truncate)"); k = {t: W.c.execute(f"select count(*) from {t}").fetchone()[0] for t in ("event", "thing", "claim", "passage", "alias", "link")}
+    print(f"{out}: {k}; {os.path.getsize(out) / 1e9:.2f} GB; {time.time() - t0:.0f} s; pointers that lead nowhere: {len(W.dangling())}")
 def pilot(src, d):
     os.makedirs(d, exist_ok=True); E = list(read(src)); say = lambda *a: print(*a, flush=True); P = lambda n: os.path.join(d, n)
     for f in os.listdir(d): os.remove(P(f))
@@ -272,5 +287,6 @@ def selftest():
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "subset": subset(sys.argv[2], int(sys.argv[3]), sys.argv[4], [l.strip() for l in open(sys.argv[5])] if len(sys.argv) > 5 else ())
     elif len(sys.argv) > 1 and sys.argv[1] == "pilot": pilot(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) > 1 and sys.argv[1] == "build": build(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "die": W = World(sys.argv[2], write=True); W.crash = sys.argv[4]; W.apply(json.load(open(sys.argv[3])))
     else: selftest()
