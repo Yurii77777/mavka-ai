@@ -77,5 +77,13 @@ The readers of things and of the search of words read the store of the world (kb
   kb/cover.py 1). The store of today (data/kb) holds no pointer: a shadow folder of links to it does.
   kb/same.py, seed 0, the shadow folder against the record of before: 4157 records (answer 1059, association 1059,
   nested 840, talk 741, near words 213, said 213, hub 32), differing 0: the same to a bit.
-  The time: 851 s for 2672 questions against 425 s from the store of today. Twice as slow; the cause is not found
-  (the first run on a cold file; a thing's first passage is counted, not kept). Seed 1 not run yet.
+  Seed 1: 4157 records, differing 0: the same to a bit.
+  The time. Corrected: the first measure (851 s against 425 s of the morning) compared two different hours of a
+  busy machine. Run one after the other on the same 368 questions, twice: 94 and 88 s from the store of today,
+  115 and 104 s from the store of the world. A fifth slower, not twice.
+  The cause found: the first passage of a thing and how many it has were counted at every read (20000 things:
+  1.20 s against 0.09 s). The search itself is as fast (20 searches: 1.39 s against 1.62 s).
+  Mended: a thing keeps both numbers, set when its text comes and goes, in the same transaction. After the mending:
+  the self-test and the proofs of the pilot pass; all 1 267 177 things, as the readers ask for them, are the same.
+  NOT done after the mending: the time measured again, and kb/same.py run again. "The same to a bit" is proved for
+  the code before it.

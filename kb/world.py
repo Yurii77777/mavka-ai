@@ -31,7 +31,7 @@ import typed
 from common import stems
 SCHEMA = """
 create table event(n integer primary key, id text unique not null, op text, target integer, digest blob, origin text, type text, live integer, batch integer);
-create table thing(sid text primary key, title text, label text, ev integer not null, num integer) without rowid;      -- num: the number of a thing, given once in the order the things came; the flat files of the model are laid by it
+create table thing(sid text primary key, title text, label text, ev integer not null, num integer, p0 integer default 0, np integer default 0) without rowid;      -- num: the number of a thing, given once in the order the things came; the flat files of the model are laid by it; p0, np: its first passage in the whole store and how many it has, kept as its text comes and goes
 create table concept(name text primary key, kind text, many integer, changes integer, ev integer not null) without rowid;
 create table witness(name text primary key, body text, ev integer not null) without rowid;
 create table claim(ev integer primary key, thing text, concept text, obj text, held text, value text, key text, said text, sign integer, witness text, stage text, way text, p real, valid_from text, valid_to text);
@@ -46,7 +46,7 @@ create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
 create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing);
 create index link_s on link(src); create index link_d on link(dst); create index link_e on link(ev);
 create unique index thing_n on thing(num); create index thing_t on thing(title);
-create view art as select num id, sid, title, label, coalesce((select min(id) - 1 from passage where thing = sid), 0) p0, (select count(*) from passage where thing = sid) np from thing;      -- a thing as the readers of the model ask for it: by its number, with its first passage and how many it has
+create view art as select num id, sid, title, label, p0, np from thing;      -- a thing as the readers of the model ask for it: by its number, under the names they know
 create virtual table f using fts5(title, body, content='', contentless_delete=1, tokenize="unicode61 remove_diacritics 0");      -- a passage is found by the words of its thing's title too; its rowid is the number of the passage in the whole store, from 1
 """
 class Refused(Exception): pass
@@ -91,7 +91,7 @@ class World:
             if c.execute("select 1 from thing where sid = ?", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» is there already")
             was = s.kept.pop(r["thing"], None); num = was[0] if was else (c.execute("select max(num) from thing").fetchone()[0] or -1) + 1 if s.na is None else s.na      # a thing under a new title keeps its number
             if not was: s.na = num + 1
-            c.execute("insert into thing values (?,?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n, num))
+            c.execute("insert into thing values (?,?,?,?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n, num) + s.span(r["thing"]))
             if not was or stems(was[1]) != stems(r["title"]): s.retitle(r["thing"], r["title"])
         elif t == "concept":
             if c.execute("select 1 from concept where name = ?", (r["concept"],)).fetchone(): raise Refused(f"the concept «{r['concept']}» is known already")
@@ -113,10 +113,11 @@ class World:
             for i, (p, so) in enumerate(zip(r["passages"], r["sorts"])):
                 pid = c.execute("insert into passage(ev, thing, ord, body, sorts) values (?,?,?,?,?)", (n, r["thing"], i, zlib.compress(json.dumps(p, ensure_ascii=False).encode("utf-8"), 1), "\n".join(so))).lastrowid
                 c.execute("insert into f(rowid, title, body) values (?,?,?)", (pid, ts, " ".join(stems(" ".join(p)))))      # the keys of the search are the language's (lang/): the legacy keys, as the store of today
-            things.add(r["thing"])
+            c.execute("update thing set p0 = ?, np = ? where sid = ?", s.span(r["thing"]) + (r["thing"],)); things.add(r["thing"])
         elif t == "names": c.executemany("insert into alias values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["names"].items()]); things.add(r["thing"])
         elif t == "links": c.executemany("insert into link values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["to"].items()]); things.add(r["thing"]); things.update(r["to"])
         else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True)))      # kept and owned; not indexed in the pilot
+    def span(s, sid): lo, k = s.c.execute("select min(id), count(*) from passage where thing = ?", (sid,)).fetchone(); return (lo - 1 if k else 0, k)      # the first passage of a thing in the whole store, and how many it has
     def retitle(s, sid, title):                      # the passages of a thing are found by the words of its title: under these words now
         c = s.c; ts = " ".join(stems(title))
         for pid, body in c.execute("select id, body from passage where thing = ?", (sid,)).fetchall():
@@ -128,8 +129,10 @@ class World:
         elif t == "witness": c.execute("delete from witness where ev = ?", (n,))
         elif t == "claim": c.execute("delete from claim where ev = ?", (n,)); c.execute("delete from proof where claim = ?", (n,))
         elif t == "text":
-            for pid, th, o in c.execute("select id, thing, ord from passage where ev = ?", (n,)).fetchall(): c.execute("delete from f where rowid = ?", (pid,)); texts.add((th, o))
+            had = c.execute("select id, thing, ord from passage where ev = ?", (n,)).fetchall()
+            for pid, th, o in had: c.execute("delete from f where rowid = ?", (pid,)); texts.add((th, o))
             c.execute("delete from passage where ev = ?", (n,))
+            for th in {th for _, th, _ in had}: c.execute("update thing set p0 = ?, np = ? where sid = ?", s.span(th) + (th,))
         elif t == "names": c.execute("delete from alias where ev = ?", (n,))
         elif t == "links": c.execute("delete from link where ev = ?", (n,))
         else: c.execute("delete from other where ev = ?", (n,))
@@ -156,7 +159,7 @@ class World:
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
     def find(s, q, n=40): return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]      # the search of the model (kb/kb.py search): the number of a passage in the whole store and its weight
-    def art(s, num): return s.c.execute("select sid, title, label, (select min(id) - 1 from passage where thing = sid), (select count(*) from passage where thing = sid) from thing where num = ?", (num,)).fetchone()      # a thing by its number: its name, title, label, its first passage and how many it has
+    def art(s, num): return s.c.execute("select sid, title, label, p0, np from thing where num = ?", (num,)).fetchone()      # a thing by its number: its name, title, label, its first passage and how many it has
     def passage(s, thing, ord): r = s.c.execute("select body from passage where thing = ? and ord = ?", (thing, ord)).fetchone(); return r and json.loads(zlib.decompress(r[0]))      # the sentences of a passage
     def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
     def dangling(s):                                 # the whole store: every pointer that leads nowhere (the check of a test; a batch checks only what it touched)
@@ -240,7 +243,10 @@ def today(out):                                      # a store built before the 
         c.execute("begin immediate"); c.execute("alter table thing add column num integer")
         c.executemany("update thing set num = ? where sid = ?", [(k, sid) for k, (sid,) in enumerate(c.execute("select sid from thing order by ev").fetchall())])
         c.execute("create unique index thing_n on thing(num)"); c.execute("commit"); print(f"  the things are numbered  [{time.time() - t0:.0f} s]", flush=True)
-    c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, coalesce((select min(id) - 1 from passage where thing = sid), 0) p0, (select count(*) from passage where thing = sid) np from thing;")
+    if "p0" not in [r[1] for r in c.execute("pragma table_info(thing)")]:
+        c.execute("begin immediate"); c.execute("alter table thing add column p0 integer default 0"); c.execute("alter table thing add column np integer default 0")
+        c.executemany("update thing set p0 = ?, np = ? where sid = ?", [(lo - 1, k, th) for th, lo, k in c.execute("select thing, min(id), count(*) from passage group by thing").fetchall()]); c.execute("commit"); print(f"  the first passage of every thing is kept  [{time.time() - t0:.0f} s]", flush=True)
+    c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, p0, np from thing;")
     if "f" not in sys.argv[3:]: print(f"{out}: the things are given as the readers ask"); return
     c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')
     r = sqlite3.connect(out); n = 0; b = []; c.execute("begin immediate")
