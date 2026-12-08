@@ -1,0 +1,28 @@
+Step 5 of the order of the work (docs/lang.md): a period of validity. The mechanics are done; a dated source is not.
+
+What is done
+  - The template (kb/typed.py): a claim may carry "valid": {"from": a date, "to": a date or "open"}. Dates as exact as
+    they are known ("1994", "1994-07", "1994-07-19", "-0044" for 44 BC). "to" is the first day the bond holds no
+    more; "open" - it still lasts; a bound left out is NOT KNOWN, which is another thing than open.
+    An event without the field has the digest it always had: every event written so far is read as before.
+  - covers(valid, date) -> "yes" | "part" | "no" | "unknown". "part": it may hold - a bound is not known, or is known
+    less exactly than the date asks (a term that began "in 1994", asked of 1994). "unknown": the claim says no
+    period; it is never given as the answer of a date.
+  - The store of kb/world.py keeps the two bounds of a claim and answers at(thing, concept, date).
+  - The store of today holds no time: kb/pour.py refuses a claim with a period, aloud.
+
+The measure
+  The self-test holds a line of four holders of one place and a claim with no date (kb/world.py, selftest): a date
+  inside a term gives its holder; the day a term ends gives the next one; a year in which the holder changed gives
+  both as "part"; a gap gives nobody; a period said anew moves the answer; the undated claim answers no date.
+  Old events replayed: the pilot of step 3 gives the same proofs (38833 events, removal equal to a clean build).
+  The readings of a user's words: 3903 turns, differing 0. The self-tests of typed, pour, own, world: hold.
+
+NOT done, and why
+  - No dated source was read. The gate of this step is "exact agreement with a timeline checked by hand" on a real
+    source that says its periods (the terms of an office, the years of a membership). The claims of the store were
+    read from the cards and the leads of Wikipedia with no periods. A teacher that reads periods from a source is a
+    new tool, and which source it reads is the owner's to choose. A timeline written from memory is not a source.
+  - A question that says a time ("хто був президентом у 1993 році?") is not passed to at(): the session answers
+    "cannot: time" as before. Joining them changes answers, and waits for the dated source.
+  - A chain of bonds is not held to one time at every hop.

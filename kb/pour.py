@@ -143,6 +143,7 @@ class Store:
                     wit[r["witness"]] = "reference" if r.get("reference") else "declared" if "p" in r else r.get("measure")
                 if t == "claim":
                     f = r["concept"]; v = r["value"]
+                    if "valid" in r: raise bad("a claim with a period of validity: this store holds no time, such a claim is of the store of kb/world.py")
                     if f != IS and f not in kinds: raise bad(f"there is no concept «{f}»")
                     if r["witness"] not in wit: raise bad(f"there is no witness «{r['witness']}»")
                     if "thing" in v and not known(v["thing"]): raise bad(f"there is no thing «{v['thing']}»")

@@ -96,7 +96,7 @@ class World:
             if r["concept"] != typed.IS and not k: raise Refused(f"there is no concept «{r['concept']}»")
             held = (v.get("text") if r["concept"] == typed.IS else typed.held(v, k[0]))
             if held is None: raise Refused(f"the concept «{r['concept']}» does not take such a value")
-            c.execute("insert into claim values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (n, r["thing"], r["concept"], obj, held, json.dumps(v, ensure_ascii=False, sort_keys=True), r["key"], r.get("said"), r.get("sign", 1), r["witness"], r["stage"], r.get("way"), r.get("p"), None, None))
+            c.execute("insert into claim values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (n, r["thing"], r["concept"], obj, held, json.dumps(v, ensure_ascii=False, sort_keys=True), r["key"], r.get("said"), r.get("sign", 1), r["witness"], r["stage"], r.get("way"), r.get("p"), (r.get("valid") or {}).get("from"), (r.get("valid") or {}).get("to")))
             c.executemany("insert into proof values (?,?,?)", [(n, x["thing"], x["passage"]) for x in r.get("evidence", ())])
             things.add(r["thing"]); things.add(obj) if obj else None; texts.update((x["thing"], x["passage"]) for x in r.get("evidence", ()))
         elif t == "text":
@@ -133,6 +133,12 @@ class World:
     # ---- the three ways to a record, and where it is from
     def by_name(s, name): return s.c.execute("select thing, sum(n) from alias where name = ? group by thing order by 2 desc", (name,)).fetchall()
     def claims(s, thing, concept=None): return s.c.execute("select ev, concept, value, witness, sign from claim where thing = ?" + (" and concept = ?" if concept else ""), (thing, concept) if concept else (thing,)).fetchall()
+    def at(s, thing, concept, date):                 # what a thing has at a date -> [(the claim, its value, "yes" | "part" | "unknown")]: a claim that says no period is given apart, never as an answer of that date
+        out = []
+        for ev, value, f, t in s.c.execute("select ev, value, valid_from, valid_to from claim where thing = ? and concept = ? and sign = 1 order by ev", (thing, concept)):
+            v = typed.covers({k: x for k, x in (("from", f), ("to", t)) if x} or None, date)
+            if v != "no": out.append((ev, json.loads(value), v))
+        return out
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
     def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
@@ -146,7 +152,7 @@ class World:
         c = s.c; out = []
         out += [("thing",) + r for r in c.execute("select sid, title, label from thing order by 1")]
         out += [("concept",) + r for r in c.execute("select name, kind, many, changes from concept order by 1")] + [("witness",) + r for r in c.execute("select name, body from witness order by 1")]
-        out += [("claim",) + r for r in c.execute("select thing, concept, value, key, said, sign, witness, stage, way, p, obj, held, (select group_concat(thing || '#' || ord, ' ') from (select thing, ord from proof where claim = claim.ev order by 1, 2)) from claim order by 1, 2, 3, 7, 8, 4, 5, 6, 9, 10")]
+        out += [("claim",) + r for r in c.execute("select thing, concept, value, key, said, sign, witness, stage, way, p, obj, held, valid_from, valid_to, (select group_concat(thing || '#' || ord, ' ') from (select thing, ord from proof where claim = claim.ev order by 1, 2)) from claim order by 1, 2, 3, 7, 8, 4, 5, 6, 9, 10")]
         out += [("passage",) + r for r in c.execute("select thing, ord, body, sorts from passage order by 1, 2")]
         out += [("alias",) + r for r in c.execute("select name, thing, sum(n) from alias group by 1, 2 order by 1, 2")] + [("link",) + r for r in c.execute("select src, dst, sum(n) from link group by 1, 2 order by 1, 2")]
         out += [("other",) + r for r in c.execute("select type, body from other order by 1, 2")]
@@ -257,6 +263,11 @@ def selftest():
         except Refused: assert W.logical() == L   # a thing that is pointed at is not taken back; a batch is kept whole or not at all
     assert W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 1, "known": 0} and [r[3] for r in W.claims("t:1")] == ["card"] and W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 0, "known": 1}      # the other witness stays; a retry
     assert W.apply([ev("x2", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на семи пагорбах."]], "sorts": [["Nwwww"]]}, "replace", "x")])["taken"] == 1 and W.search("Тибр") == [] and W.search("пагорб") == [("t:2", 0)] and W.dangling() == []
+    V = lambda f, t: {"from": f, **({"to": t} if t else {})}; H = lambda i, who, f, t=None: ev(i, {**cl("t:1", "голова", {"text": who}), "valid": V(f, t)})      # a period of validity: who held a place, and when
+    assert W.apply([ev("c2", {"type": "concept", "concept": "голова", "kind": "name", "many": True}), H("h1", "перший", "1991-12-05", "1994-07-19"), H("h2", "другий", "1994-07-19", "2005-01-23"), H("h3", "третій", "2005-01-23", "2010"), H("h4", "нинішній", "2019-05-20", "open"), ev("h5", cl("t:1", "голова", {"text": "без дати"}))])["taken"] == 6
+    who = lambda d: [(v["text"], how) for _, v, how in W.at("t:1", "голова", d)]
+    assert who("1993") == [("перший", "yes"), ("без дати", "unknown")] and who("1994") == [("перший", "part"), ("другий", "part"), ("без дати", "unknown")] and who("1994-07-19") == [("другий", "yes"), ("без дати", "unknown")] and who("2010-06") == [("третій", "part"), ("без дати", "unknown")]
+    assert who("2015") == [("без дати", "unknown")] and who("2024") == [("нинішній", "yes"), ("без дати", "unknown")] and W.apply([ev("h2b", {**cl("t:1", "голова", {"text": "другий"}), "valid": V("1994-07-19", "2005-01-22")}, "replace", "h2")])["taken"] == 1 and [x for x in who("2005-01-22") if x[1] != "unknown"] == []      # a period said anew; a gap is a gap; a claim with no period answers no date
     print("world: one update changes every way of finding a record, or none")
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "subset": subset(sys.argv[2], int(sys.argv[3]), sys.argv[4], [l.strip() for l in open(sys.argv[5])] if len(sys.argv) > 5 else ())

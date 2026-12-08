@@ -56,6 +56,9 @@
 #            can be left out and let back as a whole. evidence: the passages of texts where it is written (the
 #            passage 0 is the first of the text of the thing); a text that a claim stands on is not taken back or
 #            replaced before the claim.
+#            valid: {"from": "1991-12-05", "to": "1994-07-19"} - the period the bond holds for, when the source says it; dates as
+#            exact as they are known; "to": "open" - it still lasts; a bound left out is not known. The day of "to" is the
+#            first day it holds no more. Taken by the store of kb/world.py; the store of today holds no time and refuses it.
 #            The concept "це" is a mark: a word by which the thing is told from its namesakes.
 #   lesson   {"type": "lesson", "question": "Хто зняв «Титанік»?", "key": "Кемерон", "stage": "exp:lessons"}
 #            a question and what the teacher takes for the right answer (a key of kb/mark.py); or "verdict": "good" | "bad"
@@ -82,6 +85,23 @@ def value(v):                                        # is it a value of the temp
     if k == "number": return isinstance(x, str) and bool(NUMBER.fullmatch(x))
     if k == "range": return isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) and NUMBER.fullmatch(y) for y in x) and float(x[0]) <= float(x[1])
     return text(x)
+OPEN = "open"; FAR = 10 ** 9                         # the end of a period that still lasts; further than any date
+def span(d):                                         # a date as exact as it is known -> the days it may be: [the first, the day after the last), as whole numbers that keep the order ("-0044" is 44 BC)
+    neg = d[0] == "-"; p = d.lstrip("-").split("-"); y = -int(p[0]) if neg else int(p[0]); m = int(p[1]) if len(p) > 1 else None; day = int(p[2]) if len(p) > 2 else None
+    lo = y * 10000 + (m or 1) * 100 + (day or 1)
+    return (lo, lo + 1) if day else (lo, y * 10000 + (m + 1) * 100 + 1) if m else (lo, (y + 1) * 10000 + 101)
+def period(v):                                       # is it a period of validity of the template?
+    if not isinstance(v, dict) or not v or any(k not in ("from", "to") for k in v): return False
+    if "from" in v and not (isinstance(v["from"], str) and DATE.fullmatch(v["from"])): return False
+    if "to" in v and not (v["to"] == OPEN or (isinstance(v["to"], str) and DATE.fullmatch(v["to"]))): return False
+    return not ("from" in v and v.get("to", OPEN) != OPEN and span(v["to"])[1] <= span(v["from"])[0])
+def covers(valid, date):                             # does a claim hold at a date? "yes" | "part" (it may: a bound is not known, or not as exactly as the date asks) | "no" | "unknown" (no period was said)
+    if not valid: return "unknown"
+    q = span(date); f = span(valid["from"]) if "from" in valid else None; t = None if valid.get("to") in (None, OPEN) else span(valid["to"]); still = valid.get("to") == OPEN
+    may = (f[0] if f else -FAR, t[1] - 1 if t else FAR)   # the days it may hold: from the first day the beginning may be to the last day the end may be
+    sure = (f[1] - 1 if f else FAR, t[0] if t else (FAR if still else -FAR))      # the days it holds for sure: from the last day the beginning may be to the first day the end may be; an end not said is not known
+    if q[1] <= may[0] or q[0] >= may[1]: return "no"
+    return "yes" if sure[0] <= q[0] and q[1] <= sure[1] else "part"
 def plain(x):                                        # a number without spare zeros: "1055.50" and "1055.5" are one value
     neg = x.startswith("-"); a, _, b = x.lstrip("-").partition("."); a = a.lstrip("0") or "0"; b = b.rstrip("0"); x = a + ("." + b if b else "")
     return ("-" if neg and x != "0" else "") + x
@@ -132,8 +152,9 @@ def record(r):                                       # -> what is wrong with a r
         if "exact" in r and not (r.get("measure") == "ways" and isinstance(r["exact"], list) and all(text(w, 80) for w in r["exact"])): return "exact is a list of the ways read exactly, for a witness measured by its ways"
         return None if text(r.get("how", "-")) else "how is a line of text"
     if t == "claim":
-        bad = only(r, ("thing", "concept", "value", "key", "witness", "stage"), ("said", "sign", "way", "p", "evidence"))
+        bad = only(r, ("thing", "concept", "value", "key", "witness", "stage"), ("said", "sign", "way", "p", "evidence", "valid"))
         if bad: return bad
+        if "valid" in r and not period(r["valid"]): return "valid is {\"from\": a date, \"to\": a date or \"open\"}: one of the two at least, the end not before the beginning"
         if not value(r["value"]): return "a value is one of: {\"thing\": T}, {\"date\": \"1856-08-27\"}, {\"number\": \"1055.5\"}, {\"range\": [\"1914\", \"1918\"]}, {\"text\": \"...\"}"
         ev = r.get("evidence", [{"thing": "-", "passage": 0}])
         if not isinstance(ev, list) or not ev or not all(isinstance(x, dict) and set(x) == {"thing", "passage"} and text(x["thing"], 200) and isinstance(x["passage"], int) and not isinstance(x["passage"], bool) and x["passage"] >= 0 for x in ev):
@@ -253,6 +274,9 @@ def selftest():
     assert ok({**c, "value": {"range": ["1914", "1918"]}}) is None and ok({**c, "value": {"range": ["1918", "1914"]}}) and ok({**c, "value": {"year": "1856"}})
     assert held({"date": "1856-08-27"}, "year") == "1856" and held({"date": "-0044-03"}, "year") == "-44" and held({"date": "1856"}, "num") is None and held({"number": "1055.50"}, "num") == "1055.5"
     assert held({"number": "007"}, "num") == "7" and held({"range": ["1914", "1918.0"]}, "num") == "1914..1918" and held({"thing": "t:2"}, "year") is None and held({"text": " Рим  Вічний "}, "name") == "рим вічний"
+    assert ok({**c, "valid": {"from": "1991-12-05", "to": "1994-07-19"}}) is None and ok({**c, "valid": {"from": "2019", "to": "open"}}) is None and ok({**c, "valid": {"to": "1918"}}) is None and ok({**c, "valid": {}}) and ok({**c, "valid": {"from": "2005", "to": "1994"}}) and ok({**c, "valid": {"since": "1991"}})
+    K = {"from": "1991-12-05", "to": "1994-07-19"}; assert [covers(K, d) for d in ("1990", "1991", "1992", "1993-03", "1994", "1994-07-19", "1994-07-18", "1995")] == ["no", "part", "yes", "yes", "part", "no", "yes", "no"]
+    assert covers(None, "1992") == "unknown" and covers({"from": "2019", "to": "open"}, "2030") == "yes" and covers({"from": "2019"}, "2030") == "part" and covers({"to": "1918"}, "1900") == "part" and covers({"to": "1918"}, "1919") == "no" and covers({"from": "-0044", "to": "0014"}, "-0030") == "yes" and covers({"from": "1994", "to": "2005"}, "1994") == "part"
     assert ok({**c, "evidence": [{"thing": "t:1", "passage": 0}]}) is None and ok({**c, "evidence": []}) and ok({**c, "evidence": [{"thing": "t:1", "passage": -1}]}) and ok({**c, "evidence": [{"thing": "t:1"}]})
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим|Roma", "stage": "exp:1"}) is None and ok({"type": "lesson", "question": "Де?", "key": "1..", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "verdict": "good", "stage": "s"}) is None
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим", "verdict": "bad", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "stage": "s"})
