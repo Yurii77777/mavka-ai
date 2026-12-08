@@ -219,7 +219,7 @@ def loose(kb, q):                                    # the things a capital word
             if ws[i][:1].isupper(): out += [r[0] for r in kb._names.execute("select art from name where name = ? order by n desc, art limit 5", (" ".join(ws[i:i + n]).lower(),))]
     return out[:10]
 def kinds(kb):                                       # {concept: {kind: the share of things of the kind that have it, against the kind that has it most}}; "-" - a thing of no kind said
-    K = {a: (k or "-").split(",") for a, k in kb.c.execute("select art, kinds from referent")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter)
+    K = {a: (k or "-").split(",") for a, k in kb.t.execute("select art, kinds from referent order by art")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter)
     for f, a in kb.graph().execute("select distinct concept, src from edge where p >= 0.5 and concept != ?", (IS,)):
         for k in K.get(a, ("-",)): cnt[f][k] += 1
     out = {}

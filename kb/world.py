@@ -40,6 +40,10 @@ create table proof(claim integer, thing text, ord integer);
 create table alias(ev integer, thing text, name text, n integer, key text);      -- key: the name in the keys of the language (lang/): all its forms are one name
 create table link(ev integer, src text, dst text, n integer);
 create table other(ev integer primary key, type text, body text);
+create table form(surface text, use text, target text, gender text, number text, eid integer); create index form_e on form(eid);
+create table refer(ev integer primary key, thing text, kinds text, gender text, number text); create index refer_t on refer(thing);
+create table construction(eid integer primary key, lang text, words text, emit text, kinds text, cls text);
+create view referent as select thing.num art, refer.kinds kinds, refer.gender gender, refer.number number, refer.ev eid from refer join thing on thing.sid = refer.thing;      -- the records of the language the model reads at every question, in the columns it reads them by; the whole record stays in `other`
 create index claim_s on claim(thing, concept); create index claim_o on claim(obj) where obj is not null;
 create unique index passage_a on passage(thing, ord); create index passage_e on passage(ev);
 create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
@@ -116,8 +120,13 @@ class World:
             c.execute("update thing set p0 = ?, np = ? where sid = ?", s.span(r["thing"]) + (r["thing"],)); things.add(r["thing"])
         elif t == "names": c.executemany("insert into alias values (?,?,?,?,?)", [(n, r["thing"], k, v, " ".join(stems(k)) or None) for k, v in r["names"].items()]); things.add(r["thing"])
         elif t == "links": c.executemany("insert into link values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["to"].items()]); things.add(r["thing"]); things.update(r["to"])
-        else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True)))      # kept and owned; not indexed in the pilot
+        else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True))); s.read(n, t, r); things.add(r["thing"]) if t == "referent" else None      # kept and owned; not indexed in the pilot
     def span(s, sid): lo, k = s.c.execute("select min(id), count(*) from passage where thing = ?", (sid,)).fetchone(); return (lo - 1 if k else 0, k)      # the first passage of a thing in the whole store, and how many it has
+    def read(s, n, t, r):                            # a form, a referent, a construction: in the columns the model reads
+        c = s.c; j = lambda x, k, by: by.join(x.get("agree", {}).get(k, ()))
+        if t == "form": c.executemany("insert into form values (?,?,?,?,?,?)", [(r["surface"], x["use"], x["target"], j(x, "gender", ""), j(x, "number", ","), n) for x in r["readings"]])
+        elif t == "referent": c.execute("insert into refer values (?,?,?,?,?)", (n, r["thing"], ",".join(r.get("kinds", ())), j(r, "gender", ""), j(r, "number", ",")))
+        elif t == "construction": c.execute("insert into construction values (?,?,?,?,?,?)", (n, r["lang"], " ".join(r["match"]), json.dumps(r["emit"], ensure_ascii=False), ",".join(r.get("is", ())), r.get("class")))
     def retitle(s, sid, title):                      # the passages of a thing are found by the words of its title: under these words now
         c = s.c; ts = " ".join(stems(title))
         for pid, body in c.execute("select id, body from passage where thing = ?", (sid,)).fetchall():
@@ -135,7 +144,9 @@ class World:
             for th in {th for _, th, _ in had}: c.execute("update thing set p0 = ?, np = ? where sid = ?", s.span(th) + (th,))
         elif t == "names": c.execute("delete from alias where ev = ?", (n,))
         elif t == "links": c.execute("delete from link where ev = ?", (n,))
-        else: c.execute("delete from other where ev = ?", (n,))
+        else:
+            c.execute("delete from other where ev = ?", (n,))
+            if t in ("form", "referent", "construction"): c.execute({"form": "delete from form where eid = ?", "referent": "delete from refer where ev = ?", "construction": "delete from construction where eid = ?"}[t], (n,))
     def whole(s, things, texts):                     # of what the batch touched: does anything point at a thing or a passage that is not there?
         c = s.c
         for sid in things:
@@ -249,6 +260,10 @@ def today(out):                                      # a store built before the 
     if "key" not in [r[1] for r in c.execute("pragma table_info(alias)")]:
         c.create_function("skey", 1, lambda w: " ".join(stems(w)) or None, deterministic=True); c.execute("begin immediate"); c.execute("alter table alias add column key text"); c.execute("update alias set key = skey(name)")
         c.execute("create index alias_k on alias(key) where key is not null"); c.execute("commit"); print(f"  the names have their keys  [{time.time() - t0:.0f} s]", flush=True)
+    if not c.execute("select 1 from sqlite_master where name = 'refer'").fetchone():
+        c.execute("begin immediate"); [c.execute(x) for t in ('create table form(surface text, use text, target text, gender text, number text, eid integer); create index form_e on form(eid);', 'create table refer(ev integer primary key, thing text, kinds text, gender text, number text); create index refer_t on refer(thing);', 'create table construction(eid integer primary key, lang text, words text, emit text, kinds text, cls text);', 'create view referent as select thing.num art, refer.kinds kinds, refer.gender gender, refer.number number, refer.ev eid from refer join thing on thing.sid = refer.thing;') for x in t.split(";") if x.strip()]
+        for n, t, body in c.execute("select ev, type, body from other where type in ('form', 'referent', 'construction') order by ev").fetchall(): W.read(n, t, json.loads(body))
+        c.execute("commit"); print(f"  the forms, the referents and the constructions are laid in columns  [{time.time() - t0:.0f} s]", flush=True)
     c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists sname"); c.execute("create view sname as select alias.key key, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing where alias.key is not null group by alias.key, thing.num;"); c.execute("drop view if exists name"); c.execute("create view name as select alias.name name, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing group by alias.name, thing.num;"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, p0, np from thing;")
     if "f" not in sys.argv[3:]: print(f"{out}: the things are given as the readers ask"); return
     c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')

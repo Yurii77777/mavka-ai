@@ -63,7 +63,7 @@ def constructions(kb):                               # {the first word: [(the wo
         kb._runs = {}
         try:
             kb._classes = set(); kb._nouns = set()
-            for words, emit, kd, cls in kb.c.execute("select words, emit, kinds, cls from construction"):
+            for words, emit, kd, cls in kb.t.execute("select words, emit, kinds, cls from construction order by eid"):
                 w = words.split(); k = w.index("*"); kb._classes.add(cls)
                 if emit == "[]" and kd and k == 1 and len(w) == 2: kb._nouns.add(w[0])      # a noun of a class, in a form of its own ("гурт", "місто")
                 if k: kb._runs.setdefault(w[0], []).append((tuple(w[:k]), tuple(w[k + 1:]), tuple(json.loads(emit)), (tuple(x for x in (kd or "").split(",") if x), cls)))

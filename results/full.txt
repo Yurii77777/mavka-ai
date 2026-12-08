@@ -108,3 +108,14 @@ What the model still reads outside the store of the world
   records       forms, referents, constructions, concepts (kb.sqlite), dialogs and compositions (graph.sqlite).
                 The store of the world holds them whole (the table other), with no way to find them yet
   flat files    the tokens of the texts, the vectors, the links, the titles: made from the records, read in place
+
+The forms, the referents and the constructions read from the store of the world (the same pointer)
+  They lie in the columns the model reads them by, written and taken back with their event; the whole record stays.
+  Against the store of today: forms 98 rows, the same; referents 1 259 203, the same; constructions 5153, the same
+  when an empty list of sorts is taken as none (1528 rows of today hold a null there, left by an old change of the
+  table; the reader takes both as nothing).
+  kb/same.py, seed 0, one after the other:
+    the store of today      4157 records, differing 0      674 s
+    the shadow folder       4157 records, differing 0      733 s      (9% slower)
+  The store of the world does not check a form or a construction as the pour of today does (said once; its bonds
+  are known concepts): it takes what the template takes.

@@ -48,11 +48,11 @@ class KB:
         if not hasattr(s, "_forms"):
             s._forms = {}
             try:
-                for f, use, target, g, n in s.c.execute("select surface, use, target, gender, number from form"): s._forms.setdefault(f, []).append((use, target, g, n))
+                for f, use, target, g, n in s.t.execute("select surface, use, target, gender, number from form"): s._forms.setdefault(f, []).append((use, target, g, n))
             except sqlite3.OperationalError: pass
         return [(w, s._forms[w]) for w in WORD.findall(q.lower()) if w in s._forms] if s._forms else []
     def referent(s, a):                                 # what a thing is and how it is pointed at, as the teacher said -> (kinds, genders, numbers), or None
-        try: r = s.c.execute("select kinds, gender, number from referent where art = ?", (a,)).fetchone()
+        try: r = s.t.execute("select kinds, gender, number from referent where art = ?", (a,)).fetchone()
         except sqlite3.OperationalError: r = None
         return r
     def title(s, p): return s.t.execute("select title from art where id = ?", (int(s.P[p, 1]),)).fetchone()[0]
