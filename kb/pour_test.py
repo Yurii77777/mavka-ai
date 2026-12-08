@@ -143,5 +143,12 @@ pour(write("t12", [E("z12k2", CN(["автор"]))]), ok=False); pour(write("u12"
 pour(write("w12", [E("z12n3", CP("Де народився автор «Кобзаря»?", T(1)))]), ok=False)
 pour(write("x12", [E("z12k1b", CN(["автор", "місце народження"]), "replace", "z12k1"), E("z12n1w", None, "withdraw", "z12n1")]))
 assert c2.execute("select emit from construction where words = 'автора *' order by emit").fetchall() == [('["автор", "місце народження"]',), ("[]",)] and not g.execute("select 1 from composition").fetchone()
+if WORLD:
+    print("13. a pour stopped between the store of the world and the books, then given again")
+    f = write("y13", [E("t13", {"type": "thing", "thing": T(13), "title": "Канів", "label": "Канів"}), E("x13", TX(13, [["Канів — місто над Дніпром."]])), E("n13", {"type": "names", "thing": T(13), "names": {"канів": 3}})])
+    r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="between")); assert r.returncode == 9
+    import sqlite3; w = sqlite3.connect(D + "/w.sqlite"); o = sqlite3.connect(D + "/kb.sqlite")
+    assert w.execute("select 1 from thing where sid = ?", (T(13),)).fetchone() and not o.execute("select 1 from art where sid = ?", (T(13),)).fetchone(); w.close(); o.close()
+    print("   stopped: the store of the world holds the pour whole, the books hold none of it"); pour(f)
 if WORLD: print(f"the store of the world said what the books say after each of {len(SAME)} pours (the things, the names and their keys, the forms, the referents, the constructions, the journal, the search of every word: {max(SAME)} words at the most)")
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

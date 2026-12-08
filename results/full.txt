@@ -135,5 +135,8 @@ Where step 6 stands
             the writer fills it first, all or none; it holds every event of the store of today.
   not done  the pointer is NOT set in data/kb: the store that answers today reads and writes as before.
             The books of today still hold their own copies of the things, the search and the names (about 5 GB):
-            the loader counts by them. A pour stopped between the store of the world and the books is not tried.
+            the loader counts by them.
             No run on a cold slow disk from the store of the world.
+  tried     a pour stopped between the store of the world and the books: the store of the world holds it whole, the
+            books none of it; given again, the store of the world knows every event, the books are written, and both
+            say the same, the journal event by event (WORLD=1 kb/pour_test.py, step 13).

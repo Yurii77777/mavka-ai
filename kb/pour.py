@@ -204,6 +204,7 @@ class Store:
             import world
             try: world.World(os.path.join(s.d, open(w).read().strip()), write=True).apply(e for f in files for _, e in typed.read(f))
             except world.Refused as x: raise Bad(f"the store of the world refuses: {x}")
+            if os.environ.get("POUR_DIES") == "between": os._exit(9)      # the trial of a pour stopped here (kb/pour_test.py)
         j = s.j; c = s.c; b = j.execute("insert into batch(files, events, at, done) values (?, ?, datetime('now'), 0)", (", ".join(os.path.basename(f) for f in files), todo)).lastrowid; j.commit()
         s.all_ids(); s.n = (j.execute("select max(n) from event").fetchone()[0] or 0); s.na = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1
         s.ntok = os.path.getsize(s.d + "/tok.u16") // 2; s.np = os.path.getsize(s.d + "/pass.u32") // 8; s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
