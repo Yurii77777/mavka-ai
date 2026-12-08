@@ -20,7 +20,7 @@
 # here yet.
 #
 # usage: python3 -I kb/world.py                                    the self-test
-#        python3 -I kb/world.py subset EVENTS_DIR N OUT.jsonl      a closed subset: N things with all that is said of them
+#        python3 -I kb/world.py subset EVENTS_DIR N OUT.jsonl [SIDS]   a closed subset: the first N things (and those named in the file SIDS) with all that is said of them
 #        python3 -I kb/world.py pilot OUT.jsonl DIR                the proofs and the measures of step 3
 import sys, os, json, sqlite3, time, random, subprocess, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -158,14 +158,13 @@ def read(path):
         if l.strip(): yield json.loads(l)
 def batches(E, k=2000):
     for i in range(0, len(E), k): yield E[i:i + k]
-def subset(d, N, out):                               # a closed subset: the first N things that have a text, all that is said of them, and the things that is said with (as bare things)
-    S = set(); keep = []; t0 = time.time(); bare = {}
-    for l in open(os.path.join(d, "text-0.jsonl"), encoding="utf-8"):
-        e = json.loads(l)
-        if e["record"]["type"] == "thing":
-            if len(S) >= N: break
-            S.add(e["record"]["thing"])
-        keep.append(e)
+def subset(d, N, out, also=()):                      # a closed subset: the first N things that have a text and the things named in `also`, all that is said of them, and the things that is said with (as bare things)
+    S = set(); keep = []; t0 = time.time(); bare = {}; also = set(also)
+    for f in sorted(x for x in os.listdir(d) if x.startswith("text-")):
+        first = f == "text-0.jsonl"
+        for l in open(os.path.join(d, f), encoding="utf-8"):
+            i = l.find('"thing": "', 0, 600) + 10; sid = l[i:l.index('"', i)]
+            if sid in also or sid in S or (first and len(S) < N): S.add(sid); keep.append(json.loads(l))
     passages = {e["record"]["thing"]: len(e["record"]["passages"]) for e in keep if e["record"]["type"] == "text"}; outside = set(); lost = collections.Counter(); more = []
     for f in ("claims.jsonl", "read.jsonl", "links.jsonl"):
         for l in open(os.path.join(d, f), encoding="utf-8"):
@@ -260,7 +259,7 @@ def selftest():
     assert W.apply([ev("x2", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на семи пагорбах."]], "sorts": [["Nwwww"]]}, "replace", "x")])["taken"] == 1 and W.search("Тибр") == [] and W.search("пагорб") == [("t:2", 0)] and W.dangling() == []
     print("world: one update changes every way of finding a record, or none")
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "subset": subset(sys.argv[2], int(sys.argv[3]), sys.argv[4])
+    if len(sys.argv) > 1 and sys.argv[1] == "subset": subset(sys.argv[2], int(sys.argv[3]), sys.argv[4], [l.strip() for l in open(sys.argv[5])] if len(sys.argv) > 5 else ())
     elif len(sys.argv) > 1 and sys.argv[1] == "pilot": pilot(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "die": W = World(sys.argv[2], write=True); W.crash = sys.argv[4]; W.apply(json.load(open(sys.argv[3])))
     else: selftest()
