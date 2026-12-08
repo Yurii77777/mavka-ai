@@ -1,0 +1,43 @@
+Step 3 of the order of the work (docs/lang.md): one transactional store, proved on a closed subset (kb/world.py)
+
+What it is
+  The store of today is four SQLite books and a row of flat files, committed one after another: a crash between them
+  leaves an event known and its indexes half made. kb/world.py is one SQLite database where a batch of typed events
+  is one transaction. A record is one saying of one source (an event): it has its address for ever, its origin, and
+  it owns every row it brought - a thing, a claim, passages, names, links, the words of the search. Taken back, its
+  rows go, and only its rows. Three ways lead to a record: the exact key, the links (both directions), the content.
+  A PILOT: the model still reads the old store. No file of the old store was written.
+
+The subset
+  The first 3000 articles of the Ukrainian Wikipedia that have a text, with all that is said of them: 38833 events
+  (3000 texts, 27031 claims, 2998 books of names, 2224 of links, 78 concepts, 4 witnesses) and 498 things that a
+  claim leads to, as bare things. Links that lead outside the subset were cut (said, 2999 records).
+
+The proofs (kb/world.py pilot)
+  1. built                 38833 events in 2.7 s (14212 a second); 71.1 MB for 45.9 MB of events (1830 bytes an event);
+                           pointers that lead nowhere: 0
+  2. a retry               the same 5000 events again change nothing; a batch that holds another event under a taken
+                           id is refused, and nothing of the batch is kept
+  3. a dangling pointer    a claim that leads to a thing that is not there is refused with its whole batch
+  4. removal               3496 events taken back (2703 claims, 522 names and links, 271 texts) and 1216 claims said
+                           anew: 0.2 s, 11.4 rows changed an event. The store after them, against a store built from
+                           the surviving events alone: 197312 lines of what the store says, the same; the search of
+                           words finds the same passages; pointers that lead nowhere: 0
+  5. two witnesses         one value said by the card and by the lead; the card taken back: still said by the lead
+  6. the origin            24327 of 24327 claims lead to their source record
+  7. a reader beside       a reader that began before a batch sees the old store until it looks anew: one whole store
+     a writer              or the other, never a mix
+  8. a crash               the writer killed before the commit: the store is as before the batch; killed right after:
+                           the whole batch is there; the batch given again: all 500 known, nothing done twice
+
+Said plainly
+  - The size: 1830 bytes an event, more than the events themselves; the texts lie as plain JSON. By this rate the
+    whole of the events (about 9.7 GB) would make a store of about 15 GB, before the vectors of passages (1 GB more).
+    The store of today is 11 GB with them. A weak machine pays for that: the texts must be packed before the whole
+    is built (the consultation measured about 2.75 GB for packed passages). Not done here.
+  - Not here yet: the vectors of passages (the third way is the search of words alone); what is believed of the
+    claims (the weighing of witnesses, kb/graph.py); a period of validity (the columns are there and empty); the
+    forms, referents, dialogs and constructions are kept and owned and not indexed.
+  - The check of a batch looks only at what the batch touched; the check of the whole store is a tool of the test.
+  - 3000 articles are the first of the encyclopedia: old, long, much linked. They are not a fair sample of 1.27 M.
+  - Nothing here says the model answers as well from this store: that is step 4, and it is not measured.

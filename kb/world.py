@@ -1,0 +1,265 @@
+# world.py - a store of the world where one update changes every way of finding a record, or none. A PILOT (step 3 of
+# docs/lang.md): it is proved on a closed subset; the model still reads the old store (kb/pour.py, kb/kb.py).
+#
+# The store of today is four books and a row of flat files, each committed apart: a crash between them leaves an event
+# known and its indexes half made. Here everything that can change is ONE SQLite database, and a batch of typed
+# events (kb/typed.py) is ONE transaction.
+#
+#   a record     one saying of one source: an event. It has an address for ever (its id), its origin (source, document,
+#                revision, place, tool), and it OWNS every row it brought: a thing, a claim, the passages of a text, the
+#                names and the links it counted, the words of the search. Withdrawn or replaced, its rows go - and only
+#                its rows: the same fact said by another witness stays.
+#   three ways   by the exact key   thing(sid), alias(name), claim(thing, concept)
+#   to find it   by the links       claim(obj), link(src), link(dst): followed in both directions
+#                by the content     the search of words over the passages (FTS5, keyed by the passage); the vectors of
+#                                   passages are not here yet (step 4)
+#   one update   begin immediate; every event of the batch; the check that nothing points at what is not there; commit.
+#                A refused event, a dangling pointer or a crash leaves the store as it was before the batch.
+#   validity     a claim has valid_from and valid_to; both are unknown (null) until a source says them (step 5).
+# What is believed (the edge of kb/graph.py: witnesses weighed) is a conclusion drawn from these records; it is not
+# here yet.
+#
+# usage: python3 -I kb/world.py                                    the self-test
+#        python3 -I kb/world.py subset EVENTS_DIR N OUT.jsonl      a closed subset: N things with all that is said of them
+#        python3 -I kb/world.py pilot OUT.jsonl DIR                the proofs and the measures of step 3
+import sys, os, json, sqlite3, time, random, subprocess, collections
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import typed
+from common import stems
+SCHEMA = """
+create table event(n integer primary key, id text unique not null, op text, target integer, digest blob, origin text, type text, live integer, batch integer);
+create table thing(sid text primary key, title text, label text, ev integer not null) without rowid;
+create table concept(name text primary key, kind text, many integer, changes integer, ev integer not null) without rowid;
+create table witness(name text primary key, body text, ev integer not null) without rowid;
+create table claim(ev integer primary key, thing text, concept text, obj text, held text, value text, key text, said text, sign integer, witness text, stage text, way text, p real, valid_from text, valid_to text);
+create table passage(id integer primary key, ev integer not null, thing text, ord integer, body text, sorts text);
+create table proof(claim integer, thing text, ord integer);
+create table alias(ev integer, thing text, name text, n integer);
+create table link(ev integer, src text, dst text, n integer);
+create table other(ev integer primary key, type text, body text);
+create index claim_s on claim(thing, concept); create index claim_o on claim(obj) where obj is not null;
+create unique index passage_a on passage(thing, ord); create index passage_e on passage(ev);
+create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
+create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing);
+create index link_s on link(src); create index link_d on link(dst); create index link_e on link(ev);
+create virtual table f using fts5(body, content='', contentless_delete=1);
+"""
+class Refused(Exception): pass
+class World:
+    def __init__(s, path, write=False):
+        new = not os.path.exists(path); s.c = sqlite3.connect(path if write else f"file:{path}?mode=ro", uri=not write, isolation_level=None); s.crash = None
+        if write:
+            s.c.execute("pragma journal_mode=wal"); s.c.execute("pragma synchronous=full")
+            if new: s.c.executescript("pragma page_size=8192;" + SCHEMA)
+    # ---- one batch, one transaction
+    def apply(s, events):                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
+        c = s.c; c.execute("begin immediate")
+        try:
+            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set()
+            for e in events:
+                why = typed.check(e)
+                if why: raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")
+                d = typed.digest(e); old = c.execute("select digest from event where id = ?", (e["id"],)).fetchone()
+                if old:
+                    if bytes(old[0]) == d: known += 1; continue                # the same event again: a retry
+                    raise Refused(f"{e['id']}: the id is taken by another event")
+                target = None
+                if e["op"] != "assert":
+                    t = c.execute("select n, type, live from event where id = ?", (e["target"],)).fetchone()
+                    if not t or not t[2]: raise Refused(f"{e['id']}: the target «{e['target']}» is not a live event")
+                    if "record" in e and e["record"]["type"] != t[1]: raise Refused(f"{e['id']}: a record «{t[1]}» is replaced by a record of its own type")
+                    target = t[0]; s.drop(target, things, texts); c.execute("update event set live = 0 where n = ?", (target,))
+                r = e.get("record"); n = c.execute("insert into event(id, op, target, digest, origin, type, live, batch) values (?,?,?,?,?,?,?,?)", (e["id"], e["op"], target, d, json.dumps(e["origin"], ensure_ascii=False, sort_keys=True), r["type"] if r else None, int(r is not None), batch)).lastrowid
+                if r: s.put(n, r, things, texts)
+                taken += 1
+            s.whole(things, texts)                   # nothing points at what is not there
+            if s.crash == "before commit": os._exit(9)
+            c.execute("commit")
+            if s.crash == "after commit": os._exit(9)
+            return {"taken": taken, "known": known}
+        except BaseException:
+            if c.in_transaction: c.execute("rollback")
+            raise
+    def put(s, n, r, things, texts):                 # the rows an event brings; every one is owned by it
+        c = s.c; t = r["type"]
+        if t == "thing":
+            if c.execute("select 1 from thing where sid = ?", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» is there already")
+            c.execute("insert into thing values (?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n))
+        elif t == "concept":
+            if c.execute("select 1 from concept where name = ?", (r["concept"],)).fetchone(): raise Refused(f"the concept «{r['concept']}» is known already")
+            c.execute("insert into concept values (?,?,?,?,?)", (r["concept"], r["kind"], int(bool(r.get("many"))), int(bool(r.get("changes"))), n))
+        elif t == "witness":
+            if c.execute("select 1 from witness where name = ?", (r["witness"],)).fetchone(): raise Refused(f"the witness «{r['witness']}» is known already")
+            c.execute("insert into witness values (?,?,?)", (r["witness"], json.dumps(r, ensure_ascii=False, sort_keys=True), n))
+        elif t == "claim":
+            v = r["value"]; obj = v.get("thing"); k = c.execute("select kind from concept where name = ?", (r["concept"],)).fetchone()
+            if r["concept"] != typed.IS and not k: raise Refused(f"there is no concept «{r['concept']}»")
+            held = (v.get("text") if r["concept"] == typed.IS else typed.held(v, k[0]))
+            if held is None: raise Refused(f"the concept «{r['concept']}» does not take such a value")
+            c.execute("insert into claim values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (n, r["thing"], r["concept"], obj, held, json.dumps(v, ensure_ascii=False, sort_keys=True), r["key"], r.get("said"), r.get("sign", 1), r["witness"], r["stage"], r.get("way"), r.get("p"), None, None))
+            c.executemany("insert into proof values (?,?,?)", [(n, x["thing"], x["passage"]) for x in r.get("evidence", ())])
+            things.add(r["thing"]); things.add(obj) if obj else None; texts.update((x["thing"], x["passage"]) for x in r.get("evidence", ()))
+        elif t == "text":
+            if c.execute("select 1 from passage where thing = ? limit 1", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» has a text: replace it")
+            for i, (p, so) in enumerate(zip(r["passages"], r["sorts"])):
+                pid = c.execute("insert into passage(ev, thing, ord, body, sorts) values (?,?,?,?,?)", (n, r["thing"], i, json.dumps(p, ensure_ascii=False), json.dumps(so))).lastrowid
+                c.execute("insert into f(rowid, body) values (?,?)", (pid, " ".join(stems(" ".join(p)))))      # the keys of the search are the language's (lang/): the legacy keys, as the store of today
+            things.add(r["thing"])
+        elif t == "names": c.executemany("insert into alias values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["names"].items()]); things.add(r["thing"])
+        elif t == "links": c.executemany("insert into link values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["to"].items()]); things.add(r["thing"]); things.update(r["to"])
+        else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True)))      # kept and owned; not indexed in the pilot
+    def drop(s, n, things, texts):                   # every row an event owns goes, in every index
+        c = s.c; t = c.execute("select type from event where n = ?", (n,)).fetchone()[0]
+        if t == "thing": sid = c.execute("select sid from thing where ev = ?", (n,)).fetchone()[0]; c.execute("delete from thing where ev = ?", (n,)); things.add(sid)
+        elif t == "concept": c.execute("delete from concept where ev = ?", (n,))
+        elif t == "witness": c.execute("delete from witness where ev = ?", (n,))
+        elif t == "claim": c.execute("delete from claim where ev = ?", (n,)); c.execute("delete from proof where claim = ?", (n,))
+        elif t == "text":
+            for pid, th, o in c.execute("select id, thing, ord from passage where ev = ?", (n,)).fetchall(): c.execute("delete from f where rowid = ?", (pid,)); texts.add((th, o))
+            c.execute("delete from passage where ev = ?", (n,))
+        elif t == "names": c.execute("delete from alias where ev = ?", (n,))
+        elif t == "links": c.execute("delete from link where ev = ?", (n,))
+        else: c.execute("delete from other where ev = ?", (n,))
+    def whole(s, things, texts):                     # of what the batch touched: does anything point at a thing or a passage that is not there?
+        c = s.c
+        for sid in things:
+            if c.execute("select 1 from thing where sid = ?", (sid,)).fetchone(): continue
+            for what, sql in (("a claim on it", "select 1 from claim where thing = ? limit 1"), ("a claim with it as the value", "select 1 from claim where obj = ? limit 1"), ("a text of it", "select 1 from passage where thing = ? limit 1"),
+                              ("names of it", "select 1 from alias where thing = ? limit 1"), ("links from it", "select 1 from link where src = ? limit 1"), ("links to it", "select 1 from link where dst = ? limit 1")):
+                if c.execute(sql, (sid,)).fetchone(): raise Refused(f"there is no thing «{sid}», and there is {what}")
+        for th, o in texts:
+            if c.execute("select 1 from proof where thing = ? and ord = ? limit 1", (th, o)).fetchone() and not c.execute("select 1 from passage where thing = ? and ord = ?", (th, o)).fetchone(): raise Refused(f"a claim stands on the passage {o} of «{th}», and it is not there")
+        for (k,) in c.execute("select claim.concept from claim left join concept on concept.name = claim.concept where concept.name is null and claim.concept != ? limit 1", (typed.IS,)): raise Refused(f"claims are said of the concept «{k}», and it is not there")
+    # ---- the three ways to a record, and where it is from
+    def by_name(s, name): return s.c.execute("select thing, sum(n) from alias where name = ? group by thing order by 2 desc", (name,)).fetchall()
+    def claims(s, thing, concept=None): return s.c.execute("select ev, concept, value, witness, sign from claim where thing = ?" + (" and concept = ?" if concept else ""), (thing, concept) if concept else (thing,)).fetchall()
+    def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
+    def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
+    def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
+    def dangling(s):                                 # the whole store: every pointer that leads nowhere (the check of a test; a batch checks only what it touched)
+        q = ("select 'claim', ev from claim where thing not in (select sid from thing)", "select 'value', ev from claim where obj is not null and obj not in (select sid from thing)", "select 'passage', ev from passage where thing not in (select sid from thing)",
+             "select 'alias', ev from alias where thing not in (select sid from thing)", "select 'link', ev from link where src not in (select sid from thing) or dst not in (select sid from thing)",
+             "select 'proof', claim from proof where not exists (select 1 from passage where passage.thing = proof.thing and passage.ord = proof.ord)", "select 'proof of no claim', claim from proof where claim not in (select ev from claim)",
+             "select 'search', rowid from f where rowid not in (select id from passage)" if False else "select 'row of a dead event', claim.ev from claim join event on event.n = claim.ev where event.live = 0")
+        return [r for x in q for r in s.c.execute(x + " limit 5")]
+    def logical(s):                                  # all that the store says, with no number of its own in it: two stores that say the same give the same lines
+        c = s.c; out = []
+        out += [("thing",) + r for r in c.execute("select sid, title, label from thing order by 1")]
+        out += [("concept",) + r for r in c.execute("select name, kind, many, changes from concept order by 1")] + [("witness",) + r for r in c.execute("select name, body from witness order by 1")]
+        out += [("claim",) + r for r in c.execute("select thing, concept, value, key, said, sign, witness, stage, way, p, obj, held, (select group_concat(thing || '#' || ord, ' ') from (select thing, ord from proof where claim = claim.ev order by 1, 2)) from claim order by 1, 2, 3, 7, 8, 4, 5, 6, 9, 10")]
+        out += [("passage",) + r for r in c.execute("select thing, ord, body, sorts from passage order by 1, 2")]
+        out += [("alias",) + r for r in c.execute("select name, thing, sum(n) from alias group by 1, 2 order by 1, 2")] + [("link",) + r for r in c.execute("select src, dst, sum(n) from link group by 1, 2 order by 1, 2")]
+        out += [("other",) + r for r in c.execute("select type, body from other order by 1, 2")]
+        return out
+    def found(s, words):                             # what the search finds for each word, as (thing, passage): the index of words must agree with the passages
+        return [(w, sorted(s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ?", (w,)).fetchall())) for w in words]
+def read(path):
+    for l in open(path, encoding="utf-8"):
+        if l.strip(): yield json.loads(l)
+def batches(E, k=2000):
+    for i in range(0, len(E), k): yield E[i:i + k]
+def subset(d, N, out):                               # a closed subset: the first N things that have a text, all that is said of them, and the things that is said with (as bare things)
+    S = set(); keep = []; t0 = time.time(); bare = {}
+    for l in open(os.path.join(d, "text-0.jsonl"), encoding="utf-8"):
+        e = json.loads(l)
+        if e["record"]["type"] == "thing":
+            if len(S) >= N: break
+            S.add(e["record"]["thing"])
+        keep.append(e)
+    passages = {e["record"]["thing"]: len(e["record"]["passages"]) for e in keep if e["record"]["type"] == "text"}; outside = set(); lost = collections.Counter(); more = []
+    for f in ("claims.jsonl", "read.jsonl", "links.jsonl"):
+        for l in open(os.path.join(d, f), encoding="utf-8"):
+            if '"thing": "' in l[:400]:               # a line of another thing is not read further
+                i = l.index('"thing": "', 0, 400) + 10; sid = l[i:l.index('"', i)]
+                if sid not in S: continue
+            e = json.loads(l); r = e.get("record") or {}; t = r.get("type")
+            if t in ("concept", "witness"): more.append(e); continue
+            if r.get("thing") not in S: continue
+            if t == "claim":
+                if any(x["thing"] not in passages or x["passage"] >= passages[x["thing"]] for x in r.get("evidence", ())): lost["a claim that stands on a text outside the subset"] += 1; continue
+                if "thing" in r["value"] and r["value"]["thing"] not in S: outside.add(r["value"]["thing"])
+            if t == "links": r["to"] = {k: v for k, v in r["to"].items() if k in S}; lost["links that lead outside the subset, cut"] += 1
+            if t == "links" and not r["to"]: continue
+            more.append(e)
+    for f in sorted(x for x in os.listdir(d) if x.startswith("text-")):      # the things outside that a claim leads to come in as bare things: a name and no more
+        for l in open(os.path.join(d, f), encoding="utf-8"):
+            if '"type": "thing"' in l[:400]:
+                e = json.loads(l)
+                if e["record"]["thing"] in outside: bare[e["record"]["thing"]] = e
+    more = [e for e in more if not (e["record"]["type"] == "claim" and "thing" in e["record"]["value"] and e["record"]["value"]["thing"] not in S and e["record"]["value"]["thing"] not in bare)]
+    order = {"concept": 0, "witness": 0}; E = sorted([e for e in more if e["record"]["type"] in order], key=lambda e: e["id"]) + keep + list(bare.values()) + [e for e in more if e["record"]["type"] not in order]
+    with open(out, "w", encoding="utf-8") as o:
+        for e in E: o.write(json.dumps(e, ensure_ascii=False) + "\n")
+    print(f"{out}: {len(E)} events: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(e['record']['type'] for e in E).items()) + f"; {len(S)} things with all said of them, {len(bare)} bare things; {dict(lost)}; {time.time() - t0:.0f} s")
+def pilot(src, d):
+    os.makedirs(d, exist_ok=True); E = list(read(src)); say = lambda *a: print(*a, flush=True); P = lambda n: os.path.join(d, n)
+    for f in os.listdir(d): os.remove(P(f))
+    # 1. the whole subset, batch by batch
+    t0 = time.time(); A = World(P("a.sqlite"), write=True); n = 0
+    for b in batches(E): n += A.apply(b)["taken"]
+    dt = time.time() - t0; A.c.execute("pragma wal_checkpoint(truncate)"); size = os.path.getsize(P("a.sqlite")); raw = os.path.getsize(src)
+    say(f"1. built: {n} events in {dt:.1f} s ({n / dt:.0f} events a second); the store {size / 1e6:.1f} MB for {raw / 1e6:.1f} MB of events ({size / n:.0f} bytes an event); pointers that lead nowhere: {len(A.dangling())}")
+    full = A.logical(); words = ["київ", "річка", "війна", "1991", "мова", "море", "гора", "університет"]; hits = A.found([w for w in stems(" ".join(words))])
+    # 2. a retry changes nothing; another event under a taken id is refused and nothing of its batch is kept
+    r = A.apply(E[:5000]); ok = r == {"taken": 0, "known": 5000} and A.logical() == full; fake = dict(E[10], record=dict(E[10]["record"], title="x")) if E[10]["record"]["type"] == "thing" else None
+    bad = [e for e in E if e["record"]["type"] == "thing"][0]; other = json.loads(json.dumps(bad)); other["record"]["title"] += " (інша)"; fresh = {"id": "pilot/new-thing", "op": "assert", "origin": {"source": "pilot"}, "record": {"type": "thing", "thing": "pilot:1", "title": "Нова річ"}}
+    try: A.apply([fresh, other]); refused = False
+    except Refused: refused = True
+    say(f"2. the same 5000 events again: {'nothing changes' if ok else 'THE STORE CHANGED'}; a batch with another event under a taken id: {'refused, nothing of it kept' if refused and A.logical() == full else 'NOT refused whole'}")
+    # 3. a pointer that leads nowhere is refused with its whole batch
+    dang = {"id": "pilot/dangling", "op": "assert", "origin": {"source": "pilot"}, "record": {"type": "claim", "thing": bad["record"]["thing"], "concept": next(e["record"]["concept"] for e in E if e["record"]["type"] == "concept"), "value": {"thing": "pilot:nowhere"}, "key": "x", "witness": "card", "stage": "pilot"}}
+    kind = {e["record"]["concept"]: e["record"]["kind"] for e in E if e["record"]["type"] == "concept"}; dang["record"]["concept"] = next(k for k, v in kind.items() if v in ("name", "word"))
+    try: A.apply([fresh, dang]); refused = False
+    except Refused as x: refused = str(x)
+    say(f"3. a claim that leads to a thing that is not there: {'refused (' + refused[:70] + '), nothing of its batch kept' if refused and A.logical() == full else 'NOT refused'}")
+    # 4. things are taken back and said anew; then the same store is built from what survives alone
+    rnd = random.Random(7); cited = {(x["thing"]) for e in E if e["record"]["type"] == "claim" for x in e["record"].get("evidence", ())}; C = [e for e in E if e["record"]["type"] == "claim"]; NM = [e for e in E if e["record"]["type"] in ("names", "links")]; TX = [e for e in E if e["record"]["type"] == "text" and e["record"]["thing"] not in cited]
+    gone = rnd.sample(C, len(C) // 10) + rnd.sample(NM, len(NM) // 10) + rnd.sample(TX, max(1, len(TX) // 10)); gid = {e["id"] for e in gone}; rest = [e for e in C if e["id"] not in gid]; again = rnd.sample(rest, len(rest) // 20); edits = []; new = {}
+    for i, e in enumerate(gone): edits.append({"id": f"pilot/w{i}", "op": "withdraw", "target": e["id"], "origin": {"source": "pilot"}})
+    for i, e in enumerate(again): r = dict(e["record"], key=e["record"]["key"] + " (виправлено)"); edits.append({"id": f"pilot/r{i}", "op": "replace", "target": e["id"], "origin": {"source": "pilot", "at": "correction"}, "record": r}); new[e["id"]] = r
+    t0 = time.time(); w0 = A.c.execute("select total_changes()").fetchone()[0]
+    for b in batches(edits, 500): A.apply(b)
+    dt = time.time() - t0; rows = A.c.execute("select total_changes()").fetchone()[0] - w0
+    S = [dict(e, record=new[e["id"]]) if e["id"] in new else e for e in E if e["id"] not in gid]; B = World(P("b.sqlite"), write=True)
+    for b in batches(S): B.apply(b)
+    la, lb = A.logical(), B.logical(); fa, fb = A.found([w for w in stems(" ".join(words))]), B.found([w for w in stems(" ".join(words))])
+    say(f"4. {len(gone)} events taken back ({len(C) // 10} claims, {len(NM) // 10} names and links, {max(1, len(TX) // 10)} texts) and {len(again)} claims said anew, in {dt:.1f} s, {rows / len(edits):.1f} rows changed an event")
+    say(f"   the store after them against a store built from what survives alone: {len(la)} and {len(lb)} lines, {'the same' if la == lb else 'DIFFERENT: ' + str(next((x, y) for x, y in zip(la, lb) if x != y))[:300]}; the search of {len(fa)} words: {'the same passages' if fa == fb else 'DIFFERENT'}; pointers that lead nowhere: {len(A.dangling())}")
+    # 5. two witnesses say one value: one is taken back, the other stays
+    two = collections.defaultdict(list)
+    for th, co, va, wi, ev in A.c.execute("select thing, concept, held, witness, ev from claim where sign = 1"): two[(th, co, va)].append((wi, ev))
+    pair = next((k, v) for k, v in two.items() if len({w for w, _ in v}) > 1); (th, co, va), v = pair; ident = A.origin(v[0][1])[0]; A.apply([{"id": "pilot/one-witness", "op": "withdraw", "target": ident, "origin": {"source": "pilot"}}])
+    left = A.c.execute("select witness from claim where thing = ? and concept = ? and held = ?", (th, co, va)).fetchall()
+    say(f"5. «{th}» {co} = {va}: said by {sorted(w for w, _ in v)}; {v[0][0]} taken back: {'still said by ' + ', '.join(w for w, in left) if left else 'THE FACT IS GONE'}")
+    # 6. where a record is from
+    k = A.c.execute("select count(*) from claim").fetchone()[0]; src = A.c.execute("select count(*) from claim join event on event.n = claim.ev where json_extract(event.origin, '$.source') is not null").fetchone()[0]
+    ev = A.c.execute("select ev from claim limit 1 offset 100").fetchone()[0]; say(f"6. the origin: {src} of {k} claims lead to their source; for example {A.origin(ev)}")
+    # 7. a reader beside a writer sees the whole old store or the whole new one
+    R = World(P("a.sqlite")); R.c.execute("begin"); before = R.c.execute("select count(*) from event").fetchone()[0]; A.apply([fresh]); during = R.c.execute("select count(*) from event").fetchone()[0]; R.c.execute("commit"); after = R.c.execute("select count(*) from event").fetchone()[0]
+    say(f"7. a reader that began before a batch: {before} events, still {during} after the batch was kept, {after} when it looks anew: {'one whole store or the other' if before == during and after == before + 1 else 'A MIX'}")
+    # 8. the writer is killed inside a batch and right after it is kept
+    A.c.execute("pragma wal_checkpoint(truncate)"); A.c.close(); R.c.close(); base = World(P("a.sqlite")).logical(); kill = [{"id": f"pilot/k{i}", "op": "assert", "origin": {"source": "pilot"}, "record": {"type": "thing", "thing": f"pilot:k{i}", "title": f"Річ {i}"}} for i in range(500)]
+    json.dump(kill, open(P("kill.json"), "w")); res = []
+    for when in ("before commit", "after commit"):
+        code = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "die", P("a.sqlite"), P("kill.json"), when]).returncode; now = World(P("a.sqlite")).logical()
+        res.append(f"killed {when} (the process ended with {code}): " + ("the store is as before the batch" if now == base else f"the whole batch is there ({len(now) - len(base)} things)" if len(now) - len(base) == len(kill) else "A PART OF THE BATCH"))
+    W2 = World(P("a.sqlite"), write=True); r = W2.apply(kill); say("8. " + "; ".join(res) + f"; the batch given again: {r}")
+    say(f"   pointers that lead nowhere at the end: {len(W2.dangling())}")
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "subset": subset(sys.argv[2], int(sys.argv[3]), sys.argv[4])
+    elif len(sys.argv) > 1 and sys.argv[1] == "pilot": pilot(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) > 1 and sys.argv[1] == "die": W = World(sys.argv[2], write=True); W.crash = sys.argv[4]; W.apply(json.load(open(sys.argv[3])))
+    else:
+        import tempfile
+        d = tempfile.mkdtemp(); W = World(d + "/w.sqlite", write=True); o = {"source": "t", "doc": "7"}; ev = lambda i, r=None, op="assert", target=None: {"id": i, "op": op, "origin": o, **({"target": target} if target else {}), **({"record": r} if r else {})}
+        th = lambda t, title: {"type": "thing", "thing": t, "title": title}; cl = lambda t, c, v, w="book": {"type": "claim", "thing": t, "concept": c, "value": v, "key": "k", "witness": w, "stage": "s"}
+        assert W.apply([ev("c", {"type": "concept", "concept": "столиця", "kind": "name"}), ev("a", th("t:1", "Італія")), ev("b", th("t:2", "Рим")), ev("1", cl("t:1", "столиця", {"thing": "t:2"})), ev("2", cl("t:1", "столиця", {"thing": "t:2"}, "card")),
+                        ev("n", {"type": "names", "thing": "t:2", "names": {"рим": 3}}), ev("x", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на Тибрі."]], "sorts": [["NwwP"]]})]) == {"taken": 7, "known": 0}
+        assert W.by_name("рим") == [("t:2", 3)] and len(W.claims("t:1", "столиця")) == 2 and len(W.pointing("t:2")) == 2 and W.search("Тибр") == [("t:2", 0)] and W.origin(W.claims("t:1")[0][0]) == ("1", o) and W.dangling() == []
+        L = W.logical()
+        for bad in ([ev("d", cl("t:1", "столиця", {"thing": "t:9"}))], [ev("e", th("t:3", "Мілан")), ev("a", th("t:1", "Інша"))], [ev("w", op="withdraw", target="b")], [ev("w", op="withdraw", target="zz")], [ev("f", cl("t:1", "площа", {"number": "1"}))]):
+            try: W.apply(bad); assert False, bad
+            except Refused: assert W.logical() == L   # a thing that is pointed at is not taken back; a batch is kept whole or not at all
+        assert W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 1, "known": 0} and [r[3] for r in W.claims("t:1")] == ["card"] and W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 0, "known": 1}      # the other witness stays; a retry
+        assert W.apply([ev("x2", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на семи пагорбах."]], "sorts": [["Nwwww"]]}, "replace", "x")])["taken"] == 1 and W.search("Тибр") == [] and W.search("пагорб") == [("t:2", 0)] and W.dangling() == []
+        print("world: one update changes every way of finding a record, or none")
