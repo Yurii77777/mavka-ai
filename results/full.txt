@@ -1,4 +1,4 @@
-Step 6, the first half: the whole store built in shadow (2026-12-08)
+Step 6, the first half: the whole store built in shadow, and counted against the store of today (2026-12-08)
 
 What was done
   kb/world.py build data/events/ukwiki data/world/full/w.sqlite
@@ -26,3 +26,41 @@ Said plainly
   - The model does not answer from this store. The readers of the core (kb/kb.py and beside it) still read
     data/kb. To carry them over with the same answers to a bit is the second half of the step. Not begun.
   - The switch by one pointer is therefore not possible yet.
+
+The rest of the events (kb/world.py rest data/kb/journal.sqlite data/events data/world/full/w.sqlite)
+  The lessons, forms, referents, dialogs, constructions and compositions the store of today took after the
+  encyclopedia, poured in the order its journal wrote down (the table batch of journal.sqlite).
+  1 276 037 events taken, 7151 known already (files that say an event again), 0 refused; 6934 s; 13.28 GB at the end.
+  The referents alone took 6757 s: 186 a second. The writer waits for the disk (a tenth of one core at work).
+
+Counted against the journal of the store of today, by type: every event, and the events still alive
+                 events      alive       the same in both
+  thing        1 267 177   1 267 177     yes
+  text         1 267 177   1 267 177     yes
+  names        1 114 639   1 114 639     yes
+  links        1 230 689   1 230 689     yes
+  claim        9 543 935   9 543 935     yes
+  referent     1 259 203   1 259 203     yes
+  construction     5 476       5 153     yes
+  composition      5 247       3 930     yes
+  dialog           2 290       1 178     yes
+  lesson             974         974     yes
+  form                95          95     yes
+  concept             78          78     yes
+  witness              4           4     yes
+  withdrawals      2 752           -     yes
+  Passages 10 457 029 = the sum of art.np; proofs 1 470 277 = proof of graph.sqlite; the claims by stage
+  (marks 4 437 639, school 3 636 019, read 1 470 277) the same. Pointers that lead nowhere: 0.
+  This counts the records. It does not compare what each record says, line by line.
+
+What stands between this store and the same answers (found by reading the readers, kb/kb.py, kb/session.py, kb/disk.py)
+  - The readers know a thing by a whole number (art.id) and a passage by its number in the whole store (art.p0 + ord).
+    The new store knows a thing by its name (sid) and numbers passages in the order they came.
+  - The search of words of today has two columns (title, body), the tokenizer "unicode61 remove_diacritics 0" and
+    the weights 4 and 1. The new one has one column and the tokenizer by default: its order of passages differs.
+  - What is believed (edge, source, model of graph.sqlite: 470 lines of kb/graph.py) is not in the new store.
+  - The words of feeling (feel), the vectors, the tokens and the titles in flat files are not in it either.
+  So the store as it is built cannot give the same answers to a bit. It must be built once more with the numbers
+  and the search of today, and the weighing of witnesses must be carried over, before a reader is moved.
+  - Writing is slow where an event touches a thing that lies cold on the disk (186 to 320 events a second).
+    The cache of the writer is the 2 MB that SQLite gives by default. Not measured with a larger one.

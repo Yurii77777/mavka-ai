@@ -23,6 +23,7 @@
 #        python3 -I kb/world.py subset EVENTS_DIR N OUT.jsonl [SIDS]   a closed subset: the first N things (and those named in the file SIDS) with all that is said of them
 #        python3 -I kb/world.py pilot OUT.jsonl DIR                the proofs and the measures of step 3
 #        python3 -I kb/world.py build EVENTS_DIR STORE.sqlite      every event of the directory into one store (it goes on where it was stopped)
+#        python3 -I kb/world.py rest JOURNAL.sqlite EVENTS_ROOT STORE.sqlite   the events poured after the encyclopedia, in the order of the journal
 import sys, os, json, sqlite3, time, random, subprocess, collections, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed
@@ -211,6 +212,15 @@ def build(d, out):                                   # every event of a director
         print(f"  {f}: {n} events taken, {known} known already, {time.time() - t0:.0f} s, the store {os.path.getsize(out) / 1e9:.2f} GB", flush=True)
     W.c.execute("pragma wal_checkpoint(truncate)"); k = {t: W.c.execute(f"select count(*) from {t}").fetchone()[0] for t in ("event", "thing", "claim", "passage", "alias", "link")}
     print(f"{out}: {k}; {os.path.getsize(out) / 1e9:.2f} GB; {time.time() - t0:.0f} s; pointers that lead nowhere: {len(W.dangling())}")
+def rest(journal, root, out):                        # the events the store of today took after the encyclopedia (lessons, forms, referents, dialogs, constructions, compositions), in the order its journal wrote them down
+    W = World(out, write=True); t0 = time.time(); where = {f: os.path.join(r, f) for r, _, fs in os.walk(root) for f in fs}; n = known = 0
+    for (files,) in sqlite3.connect("file:" + journal + "?mode=ro", uri=True).execute("select files from batch order by n"):
+        for f in files.split(", "):
+            if f.startswith("text-") or f in ("links.jsonl", "claims.jsonl", "read.jsonl"): continue
+            for b in batches(list(read(where[f])), 5000): r = W.apply(b); n += r["taken"]; known += r["known"]
+            print(f"  {f}: {n} events taken, {known} known already, {time.time() - t0:.0f} s", flush=True)
+    W.c.execute("pragma wal_checkpoint(truncate)"); k = dict(W.c.execute("select type, count(*) from event where live group by 1"))
+    print(f"{out}: live {k}; {os.path.getsize(out) / 1e9:.2f} GB; {time.time() - t0:.0f} s; pointers that lead nowhere: {len(W.dangling())}")
 def pilot(src, d):
     os.makedirs(d, exist_ok=True); E = list(read(src)); say = lambda *a: print(*a, flush=True); P = lambda n: os.path.join(d, n)
     for f in os.listdir(d): os.remove(P(f))
@@ -288,5 +298,6 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "subset": subset(sys.argv[2], int(sys.argv[3]), sys.argv[4], [l.strip() for l in open(sys.argv[5])] if len(sys.argv) > 5 else ())
     elif len(sys.argv) > 1 and sys.argv[1] == "pilot": pilot(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "build": build(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) > 1 and sys.argv[1] == "rest": rest(sys.argv[2], sys.argv[3], sys.argv[4])
     elif len(sys.argv) > 1 and sys.argv[1] == "die": W = World(sys.argv[2], write=True); W.crash = sys.argv[4]; W.apply(json.load(open(sys.argv[3])))
     else: selftest()
