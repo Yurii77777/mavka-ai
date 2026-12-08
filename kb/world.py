@@ -45,7 +45,7 @@ create table form(surface text, use text, target text, gender text, number text,
 create table refer(ev integer primary key, thing text, kinds text, gender text, number text); create index refer_t on refer(thing);
 create table construction(eid integer primary key, lang text, words text, emit text, kinds text, cls text);
 create view referent as select thing.num art, refer.kinds kinds, refer.gender gender, refer.number number, refer.ev eid from refer join thing on thing.sid = refer.thing;      -- the records of the language the model reads at every question, in the columns it reads them by; the whole record stays in `other`
-create index claim_s on claim(thing, concept); create index claim_o on claim(obj) where obj is not null;
+create index claim_s on claim(thing, concept); create index claim_h on claim(concept, held) where valid_from is not null or valid_to is not null; create index claim_o on claim(obj) where obj is not null;
 create unique index passage_a on passage(thing, ord); create index passage_e on passage(ev);
 create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
 create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing); create index alias_k on alias(key) where key is not null;
@@ -169,6 +169,12 @@ class World:
             v = typed.covers({k: x for k, x in (("from", f), ("to", t)) if x} or None, date)
             if v != "no": out.append((ev, json.loads(value), v))
         return out
+    def who(s, value, concept, date):                # the question turned round: which things had this value at a date -> [(the claim, the thing, "yes" | "part")]. The value: a thing, or the words as the store keeps them
+        out = []
+        for ev, thing, f, t in s.c.execute("select ev, thing, valid_from, valid_to from claim where concept = ? and (obj = ? or held = ?) and sign = 1 order by ev", (concept, value, value)):
+            v = typed.covers({k: x for k, x in (("from", f), ("to", t)) if x} or None, date)
+            if v in ("yes", "part"): out.append((ev, thing, v))
+        return out
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
     def find(s, q, n=40): return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]      # the search of the model (kb/kb.py search): the number of a passage in the whole store and its weight
@@ -267,6 +273,7 @@ def today(out):                                      # a store built before the 
         for n, t, body in c.execute("select ev, type, body from other where type in ('form', 'referent', 'construction') order by ev").fetchall(): W.read(n, t, json.loads(body))
         c.execute("commit"); print(f"  the forms, the referents and the constructions are laid in columns  [{time.time() - t0:.0f} s]", flush=True)
     if not c.execute("select 1 from sqlite_master where name = 'seq'").fetchone(): c.execute("create table seq(passage integer)"); c.execute("insert into seq select coalesce(max(id), 0) from passage")
+    c.execute("create index if not exists claim_h on claim(concept, held) where valid_from is not null or valid_to is not null")
     c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists sname"); c.execute("create view sname as select alias.key key, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing where alias.key is not null group by alias.key, thing.num;"); c.execute("drop view if exists name"); c.execute("create view name as select alias.name name, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing group by alias.name, thing.num;"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, p0, np from thing;")
     if "f" not in sys.argv[3:]: print(f"{out}: the things are given as the readers ask"); return
     c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')

@@ -18,11 +18,42 @@ The measure
   Old events replayed: the pilot of step 3 gives the same proofs (38833 events, removal equal to a clean build).
   The readings of a user's words: 3903 turns, differing 0. The self-tests of typed, pour, own, world: hold.
 
+The dated source: the cards of the encyclopedia (the owner's choice, 2026-12-08)
+  teacher/wiki_terms.py reads the offices a card names with the day each began and ended ("посада", "початок
+  терміну", "кінець терміну"; "титул N", "періодпочаток N", "періодкінець N") from the cards already on the desk of
+  the teacher (the dump of the encyclopedia; nothing new was downloaded). The months and the words that say "it
+  still lasts" are constants of the grammar (lang/uk/grammar.jsonl). One claim an office: the person, the concept
+  "посада", the office, valid from .. to. What a card does not say is not said.
+    cards with an office and a day      14 681
+    claims with a period                23 494    (a bound not known 3 613; said to last still 13;
+                                                   the office is a thing of the store 3 187)
+    offices with no day read            29 680    (most name no day at all; no claim is made)
+    the end before the beginning            37    refused by the tool
+  Poured into the shadow store of the world (data/world/full) in one transaction, 44 s: 23 494 taken, 0 refused;
+  the period of every claim in the store is the one its event says (0 differ).
+  40 cards drawn by chance were read by eye beside what the tool took from them. One fault was found and mended
+  ("22 вересня 2008 року" was not read as a day); the tool has a self-test now.
+
+The timeline, beside the words of the cards (the office "Президент України", a thing of the store)
+    Кравчук Леонід Макарович            1991-12-05 .. 1994-07-19    "5 грудня 1991 | 19 липня 1994"
+    Кучма Леонід Данилович              1994-07-19 .. 2005-01-23    "19 липня 1994 | 23 січня 2005"
+    Ющенко Віктор Андрійович            2005-01-23 .. 2010-02-25    "23 січня 2005 | 25 лютого 2010"
+    Порошенко Петро Олексійович         2014-06-07 .. 2019-05-20    "7 червня 2014 | 20 травня 2019"
+    Зеленський Володимир Олександрович  2019-05-20 .. not said      "20 травня 2019 | "
+  Who held it (kb/world.py who): 1993 and 1993-06-01 - Кравчук; 1994-07-19 (the day it passed) and 2000 - Кучма;
+  2005-01-23 - Ющенко; 2020-01-01 - Зеленський as "part" (the card says no end: not known, not "still");
+  1990 - nobody; 2012-05 and 2014-03-01 - nobody.
+  Why nobody in 2012: the card of Янукович names the office "Президент України (позбавлений звання)", with
+  2010-02-25 .. 2014-02-22. The tool keeps the office as the card writes it, so it is another office in the store.
+  The card of Турчинов says "Виконувач обов'язків Президента України, ..." - another office too. The store says
+  what the cards say; it does not make one office of the three.
+
 NOT done, and why
-  - No dated source was read. The gate of this step is "exact agreement with a timeline checked by hand" on a real
-    source that says its periods (the terms of an office, the years of a membership). The claims of the store were
-    read from the cards and the leads of Wikipedia with no periods. A teacher that reads periods from a source is a
-    new tool, and which source it reads is the owner's to choose. A timeline written from memory is not a source.
-  - A question that says a time ("хто був президентом у 1993 році?") is not passed to at(): the session answers
-    "cannot: time" as before. Joining them changes answers, and waits for the dated source.
+  - The claims with a period live in the shadow store of the world only. The store that answers today holds no time
+    (kb/pour.py refuses such a claim), and the pointer to the store of the world is not set (the owner's word).
+  - A question that says a time ("хто був президентом у 1993 році?") is not passed to at() or who(): the session
+    answers "cannot: time" as before. Joining them changes answers of the model and needs the store switched.
   - A chain of bonds is not held to one time at every hop.
+  - An office is told from another by its words alone: a remark in brackets, an ordinal written otherwise, "в. о."
+    make another office. Nothing joins them.
+  - The cards are one witness. No second source checks a period.
