@@ -1,0 +1,42 @@
+Step 2 of the order of the work (docs/lang.md): the dictionary in shadow, on names alone (teacher/names_shadow.py)
+
+The question
+  Before the 11 GB store is built again with keys of the dictionary in place of the crude keys of today: does a
+  dictionary find the thing a question names more often? Measured where it costs nothing - on the book of names, with
+  no file of the store written and no answer of the model changed.
+
+The gold
+  5472 questions of the teacher that say which thing they name: 705 of one bond (traced question files), 4767 nested
+  (the anchor of a composition). Written before this measure; the way of looking up was not shaped on them.
+
+The measure (the same spans and the same rule of choosing for every way)
+                    the thing first    among 8          another thing first   nothing found   lookups a question
+  exact             4160  0.760        4864  0.889      1140                  172              5.6
+  exact + keys      4271  0.781        4967  0.908      1056                  145              9.9     (what the store can do now)
+  exact + dict      4199  0.767        4909  0.897      1111                  162             11.0
+  exact + both      4276  0.781        4974  0.909      1051                  145             15.2
+  among 8: found by the keys and not by the dictionary 73; by the dictionary and not by the keys 15.
+  Of 76950 words asked of the dictionary, 8069 (10%) are not in it: names of people and of works above all.
+
+The verdict: NOT promoted
+  The gate was: a measurable gain in finding the thing, and no more wrong things. The dictionary alone finds fewer
+  (0.897 against 0.908). With the keys behind it, 7 questions more of 5472: no gain to speak of, for half as many
+  lookups again.
+  Why the crude keys hold: for a name they are not grammar at all. They are a forgiving way of writing - they drop
+  the comma of «Рим, відкрите місто», and they cut any ending, also of a name no dictionary has ("Доріана Грея").
+  A dictionary puts a known word into the nominative exactly and can do nothing with an unknown one.
+
+What follows
+  - Step 7 (keys of the dictionary through the whole store) has no ground for names. The store is not built again
+    for it. If it is ever tried for the search of passages, it is measured on a subset first, as a thing apart.
+  - The dictionary keeps its place where it is right: the reader of a user's words (cases, government), and putting
+    an answer into the case it is said in.
+  - What is not grammar should not be called grammar: the keys of names are a normalisation of writing. It may be
+    made a clean one (punctuation, apostrophes, a rule for endings that is said aloud) without a dictionary.
+
+Said plainly
+  - The rule of choosing here is simpler than the model's own (kb/kb.py, byname, uses the context and the
+    association too). The numbers compare ways of looking up, not the model.
+  - The nested questions were written by one teacher in one manner; 87% of the gold is of that kind.
+  - "Another thing first" is high in every way (about 1050-1140): choosing among namesakes is the open problem, and
+    no way of keying mends it.
