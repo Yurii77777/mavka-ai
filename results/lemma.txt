@@ -1,0 +1,30 @@
+Step 7, the trial: are passages found better by the words of the dictionary? (2026-12-08)
+
+What was done
+  teacher/lemma_shadow.py data/world/read/w.sqlite data/kb
+  The closed subset of step 4: 114 283 passages of 3452 things, 706 questions of the teacher whose thing is in it.
+  The same passages indexed three ways; the same questions search each index by words alone (BM25); the passages
+  are read in that order, 8 at most, until one holds the answer. Nothing fitted; the model and its store not touched.
+
+The numbers
+                    the answer within 8 passages     in the first
+  keys of today          413   0.585                 176   0.249
+  dictionary             356   0.504                 163   0.231
+  both together          407   0.576                 183   0.259
+  Question by question: the dictionary reaches 34 that the keys of today do not; the keys of today reach 91 that
+  the dictionary does not.
+  The dictionary does not know 0.115 of the words of the passages and 0.025 of the words of the questions.
+
+The verdict
+  The search of passages is NOT moved to the keys of the dictionary. Alone they lose 57 questions of 706; together
+  with the keys of today they give 7 more first passages and 6 fewer within 8: no gain to rebuild a store for.
+  With step 2 (names: 0.908 by the keys of today, 0.897 by the dictionary, 0.909 by both) the answer of step 7 is
+  the same for both places a key is used: the lexical keys stay as they are. No full lexical release.
+
+Said plainly
+  - One way of using the dictionary was tried: every lemma of every reading as a key. The first lemma alone, or the
+    reading chosen by the sentence, was not tried.
+  - A word the dictionary does not know is kept as written: a tenth of the passage words find only their own form.
+  - The questions are those of the teacher, seen before: a development measure, not a sealed exam.
+  - The dictionary keeps its place where it was measured to help: the reading of a user's words by the questions
+    of the cases (teacher/utter.py), apart from the store.
