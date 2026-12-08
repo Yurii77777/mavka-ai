@@ -36,7 +36,7 @@ import mark
 KNOW = ("no article", "not in the source", "not read", "bond weak", "other value")
 ASK = ("name not read", "thing cut", "thing not tried", "no word", "other path", "under the floor", "said wrong", "reached")
 class Cover(Exam):
-    def art(s, thing): r = s.kb.c.execute("select id, p0, np from art where title = ?", (thing,)).fetchone(); return r
+    def art(s, thing): r = s.kb.t.execute("select id, p0, np from art where title = ?", (thing,)).fetchone(); return r
     def text(s, p0, n): return " ".join(x for p in range(p0, p0 + n) for x in s.kb.sents(p))
     def value(s, obj, val):                           # what a line of the log says as an answer: the thing it points at, or its value
         return s.title(int(obj[1:])) if obj and obj.startswith("#") else val

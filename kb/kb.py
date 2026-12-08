@@ -24,7 +24,8 @@ def spread_on():                                       # association (kb/spread.
 class KB:
     def __init__(s, d, tokp):
         language(d); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
-        s.c.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
+        w = d + "/world"; s.t = disk.ro(os.path.join(d, open(w).read().strip())) if os.path.exists(w) else s.c      # the things and the search of words: from the store of the world (kb/world.py) when the pointer `world` names one, else from this book
+        s.t.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = disk.mm(d + "/tok.u16", np.uint16); s.P = disk.mm(d + "/pass.u32", np.uint32).reshape(-1, 2)
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
         if not os.path.exists(f) or os.path.getsize(f) != len(s.tok): sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py): pour it again")
@@ -32,7 +33,7 @@ class KB:
     def df(s, t):
         if t not in s._df:
             if len(s._df) >= 50_000: s._df.clear()   # what was asked of the store is kept to be asked once; not without end
-            r = s.c.execute("select doc from temp.fv where term = ?", (t,)).fetchone(); s._df[t] = r[0] if r else 0
+            r = s.t.execute("select doc from temp.fv where term = ?", (t,)).fetchone(); s._df[t] = r[0] if r else 0
         return s._df[t]
     def idf(s, t): d = s.df(t); return math.log(1 + (s.np - d + 0.5) / (d + 0.5))
     def toks(s, p): a = int(s.P[p, 0]); b = int(s.P[p + 1, 0]) if p + 1 < s.np else len(s.tok); return s.tok[a:b]
@@ -54,9 +55,9 @@ class KB:
         try: r = s.c.execute("select kinds, gender, number from referent where art = ?", (a,)).fetchone()
         except sqlite3.OperationalError: r = None
         return r
-    def title(s, p): return s.c.execute("select title from art where id = ?", (int(s.P[p, 1]),)).fetchone()[0]
-    def name(s, a): return s.c.execute("select title from art where id = ?", (a,)).fetchone()[0]       # the title of a thing: it tells the thing from its namesakes
-    def label(s, a): return s.c.execute("select label from art where id = ?", (a,)).fetchone()[0]      # how a thing is said in an answer
+    def title(s, p): return s.t.execute("select title from art where id = ?", (int(s.P[p, 1]),)).fetchone()[0]
+    def name(s, a): return s.t.execute("select title from art where id = ?", (a,)).fetchone()[0]       # the title of a thing: it tells the thing from its namesakes
+    def label(s, a): return s.t.execute("select label from art where id = ?", (a,)).fetchone()[0]      # how a thing is said in an answer
     def qterms(s, q):
         ts = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP]
         keep = [t for t in ts if 0 < s.df(t) < 0.03 * s.np]              # a word in more than 3% of passages finds nothing
@@ -66,11 +67,11 @@ class KB:
         if require: q = " AND ".join(f'"{t}"' for t in require) + (f" AND ({q})" if terms else "")
         elif not terms: return []
         if col: q = f"{col} : ({q})"
-        try: return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]
+        try: return [(r[0] - 1, -r[1]) for r in s.t.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]
         except sqlite3.OperationalError: return []
     def count(s, terms, limit=50):                                      # passages that hold all the terms
         q = " AND ".join(f'"{t}"' for t in terms)
-        return [r[0] - 1 for r in s.c.execute("select rowid from f where f match ? limit ?", (q, limit))]
+        return [r[0] - 1 for r in s.t.execute("select rowid from f where f match ? limit ?", (q, limit))]
     def titleindex(s):                                  # (stem of a title word -> the articles whose title has it, article -> the stems of its title, article -> its passages): tables on the disk, read in place (kb/disk.py)
         if not hasattr(s, "_ti"): s._tc, *t = disk.titles(s.d); s._ti = tuple(t)
         return s._ti
@@ -338,7 +339,7 @@ class KB:
                 if 1 < n <= len(top): ps.update(dict.fromkeys(s.count(top[:n], 80)))
             if qv is not None and NV: ps.update(dict.fromkeys(p for p, _ in V.near(qv, NV)))    # the second way in: passages near in meaning
         for a in fa:
-            p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); ps.update(dict.fromkeys(range(p0, p0 + min(n, 80))))
+            p0, n = s.t.execute("select p0, np from art where id = ?", (a,)).fetchone(); ps.update(dict.fromkeys(range(p0, p0 + min(n, 80))))
         # a common word of the question ("was born", "died") finds nothing in the search, but it tells which fact is asked
         terms = [t for t in dict.fromkeys(stems(q)) if t not in QSTOP and s.df(t) > 0] or terms; T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
         # A soft match: a sentence that says "похований" speaks of what "помер" asks. Only the common words of the question
@@ -351,9 +352,9 @@ class KB:
                 for w2, c in V.close(w, SK, TAU):
                     t2 = stem(w2)
                     if t2 not in T and t2 not in QSTOP and c > soft.get(t2, (None, 0))[1]: soft[t2] = (t, c)
-        votes = {}; best = {}; shown = {}; forms = {}; sig = {}; fits = FITS[kind]; p0s = {a: s.c.execute("select p0 from art where id = ?", (a,)).fetchone()[0] for a in fa}
+        votes = {}; best = {}; shown = {}; forms = {}; sig = {}; fits = FITS[kind]; p0s = {a: s.t.execute("select p0 from art where id = ?", (a,)).fetchone()[0] for a in fa}
         idx, tstems, _ = s.titleindex(); fact = T - set().union(*[set(tstems[a]) for a in fa]) if fa else set()
-        size = {a: math.log(2 + s.c.execute("select np from art where id = ?", (a,)).fetchone()[0]) for a in fa}       # of namesakes, the long article is the known one
+        size = {a: math.log(2 + s.t.execute("select np from art where id = ?", (a,)).fetchone()[0]) for a in fa}       # of namesakes, the long article is the known one
         size = {a: v / max(size.values()) for a, v in size.items()}
         for p in ps:
             art = int(s.P[p, 1]); tst = set(stems(s.title(p))) & T if art in fa else set()

@@ -124,7 +124,7 @@ class Session:
     @property
     def frame(s): return s.frames[0] if s.frames else None
     def keep(s, F): s.frames = [F] + s.frames[:DEPTH - 1]
-    def known(s, sid): return s.kb.c.execute("select 1 from art where sid = ?", (sid,)).fetchone() is not None    # is it a thing of the shared store, by its name there?
+    def known(s, sid): return s.kb.t.execute("select 1 from art where sid = ?", (sid,)).fetchone() is not None    # is it a thing of the shared store, by its name there?
     def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
         import own
         import talk
@@ -307,7 +307,7 @@ def notebook(kb, path):                              # a notebook of dialogs (kb
     for d in mark.dialogs(path):
         out.append([])
         for t in d:
-            r = kb.c.execute("select id from art where title = ?", (t["thing"],)).fetchone() if t["thing"] else None
+            r = kb.t.execute("select id from art where title = ?", (t["thing"],)).fetchone() if t["thing"] else None
             out[-1].append({"q": t["q"], "key": t["key"], "subject": r[0] if r else None, "concept": t["concept"] or None, "from": (one(t["from"][0]), one(t["from"][1])), "full": t["full"] or None})
     return out
 def sort(t):                                         # what a turn leans on, as the teacher marked it
@@ -367,7 +367,7 @@ def check():
     assert len(H.users) == 50 and 0 not in H.users and 159 in H.users; H.close()                                     # the oldest talks are forgotten when there are too many
     import own, typed
     class NoKB: c = sqlite3.connect(":memory:"); d = "/nonexistent"
-    NoKB.c.execute("create table art(sid text)"); NoKB.c.execute("insert into art values ('w:1')")
+    NoKB.t = NoKB.c; NoKB.c.execute("create table art(sid text)"); NoKB.c.execute("insert into art values ('w:1')")
     C = own.declared([{"type": "concept", "concept": "місце", "kind": "name", "changes": True}]); ev = lambda i, r: json.loads(typed.event(i, "talk", r))
     turn = lambda place: [ev("k", {"type": "thing", "thing": "own:key", "title": "ключ"}), ev("1", {"type": "claim", "thing": "own:key", "concept": "місце", "value": place, "key": "k", "witness": "user", "stage": "talk"})]
     F = Frame(1, "автор", 2, "sure", 1.0, 0.9, "1814"); S = Session.__new__(Session); S.kb = NoKB; S.concepts = C; S.own = own.Own(C, S.known); S.frames = [F]; S.weights = None; S.reader = None

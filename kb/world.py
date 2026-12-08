@@ -23,7 +23,7 @@
 #        python3 -I kb/world.py subset EVENTS_DIR N OUT.jsonl [SIDS]   a closed subset: the first N things (and those named in the file SIDS) with all that is said of them
 #        python3 -I kb/world.py pilot OUT.jsonl DIR                the proofs and the measures of step 3
 #        python3 -I kb/world.py build EVENTS_DIR STORE.sqlite      every event of the directory into one store (it goes on where it was stopped)
-#        python3 -I kb/world.py today STORE.sqlite                 a store built before: the numbers of things and the search of today's shape, in place
+#        python3 -I kb/world.py today STORE.sqlite [f]             a store built before: the numbers of things and the search of today's shape, in place
 #        python3 -I kb/world.py rest JOURNAL.sqlite EVENTS_ROOT STORE.sqlite   the events poured after the encyclopedia, in the order of the journal
 import sys, os, json, sqlite3, time, random, subprocess, collections, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,7 +45,8 @@ create unique index passage_a on passage(thing, ord); create index passage_e on 
 create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
 create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing);
 create index link_s on link(src); create index link_d on link(dst); create index link_e on link(ev);
-create unique index thing_n on thing(num);
+create unique index thing_n on thing(num); create index thing_t on thing(title);
+create view art as select num id, sid, title, label, coalesce((select min(id) - 1 from passage where thing = sid), 0) p0, (select count(*) from passage where thing = sid) np from thing;      -- a thing as the readers of the model ask for it: by its number, with its first passage and how many it has
 create virtual table f using fts5(title, body, content='', contentless_delete=1, tokenize="unicode61 remove_diacritics 0");      -- a passage is found by the words of its thing's title too; its rowid is the number of the passage in the whole store, from 1
 """
 class Refused(Exception): pass
@@ -239,6 +240,8 @@ def today(out):                                      # a store built before the 
         c.execute("begin immediate"); c.execute("alter table thing add column num integer")
         c.executemany("update thing set num = ? where sid = ?", [(k, sid) for k, (sid,) in enumerate(c.execute("select sid from thing order by ev").fetchall())])
         c.execute("create unique index thing_n on thing(num)"); c.execute("commit"); print(f"  the things are numbered  [{time.time() - t0:.0f} s]", flush=True)
+    c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, coalesce((select min(id) - 1 from passage where thing = sid), 0) p0, (select count(*) from passage where thing = sid) np from thing;")
+    if "f" not in sys.argv[3:]: print(f"{out}: the things are given as the readers ask"); return
     c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')
     r = sqlite3.connect(out); n = 0; b = []; c.execute("begin immediate")
     for pid, title, body in r.execute("select passage.id, thing.title, passage.body from passage left join thing on thing.sid = passage.thing order by passage.id"):

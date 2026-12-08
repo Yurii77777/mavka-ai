@@ -70,3 +70,12 @@ What still stands between this store and the same answers
   - No reader of the model reads it yet.
   - Writing is slow where an event touches a thing that lies cold on the disk (186 to 320 events a second).
     The cache of the writer is the 2 MB that SQLite gives by default. Not measured with a larger one.
+
+The readers of things and of the search of words read the store of the world (kb/kb.py, the pointer `world`)
+  A store folder that holds a file `world` (one line: the path of the store of the world) gives the things and the
+  search of words from it; without the file the model reads as before. 12 reads moved (kb/kb.py 9, kb/session.py 2,
+  kb/cover.py 1). The store of today (data/kb) holds no pointer: a shadow folder of links to it does.
+  kb/same.py, seed 0, the shadow folder against the record of before: 4157 records (answer 1059, association 1059,
+  nested 840, talk 741, near words 213, said 213, hub 32), differing 0: the same to a bit.
+  The time: 851 s for 2672 questions against 425 s from the store of today. Twice as slow; the cause is not found
+  (the first run on a cold file; a thing's first passage is counted, not kept). Seed 1 not run yet.
