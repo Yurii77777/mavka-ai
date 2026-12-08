@@ -140,3 +140,14 @@ Where step 6 stands
   tried     a pour stopped between the store of the world and the books: the store of the world holds it whole, the
             books none of it; given again, the store of the world knows every event, the books are written, and both
             say the same, the journal event by event (WORLD=1 kb/pour_test.py, step 13).
+
+The pointer is set (2026-12-08, the owner's word: not to sit on the old store)
+  data/kb/world names ../world/full/w.sqlite. The store that answers reads its things, the search of words, the
+  names, the forms, the referents and the constructions from the store of the world, and a pour fills it first.
+  Checked right after: every 8th question, seed 0, 555 records against the same sample taken from the shadow folder
+  (which gave the full 4157 records the same as before): differing 0.
+  To go back: remove the file data/kb/world.
+  No run on a cold slow disk was made (the owner's word: without it).
+  The books of today are NOT smaller yet. The loader still counts by its own copies of the things, the search and
+  the names (kb.sqlite 2.0 GB, journal.sqlite 2.6 GB, names.sqlite 0.7 GB): they can go only when the loader counts
+  by the store of the world. Until then the disk holds both.
