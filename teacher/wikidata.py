@@ -24,7 +24,7 @@
 # usage: python3 -I teacher/wikidata.py check                         the properties of the table, as Wikidata names them
 #        python3 -I teacher/wikidata.py fetch <store> [things=N]      ask for the statements of the things of the store
 #        python3 -I teacher/wikidata.py events <store> <out.jsonl> [only=<a file of events: its things alone>]
-import sys, os, json, time, sqlite3, collections, urllib.request, urllib.parse, urllib.error
+import sys, os, json, time, sqlite3, collections, http.client, urllib.request, urllib.parse, urllib.error
 from decimal import Decimal
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kb")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__)); AGENT = "kb-builder/0.1 (research; local build)"; SPARQL = "https://query.wikidata.org/sparql"; API = "https://www.wikidata.org/w/api.php"
@@ -38,7 +38,7 @@ def ask(url, data, accept="application/json", tries=6):      # one question; a s
         except urllib.error.HTTPError as x:
             if x.code not in (429, 500, 502, 503, 504): raise
             time.sleep(float(x.headers.get("Retry-After") or 5 * 2 ** k))
-        except (urllib.error.URLError, TimeoutError, ConnectionError): time.sleep(5 * 2 ** k)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException): time.sleep(5 * 2 ** k)      # the line broke, also in the middle of an answer
     raise SystemExit(f"{url} does not answer")
 def check():
     P = [p for _, p in table()]; L = {}
@@ -59,7 +59,7 @@ def answer(titles, lost):                            # the statements of these p
         h = len(titles) // 2; time.sleep(1); return answer(titles[:h], lost) + answer(titles[h:], lost)
 def things_of(only): return {json.loads(l)["record"]["thing"] for l in open(only, encoding="utf-8") if '"type": "thing"' in l}      # the things a file of events names
 def fetch(store, things=None, lo=0, hi=None, only=None):        # lo, hi: only the things numbered from lo up to hi - several runs may ask for parts of the store at once
-    w = sqlite3.connect("file:" + os.path.join(store, open(store + "/world").read().strip()) + "?mode=ro", uri=True); o = sqlite3.connect(OUT, timeout=120, isolation_level=None); o.execute("pragma journal_mode = wal"); hi = hi if hi is not None else 10 ** 12
+    w = sqlite3.connect("file:" + os.path.join(store, open(store + "/world").read().strip()) + "?mode=ro", uri=True); o = sqlite3.connect(OUT, timeout=600, isolation_level=None); hi = hi if hi is not None else 10 ** 12
     o.executescript("create table if not exists st(art integer, item text, p text, st text, v text, vt text, vl text, rank text, prec integer, unit text, t0 text, t1 text, at text); create index if not exists st_art on st(art); create table if not exists done(art integer primary key, n integer);")
     last = o.execute("select max(art) from done where art >= ? and art < ?", (lo, hi)).fetchone()[0]; last = lo - 1 if last is None else last; t0 = time.time(); asked = got = 0; short = lambda u: u and u.rsplit("/", 1)[-1].rsplit("#", 1)[-1]
     while things is None or asked < things:
@@ -69,7 +69,7 @@ def fetch(store, things=None, lo=0, hi=None, only=None):        # lo, hi: only t
         by = {}; [by.setdefault(t, a) for a, t in rows]
         lost = []; R = answer(list(by), lost)
         out = [(by[b["t"]["value"]],) + tuple(None if c not in b else short(b[c]["value"]) if c in ("item", "p", "st", "rank", "unit") or (c == "v" and b[c]["type"] == "uri") else b[c]["value"] for c in COLS[1:]) for b in R]
-        o.execute("begin"); o.executemany("insert into st values (?,?,?,?,?,?,?,?,?,?,?,?,?)", out); o.executemany("insert or replace into done values (?, ?)", [(a, -1 if t in lost else 0) for a, t in rows]); o.execute("commit")
+        o.execute("begin immediate"); o.executemany("insert into st values (?,?,?,?,?,?,?,?,?,?,?,?,?)", out); o.executemany("insert or replace into done values (?, ?)", [(a, -1 if t in lost else 0) for a, t in rows]); o.execute("commit")
         last = rows[-1][0]; asked += len(rows); got += len(out)
         if asked % (BATCH * 25) == 0 or things: print(f"  {asked} things asked, {got} statements, the last thing {last}  [{time.time() - t0:.0f} s]", flush=True)
         time.sleep(1)                                # one question at a time, with a pause: the service is shared
