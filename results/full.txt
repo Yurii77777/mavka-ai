@@ -53,14 +53,20 @@ Counted against the journal of the store of today, by type: every event, and the
   (marks 4 437 639, school 3 636 019, read 1 470 277) the same. Pointers that lead nowhere: 0.
   This counts the records. It does not compare what each record says, line by line.
 
-What stands between this store and the same answers (found by reading the readers, kb/kb.py, kb/session.py, kb/disk.py)
-  - The readers know a thing by a whole number (art.id) and a passage by its number in the whole store (art.p0 + ord).
-    The new store knows a thing by its name (sid) and numbers passages in the order they came.
-  - The search of words of today has two columns (title, body), the tokenizer "unicode61 remove_diacritics 0" and
-    the weights 4 and 1. The new one has one column and the tokenizer by default: its order of passages differs.
+The numbers and the search of today (kb/world.py today; teacher/world_same.py)
+  Corrected: an earlier version of this file said the store must be built once more. It need not.
+  - The things come in the same order in both stores, and so do the passages. A thing has its number now (thing.num),
+    and the number of a passage in the whole store is its row. All 1 267 177 things by number: the name, the title,
+    the label, the first passage, how many passages - 0 differ.
+  - The search of words was made anew in place in today's shape (the title and the body, the same tokenizer):
+    10 457 029 passages, 399 s; the store is 13.96 GB with it.
+  - 300 questions of the teacher, 1200 searches in four shapes (any word; in the title; in the body; two words
+    together), the first 40 passages of each with their weights: 0 differ. 950 counts of a word in passages: 0 differ.
+    The whole 5472 questions were not run: a search of frequent words takes seconds, and the run was stopped.
+
+What still stands between this store and the same answers
   - What is believed (edge, source, model of graph.sqlite: 470 lines of kb/graph.py) is not in the new store.
   - The words of feeling (feel), the vectors, the tokens and the titles in flat files are not in it either.
-  So the store as it is built cannot give the same answers to a bit. It must be built once more with the numbers
-  and the search of today, and the weighing of witnesses must be carried over, before a reader is moved.
+  - No reader of the model reads it yet.
   - Writing is slow where an event touches a thing that lies cold on the disk (186 to 320 events a second).
     The cache of the writer is the 2 MB that SQLite gives by default. Not measured with a larger one.
