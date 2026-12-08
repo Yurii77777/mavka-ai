@@ -119,3 +119,21 @@ The forms, the referents and the constructions read from the store of the world 
     the shadow folder       4157 records, differing 0      733 s      (9% slower)
   The store of the world does not check a form or a construction as the pour of today does (said once; its bonds
   are known concepts): it takes what the template takes.
+
+The writer: a pour gives its events to the store of the world first (kb/pour.py, the same pointer)
+  With the pointer, a pour that passed its checks gives all its events to the store of the world in one transaction;
+  refused there, nothing is poured anywhere. Then the books of today are written as before.
+  A passage's number is never given twice in the store of the world (seq), as the flat files keep its place.
+  WORLD=1 kb/pour_test.py: the whole trial of the loader (add, pour again, replace, withdraw, the files it must refuse,
+  forms, referents, dialogs, constructions, nested questions). After each of 26 pours, kept or refused, the store of
+  the world says what the books say: the things with their numbers and passages, the names and their keys, the
+  forms, the referents, the constructions, the journal event by event (number, id, alive or not), and the search of
+  every word with its weights. The trial without the pointer passes as before.
+
+Where step 6 stands
+  done      one pointer turns the readers of records to the store of the world, the answers the same to a bit;
+            the writer fills it first, all or none; it holds every event of the store of today.
+  not done  the pointer is NOT set in data/kb: the store that answers today reads and writes as before.
+            The books of today still hold their own copies of the things, the search and the names (about 5 GB):
+            the loader counts by them. A pour stopped between the store of the world and the books is not tried.
+            No run on a cold slow disk from the store of the world.

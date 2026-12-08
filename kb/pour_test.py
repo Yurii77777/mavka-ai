@@ -12,6 +12,23 @@ E = lambda id, rec=None, op="assert", target=None: typed.event(id, "test", rec, 
 def pour(*files, ok=True):
     r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, *files], capture_output=True, text=True)
     print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert (r.returncode == 0) == ok, r.returncode
+    if WORLD: same()
+WORLD = bool(os.environ.get("WORLD"))                # WORLD=1: the store of the world takes every pour first (the pointer `world`), and after every pour it must say what the books say
+if WORLD: os.makedirs(D); open(D + "/world", "w").write("w.sqlite")
+def same():
+    import sqlite3
+    if not os.path.exists(D + "/w.sqlite"): return
+    o = sqlite3.connect(D + "/kb.sqlite"); nm = sqlite3.connect(D + "/links/names.sqlite"); w = sqlite3.connect(D + "/w.sqlite"); j = sqlite3.connect(D + "/journal.sqlite")
+    for c, q in ((o, "select id, sid, title, label, p0, np from art order by id"), (nm, "select name, art, n from name order by 1, 2"), (nm, "select key, art, n from sname order by 1, 2"), (o, "select surface, use, target, gender, number from form"),
+                 (o, "select art, kinds, gender, number from referent order by art"), (o, "select words, emit, coalesce(kinds, ''), cls from construction order by eid")):
+        a = c.execute(q).fetchall(); b = w.execute(q).fetchall(); assert a == b, (q, a, b)
+    assert j.execute("select n, id, op, type, state from event order by n").fetchall() == w.execute("select n, id, op, type, live from event order by n").fetchall()
+    o.execute("create virtual table temp.fv using fts5vocab(main, f, row)"); w.execute("create virtual table temp.fv using fts5vocab(main, f, row)"); terms = [t for t, in o.execute("select term from temp.fv")]
+    assert terms == [t for t, in w.execute("select term from temp.fv")]
+    for t in terms:
+        q = "select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2, 1"; assert o.execute(q, (f'"{t}"',)).fetchall() == w.execute(q, (f'"{t}"',)).fetchall(), t
+    SAME.append(len(terms))
+SAME = []
 T = lambda i: f"t:{i}"
 sys.path.insert(0, HERE + "/../teacher"); import sorts
 TX = lambda i, pars: {"type": "text", "thing": T(i), "passages": pars, "sorts": sorts.passages(pars)}
@@ -126,4 +143,5 @@ pour(write("t12", [E("z12k2", CN(["автор"]))]), ok=False); pour(write("u12"
 pour(write("w12", [E("z12n3", CP("Де народився автор «Кобзаря»?", T(1)))]), ok=False)
 pour(write("x12", [E("z12k1b", CN(["автор", "місце народження"]), "replace", "z12k1"), E("z12n1w", None, "withdraw", "z12n1")]))
 assert c2.execute("select emit from construction where words = 'автора *' order by emit").fetchall() == [('["автор", "місце народження"]',), ("[]",)] and not g.execute("select 1 from composition").fetchone()
+if WORLD: print(f"the store of the world said what the books say after each of {len(SAME)} pours (the things, the names and their keys, the forms, the referents, the constructions, the journal, the search of every word: {max(SAME)} words at the most)")
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

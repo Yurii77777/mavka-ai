@@ -40,6 +40,7 @@ create table proof(claim integer, thing text, ord integer);
 create table alias(ev integer, thing text, name text, n integer, key text);      -- key: the name in the keys of the language (lang/): all its forms are one name
 create table link(ev integer, src text, dst text, n integer);
 create table other(ev integer primary key, type text, body text);
+create table seq(passage integer); insert into seq values (0);      -- the number of the last passage ever given: a number is not given twice, though the passage is gone (the flat files of the model keep its place)
 create table form(surface text, use text, target text, gender text, number text, eid integer); create index form_e on form(eid);
 create table refer(ev integer primary key, thing text, kinds text, gender text, number text); create index refer_t on refer(thing);
 create table construction(eid integer primary key, lang text, words text, emit text, kinds text, cls text);
@@ -114,8 +115,9 @@ class World:
         elif t == "text":
             if c.execute("select 1 from passage where thing = ? limit 1", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» has a text: replace it")
             ts = c.execute("select title from thing where sid = ?", (r["thing"],)).fetchone(); ts = " ".join(stems(ts[0])) if ts else ""      # the thing may come later in the batch: its passages are put under its title then (retitle)
+            p0 = c.execute("select passage from seq").fetchone()[0]; c.execute("update seq set passage = ?", (p0 + len(r["passages"]),))
             for i, (p, so) in enumerate(zip(r["passages"], r["sorts"])):
-                pid = c.execute("insert into passage(ev, thing, ord, body, sorts) values (?,?,?,?,?)", (n, r["thing"], i, zlib.compress(json.dumps(p, ensure_ascii=False).encode("utf-8"), 1), "\n".join(so))).lastrowid
+                pid = p0 + 1 + i; c.execute("insert into passage(id, ev, thing, ord, body, sorts) values (?,?,?,?,?,?)", (pid, n, r["thing"], i, zlib.compress(json.dumps(p, ensure_ascii=False).encode("utf-8"), 1), "\n".join(so)))
                 c.execute("insert into f(rowid, title, body) values (?,?,?)", (pid, ts, " ".join(stems(" ".join(p)))))      # the keys of the search are the language's (lang/): the legacy keys, as the store of today
             c.execute("update thing set p0 = ?, np = ? where sid = ?", s.span(r["thing"]) + (r["thing"],)); things.add(r["thing"])
         elif t == "names": c.executemany("insert into alias values (?,?,?,?,?)", [(n, r["thing"], k, v, " ".join(stems(k)) or None) for k, v in r["names"].items()]); things.add(r["thing"])
@@ -264,6 +266,7 @@ def today(out):                                      # a store built before the 
         c.execute("begin immediate"); [c.execute(x) for t in ('create table form(surface text, use text, target text, gender text, number text, eid integer); create index form_e on form(eid);', 'create table refer(ev integer primary key, thing text, kinds text, gender text, number text); create index refer_t on refer(thing);', 'create table construction(eid integer primary key, lang text, words text, emit text, kinds text, cls text);', 'create view referent as select thing.num art, refer.kinds kinds, refer.gender gender, refer.number number, refer.ev eid from refer join thing on thing.sid = refer.thing;') for x in t.split(";") if x.strip()]
         for n, t, body in c.execute("select ev, type, body from other where type in ('form', 'referent', 'construction') order by ev").fetchall(): W.read(n, t, json.loads(body))
         c.execute("commit"); print(f"  the forms, the referents and the constructions are laid in columns  [{time.time() - t0:.0f} s]", flush=True)
+    if not c.execute("select 1 from sqlite_master where name = 'seq'").fetchone(): c.execute("create table seq(passage integer)"); c.execute("insert into seq select coalesce(max(id), 0) from passage")
     c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists sname"); c.execute("create view sname as select alias.key key, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing where alias.key is not null group by alias.key, thing.num;"); c.execute("drop view if exists name"); c.execute("create view name as select alias.name name, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing group by alias.name, thing.num;"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, p0, np from thing;")
     if "f" not in sys.argv[3:]: print(f"{out}: the things are given as the readers ask"); return
     c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')
