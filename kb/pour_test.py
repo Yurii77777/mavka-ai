@@ -93,7 +93,7 @@ pour(write("c", [E("z1", {"type": "thing", "thing": T(9), "title": "Нове"}),
 print("5. refused: a taken name with other words"); pour(write("d", [E("t1", {"type": "thing", "thing": T(1), "title": "Інше"})]), ok=False)
 print("6. refused: a thing others lead to is taken back"); pour(write("e", [E("t2w", None, "withdraw", "t2")]), ok=False)
 import sqlite3, numpy as np
-c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); nm = sqlite3.connect(D + ("/w.sqlite" if WORLD else "/links/names.sqlite")); j = sqlite3.connect(D + "/journal.sqlite")
+c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); nm = sqlite3.connect(D + ("/w.sqlite" if WORLD else "/links/names.sqlite")); j = sqlite3.connect(D + ("/w.sqlite" if WORLD else "/journal.sqlite"))      # the names and the journal: the store of the world itself when the pointer names one
 cf = sqlite3.connect(D + "/w.sqlite") if WORLD else c      # the search of words: in the store of the world when the pointer names one
 print("art", c.execute("select * from art").fetchall())
 print("search «поет»", cf.execute("select rowid from f where f match 'поет'").fetchall(), "«народився»", cf.execute("select rowid from f where f match 'народився'").fetchall(), "«книга»", cf.execute("select rowid from f where f match 'title:книга'").fetchall())
@@ -103,7 +103,7 @@ print("links", np.fromfile(D + "/links/off.i64", np.int64).tolist(), np.fromfile
 print("say", g.execute("select src, concept, obj, key, who, stage, sign, p, way, eid from say order by eid").fetchall())
 print("edge", g.execute("select * from edge").fetchall())
 print("source", g.execute("select who, origin, p, right, total, mode from source").fetchall(), "told", g.execute("select * from told").fetchall())
-print("journal", j.execute("select n, id, op, type, target, state, by, thing, stage from event").fetchall()); print(j.execute("select * from batch").fetchall())
+print("journal", j.execute("select n, id, op, type, target, live, thing from event" if WORLD else "select n, id, op, type, target, state, by, thing, stage from event").fetchall()); print(j.execute("select * from batch").fetchall())
 assert c.execute("select count(*) from art").fetchone()[0] == 3 and not j.execute("select 1 from event where id in ('z1', 'z2', 't2w')").fetchone()
 assert nm.execute("select name, art, n from name order by 1, 2").fetchall() == [("кобзар", 2, 4), ("шевченко", 0, 7)]                # names: replaced counts, a name nobody uses left the book
 assert np.fromfile(D + "/links/off.i64", np.int64).tolist() == [0, 0, 0, 1] and np.fromfile(D + "/links/dst.i32", np.int32).tolist() == [0]   # links: the withdrawn ones are gone
@@ -161,5 +161,10 @@ if WORLD:
     import sqlite3; w = sqlite3.connect(D + "/w.sqlite"); o = sqlite3.connect(D + "/kb.sqlite")
     assert w.execute("select 1 from thing where sid = ?", (T(13),)).fetchone() and not o.execute("select 1 from art where sid = ?", (T(13),)).fetchone(); w.close(); o.close()
     print("   stopped: the store of the world holds the pour whole, the books hold none of it"); pour(f)
+    print("14. a pour stopped after its books were written and before what depends on them was made, then given again")
+    f = write("y14", [E("t14", {"type": "thing", "thing": T(14), "title": "Дніпро", "label": "Дніпро"}), E("x14", TX(14, [["Дніпро — річка."]])), E("l14", {"type": "links", "thing": T(14), "to": {T(13): 2, T(3): 1}}),
+                      E("l13", {"type": "links", "thing": T(13), "to": {T(14): 1}}), E("k14", {"type": "claim", "thing": T(13), "concept": "місце народження", "value": {"thing": T(14)}, "key": "Дніпро", "witness": "card", "stage": "school"}), E("x13w", None, "withdraw", "x13")])
+    r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="written")); assert r.returncode == 9, (r.returncode, r.stderr)
+    pour(f)
 if WORLD: print(f"the store of the world said what the books say after each of {len(SAME)} pours (the things, the names and their keys, the forms, the referents, the constructions, the journal, the search of every word: {max(SAME)} words at the most), and beside the records the two loaders made the same files of texts and links, the same log of testimonies and the same conclusions")
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

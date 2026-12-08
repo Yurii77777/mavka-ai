@@ -54,7 +54,8 @@ class Store:
             sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py); pour into a new folder")
         for f in ("tok.u16", "pass.u32", "sort.u8"):
             if not os.path.exists(d + "/" + f): open(d + "/" + f, "wb").close()
-        s.j = j = sqlite3.connect(d + "/journal.sqlite")
+        if s.w: import world; s.W = world.World(s.w, write=True)      # the journal is the store of the world itself: its events, their numbers, what is alive
+        s.j = j = sqlite3.connect(d + "/journal.sqlite" if not s.w else ":memory:")
         j.executescript("create table if not exists event(n integer primary key, id text, op text, type text, target integer, state integer, by integer, sha blob, batch integer, thing integer, stage text, body blob);"
                         "create unique index if not exists event_id on event(id); create index if not exists event_thing on event(thing, type); create index if not exists event_stage on event(stage) where stage is not null;"
                         "create table if not exists batch(n integer primary key, files text, events integer, at text, done integer);")
@@ -76,6 +77,11 @@ class Store:
     def all_ids(s):
         if s.ids is None: s.ids = dict(s.c.execute("select sid, id from art"))
     def journal(s):
+        if s.w:
+            c = s.W.c
+            for n, files, ev, at, st in c.execute("select n, files, events, at, state from batch order by n"): print(f"batch {n} ({at}): {ev} events from {files}" + ("" if st == 2 else "  NOT FINISHED: pour its files again"))
+            for t, live, ended in c.execute("select coalesce(type, '-'), sum(live = 1), sum(live = 0) from event where op != 'withdraw' group by 1 order by 1"): print(f"  {t}: {live} alive, {ended} ended")
+            return
         for n, files, ev, at, done in s.j.execute("select n, files, events, at, done from batch order by n"): print(f"batch {n} ({at}): {ev} events from {files}" + ("" if done else "  NOT FINISHED: pour it again"))
         for t, live, ended in s.j.execute("select coalesce(type, '-'), sum(state = 1), sum(state = 0) from event where op != 'withdraw' group by 1 order by 1"): print(f"  {t}: {live} alive, {ended} ended")
         for st, k in s.j.execute("select stage, count(*) from event where stage is not null and state = 1 group by 1 order by 1"): print(f"  stage {st}: {k} events alive")
@@ -87,6 +93,7 @@ class Store:
         def alive(t):                                # an event that may be replaced or taken back -> (type, the name of its thing)
             if t in ended: return None
             if t in new: return new[t]
+            if s.w: k = s.W.known(t); return (k[1], s.W.subject(k[0])[1], k[0]) if k and k[2] else None
             r = j.execute("select type, thing, state, n from event where id = ?", (t,)).fetchone()
             if not r or r[2] != 1: return None
             sid = s.c.execute("select sid from art where id = ?", (r[1],)).fetchone() if r[1] is not None else None; return r[0], sid[0] if sid else None, r[3]
@@ -95,12 +102,12 @@ class Store:
             if t in texts: return texts[t]
             a = s.art(t); return s.c.execute("select np from art where id = ?", (a,)).fetchone()[0] if a is not None else 0
         def stood(t):                                # the claims that are alive and stand on the text of a thing
-            a = s.art(t); had = [j.execute("select id from event where n = ?", (n_,)).fetchone()[0] for n_, in s.g.execute("select distinct eid from proof where art = ?", (a,))] if a is not None else []
+            a = s.art(t); name = (lambda n_: s.W.c.execute("select id from event where n = ?", (n_,)).fetchone()[0]) if s.w else (lambda n_: j.execute("select id from event where n = ?", (n_,)).fetchone()[0]); had = [name(n_) for n_, in s.g.execute("select distinct eid from proof where art = ?", (a,))] if a is not None else []
             return [i for i in had + sorted(cited.get(t, ())) if i not in ended]
         for path in files:
             for n, e in typed.read(path):
                 bad = lambda why: Bad(f"{path}, line {n}: {why}\n  {json.dumps(e, ensure_ascii=False)[:300]}")
-                had = j.execute("select sha from event where id = ?", (e["id"],)).fetchone()
+                had = ((lambda k: (k[3],) if k else None)(s.W.known(e["id"]))) if s.w else j.execute("select sha from event where id = ?", (e["id"],)).fetchone()
                 if had:
                     if bytes(had[0]) != typed.digest(e): raise bad(f"the name «{e['id']}» is taken by another event")
                     old += 1; continue                # poured already: it changes nothing
@@ -112,7 +119,7 @@ class Store:
                     if r and t != tg[0]: raise bad(f"a {tg[0]} is replaced by a {tg[0]}, not by a {t}")
                     if r and t in ("thing", "text", "referent") and r["thing"] != tg[1]: raise bad("the record that replaces speaks of the same thing")
                     if tg[0] == "thing" and not r:
-                        a = s.art(tg[1]); left = [i for i, in j.execute("select id from event where thing = ? and state = 1 and type != 'thing'", (a,))] if a is not None else []
+                        a = s.art(tg[1]); left = (s.W.about(tg[1]) if s.w else [i for i, in j.execute("select id from event where thing = ? and state = 1 and type != 'thing'", (a,))]) if a is not None else []
                         if [i for i in left if i not in ended] or any(v[1] == tg[1] and v[0] != "thing" for k, v in new.items() if k not in ended): raise bad(f"the thing «{tg[1]}» still has knowledge about it: take that back first")
                         if a is not None and (s.g.execute("select 1 from say where obj = ? limit 1", ("#%d" % a,)).fetchone() or s.pointed(a)): raise bad(f"other things lead to the thing «{tg[1]}»: take those claims and links back first")
                         gone.add(tg[1])
@@ -129,7 +136,7 @@ class Store:
                 elif not t in ("concept", "witness", "lesson", "form", "dialog", "construction", "composition") and not known(r["thing"]): raise bad(f"there is no thing «{r['thing']}»")
                 if t == "text" and e["op"] == "assert":
                     a = s.art(r["thing"])
-                    if texts.get(r["thing"]) or (a is not None and r["thing"] not in texts and any(i not in ended for i, in j.execute("select id from event where thing = ? and type = 'text' and state = 1", (a,)))): raise bad(f"the thing «{r['thing']}» has a text: replace it")
+                    if texts.get(r["thing"]) or (a is not None and r["thing"] not in texts and any(i not in ended for i in (s.W.about(r["thing"], "text") if s.w else [i for i, in j.execute("select id from event where thing = ? and type = 'text' and state = 1", (a,))]))): raise bad(f"the thing «{r['thing']}» has a text: replace it")
                 if t == "text": texts[r["thing"]] = len(r["passages"])
                 if t == "links":
                     for x in r["to"]:
@@ -199,25 +206,44 @@ class Store:
     def pour(s, files):
         t0 = time.time(); todo, old = s.plan(files)
         print(f"checked {todo + old} events: {todo} to pour, {old} poured already  [{time.time()-t0:.0f} s]", flush=True)
-        if not todo: return
-        w = s.d + "/world"                           # the store of the world (kb/world.py), when the pointer names one, takes the events first, all or none: the books below are made from what it took
-        if os.path.exists(w):
+        j = s.j; c = s.c; n0 = None; sizes = lambda: (os.path.getsize(s.d + "/tok.u16") // 2, os.path.getsize(s.d + "/pass.u32") // 8)
+        if s.w:                                      # the store of the world (kb/world.py) takes the events first, all or none, and writes the pour down with them: the books below are made from what it took
             import world
-            try: world.World(os.path.join(s.d, open(w).read().strip()), write=True).apply(e for f in files for _, e in typed.read(f))
-            except world.Refused as x: raise Bad(f"the store of the world refuses: {x}")
-            if os.environ.get("POUR_DIES") == "between": os._exit(9)      # the trial of a pour stopped here (kb/pour_test.py)
-        j = s.j; c = s.c; b = j.execute("insert into batch(files, events, at, done) values (?, ?, datetime('now'), 0)", (", ".join(os.path.basename(f) for f in files), todo)).lastrowid; j.commit()
-        s.all_ids(); s.n = (j.execute("select max(n) from event").fetchone()[0] or 0); s.na = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1
-        s.ntok = os.path.getsize(s.d + "/tok.u16") // 2; s.np = os.path.getsize(s.d + "/pass.u32") // 8; s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
+            W = s.W; left = W.c.execute("select n, first, tokens, passages, state from batch where state < 2 order by n limit 1").fetchone()
+            if left and todo: raise Bad(f"the pour {left[0]} was stopped before its books were made: give its files again first")
+            if not left and not todo: return
+            if left and left[4] == 1: return s.again(left, t0)
+            if left:                                 # stopped before the books were written: what it had put at the end of the files of the texts is cut off, and the books are made now
+                b, n0, nt, npass = left[:4]; print(f"the pour {b} was stopped: its books are made now", flush=True)
+                for f, k in (("tok.u16", 2 * nt), ("sort.u8", nt), ("pass.u32", 8 * npass)): os.truncate(s.d + "/" + f, k)
+            else:
+                n0 = W.c.execute("select max(n) from event").fetchone()[0] or 0
+                try: W.apply((e for f in files for _, e in typed.read(f)), pour=(", ".join(os.path.basename(f) for f in files), todo) + sizes())
+                except world.Refused as x: raise Bad(f"the store of the world refuses: {x}")
+                b = W.c.execute("select max(n) from batch").fetchone()[0]
+                if os.environ.get("POUR_DIES") == "between": os._exit(9)      # the trial of a pour stopped here (kb/pour_test.py)
+            s.n = n0
+        else:
+            if not todo: return
+            b = j.execute("insert into batch(files, events, at, done) values (?, ?, datetime('now'), 0)", (", ".join(os.path.basename(f) for f in files), todo)).lastrowid; j.commit()
+            s.n = (j.execute("select max(n) from event").fetchone()[0] or 0)
+        s.all_ids(); s.na = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1; s.left = set()
+        s.ntok, s.np = sizes(); s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
         s.ev = []; s.fts = []; s.say = []; s.proof = []; s.told = []; s.touched = set(); s.dn = []; s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.unfit = False; s.uncomposed = False; s.vec = s.vectors()
         kinds = dict(c.execute("select name, shape from concept")); live = {}                       # live: id -> n of the events of this batch
         def num(t):                                  # the number of an event in the journal
+            if s.w: return s.W.known(t)[0]
             if t in live: return live[t]
             return j.execute("select n from event where id = ?", (t,)).fetchone()[0]
         for path in files:
             for _, e in typed.read(path):
-                if e["id"] not in live and j.execute("select 1 from event where id = ?", (e["id"],)).fetchone(): continue
-                s.n += 1; n = live[e["id"]] = s.n; r = e.get("record"); tn = None; a = None; body = None
+                if s.w:
+                    n = s.W.known(e["id"])[0]
+                    if n <= n0: continue             # known before this pour
+                else:
+                    if e["id"] not in live and j.execute("select 1 from event where id = ?", (e["id"],)).fetchone(): continue
+                    s.n += 1; n = live[e["id"]] = s.n
+                r = e.get("record"); tn = None; a = None; body = None
                 if e["op"] != "assert":
                     tn = num(e["target"]); s.flush(); s.undo(tn, n)
                 if r:
@@ -251,11 +277,14 @@ class Store:
                     elif t == "lesson": s.told.append((r["question"], r.get("key"), r["stage"], n, r.get("verdict"))); a = None
                     else: raise Bad(f"the loader does not know the record «{t}»")
                 else: t = None
-                s.ev.append((n, e["id"], e["op"], t, tn, 1 if r else 0, None, typed.digest(e), b, a, r.get("stage") if r else None, body))
+                if not s.w: s.ev.append((n, e["id"], e["op"], t, tn, 1 if r else 0, None, typed.digest(e), b, a, r.get("stage") if r else None, body))
                 if len(s.ev) >= 200000: s.flush()
         s.flush(); s.ft.close(); s.fp.close(); s.fs.close(); c.commit(); j.commit(); s.nm.commit(); s.g.commit()
         print(f"written: {todo} events, {s.added} passages  [{time.time()-t0:.0f} s]", flush=True)
+        if s.w: s.W.c.execute("update batch set state = 1 where n = ?", (b,))
+        if os.environ.get("POUR_DIES") == "written": os._exit(9)
         s.finish(t0); j.execute("update batch set done = 1 where n = ?", (b,)); j.commit()
+        if s.w: s.W.c.execute("update batch set state = 2 where n = ?", (b,))
     def flush(s):
         s.j.executemany("insert into event values (?,?,?,?,?,?,?,?,?,?,?,?)", s.ev); s.ev.clear()
         if not s.w: s.c.executemany("insert into f(rowid, title, body) values (?,?,?)", s.fts)
@@ -300,11 +329,12 @@ class Store:
         s.c.execute("update art set p0 = ?, np = ? where id = ?", (p0, len(passages), a)); s.added += len(passages)
     def vectors(s): return os.path.exists(s.d + "/pvc.i8")
     def undo(s, tn, by):                             # what an event wrote is taken out of the store; the event stays in the journal, ended
-        t, a, body = s.j.execute("select type, thing, body from event where n = ?", (tn,)).fetchone(); s.j.execute("update event set state = 0, by = ? where n = ?", (by, tn))
+        if s.w: t, sid = s.W.subject(tn); a = s.ids.get(sid); body = None; s.left.add(sid) if t == "thing" else None
+        else: t, a, body = s.j.execute("select type, thing, body from event where n = ?", (tn,)).fetchone(); s.j.execute("update event set state = 0, by = ? where n = ?", (by, tn))
         if t == "text":
             p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); s.c.executemany("delete from f where rowid = ?", [(p + 1,) for p in range(p0, p0 + n)]) if not s.w else None
             s.c.execute("update art set p0 = 0, np = 0 where id = ?", (a,)); s.dead += list(range(p0, p0 + n))
-        elif t == "names": s.dn += [(k, a, -v) for k, v in json.loads(zlib.decompress(body)).items()]
+        elif t == "names": s.dn += [(k, a, -v) for k, v in json.loads(zlib.decompress(body)).items()] if not s.w else []
         elif t == "links": s.relink.add(a)
         elif t == "claim":
             s.g.execute("delete from say where eid = ?", (tn,)); s.g.execute("delete from proof where eid = ?", (tn,)); s.touched.add(a)
@@ -316,8 +346,20 @@ class Store:
         elif t == "lesson":
             s.touched |= {x for x, in s.g.execute("select src from say where eid = ?", (tn,))}; s.untold = True
             for tb in ("say", "feel", "told"): s.g.execute(f"delete from {tb} where eid = ?", (tn,))
+    def again(s, left, t0):                          # a pour stopped after its books were written and before what depends on them was made: all of that is made anew, from what the store of the world says
+        b, n0 = left[0], left[1]; W = s.W.c; d = s.d; print(f"the pour {b} was stopped after its books were written: what depends on them is made anew", flush=True)
+        s.all_ids(); types = {t for t, in W.execute("select distinct type from event where n > ?1 or n in (select target from event where n > ?1)", (n0,))}
+        P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r+").reshape(-1, 2) if os.path.getsize(d + "/pass.u32") else None
+        if P is not None:                            # a passage that is in the files and not in the store of the world was taken back
+            there = np.zeros(len(P), bool); there[[i - 1 for i, in W.execute("select id from passage")]] = True; P[~there, 1] = DEAD; P.flush(); del P
+        s.relink = {s.ids[x] for x, in W.execute("select thing from event where type = 'links' and thing is not null and (n > ?1 or n in (select target from event where n > ?1))", (n0,)) if x in s.ids}
+        s.left = {x for x, in W.execute("select thing from event where type = 'thing' and n in (select target from event where n > ?)", (n0,))}
+        s.touched = {a for a, in s.g.execute("select distinct src from say where eid > ?", (n0,))} | {s.ids[x] for x, in W.execute("select thing from event where type = 'claim' and n in (select target from event where n > ?)", (n0,)) if x in s.ids}
+        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.dn = []; s.graphed = bool(types & {"concept", "witness"}); s.untold = "lesson" in types; s.unfit = bool(types & {"form", "referent", "dialog"}); s.uncomposed = bool(types & {"construction", "composition"})
+        if s.vectors(): print("  the passages found by meaning were not moved: build them again (kb/vec.py)")
+        s.finish(t0); W.execute("update batch set state = 2 where n = ?", (b,))
     def ended_things(s):                             # a thing whose event was taken back and not replaced is no thing any more
-        gone = [a for a, in s.j.execute("select thing from event where type = 'thing' group by thing having sum(state) = 0")]
+        gone = [s.ids[x] for x in s.left if x in s.ids and not s.W.c.execute("select 1 from thing where sid = ?", (x,)).fetchone()] if s.w else [a for a, in s.j.execute("select thing from event where type = 'thing' group by thing having sum(state) = 0")]
         gone = [a for a in gone if s.c.execute("select 1 from art where id = ?", (a,)).fetchone()]
         s.c.executemany("delete from art where id = ?", [(a,) for a in gone]); return gone
     # ---- 3. what depends on the new knowledge
@@ -366,7 +408,11 @@ class Store:
         for a in s.relink:
             if a >= N: continue
             to = {}
-            for body, in s.j.execute("select body from event where thing = ? and type = 'links' and state = 1 order by n", (a,)):
+            if s.w:                                  # what the events that are alive say, in the order they said it
+                for x, v in s.W.c.execute("select dst, n from link where src = (select sid from thing where num = ?) order by rowid", (a,)):
+                    b = s.ids[x]
+                    if b != a: to[b] = to.get(b, 0) + v
+            for body, in (s.j.execute("select body from event where thing = ? and type = 'links' and state = 1 order by n", (a,)) if not s.w else ()):
                 for b, v in json.loads(zlib.decompress(body)):
                     if b != a: to[b] = to.get(b, 0) + v
             mine[a] = (list(to), [min(v, 255) for v in to.values()])

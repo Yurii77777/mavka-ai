@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed
 from common import stems
 SCHEMA = """
-create table event(n integer primary key, id text unique not null, op text, target integer, digest blob, origin text, type text, live integer, batch integer);
+create table event(n integer primary key, id text unique not null, op text, target integer, digest blob, origin text, type text, live integer, batch integer, thing text);      -- thing: the thing its record speaks of, kept when the rows of the event are gone
 create table thing(sid text primary key, title text, label text, ev integer not null, num integer, p0 integer default 0, np integer default 0) without rowid;      -- num: the number of a thing, given once in the order the things came; the flat files of the model are laid by it; p0, np: its first passage in the whole store and how many it has, kept as its text comes and goes
 create table concept(name text primary key, kind text, many integer, changes integer, ev integer not null) without rowid;
 create table witness(name text primary key, body text, ev integer not null) without rowid;
@@ -40,7 +40,9 @@ create table proof(claim integer, thing text, ord integer);
 create table alias(ev integer, thing text, name text, n integer, key text);      -- key: the name in the keys of the language (lang/): all its forms are one name
 create table link(ev integer, src text, dst text, n integer);
 create table other(ev integer primary key, type text, body text);
-create table seq(passage integer); insert into seq values (0);      -- the number of the last passage ever given: a number is not given twice, though the passage is gone (the flat files of the model keep its place)
+create table seq(passage integer); insert into seq values (0);
+create table batch(n integer primary key, files text, events integer, at text, first integer, tokens integer, passages integer, state integer);      -- a pour of the loader (kb/pour.py): its files, its first event, how long the files of the texts were before it; state 0 - the events are here and the books of the model are not written, 1 - written, 2 - finished
+      -- the number of the last passage ever given: a number is not given twice, though the passage is gone (the flat files of the model keep its place)
 create table form(surface text, use text, target text, gender text, number text, eid integer); create index form_e on form(eid);
 create table refer(ev integer primary key, thing text, kinds text, gender text, number text); create index refer_t on refer(thing);
 create table construction(eid integer primary key, lang text, words text, emit text, kinds text, cls text);
@@ -62,10 +64,10 @@ class World:
             s.c.execute("pragma journal_mode=wal"); s.c.execute("pragma synchronous=full")
             if new: s.c.executescript("pragma page_size=8192;" + SCHEMA)
     # ---- one batch, one transaction
-    def apply(s, events):                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
+    def apply(s, events, pour=None):                 # pour: (files, how many events, tokens, passages) of the loader - written down with the events, in the same transaction                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
         c = s.c; c.execute("begin immediate")
         try:
-            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.kept = {}; s.na = None
+            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.kept = {}; s.na = None; first = None
             for e in events:
                 why = typed.check(e)
                 if why: raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")
@@ -79,10 +81,11 @@ class World:
                     if not t or not t[2]: raise Refused(f"{e['id']}: the target «{e['target']}» is not a live event")
                     if "record" in e and e["record"]["type"] != t[1]: raise Refused(f"{e['id']}: a record «{t[1]}» is replaced by a record of its own type")
                     target = t[0]; s.drop(target, things, texts); c.execute("update event set live = 0 where n = ?", (target,))
-                r = e.get("record"); n = c.execute("insert into event(id, op, target, digest, origin, type, live, batch) values (?,?,?,?,?,?,?,?)", (e["id"], e["op"], target, d, json.dumps(e["origin"], ensure_ascii=False, sort_keys=True), r["type"] if r else None, int(r is not None), batch)).lastrowid
+                r = e.get("record"); n = c.execute("insert into event(id, op, target, digest, origin, type, live, batch, thing) values (?,?,?,?,?,?,?,?,?)", (e["id"], e["op"], target, d, json.dumps(e["origin"], ensure_ascii=False, sort_keys=True), r["type"] if r else None, int(r is not None), batch, r.get("thing") if r else None)).lastrowid; first = first or n
                 if r: s.put(n, r, things, texts)
                 taken += 1
             s.whole(things, texts)                   # nothing points at what is not there
+            if pour and taken: c.execute("insert into batch values (?,?,?,datetime('now'),?,?,?,0)", (batch, pour[0], pour[1], first - 1, pour[2], pour[3]))
             if s.crash == "before commit": os._exit(9)
             c.execute("commit")
             if s.crash == "after commit": os._exit(9)
@@ -175,6 +178,14 @@ class World:
             v = typed.covers({k: x for k, x in (("from", f), ("to", t)) if x} or None, date)
             if v in ("yes", "part"): out.append((ev, thing, v))
         return out
+    # ---- what the loader (kb/pour.py) asks of the events
+    def known(s, id): r = s.c.execute("select n, type, live, digest from event where id = ?", (id,)).fetchone(); return r and (r[0], r[1], bool(r[2]), bytes(r[3]))      # an event by its name -> (its number, its type, is it alive, its digest)
+    def subject(s, n): return s.c.execute("select type, thing from event where n = ?", (n,)).fetchone()      # an event by its number -> (its type, the thing it speaks of)
+    def about(s, sid, only=None):                    # the names of the events that are alive and speak of a thing, its own event apart (only: of one type)
+        q = {"claim": "select ev from claim where thing = ?", "text": "select distinct ev from passage where thing = ?", "names": "select distinct ev from alias where thing = ?", "links": "select distinct ev from link where src = ?", "referent": "select ev from refer where thing = ?"}
+        return [i for t, x in q.items() if only in (None, t) for i, in s.c.execute(f"select id from event where n in ({x}) order by n", (sid,))]
+    def staged(s, stage):                            # the events of a stage that are alive -> [(number, name)]
+        return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
     def find(s, q, n=40): return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]      # the search of the model (kb/kb.py search): the number of a passage in the whole store and its weight
@@ -274,6 +285,11 @@ def today(out):                                      # a store built before the 
         c.execute("commit"); print(f"  the forms, the referents and the constructions are laid in columns  [{time.time() - t0:.0f} s]", flush=True)
     if not c.execute("select 1 from sqlite_master where name = 'seq'").fetchone(): c.execute("create table seq(passage integer)"); c.execute("insert into seq select coalesce(max(id), 0) from passage")
     c.execute("create index if not exists claim_h on claim(concept, held) where valid_from is not null or valid_to is not null")
+    if "thing" not in [r[1] for r in c.execute("pragma table_info(event)")]:
+        c.execute("begin immediate"); c.execute("alter table event add column thing text"); c.executemany("update event set thing = ? where n = ?", [(sid, ev) for ev, sid in c.execute("select ev, sid from thing").fetchall()])
+        for t, q in (("claim", "select thing from claim where ev = n"), ("text", "select thing from passage where ev = n limit 1"), ("names", "select thing from alias where ev = n limit 1"), ("links", "select src from link where ev = n limit 1"), ("referent", "select thing from refer where ev = n")): c.execute(f"update event set thing = ({q}) where type = ? and live", (t,))
+        c.execute("commit"); print(f"  every event that is alive knows its thing  [{time.time() - t0:.0f} s]", flush=True)
+    if not c.execute("select 1 from sqlite_master where name = 'batch'").fetchone(): c.execute("create table batch(n integer primary key, files text, events integer, at text, first integer, tokens integer, passages integer, state integer);")
     c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists sname"); c.execute("create view sname as select alias.key key, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing where alias.key is not null group by alias.key, thing.num;"); c.execute("drop view if exists name"); c.execute("create view name as select alias.name name, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing group by alias.name, thing.num;"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, p0, np from thing;")
     if "f" not in sys.argv[3:]: print(f"{out}: the things are given as the readers ask"); return
     c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')

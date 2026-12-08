@@ -74,7 +74,7 @@ def gold(d):                                         # the questions that say wh
         out += [(t["q"], art(t["anchor"]), "nested") for t in compositions.read(f) if t.get("anchor")]
     seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))]
 if __name__ == "__main__":
-    d = sys.argv[1]; N = sqlite3.connect(f"file:{d}/links/names.sqlite?mode=ro", uri=True); D = Dict(); G = gold(d); show = "show" in sys.argv
+    d = sys.argv[1]; w = os.path.join(d, "world"); N = sqlite3.connect("file:" + (os.path.join(d, open(w).read().strip()) if os.path.exists(w) else d + "/links/names.sqlite") + "?mode=ro", uri=True)      # the book of names: in the store of the world when the pointer names one; D = Dict(); G = gold(d); show = "show" in sys.argv
     print(f"{len(G)} questions that say which thing they name: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(x[2] for x in G).items()))
     R = {}
     for arm in ("exact", "keys", "dict", "both"):

@@ -166,3 +166,45 @@ The loader counts by the store of the world, part 1: the book of names (2026-12-
     the names by key       3 581 385    the same
     the words of the search 2 103 296   the same (every word with its count of passages and of uses)
   data/kb/links/names.sqlite (0.7 GB) is read and written by nothing now. It is not removed: that is the owner's act.
+
+The loader counts by the store of the world, parts 2 and 3: the search of words and the journal (2026-12-08)
+  With the pointer the loader keeps no search of words and no journal of its own. The number of an event, whether it
+  is alive, the thing it speaks of, the events that speak of a thing, the links a thing has: asked of the store of
+  the world. An event there keeps the thing of its record (event.thing) when its rows are gone. A pour is written
+  down with its events in the same transaction (batch): its files, its first event, how long the files of the texts
+  were before it, and how far it came (0 - the events are in, the books are not; 1 - the books are written;
+  2 - finished).
+  A pour that was stopped:
+    before its books were written   what it had put at the end of the files of the texts is cut off, and the books
+                                    are made when its files are given again
+    after its books were written    what depends on them (the taken back passages, the links, the conclusions) is
+                                    made anew from what the store of the world says
+  Until its files are given again, another pour is refused.
+
+  The measure
+    WORLD=1 kb/pour_test.py: after each of 28 pours, the two that were stopped among them, the store of the loader
+    with the pointer equals the twin store of the loader of before: the records, the files of texts and links, the
+    log of testimonies, the conclusions, the journal event by event.
+    At a larger size: the closed subset of step 3 (38 833 events, 3000 articles) poured by both loaders into two
+    new stores. tok.u16, pass.u32, sort.u8, the three files of links: the same bytes. say 27 031, proof 573,
+    edge 26 581, source, exact, copies, model, origin, the concepts, the things 3498, the names 47 135, the names
+    by key 31 303, the journal 38 833 events, the words of the search 72 978: the same.
+    The store of the new loader holds no journal.sqlite, no names.sqlite and no search of its own.
+    The store that answers, after the store of the world took its new columns: every 8th question, 555 records,
+    differing 0.
+
+  The size, said plainly
+    The store of the new loader is LARGER for the same events: 84 MB against 45 MB. The store of the world keeps
+    the records whole (the texts, the origin of every event); the store of before kept tokens and trusted the files
+    of events for the rest. For the store that answers: 14.8 GB (the store of the world) + 5.7 GB (the conclusions,
+    the vectors, the tokens) + 0.2 GB (the things of the loader) = about 20.7 GB, against 11 GB before this work
+    and 25.8 GB now, while the old books still lie beside.
+
+  Not done
+    - The loader still keeps a table of the things of its own in kb.sqlite (0.2 GB) and writes the forms, the
+      referents and the constructions there too: it counts by them when it checks a file.
+    - A claim with a period is still refused by the loader: the periods were poured into the store of the world
+      apart (results/valid.txt).
+    - The three old books are not removed from data/kb: journal.sqlite 2.6 GB, links/names.sqlite 0.7 GB, the
+      search inside kb.sqlite 1.7 GB. Nothing reads or writes them. Removing them is the owner's act.
+    - The new loader was not run on the store that answers: no new knowledge was poured into it today.
