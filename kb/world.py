@@ -23,6 +23,7 @@
 #        python3 -I kb/world.py subset EVENTS_DIR N OUT.jsonl [SIDS]   a closed subset: the first N things (and those named in the file SIDS) with all that is said of them
 #        python3 -I kb/world.py pilot OUT.jsonl DIR                the proofs and the measures of step 3
 #        python3 -I kb/world.py build EVENTS_DIR STORE.sqlite      every event of the directory into one store (it goes on where it was stopped)
+#        python3 -I kb/world.py today STORE.sqlite                 a store built before: the numbers of things and the search of today's shape, in place
 #        python3 -I kb/world.py rest JOURNAL.sqlite EVENTS_ROOT STORE.sqlite   the events poured after the encyclopedia, in the order of the journal
 import sys, os, json, sqlite3, time, random, subprocess, collections, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +31,7 @@ import typed
 from common import stems
 SCHEMA = """
 create table event(n integer primary key, id text unique not null, op text, target integer, digest blob, origin text, type text, live integer, batch integer);
-create table thing(sid text primary key, title text, label text, ev integer not null) without rowid;
+create table thing(sid text primary key, title text, label text, ev integer not null, num integer) without rowid;      -- num: the number of a thing, given once in the order the things came; the flat files of the model are laid by it
 create table concept(name text primary key, kind text, many integer, changes integer, ev integer not null) without rowid;
 create table witness(name text primary key, body text, ev integer not null) without rowid;
 create table claim(ev integer primary key, thing text, concept text, obj text, held text, value text, key text, said text, sign integer, witness text, stage text, way text, p real, valid_from text, valid_to text);
@@ -44,7 +45,8 @@ create unique index passage_a on passage(thing, ord); create index passage_e on 
 create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
 create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing);
 create index link_s on link(src); create index link_d on link(dst); create index link_e on link(ev);
-create virtual table f using fts5(body, content='', contentless_delete=1);
+create unique index thing_n on thing(num);
+create virtual table f using fts5(title, body, content='', contentless_delete=1, tokenize="unicode61 remove_diacritics 0");      -- a passage is found by the words of its thing's title too; its rowid is the number of the passage in the whole store, from 1
 """
 class Refused(Exception): pass
 class World:
@@ -57,7 +59,7 @@ class World:
     def apply(s, events):                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
         c = s.c; c.execute("begin immediate")
         try:
-            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set()
+            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.kept = {}; s.na = None
             for e in events:
                 why = typed.check(e)
                 if why: raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")
@@ -86,7 +88,10 @@ class World:
         c = s.c; t = r["type"]
         if t == "thing":
             if c.execute("select 1 from thing where sid = ?", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» is there already")
-            c.execute("insert into thing values (?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n))
+            was = s.kept.pop(r["thing"], None); num = was[0] if was else (c.execute("select max(num) from thing").fetchone()[0] or -1) + 1 if s.na is None else s.na      # a thing under a new title keeps its number
+            if not was: s.na = num + 1
+            c.execute("insert into thing values (?,?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n, num))
+            if not was or stems(was[1]) != stems(r["title"]): s.retitle(r["thing"], r["title"])
         elif t == "concept":
             if c.execute("select 1 from concept where name = ?", (r["concept"],)).fetchone(): raise Refused(f"the concept «{r['concept']}» is known already")
             c.execute("insert into concept values (?,?,?,?,?)", (r["concept"], r["kind"], int(bool(r.get("many"))), int(bool(r.get("changes"))), n))
@@ -103,16 +108,21 @@ class World:
             s.said.add(r["concept"]); things.add(r["thing"]); things.add(obj) if obj else None; texts.update((x["thing"], x["passage"]) for x in r.get("evidence", ()))
         elif t == "text":
             if c.execute("select 1 from passage where thing = ? limit 1", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» has a text: replace it")
+            ts = c.execute("select title from thing where sid = ?", (r["thing"],)).fetchone(); ts = " ".join(stems(ts[0])) if ts else ""      # the thing may come later in the batch: its passages are put under its title then (retitle)
             for i, (p, so) in enumerate(zip(r["passages"], r["sorts"])):
                 pid = c.execute("insert into passage(ev, thing, ord, body, sorts) values (?,?,?,?,?)", (n, r["thing"], i, zlib.compress(json.dumps(p, ensure_ascii=False).encode("utf-8"), 1), "\n".join(so))).lastrowid
-                c.execute("insert into f(rowid, body) values (?,?)", (pid, " ".join(stems(" ".join(p)))))      # the keys of the search are the language's (lang/): the legacy keys, as the store of today
+                c.execute("insert into f(rowid, title, body) values (?,?,?)", (pid, ts, " ".join(stems(" ".join(p)))))      # the keys of the search are the language's (lang/): the legacy keys, as the store of today
             things.add(r["thing"])
         elif t == "names": c.executemany("insert into alias values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["names"].items()]); things.add(r["thing"])
         elif t == "links": c.executemany("insert into link values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["to"].items()]); things.add(r["thing"]); things.update(r["to"])
         else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True)))      # kept and owned; not indexed in the pilot
+    def retitle(s, sid, title):                      # the passages of a thing are found by the words of its title: under these words now
+        c = s.c; ts = " ".join(stems(title))
+        for pid, body in c.execute("select id, body from passage where thing = ?", (sid,)).fetchall():
+            c.execute("delete from f where rowid = ?", (pid,)); c.execute("insert into f(rowid, title, body) values (?,?,?)", (pid, ts, " ".join(stems(" ".join(json.loads(zlib.decompress(body)))))))
     def drop(s, n, things, texts):                   # every row an event owns goes, in every index
         c = s.c; t = c.execute("select type from event where n = ?", (n,)).fetchone()[0]
-        if t == "thing": sid = c.execute("select sid from thing where ev = ?", (n,)).fetchone()[0]; c.execute("delete from thing where ev = ?", (n,)); things.add(sid)
+        if t == "thing": sid, num, title = c.execute("select sid, num, title from thing where ev = ?", (n,)).fetchone(); s.kept[sid] = (num, title); c.execute("delete from thing where ev = ?", (n,)); things.add(sid)
         elif t == "concept": s.said.add(c.execute("select name from concept where ev = ?", (n,)).fetchone()[0]); c.execute("delete from concept where ev = ?", (n,))
         elif t == "witness": c.execute("delete from witness where ev = ?", (n,))
         elif t == "claim": c.execute("delete from claim where ev = ?", (n,)); c.execute("delete from proof where claim = ?", (n,))
@@ -144,6 +154,8 @@ class World:
         return out
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
+    def find(s, q, n=40): return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]      # the search of the model (kb/kb.py search): the number of a passage in the whole store and its weight
+    def art(s, num): return s.c.execute("select sid, title, label, (select min(id) - 1 from passage where thing = sid), (select count(*) from passage where thing = sid) from thing where num = ?", (num,)).fetchone()      # a thing by its number: its name, title, label, its first passage and how many it has
     def passage(s, thing, ord): r = s.c.execute("select body from passage where thing = ? and ord = ?", (thing, ord)).fetchone(); return r and json.loads(zlib.decompress(r[0]))      # the sentences of a passage
     def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
     def dangling(s):                                 # the whole store: every pointer that leads nowhere (the check of a test; a batch checks only what it touched)
@@ -221,6 +233,20 @@ def rest(journal, root, out):                        # the events the store of t
             print(f"  {f}: {n} events taken, {known} known already, {time.time() - t0:.0f} s", flush=True)
     W.c.execute("pragma wal_checkpoint(truncate)"); k = dict(W.c.execute("select type, count(*) from event where live group by 1"))
     print(f"{out}: live {k}; {os.path.getsize(out) / 1e9:.2f} GB; {time.time() - t0:.0f} s; pointers that lead nowhere: {len(W.dangling())}")
+def today(out):                                      # a store built before the things had numbers and the search had the title: given both, in place
+    W = World(out, write=True); c = W.c; t0 = time.time()
+    if "num" not in [r[1] for r in c.execute("pragma table_info(thing)")]:
+        c.execute("begin immediate"); c.execute("alter table thing add column num integer")
+        c.executemany("update thing set num = ? where sid = ?", [(k, sid) for k, (sid,) in enumerate(c.execute("select sid from thing order by ev").fetchall())])
+        c.execute("create unique index thing_n on thing(num)"); c.execute("commit"); print(f"  the things are numbered  [{time.time() - t0:.0f} s]", flush=True)
+    c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')
+    r = sqlite3.connect(out); n = 0; b = []; c.execute("begin immediate")
+    for pid, title, body in r.execute("select passage.id, thing.title, passage.body from passage left join thing on thing.sid = passage.thing order by passage.id"):
+        b.append((pid, " ".join(stems(title or "")), " ".join(stems(" ".join(json.loads(zlib.decompress(body))))))); n += 1
+        if len(b) == 20000: c.executemany("insert into f(rowid, title, body) values (?,?,?)", b); b = []
+        if n % 1000000 == 0: c.execute("commit"); c.execute("begin immediate"); print(f"  {n} passages in the search  [{time.time() - t0:.0f} s]", flush=True)
+    c.executemany("insert into f(rowid, title, body) values (?,?,?)", b); c.execute("commit"); c.execute("insert into f(f) values ('optimize')"); c.execute("pragma wal_checkpoint(truncate)")
+    print(f"{out}: {n} passages in the search of today's shape; {os.path.getsize(out) / 1e9:.2f} GB; {time.time() - t0:.0f} s")
 def pilot(src, d):
     os.makedirs(d, exist_ok=True); E = list(read(src)); say = lambda *a: print(*a, flush=True); P = lambda n: os.path.join(d, n)
     for f in os.listdir(d): os.remove(P(f))
@@ -299,5 +325,6 @@ if __name__ == "__main__":
     elif len(sys.argv) > 1 and sys.argv[1] == "pilot": pilot(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "build": build(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "rest": rest(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif len(sys.argv) > 1 and sys.argv[1] == "today": today(sys.argv[2])
     elif len(sys.argv) > 1 and sys.argv[1] == "die": W = World(sys.argv[2], write=True); W.crash = sys.argv[4]; W.apply(json.load(open(sys.argv[3])))
     else: selftest()
