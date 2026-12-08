@@ -34,8 +34,9 @@ def fingerprint(d):
         with open(p, "rb") as fh:
             for b in iter(lambda: fh.read(1 << 24), b""): h.update(b)
         out.append((f, os.path.getsize(p), h.hexdigest()[:16]))
+    w = d + "/world"; w = os.path.join(d, open(w).read().strip()) if os.path.exists(w) else None      # the store of the world (kb/world.py), when the pointer names one: the things, the search and the names are there
     for db, name, sql in TABLES:
-        p = d + "/" + db
+        p = w if w and name in ("art", "words of the search", "name", "sname") else d + "/" + db
         if not os.path.exists(p): out.append((name, 0, "-")); continue
         c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         if "temp.fv" in sql: c.execute("create virtual table temp.fv using fts5vocab(main, f, row)")

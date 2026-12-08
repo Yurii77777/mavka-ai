@@ -104,7 +104,7 @@ class KB:
         if getattr(s, "_aq", None) != q:
             if not hasattr(s, "_sp"):
                 from spread import Spread
-                s._sp = Spread(s) if os.path.exists(s.d + "/links/names.sqlite") else None
+                s._sp = Spread(s) if s.w or os.path.exists(s.d + "/links/names.sqlite") else None
             s._aq = q; s._as = s._sp.think(q, top=300) if s._sp else None
         return s._as
     def names(s):                                       # the book of names: one connection for all who read it (the association, the names of a question, a talk)

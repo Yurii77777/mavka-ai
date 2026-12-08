@@ -12,13 +12,23 @@ E = lambda id, rec=None, op="assert", target=None: typed.event(id, "test", rec, 
 def pour(*files, ok=True):
     r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, *files], capture_output=True, text=True)
     print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert (r.returncode == 0) == ok, r.returncode
-    if WORLD: same()
+    if WORLD: r0 = subprocess.run([py, "-I", HERE + "/pour.py", D0, TOK, *files], capture_output=True, text=True); assert (r0.returncode == 0) == ok, (r0.returncode, r0.stderr); same()
 WORLD = bool(os.environ.get("WORLD"))                # WORLD=1: the store of the world takes every pour first (the pointer `world`), and after every pour it must say what the books say
+D0 = S + "/before"                                   # the twin: the same files poured with no pointer, by the books of before
 if WORLD: os.makedirs(D); open(D + "/world", "w").write("w.sqlite")
+def derived(d):                                      # what a pour makes beside the records: the files of the texts, the links, the log of testimonies and what is concluded from it
+    import sqlite3, hashlib
+    out = {f: hashlib.sha1(open(d + "/" + f, "rb").read()).hexdigest() for f in ("tok.u16", "pass.u32", "sort.u8", "links/off.i64", "links/dst.i32", "links/cnt.u8") if os.path.exists(d + "/" + f)}
+    g = sqlite3.connect(d + "/graph.sqlite"); k = sqlite3.connect(d + "/kb.sqlite")
+    for t in ("say", "proof", "told", "dialog", "composition", "source", "exact", "edge", "many", "feel"):
+        try: out["graph." + t] = sorted(map(repr, g.execute(f"select * from {t}")))
+        except sqlite3.OperationalError: pass
+    out["concept"] = sorted(map(repr, k.execute("select * from concept"))); return out
 def same():
     import sqlite3
     if not os.path.exists(D + "/w.sqlite"): return
-    o = sqlite3.connect(D + "/kb.sqlite"); nm = sqlite3.connect(D + "/links/names.sqlite"); w = sqlite3.connect(D + "/w.sqlite"); j = sqlite3.connect(D + "/journal.sqlite")
+    o = sqlite3.connect(D0 + "/kb.sqlite"); nm = sqlite3.connect(D0 + "/links/names.sqlite"); w = sqlite3.connect(D + "/w.sqlite"); j = sqlite3.connect(D0 + "/journal.sqlite")
+    a, b = derived(D0), derived(D); assert a == b, [k for k in set(a) | set(b) if a.get(k) != b.get(k)]
     for c, q in ((o, "select id, sid, title, label, p0, np from art order by id"), (nm, "select name, art, n from name order by 1, 2"), (nm, "select key, art, n from sname order by 1, 2"), (o, "select surface, use, target, gender, number from form"),
                  (o, "select art, kinds, gender, number from referent order by art"), (o, "select words, emit, coalesce(kinds, ''), cls from construction order by eid")):
         a = c.execute(q).fetchall(); b = w.execute(q).fetchall(); assert a == b, (q, a, b)
@@ -83,7 +93,7 @@ pour(write("c", [E("z1", {"type": "thing", "thing": T(9), "title": "Нове"}),
 print("5. refused: a taken name with other words"); pour(write("d", [E("t1", {"type": "thing", "thing": T(1), "title": "Інше"})]), ok=False)
 print("6. refused: a thing others lead to is taken back"); pour(write("e", [E("t2w", None, "withdraw", "t2")]), ok=False)
 import sqlite3, numpy as np
-c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); nm = sqlite3.connect(D + "/links/names.sqlite"); j = sqlite3.connect(D + "/journal.sqlite")
+c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); nm = sqlite3.connect(D + ("/w.sqlite" if WORLD else "/links/names.sqlite")); j = sqlite3.connect(D + "/journal.sqlite")
 print("art", c.execute("select * from art").fetchall())
 print("search «поет»", c.execute("select rowid from f where f match 'поет'").fetchall(), "«народився»", c.execute("select rowid from f where f match 'народився'").fetchall(), "«книга»", c.execute("select rowid from f where f match 'title:книга'").fetchall())
 print("pass", np.fromfile(D + "/pass.u32", np.uint32).reshape(-1, 2).tolist())
@@ -150,5 +160,5 @@ if WORLD:
     import sqlite3; w = sqlite3.connect(D + "/w.sqlite"); o = sqlite3.connect(D + "/kb.sqlite")
     assert w.execute("select 1 from thing where sid = ?", (T(13),)).fetchone() and not o.execute("select 1 from art where sid = ?", (T(13),)).fetchone(); w.close(); o.close()
     print("   stopped: the store of the world holds the pour whole, the books hold none of it"); pour(f)
-if WORLD: print(f"the store of the world said what the books say after each of {len(SAME)} pours (the things, the names and their keys, the forms, the referents, the constructions, the journal, the search of every word: {max(SAME)} words at the most)")
+if WORLD: print(f"the store of the world said what the books say after each of {len(SAME)} pours (the things, the names and their keys, the forms, the referents, the constructions, the journal, the search of every word: {max(SAME)} words at the most), and beside the records the two loaders made the same files of texts and links, the same log of testimonies and the same conclusions")
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

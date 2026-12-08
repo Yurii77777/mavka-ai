@@ -57,7 +57,8 @@ class Store:
         j.executescript("create table if not exists event(n integer primary key, id text, op text, type text, target integer, state integer, by integer, sha blob, batch integer, thing integer, stage text, body blob);"
                         "create unique index if not exists event_id on event(id); create index if not exists event_thing on event(thing, type); create index if not exists event_stage on event(stage) where stage is not null;"
                         "create table if not exists batch(n integer primary key, files text, events integer, at text, done integer);")
-        s.nm = nm = sqlite3.connect(d + "/links/names.sqlite")
+        w = d + "/world"; s.w = os.path.join(d, open(w).read().strip()) if os.path.exists(w) else None      # the store of the world (kb/world.py), when the pointer names one: the book of names is there, not here
+        s.nm = nm = sqlite3.connect(d + "/links/names.sqlite" if not s.w else ":memory:")
         nm.executescript("create table if not exists name(name text, art int, n int); create unique index if not exists name_i on name(name, art);"
                          "create table if not exists sname(key text, art int, n int); create unique index if not exists sname_i on sname(key, art);")
         c.executescript("create table if not exists form(surface text, use text, target text, gender text, number text, eid integer); create index if not exists form_s on form(surface);"
@@ -334,7 +335,7 @@ class Store:
         if s.vec and (s.dead or s.fresh):
             import vec
             vec.move(d, s.fresh, s.dead); print(f"  the passages found by meaning: {len(s.fresh)} added, {len(s.dead)} taken out")
-        if s.dn: s.names(); print(f"  the book of names: {len(s.dn)} lines  [{time.time()-t0:.0f} s]", flush=True)
+        if s.dn and not s.w: s.names(); print(f"  the book of names: {len(s.dn)} lines  [{time.time()-t0:.0f} s]", flush=True)
         N = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1; have = os.path.exists(d + "/links/off.i64")
         if s.relink or (have and os.path.getsize(d + "/links/off.i64") // 8 != N + 1): s.links(N); print(f"  the links between things: those of {len(s.relink)} things written anew  [{time.time()-t0:.0f} s]", flush=True)
         if s.touched or s.graphed:

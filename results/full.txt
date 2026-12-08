@@ -151,3 +151,18 @@ The pointer is set (2026-12-08, the owner's word: not to sit on the old store)
   The books of today are NOT smaller yet. The loader still counts by its own copies of the things, the search and
   the names (kb.sqlite 2.0 GB, journal.sqlite 2.6 GB, names.sqlite 0.7 GB): they can go only when the loader counts
   by the store of the world. Until then the disk holds both.
+
+The loader counts by the store of the world, part 1: the book of names (2026-12-08)
+  With the pointer the loader writes no book of names of its own, and the teacher's reader of names (kb/graph.py
+  Names) asks the store of the world.
+  The measure (WORLD=1 kb/pour_test.py): every file of the trial is poured twice, by the loader of before into a twin
+  store and by the loader with the pointer. After each of 27 pours: the records of the store of the world equal the
+  books of the twin, and beside them the two loaders made the same files of texts (tok, pass, sort), the same
+  links, the same log of testimonies (say, proof, told, dialog, composition, source, exact), the same conclusions
+  (edge) and concepts.
+  The whole store that answers (kb/control.py, the books of before against the store of the world, every row):
+    the things             1 267 177    the same
+    the names              4 865 734    the same
+    the names by key       3 581 385    the same
+    the words of the search 2 103 296   the same (every word with its count of passages and of uses)
+  data/kb/links/names.sqlite (0.7 GB) is read and written by nothing now. It is not removed: that is the owner's act.

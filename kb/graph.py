@@ -375,12 +375,12 @@ def explain(g, src, concept=None):                   # who said what about a thi
         out.append((c_, vals))
     return out
 class Names:
-    def __init__(s, d): s.c = sqlite3.connect(d + "/links/names.sqlite"); s.m = {}
+    def __init__(s, d): w = d + "/world"; s.c = sqlite3.connect(os.path.join(d, open(w).read().strip()) if os.path.exists(w) else d + "/links/names.sqlite"); s.m = {}      # the book of names: in the store of the world when the pointer names one
     def meant(s, words):                             # the things people mean by these words, with how many times
         w = re.sub(r"\s+", " ", words).strip().lower()
         if w not in s.m:
             if len(s.m) > 400000: s.m.clear()
-            s.m[w] = s.c.execute("select art, n from name where name = ?", (w,)).fetchall()
+            s.m[w] = s.c.execute("select art, n from name where name = ? order by art", (w,)).fetchall()
         return s.m[w]
     def thing(s, src, val, key, linked=()):          # -> (the thing, does the article link to it)
         for w in dict.fromkeys((key, val)):
