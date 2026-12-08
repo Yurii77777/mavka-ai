@@ -87,3 +87,24 @@ The readers of things and of the search of words read the store of the world (kb
   the self-test and the proofs of the pilot pass; all 1 267 177 things, as the readers ask for them, are the same.
   NOT done after the mending: the time measured again, and kb/same.py run again. "The same to a bit" is proved for
   the code before it.
+
+After the mending of the first passage: kb/same.py, seed 0, the shadow folder: 4157 records, differing 0.
+
+The book of names read from the store of the world (the same pointer)
+  The names of a thing (name) and the names in the keys of the language (sname) are views over the names the events
+  brought; a name keeps its key beside it (alias.key), set in the same transaction.
+  Against the book of today: 4 865 734 names with the sum 42 168 007, and 3 581 385 keys with the sum 42 151 422:
+  the same counts and sums; 117 645 names and 84 108 keys asked one by one: 0 differ.
+  The readers now ask for the things of a name in a said order (by the number of the thing): before, the order was
+  what the index gave. kb/same.py, seed 0, one after the other on the same machine:
+    the store of today, the new queries     4157 records, differing 0      663 s
+    the shadow folder (things, search,      4157 records, differing 0      765 s
+      names from the store of the world)
+  15% slower: a view adds the counts of a name at every read, where the book of today keeps them added.
+
+What the model still reads outside the store of the world
+  conclusions   what is believed and how sure (graph.sqlite: edge, source, model), the words of feeling (feel),
+                the sorts of a thing (referent.kinds), the words of a concept (cword, wshape, qshape)
+  records       forms, referents, constructions, concepts (kb.sqlite), dialogs and compositions (graph.sqlite).
+                The store of the world holds them whole (the table other), with no way to find them yet
+  flat files    the tokens of the texts, the vectors, the links, the titles: made from the records, read in place

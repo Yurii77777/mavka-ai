@@ -24,7 +24,7 @@ def spread_on():                                       # association (kb/spread.
 class KB:
     def __init__(s, d, tokp):
         language(d); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
-        w = d + "/world"; s.t = disk.ro(os.path.join(d, open(w).read().strip())) if os.path.exists(w) else s.c      # the things and the search of words: from the store of the world (kb/world.py) when the pointer `world` names one, else from this book
+        w = d + "/world"; s.w = os.path.join(d, open(w).read().strip()) if os.path.exists(w) else None; s.t = disk.ro(s.w) if s.w else s.c      # the things and the search of words: from the store of the world (kb/world.py) when the pointer `world` names one, else from this book
         s.t.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = disk.mm(d + "/tok.u16", np.uint16); s.P = disk.mm(d + "/pass.u32", np.uint32).reshape(-1, 2)
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
@@ -108,7 +108,7 @@ class KB:
             s._aq = q; s._as = s._sp.think(q, top=300) if s._sp else None
         return s._as
     def names(s):                                       # the book of names: one connection for all who read it (the association, the names of a question, a talk)
-        if not hasattr(s, "_names"): f = s.d + "/links/names.sqlite"; s._names = disk.ro(f, 2048) if os.path.exists(f) else None
+        if not hasattr(s, "_names"): f = s.w or s.d + "/links/names.sqlite"; s._names = disk.ro(f, 2048) if os.path.exists(f) else None
         return s._names
     def graph(s):
         if not hasattr(s, "_gr"):
@@ -149,7 +149,7 @@ class KB:
         for n in range(min(4, len(ws)), 0, -1):                                    # a name written as a name: a capital letter past the first word; the longest wins
             for i in range(len(ws) - n + 1):
                 if not any(w[:1].isupper() for j, w in enumerate(ws[i:i + n]) if i + j > 0): continue
-                rows = s._names.execute("select art, n from name where name = ?", (" ".join(ws[i:i + n]).lower(),)).fetchall(); tot = sum(r[1] for r in rows)
+                rows = s._names.execute("select art, n from name where name = ? order by art", (" ".join(ws[i:i + n]).lower(),)).fetchall(); tot = sum(r[1] for r in rows)
                 if tot >= 5 and (best is None or tot > best[0]): best = (tot, rows); span = " ".join(ws[i:i + n]); at = set(range(i, i + n))
             if best: break
         if A and A["senses"]:                          # association (kb/spread.py)

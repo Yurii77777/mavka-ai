@@ -216,7 +216,7 @@ def loose(kb, q):                                    # the things a capital word
     ws = [w for w in __import__("re").findall(r"[\w'’-]+", q)]
     for n in (3, 2, 1):
         for i in range(1, len(ws) - n + 1):
-            if ws[i][:1].isupper(): out += [r[0] for r in kb._names.execute("select art from name where name = ? order by n desc limit 5", (" ".join(ws[i:i + n]).lower(),))]
+            if ws[i][:1].isupper(): out += [r[0] for r in kb._names.execute("select art from name where name = ? order by n desc, art limit 5", (" ".join(ws[i:i + n]).lower(),))]
     return out[:10]
 def kinds(kb):                                       # {concept: {kind: the share of things of the kind that have it, against the kind that has it most}}; "-" - a thing of no kind said
     K = {a: (k or "-").split(",") for a, k in kb.c.execute("select art, kinds from referent")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter)
@@ -273,7 +273,7 @@ class Hub:                                           # many users, one model: a 
 # ---- the dialogs of the teacher: fitting and the exam
 def by_name(kb, word):                               # the thing people mean by a word, when they mean one thing by it more often than all the others (the book of names)
     if kb.names() is None or not word: return None
-    rows = kb._names.execute("select art, n from name where name = ?", (word.lower(),)).fetchall(); tot = sum(n for _, n in rows)
+    rows = kb._names.execute("select art, n from name where name = ? order by art", (word.lower(),)).fetchall(); tot = sum(n for _, n in rows)
     top = max(rows, key=lambda r: r[1], default=None); return top[0] if top and tot >= 5 and top[1] * 2 > tot else None
 def left(kb, subject, concept, r):                   # what a turn leaves: the frame of its subject, its concept and its answer
     b = (r or {}).get("dst"); firm = 1.0

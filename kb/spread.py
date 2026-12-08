@@ -37,7 +37,7 @@ class Spread:
         s.W = M("w.f64", np.float64)                 # W: how many links a thing has
         s.ioff = M("in_off.i64", np.int64); s.isrc = M("in_src.i32", np.int32); s.icnt = M("in_cnt.u8", np.uint8)      # the same links read backwards
         s._uses = {}
-    def meant(s, key): return s.names.execute("select art, n from sname where key = ?", (key,)).fetchall()
+    def meant(s, key): return s.names.execute("select art, n from sname where key = ? order by art", (key,)).fetchall()
     def uses(s, st):                                 # in how many passages the words stand, as a phrase
         key = " ".join(st)
         if key not in s._uses:
@@ -52,7 +52,7 @@ class Spread:
                 st = [stem(w) for w in ws[i:i + m]]
                 if not all(st): continue
                 # the name as it is written, when people write it so ("Стефаник" is not "Стефан"); else all the forms of the name together
-                rows = s.names.execute("select art, n from name where name = ?", (" ".join(ws[i:i + m]).lower(),)).fetchall(); tot = sum(r[1] for r in rows)
+                rows = s.names.execute("select art, n from name where name = ? order by art", (" ".join(ws[i:i + m]).lower(),)).fetchall(); tot = sum(r[1] for r in rows)
                 if tot < SEEN: rows = s.meant(" ".join(st)); tot = sum(r[1] for r in rows)
                 if tot < SEEN: continue
                 share = tot / (max(s.uses(st), tot) + 1.0)

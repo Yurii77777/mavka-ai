@@ -37,16 +37,16 @@ create table witness(name text primary key, body text, ev integer not null) with
 create table claim(ev integer primary key, thing text, concept text, obj text, held text, value text, key text, said text, sign integer, witness text, stage text, way text, p real, valid_from text, valid_to text);
 create table passage(id integer primary key, ev integer not null, thing text, ord integer, body blob, sorts text);      -- body: the sentences as JSON, packed (zlib): the texts are most of a store
 create table proof(claim integer, thing text, ord integer);
-create table alias(ev integer, thing text, name text, n integer);
+create table alias(ev integer, thing text, name text, n integer, key text);      -- key: the name in the keys of the language (lang/): all its forms are one name
 create table link(ev integer, src text, dst text, n integer);
 create table other(ev integer primary key, type text, body text);
 create index claim_s on claim(thing, concept); create index claim_o on claim(obj) where obj is not null;
 create unique index passage_a on passage(thing, ord); create index passage_e on passage(ev);
 create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
-create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing);
+create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing); create index alias_k on alias(key) where key is not null;
 create index link_s on link(src); create index link_d on link(dst); create index link_e on link(ev);
 create unique index thing_n on thing(num); create index thing_t on thing(title);
-create view art as select num id, sid, title, label, p0, np from thing;      -- a thing as the readers of the model ask for it: by its number, under the names they know
+create view art as select num id, sid, title, label, p0, np from thing; create view name as select alias.name name, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing group by alias.name, thing.num; create view sname as select alias.key key, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing where alias.key is not null group by alias.key, thing.num;      -- a thing as the readers of the model ask for it: by its number, under the names they know
 create virtual table f using fts5(title, body, content='', contentless_delete=1, tokenize="unicode61 remove_diacritics 0");      -- a passage is found by the words of its thing's title too; its rowid is the number of the passage in the whole store, from 1
 """
 class Refused(Exception): pass
@@ -114,7 +114,7 @@ class World:
                 pid = c.execute("insert into passage(ev, thing, ord, body, sorts) values (?,?,?,?,?)", (n, r["thing"], i, zlib.compress(json.dumps(p, ensure_ascii=False).encode("utf-8"), 1), "\n".join(so))).lastrowid
                 c.execute("insert into f(rowid, title, body) values (?,?,?)", (pid, ts, " ".join(stems(" ".join(p)))))      # the keys of the search are the language's (lang/): the legacy keys, as the store of today
             c.execute("update thing set p0 = ?, np = ? where sid = ?", s.span(r["thing"]) + (r["thing"],)); things.add(r["thing"])
-        elif t == "names": c.executemany("insert into alias values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["names"].items()]); things.add(r["thing"])
+        elif t == "names": c.executemany("insert into alias values (?,?,?,?,?)", [(n, r["thing"], k, v, " ".join(stems(k)) or None) for k, v in r["names"].items()]); things.add(r["thing"])
         elif t == "links": c.executemany("insert into link values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["to"].items()]); things.add(r["thing"]); things.update(r["to"])
         else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True)))      # kept and owned; not indexed in the pilot
     def span(s, sid): lo, k = s.c.execute("select min(id), count(*) from passage where thing = ?", (sid,)).fetchone(); return (lo - 1 if k else 0, k)      # the first passage of a thing in the whole store, and how many it has
@@ -246,7 +246,10 @@ def today(out):                                      # a store built before the 
     if "p0" not in [r[1] for r in c.execute("pragma table_info(thing)")]:
         c.execute("begin immediate"); c.execute("alter table thing add column p0 integer default 0"); c.execute("alter table thing add column np integer default 0")
         c.executemany("update thing set p0 = ?, np = ? where sid = ?", [(lo - 1, k, th) for th, lo, k in c.execute("select thing, min(id), count(*) from passage group by thing").fetchall()]); c.execute("commit"); print(f"  the first passage of every thing is kept  [{time.time() - t0:.0f} s]", flush=True)
-    c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, p0, np from thing;")
+    if "key" not in [r[1] for r in c.execute("pragma table_info(alias)")]:
+        c.create_function("skey", 1, lambda w: " ".join(stems(w)) or None, deterministic=True); c.execute("begin immediate"); c.execute("alter table alias add column key text"); c.execute("update alias set key = skey(name)")
+        c.execute("create index alias_k on alias(key) where key is not null"); c.execute("commit"); print(f"  the names have their keys  [{time.time() - t0:.0f} s]", flush=True)
+    c.execute("create index if not exists thing_t on thing(title)"); c.execute("drop view if exists sname"); c.execute("create view sname as select alias.key key, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing where alias.key is not null group by alias.key, thing.num;"); c.execute("drop view if exists name"); c.execute("create view name as select alias.name name, thing.num art, sum(alias.n) n from alias join thing on thing.sid = alias.thing group by alias.name, thing.num;"); c.execute("drop view if exists art"); c.execute("create view art as select num id, sid, title, label, p0, np from thing;")
     if "f" not in sys.argv[3:]: print(f"{out}: the things are given as the readers ask"); return
     c.execute("drop table f"); c.execute('create virtual table f using fts5(title, body, content=\'\', contentless_delete=1, tokenize="unicode61 remove_diacritics 0")')
     r = sqlite3.connect(out); n = 0; b = []; c.execute("begin immediate")
