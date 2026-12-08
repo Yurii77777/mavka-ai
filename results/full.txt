@@ -208,3 +208,12 @@ The loader counts by the store of the world, parts 2 and 3: the search of words 
     - The three old books are not removed from data/kb: journal.sqlite 2.6 GB, links/names.sqlite 0.7 GB, the
       search inside kb.sqlite 1.7 GB. Nothing reads or writes them. Removing them is the owner's act.
     - The new loader was not run on the store that answers: no new knowledge was poured into it today.
+
+The old books are removed (the owner's act, 2026-12-08)
+  journal.sqlite (2.6 GB), links/names.sqlite (0.7 GB) and the search inside kb.sqlite (1.7 GB: kb.sqlite is 0.23 GB
+  now) are gone from data/kb. After each removal the model was asked again: every 8th question, 555 records,
+  differing 0 from the record taken before; the loader opens the store and shows its journal from the store of the
+  world; it does not make the removed files anew.
+  The disk: data/kb 6.7 GB, the store of the world 14 GB: 20.7 GB together (25.8 GB before the removal, 11 GB before
+  this work).
+  There is no way back to the old books but to pour the files of events anew into a store without the pointer.
