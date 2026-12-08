@@ -17,8 +17,9 @@
 #   a number         only in a unit the table names for the property (the third column: unit:factor to our unit);
 #                    of several numbers each with its date, the latest
 #   a text           as it is
-# The witness is "wikidata", of its own origin: the graph measures it against the cards as it measures every poured
-# source (kb/graph.py, weigh). The stage is "wikidata": all of it can be taken back by its stage (teacher/withdraw.py).
+# The witness is "wikidata", of its own origin, measured by its ways: a way is a property, and the graph measures every
+# property apart against the cards (kb/graph.py, ways). One number for the whole of Wikidata would be wrong: a capital
+# is said the same by both in 41 of 41, an occupation in 48 of 356 (a card names one, Wikidata several). The stage is "wikidata": all of it can be taken back by its stage (teacher/withdraw.py).
 #
 # usage: python3 -I teacher/wikidata.py check                         the properties of the table, as Wikidata names them
 #        python3 -I teacher/wikidata.py fetch <store> [things=N]      ask for the statements of the things of the store
@@ -27,7 +28,7 @@ import sys, os, json, time, sqlite3, collections, urllib.request, urllib.parse, 
 from decimal import Decimal
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kb")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__)); AGENT = "kb-builder/0.1 (research; local build)"; SPARQL = "https://query.wikidata.org/sparql"; API = "https://www.wikidata.org/w/api.php"
-SITE = "https://uk.wikipedia.org/"; OUT = os.path.join(HERE, "..", "data", "teacher", "wikidata.sqlite"); BATCH = 200
+SITE = "https://uk.wikipedia.org/"; OUT = os.environ.get("WIKIDATA") or os.path.join(HERE, "..", "data", "teacher", "wikidata.sqlite"); BATCH = 200      # WIKIDATA: another file for the answers (a trial on a part of the store)
 def table(): return [tuple(l.rstrip("\n").split("\t")[:2]) for l in open(HERE + "/wikidata.tsv", encoding="utf-8") if l.strip()]
 def units(): return {x[1]: {u.split(":")[0]: Decimal(u.split(":")[1]) for u in x[2].split()} for x in (l.rstrip("\n").split("\t") for l in open(HERE + "/wikidata.tsv", encoding="utf-8")) if len(x) > 2}
 def ask(url, data, accept="application/json", tries=6):      # one question; a server that is busy is asked again later
@@ -51,30 +52,37 @@ def query(titles):
             "OPTIONAL { ?vs schema:about ?v ; schema:isPartOf <" + SITE + "> ; schema:name ?vt } OPTIONAL { ?v rdfs:label ?vl FILTER(lang(?vl) = \"uk\") } "
             "OPTIONAL { ?st pq:P580 ?from } OPTIONAL { ?st pq:P582 ?to } OPTIONAL { ?st pq:P585 ?at } }")
 COLS = ("t", "item", "p", "st", "v", "vt", "vl", "rank", "prec", "unit", "from", "to", "at")
-def fetch(store, things=None):
-    w = sqlite3.connect("file:" + os.path.join(store, open(store + "/world").read().strip()) + "?mode=ro", uri=True); o = sqlite3.connect(OUT)
+def answer(titles, lost):                            # the statements of these pages. An answer cut off in the middle (the service stops a question after a minute) is asked again in halves; one page that is still cut off is written down as lost
+    try: return json.loads(ask(SPARQL, {"query": query(titles)}, "application/sparql-results+json"))["results"]["bindings"]
+    except json.JSONDecodeError:
+        if len(titles) == 1: lost.append(titles[0]); return []
+        h = len(titles) // 2; time.sleep(1); return answer(titles[:h], lost) + answer(titles[h:], lost)
+def things_of(only): return {json.loads(l)["record"]["thing"] for l in open(only, encoding="utf-8") if '"type": "thing"' in l}      # the things a file of events names
+def fetch(store, things=None, lo=0, hi=None, only=None):        # lo, hi: only the things numbered from lo up to hi - several runs may ask for parts of the store at once
+    w = sqlite3.connect("file:" + os.path.join(store, open(store + "/world").read().strip()) + "?mode=ro", uri=True); o = sqlite3.connect(OUT, timeout=120, isolation_level=None); o.execute("pragma journal_mode = wal"); hi = hi if hi is not None else 10 ** 12
     o.executescript("create table if not exists st(art integer, item text, p text, st text, v text, vt text, vl text, rank text, prec integer, unit text, t0 text, t1 text, at text); create index if not exists st_art on st(art); create table if not exists done(art integer primary key, n integer);")
-    last = o.execute("select max(art) from done").fetchone()[0]; last = -1 if last is None else last; t0 = time.time(); asked = got = 0; short = lambda u: u and u.rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+    last = o.execute("select max(art) from done where art >= ? and art < ?", (lo, hi)).fetchone()[0]; last = lo - 1 if last is None else last; t0 = time.time(); asked = got = 0; short = lambda u: u and u.rsplit("/", 1)[-1].rsplit("#", 1)[-1]
     while things is None or asked < things:
-        rows = w.execute("select id, title from art where id > ? order by id limit ?", (last, BATCH)).fetchall()
+        if only and not isinstance(only, list): keep = things_of(only); only = [(a, t) for a, s_, t in w.execute("select id, sid, title from art order by id") if s_ in keep]
+        rows = [r for r in only if r[0] > last][:BATCH] if only else w.execute("select id, title from art where id > ? and id < ? order by id limit ?", (last, hi, BATCH)).fetchall()
         if not rows: break
         by = {}; [by.setdefault(t, a) for a, t in rows]
-        R = json.loads(ask(SPARQL, {"query": query(list(by))}, "application/sparql-results+json"))["results"]["bindings"]
+        lost = []; R = answer(list(by), lost)
         out = [(by[b["t"]["value"]],) + tuple(None if c not in b else short(b[c]["value"]) if c in ("item", "p", "st", "rank", "unit") or (c == "v" and b[c]["type"] == "uri") else b[c]["value"] for c in COLS[1:]) for b in R]
-        o.execute("begin"); o.executemany("insert into st values (?,?,?,?,?,?,?,?,?,?,?,?,?)", out); o.executemany("insert or replace into done values (?, ?)", [(a, 0) for a, _ in rows]); o.execute("commit")
+        o.execute("begin"); o.executemany("insert into st values (?,?,?,?,?,?,?,?,?,?,?,?,?)", out); o.executemany("insert or replace into done values (?, ?)", [(a, -1 if t in lost else 0) for a, t in rows]); o.execute("commit")
         last = rows[-1][0]; asked += len(rows); got += len(out)
         if asked % (BATCH * 25) == 0 or things: print(f"  {asked} things asked, {got} statements, the last thing {last}  [{time.time() - t0:.0f} s]", flush=True)
         time.sleep(1)                                # one question at a time, with a pause: the service is shared
-    print(f"{OUT}: things asked to {last}; statements kept {o.execute('select count(*) from st').fetchone()[0]}, things with a statement {o.execute('select count(distinct art) from st').fetchone()[0]} of {o.execute('select count(*) from done').fetchone()[0]}  [{time.time() - t0:.0f} s]")
+    print(f"{OUT}: things {lo} .. {last} asked; lost (the answer is too long for the service): {o.execute('select count(*) from done where n = -1').fetchone()[0]}; statements kept {o.execute('select count(*) from st').fetchone()[0]}, things with a statement {o.execute('select count(distinct art) from st').fetchone()[0]} of {o.execute('select count(*) from done').fetchone()[0]}  [{time.time() - t0:.0f} s]")
 def events(store, out, only=None):
     import typed, wiki
     w = sqlite3.connect("file:" + os.path.join(store, open(store + "/world").read().strip()) + "?mode=ro", uri=True); o = sqlite3.connect(f"file:{OUT}?mode=ro", uri=True)
     kind = dict(sqlite3.connect(f"file:{store}/kb.sqlite?mode=ro", uri=True).execute("select name, shape from concept")); concept = {p: c for c, p in table() if c in kind}; U = units(); n = collections.Counter()
     sid = {}; bytitle = {}
     for a, s_, t in w.execute("select id, sid, title from art"): sid[a] = s_; bytitle[t] = s_
-    keep = {json.loads(l)["record"]["thing"] for l in open(only, encoding="utf-8") if '"type": "thing"' in l} if only else None
+    keep = things_of(only) if only else None
     BY = "teacher/wikidata.py"; fo = open(out + ".part", "w", encoding="utf-8")
-    fo.write(typed.event("wikidata/witness", "wikidata", {"type": "witness", "witness": "wikidata", "of": "wikidata", "how": "the statements of Wikidata, of the best rank, laid in the template by the table teacher/wikidata.tsv"}, by=BY, ver="1"))
+    fo.write(typed.event("wikidata/witness", "wikidata", {"type": "witness", "witness": "wikidata", "of": "wikidata", "measure": "ways", "how": "the statements of Wikidata, of the best rank, laid in the template by the table teacher/wikidata.tsv; a way is a property, measured apart against the cards"}, by=BY, ver="1"))
     def claims(a, p, S):                             # the statements of one thing and one property -> [(the name of the statement, the value, the key)]
         best = "PreferredRank" if any(x[4] == "PreferredRank" for x in S) else "NormalRank"; S = sorted({x[0]: x for x in S if x[4] == best}.values()); k = kind[concept[p]]; out = []
         if k == "num" and len(S) > 1 and all(x[7] for x in S): S = [max(S, key=lambda x: (x[7], x[0]))]
@@ -87,7 +95,7 @@ def events(store, out, only=None):
                 if f is None: n["not said: a number in a unit the table does not name"] += 1; continue
                 x = format((Decimal(v) * f).normalize(), "f"); out.append((st, {"number": x}, x))
             elif vt is not None or (len(v) > 1 and v[0] == "Q" and v[1:].isdigit()):
-                if vt in bytitle and bytitle[vt] != sid[a]: out.append((st, {"thing": bytitle[vt]}, wiki.label(vt))); n["a value that is a thing of the store"] += 1
+                if vt in bytitle and bytitle[vt] != sid[a] and (keep is None or bytitle[vt] in keep): out.append((st, {"thing": bytitle[vt]}, wiki.label(vt))); n["a value that is a thing of the store"] += 1
                 elif vt or vl: out.append((st, {"text": wiki.label(vt or vl)}, wiki.label(vt or vl))); n["a value that is a name only"] += 1
                 else: n["not said: a value with no Ukrainian name"] += 1
             else: out.append((st, {"text": v}, v))
@@ -97,7 +105,7 @@ def events(store, out, only=None):
         for p, S in sorted(G.items()):
             for st, value, key in claims(cur, p, S):
                 if not key.strip() or len(key) > 300: n["not said: an empty or too long value"] += 1; continue
-                e = typed.event(f"{sid[cur]}/wikidata/{st}", "wikidata", {"type": "claim", "thing": sid[cur], "concept": concept[p], "value": value, "key": key, "witness": "wikidata", "stage": "wikidata"}, by=BY, ver="1", doc=st)
+                e = typed.event(f"{sid[cur]}/wikidata/{st}", "wikidata", {"type": "claim", "thing": sid[cur], "concept": concept[p], "value": value, "key": key, "witness": "wikidata", "way": p, "stage": "wikidata"}, by=BY, ver="1", doc=st)
                 bad = typed.check(json.loads(e))
                 if bad: n[f"not said: the template refuses ({bad[:60]})"] += 1; continue
                 fo.write(e); n["claims"] += 1; n[f"  {concept[p]}"] += 1
@@ -110,6 +118,6 @@ def events(store, out, only=None):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["check"]: check()
-    elif a[:1] == ["fetch"]: fetch(a[1], next((int(x[7:]) for x in a if x.startswith("things=")), None))
+    elif a[:1] == ["fetch"]: fetch(a[1], *(next((int(x[len(k) + 1:]) for x in a if x.startswith(k + "=")), d) for k, d in (("things", None), ("lo", 0), ("hi", None))), only=next((x[5:] for x in a if x.startswith("only=")), None))
     elif a[:1] == ["events"]: events(a[1], a[2], next((x[5:] for x in a if x.startswith("only=")), None))
     else: sys.exit(__doc__ or "usage: wikidata.py check | fetch <store> [things=N] | events <store> <out.jsonl> [only=FILE]")
