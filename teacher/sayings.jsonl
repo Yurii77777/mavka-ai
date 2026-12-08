@@ -1,0 +1,5 @@
+{"type": "saying", "lang": "uk", "concept": "місце народження", "say": [{"thing": "nomn"}, {"verb": "народитися", "agree": "thing"}, {"value": "at", "prep": "в"}]}
+{"type": "saying", "lang": "uk", "concept": "місце смерті", "say": [{"thing": "nomn"}, {"verb": "померти", "agree": "thing"}, {"value": "at", "prep": "в"}]}
+{"type": "saying", "lang": "uk", "concept": "дата народження", "say": [{"thing": "nomn"}, {"verb": "народитися", "agree": "thing"}, {"value": "number"}, {"word": "року"}]}
+{"type": "saying", "lang": "uk", "concept": "дата смерті", "say": [{"thing": "nomn"}, {"verb": "померти", "agree": "thing"}, {"value": "number"}, {"word": "року"}]}
+{"type": "saying", "lang": "uk", "concept": "столиця", "say": [{"word": "столиця"}, {"thing": "gent"}, {"word": "—"}, {"value": "nomn"}]}
