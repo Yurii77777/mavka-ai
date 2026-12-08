@@ -199,10 +199,10 @@ def pilot(src, d):
     for b in batches(E): n += A.apply(b)["taken"]
     dt = time.time() - t0; A.c.execute("pragma wal_checkpoint(truncate)"); size = os.path.getsize(P("a.sqlite")); raw = os.path.getsize(src)
     say(f"1. built: {n} events in {dt:.1f} s ({n / dt:.0f} events a second); the store {size / 1e6:.1f} MB for {raw / 1e6:.1f} MB of events ({size / n:.0f} bytes an event); pointers that lead nowhere: {len(A.dangling())}")
-    full = A.logical(); words = ["київ", "річка", "війна", "1991", "мова", "море", "гора", "університет"]; hits = A.found([w for w in stems(" ".join(words))])
+    full = A.logical(); words = [w for e in E if e["record"]["type"] == "text" for w in e["record"]["passages"][0][0].split()[:1]][::400][:8]      # words of the texts themselves: the first word of every 400th text
     # 2. a retry changes nothing; another event under a taken id is refused and nothing of its batch is kept
     r = A.apply(E[:5000]); ok = r == {"taken": 0, "known": 5000} and A.logical() == full; fake = dict(E[10], record=dict(E[10]["record"], title="x")) if E[10]["record"]["type"] == "thing" else None
-    bad = [e for e in E if e["record"]["type"] == "thing"][0]; other = json.loads(json.dumps(bad)); other["record"]["title"] += " (інша)"; fresh = {"id": "pilot/new-thing", "op": "assert", "origin": {"source": "pilot"}, "record": {"type": "thing", "thing": "pilot:1", "title": "Нова річ"}}
+    bad = [e for e in E if e["record"]["type"] == "thing"][0]; other = json.loads(json.dumps(bad)); other["record"]["title"] += " (another)"; fresh = {"id": "pilot/new-thing", "op": "assert", "origin": {"source": "pilot"}, "record": {"type": "thing", "thing": "pilot:1", "title": "a new thing"}}
     try: A.apply([fresh, other]); refused = False
     except Refused: refused = True
     say(f"2. the same 5000 events again: {'nothing changes' if ok else 'THE STORE CHANGED'}; a batch with another event under a taken id: {'refused, nothing of it kept' if refused and A.logical() == full else 'NOT refused whole'}")
@@ -216,7 +216,7 @@ def pilot(src, d):
     rnd = random.Random(7); cited = {(x["thing"]) for e in E if e["record"]["type"] == "claim" for x in e["record"].get("evidence", ())}; C = [e for e in E if e["record"]["type"] == "claim"]; NM = [e for e in E if e["record"]["type"] in ("names", "links")]; TX = [e for e in E if e["record"]["type"] == "text" and e["record"]["thing"] not in cited]
     gone = rnd.sample(C, len(C) // 10) + rnd.sample(NM, len(NM) // 10) + rnd.sample(TX, max(1, len(TX) // 10)); gid = {e["id"] for e in gone}; rest = [e for e in C if e["id"] not in gid]; again = rnd.sample(rest, len(rest) // 20); edits = []; new = {}
     for i, e in enumerate(gone): edits.append({"id": f"pilot/w{i}", "op": "withdraw", "target": e["id"], "origin": {"source": "pilot"}})
-    for i, e in enumerate(again): r = dict(e["record"], key=e["record"]["key"] + " (виправлено)"); edits.append({"id": f"pilot/r{i}", "op": "replace", "target": e["id"], "origin": {"source": "pilot", "at": "correction"}, "record": r}); new[e["id"]] = r
+    for i, e in enumerate(again): r = dict(e["record"], key=e["record"]["key"] + " (said anew)"); edits.append({"id": f"pilot/r{i}", "op": "replace", "target": e["id"], "origin": {"source": "pilot", "at": "correction"}, "record": r}); new[e["id"]] = r
     t0 = time.time(); w0 = A.c.execute("select total_changes()").fetchone()[0]
     for b in batches(edits, 500): A.apply(b)
     dt = time.time() - t0; rows = A.c.execute("select total_changes()").fetchone()[0] - w0
@@ -238,7 +238,7 @@ def pilot(src, d):
     R = World(P("a.sqlite")); R.c.execute("begin"); before = R.c.execute("select count(*) from event").fetchone()[0]; A.apply([fresh]); during = R.c.execute("select count(*) from event").fetchone()[0]; R.c.execute("commit"); after = R.c.execute("select count(*) from event").fetchone()[0]
     say(f"7. a reader that began before a batch: {before} events, still {during} after the batch was kept, {after} when it looks anew: {'one whole store or the other' if before == during and after == before + 1 else 'A MIX'}")
     # 8. the writer is killed inside a batch and right after it is kept
-    A.c.execute("pragma wal_checkpoint(truncate)"); A.c.close(); R.c.close(); base = World(P("a.sqlite")).logical(); kill = [{"id": f"pilot/k{i}", "op": "assert", "origin": {"source": "pilot"}, "record": {"type": "thing", "thing": f"pilot:k{i}", "title": f"Річ {i}"}} for i in range(500)]
+    A.c.execute("pragma wal_checkpoint(truncate)"); A.c.close(); R.c.close(); base = World(P("a.sqlite")).logical(); kill = [{"id": f"pilot/k{i}", "op": "assert", "origin": {"source": "pilot"}, "record": {"type": "thing", "thing": f"pilot:k{i}", "title": f"thing {i}"}} for i in range(500)]
     json.dump(kill, open(P("kill.json"), "w")); res = []
     for when in ("before commit", "after commit"):
         code = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "die", P("a.sqlite"), P("kill.json"), when]).returncode; now = World(P("a.sqlite")).logical()
