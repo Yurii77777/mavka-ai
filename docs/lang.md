@@ -49,9 +49,8 @@ prepositions), the kinds of a question and the sentence of an answer by patterns
 index of the 11 GB store holds their keys and the models were fitted on them. They go when the store is built again
 with keys of the dictionary, and that is a later step, measured first on names alone.
 
-Not moved yet, and said by the guard every time it runs: `kb/think.py` (hand lists of words for comparisons and for
-"a person"), `kb/write.py`, `kb/complete.py` (old tools that print for a person). They are not on the path of an
-answer. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the table `referent`) still
+`kb/think.py`, an old tool that cut a question by patterns of Ukrainian words written by hand, was moved out of
+the core to `old/think.py`: the stack (`kb/compose.py`) does its work now. It is kept and not used. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the table `referent`) still
 lie in `kb.sqlite` beside knowledge: they are typed records of the teacher, and moving them changes the store.
 
 ## The order of the work (after the consultation of 2026-12-08)

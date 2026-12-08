@@ -202,7 +202,7 @@
 Хиба: у сумнівах правильний факт часто стоїть другим («Восток … Інші варіанти: Гагарін»).
 
 **11. Зв'язки між фактами: питання, якому треба кілька фактів, іде кроками.**
-Читач знає один факт. `kb/think.py` ріже складене питання на кроки; кожен крок — звичайне питання до читача; кроки з'єднуються.
+Читач знає один факт. `old/think.py` (старий інструмент; тепер це робить стек, `kb/compose.py`) ріже складене питання на кроки; кожен крок — звичайне питання до читача; кроки з'єднуються.
 Нічого не вчиться. Відповідь показує свої кроки і впевнена настільки, наскільки впевнений найслабший крок.
 
 - **Ланцюжок:** «Яка столиця країни, де народився Ейнштейн?» → народився: Ульм → картка Ульма, країна: Німеччина → столиця: Берлін.
@@ -243,7 +243,7 @@ python3 -I kb/words.py data/kb data/tok.json && build/vec data/kb 100 2 6       
 python3 -I kb/vec.py data/kb build && python3 -I kb/vec.py data/kb index       # вектори абзаців та індекс сусідів
 python3 -I kb/vec_eval.py data/kb data/tok.json kb/questions.tsv               # пошук за словами проти пошуку за змістом
 python3 -I kb/reader_train.py data/kb data/tok.json kb/lessons.tsv out=reader-exp.npz   # читач на уроках учителя
-python3 -I kb/think.py data/kb data/tok.json kb/questions4.tsv                 # зв'язки між фактами
+python3 -I old/think.py data/kb data/tok.json kb/questions4.tsv                 # зв'язки між фактами
 python3 -I kb/write.py data/kb data/tok.json data/w/writer.safetensors "Коли почалася Перша світова війна?"
 ```
 

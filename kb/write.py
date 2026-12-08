@@ -9,7 +9,7 @@
 import sys, os, re, time, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, mlx.core as mx, mlx.nn as nn
-from common import stems, stem, WORD
+from common import stems, stem, WORD, L
 import mark
 from net import load_net, CTX
 from kb import KB, QSTOP
@@ -54,8 +54,8 @@ def write(q, seed=7, n=24):
     r["said"] = said; r["stated"] = st; r["quote"] = quote(r["answer"], r["key"], terms)
     r["text"] = r["stated"] or r["written"] or r["quote"]; r["how"] = "stated" if r["stated"] else "written" if r["written"] else "quote"
     # what the user hears: the fact when sure; the guess, named as a guess, with the other candidates, when in doubt; "I do not know" otherwise
-    r["reply"] = r["text"] if r["level"] == "sure" else "Не знаю." if r["level"] == "none" else \
-        f"Не впевнена. Схоже, що так: {r['text']}" + (f" Інші варіанти: {', '.join(r['others'][:2])}." if r["others"] else "")
+    r["reply"] = r["text"] if r["level"] == "sure" else L.T["unknown"] if r["level"] == "none" else \
+        f"{L.T['guess']} {r['text']}" + (f" {L.T['others'].capitalize()}: {', '.join(r['others'][:2])}." if r["others"] else "")
     return r
 if rest and rest[0] == "--eval":
     qs = [l.rstrip("\n").split("\t") for l in open(rest[1], encoding="utf-8") if l.strip()]; base = load_net(V, rest[2])
@@ -83,7 +83,7 @@ if rest and rest[0] == "--eval":
     for (q, g, r), o in zip(res, ok):
         if r: print(f"  {'+' if o else '-'}{r['how'][0]}{'!' if r['confirmed'] else ' '} {q} -> {r['reply']}")
 else:
-    from think import Think, show; TH = Think(kb)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "old")); from think import Think, show; TH = Think(kb)     # the old cutter of questions (old/think.py): this tool is as old
     for q in rest:
         t0 = time.time(); t = TH.think(q)               # a question that needs several facts goes by steps
         if t: print(f"? {q}\n  {show(t)}\n  [{(time.time()-t0)*1000:.0f} мс]"); continue

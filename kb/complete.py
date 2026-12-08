@@ -7,7 +7,7 @@
 import sys, os, re, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import stems, stem, WORD
+from common import stems, stem, WORD, L
 from net import load_net, Mem, next_probs
 from kb import KB
 d, tokp, wpath = sys.argv[1:4]; rest = sys.argv[4:]
@@ -69,4 +69,4 @@ if rest and rest[0] == "--eval":
 else:
     for pr in rest:
         for mode in ("net", "mem", "local", "check"):
-            c, a = run(pr, mode); print(f"[{mode:5}] {pr}{c}" + ("" if a is None else ("   (цитата з енциклопедії)" if a == 9 else "   (факт підтверджено, спроба %d)" % a if a else "   (читач нічого не знайшов)")))
+            c, a = run(pr, mode); print(f"[{mode:5}] {pr}{c}" + ("" if a is None else ("   " + L.T["quote"] if a == 9 else "   " + L.T["confirmed"] % a if a else "   " + L.T["none found"])))

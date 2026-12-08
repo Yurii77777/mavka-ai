@@ -1,12 +1,14 @@
+# OLD, kept and not used: the stack (kb/compose.py) does this now, by constructions the teacher wrote and a learned choice.
+# This file cuts a question by patterns of Ukrainian words written by hand; it was moved out of the core, which knows no language (docs/lang.md).
 # think.py - links between facts. The reader (kb.py) finds one fact; here a question that needs several facts is cut into
 # steps, every step is an ordinary question to the reader, and the steps are joined: a walk along the cards or a sum.
 #   a walk     "Яка столиця країни, де народився Ейнштейн?"  Ейнштейн -> born in Ульм -> its country Німеччина -> its capital
 #   a sum      "Скільки років прожив Шевченко?"              the year of death minus the year of birth
 #   a contest  "Що вище: Говерла чи Еверест?"                the same question to both, the numbers are compared
 # Nothing is learned and nothing is guessed: the answer shows its steps, and it is as sure as its weakest step.
-# usage: python3 -I kb/think.py data/kb data/tok.json [questions.tsv | "question" ...]
+# usage: python3 -I old/think.py data/kb data/tok.json [questions.tsv | "question" ...]
 import sys, os, re
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kb"))
 from common import stems, stem, WORD
 import mark
 RANK = {"sure": 2, "doubt": 1, "none": 0}

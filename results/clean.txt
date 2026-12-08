@@ -42,9 +42,9 @@ The measure: nothing changes
 Said plainly
   - lang/uk is the legacy pack: the same crude stemmer and the same lists, in another place. Nothing became better
     grammar by being moved. What changed is where it lives, and that the core can no longer grow more of it unseen.
-  - The guard still names three old files of kb/ that hold language: think.py (hand lists of words for comparisons
-    and for "a person"), write.py, complete.py. They are not on the path of an answer. Whether they go is the
-    owner's to say.
+  - kb/think.py, an old tool that cut a question by hand-written patterns of Ukrainian words, was moved out of the
+    core to old/think.py (the stack, kb/compose.py, does its work now; it is kept and not used). The words that
+    kb/write.py and kb/complete.py print went to the pack. The guard names no file as left.
   - The forms of pronouns (98 rows) and the agreement of things still lie in kb.sqlite beside knowledge; the mark
     concept still has a Ukrainian name in the data. Moving them changes the store: a later step.
   - The guard sees Cyrillic letters only. A rule of a language written without a word of it would pass.
