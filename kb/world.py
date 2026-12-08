@@ -245,21 +245,22 @@ def pilot(src, d):
         res.append(f"killed {when} (the process ended with {code}): " + ("the store is as before the batch" if now == base else f"the whole batch is there ({len(now) - len(base)} things)" if len(now) - len(base) == len(kill) else "A PART OF THE BATCH"))
     W2 = World(P("a.sqlite"), write=True); r = W2.apply(kill); say("8. " + "; ".join(res) + f"; the batch given again: {r}")
     say(f"   pointers that lead nowhere at the end: {len(W2.dangling())}")
+def selftest():
+    import tempfile
+    d = tempfile.mkdtemp(); W = World(d + "/w.sqlite", write=True); o = {"source": "t", "doc": "7"}; ev = lambda i, r=None, op="assert", target=None: {"id": i, "op": op, "origin": o, **({"target": target} if target else {}), **({"record": r} if r else {})}
+    th = lambda t, title: {"type": "thing", "thing": t, "title": title}; cl = lambda t, c, v, w="book": {"type": "claim", "thing": t, "concept": c, "value": v, "key": "k", "witness": w, "stage": "s"}
+    assert W.apply([ev("c", {"type": "concept", "concept": "столиця", "kind": "name"}), ev("a", th("t:1", "Італія")), ev("b", th("t:2", "Рим")), ev("1", cl("t:1", "столиця", {"thing": "t:2"})), ev("2", cl("t:1", "столиця", {"thing": "t:2"}, "card")),
+                    ev("n", {"type": "names", "thing": "t:2", "names": {"рим": 3}}), ev("x", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на Тибрі."]], "sorts": [["NwwP"]]})]) == {"taken": 7, "known": 0}
+    assert W.by_name("рим") == [("t:2", 3)] and len(W.claims("t:1", "столиця")) == 2 and len(W.pointing("t:2")) == 2 and W.search("Тибр") == [("t:2", 0)] and W.origin(W.claims("t:1")[0][0]) == ("1", o) and W.dangling() == []
+    L = W.logical()
+    for bad in ([ev("d", cl("t:1", "столиця", {"thing": "t:9"}))], [ev("e", th("t:3", "Мілан")), ev("a", th("t:1", "Інша"))], [ev("w", op="withdraw", target="b")], [ev("w", op="withdraw", target="zz")], [ev("f", cl("t:1", "площа", {"number": "1"}))]):
+        try: W.apply(bad); assert False, bad
+        except Refused: assert W.logical() == L   # a thing that is pointed at is not taken back; a batch is kept whole or not at all
+    assert W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 1, "known": 0} and [r[3] for r in W.claims("t:1")] == ["card"] and W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 0, "known": 1}      # the other witness stays; a retry
+    assert W.apply([ev("x2", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на семи пагорбах."]], "sorts": [["Nwwww"]]}, "replace", "x")])["taken"] == 1 and W.search("Тибр") == [] and W.search("пагорб") == [("t:2", 0)] and W.dangling() == []
+    print("world: one update changes every way of finding a record, or none")
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "subset": subset(sys.argv[2], int(sys.argv[3]), sys.argv[4])
     elif len(sys.argv) > 1 and sys.argv[1] == "pilot": pilot(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "die": W = World(sys.argv[2], write=True); W.crash = sys.argv[4]; W.apply(json.load(open(sys.argv[3])))
-    else:
-        import tempfile
-        d = tempfile.mkdtemp(); W = World(d + "/w.sqlite", write=True); o = {"source": "t", "doc": "7"}; ev = lambda i, r=None, op="assert", target=None: {"id": i, "op": op, "origin": o, **({"target": target} if target else {}), **({"record": r} if r else {})}
-        th = lambda t, title: {"type": "thing", "thing": t, "title": title}; cl = lambda t, c, v, w="book": {"type": "claim", "thing": t, "concept": c, "value": v, "key": "k", "witness": w, "stage": "s"}
-        assert W.apply([ev("c", {"type": "concept", "concept": "столиця", "kind": "name"}), ev("a", th("t:1", "Італія")), ev("b", th("t:2", "Рим")), ev("1", cl("t:1", "столиця", {"thing": "t:2"})), ev("2", cl("t:1", "столиця", {"thing": "t:2"}, "card")),
-                        ev("n", {"type": "names", "thing": "t:2", "names": {"рим": 3}}), ev("x", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на Тибрі."]], "sorts": [["NwwP"]]})]) == {"taken": 7, "known": 0}
-        assert W.by_name("рим") == [("t:2", 3)] and len(W.claims("t:1", "столиця")) == 2 and len(W.pointing("t:2")) == 2 and W.search("Тибр") == [("t:2", 0)] and W.origin(W.claims("t:1")[0][0]) == ("1", o) and W.dangling() == []
-        L = W.logical()
-        for bad in ([ev("d", cl("t:1", "столиця", {"thing": "t:9"}))], [ev("e", th("t:3", "Мілан")), ev("a", th("t:1", "Інша"))], [ev("w", op="withdraw", target="b")], [ev("w", op="withdraw", target="zz")], [ev("f", cl("t:1", "площа", {"number": "1"}))]):
-            try: W.apply(bad); assert False, bad
-            except Refused: assert W.logical() == L   # a thing that is pointed at is not taken back; a batch is kept whole or not at all
-        assert W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 1, "known": 0} and [r[3] for r in W.claims("t:1")] == ["card"] and W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 0, "known": 1}      # the other witness stays; a retry
-        assert W.apply([ev("x2", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на семи пагорбах."]], "sorts": [["Nwwww"]]}, "replace", "x")])["taken"] == 1 and W.search("Тибр") == [] and W.search("пагорб") == [("t:2", 0)] and W.dangling() == []
-        print("world: one update changes every way of finding a record, or none")
+    else: selftest()
