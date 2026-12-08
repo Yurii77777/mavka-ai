@@ -25,7 +25,7 @@ def same(model, gold):                               # is the state of the model
         left.pop(k)
     return True
 def change(a, b): return [x for x in b if x not in a], [x for x in a if x not in b]       # what a turn changed: (the triples that came, the triples that went)
-def new(w=None): return talk.Talk(own.Own(own.declared(CONCEPTS), lambda x: False), w=w)
+def new(w=None): return talk.Talk(own.Own(own.declared(CONCEPTS), lambda x: False), me="я", w=w)
 def walk(R, d, w=None):                              # a dialog -> [(the turn, "right" | "declined" | "wrong", what the model did, its state, the fact it added judged by itself)]
     T = new(w); out = []; gold = []
     for t in d["turns"]:

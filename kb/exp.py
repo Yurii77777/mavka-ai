@@ -42,6 +42,7 @@ os.environ.setdefault("LIVE", "1")
 from kb import KB
 import graph as G
 import mark
+from typed import IS
 class Exp:
     def __init__(s, d, tokp):
         G.opened(d).close(); s.kb = KB(d, tokp); s.g = s.kb.graph(); s.d = d; s.tokp = tokp; s.eid = None; s.T = s.kb.name
@@ -68,7 +69,7 @@ class Exp:
             if right:                                # the bonds of a thing of the question that lead to the right answer (a man may be the director and the producer)
                 things = kb._cands or kb._wide[:1 if getattr(kb, "_one", False) else 3]
                 for a in things:
-                    fs = list(dict.fromkeys(f for f, b, key in s.g.execute("select concept, dst, key from edge where src = ? and concept != 'це'", (a,)) if s.hit(s.keyof(b, key), right)))
+                    fs = list(dict.fromkeys(f for f, b, key in s.g.execute("select concept, dst, key from edge where src = ? and concept != ?", (a, IS)) if s.hit(s.keyof(b, key), right)))
                     if fs: way = (a, fs); break
             if way:
                 a, fs = way; shp = kb.school()[1]

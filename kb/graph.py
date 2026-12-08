@@ -82,7 +82,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB
 from common import stems
 import belief as B
-IS = "це"
+from typed import IS
 FACT = 0.95                                          # a bond believed at least so much is said as a fact; below it is a doubt
 ROUNDS = 20; STILL = 0.005                           # the copies are measured in rounds, until no share moves by more than STILL
 # The witnesses the model has by itself, certain by their nature. Every other one is declared by an event and measured: see settle().

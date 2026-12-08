@@ -11,7 +11,7 @@
 import sys, os, time, ctypes, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import WORD
+from common import WORD, L
 import disk
 A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
@@ -129,4 +129,4 @@ if __name__ == "__main__":
     elif cmd == "near":
         v = Vec(d); M = unit(np.asarray(v.wv[:300000]))
         for w in sys.argv[3:]:
-            x, _ = v.word(w); o = np.argsort(-(M @ x))[:12]; print(f"{w}{'' if w.lower() in v.id else ' (не бачене)'}: " + ", ".join(f"{v.words[i]} {M[i] @ x:.2f}" for i in o if v.words[i] != w.lower()))
+            x, _ = v.word(w); o = np.argsort(-(M @ x))[:12]; print(f"{w}{'' if w.lower() in v.id else ' ' + L.T['unseen']}: " + ", ".join(f"{v.words[i]} {M[i] @ x:.2f}" for i in o if v.words[i] != w.lower()))

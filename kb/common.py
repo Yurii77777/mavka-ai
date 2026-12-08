@@ -1,17 +1,10 @@
-# common.py - what ingest and query must agree on: the tokenizer, the sentence splitter, the stemmer.
-import re, json
+# common.py - what ingest and query must agree on: the tokenizer; and, asked of the language (lang/): the sentence splitter, the keys of words.
+import re, json, sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import lang; L = lang.pack()
 PIECE = re.compile(r" ?\w+|[^\w]")
 WORD = re.compile(r"\w+")
-# a sentence ends at . ! ? … followed by a space and a capital letter, a digit, a quote or a bracket
-SENT = re.compile(r"(?<=[.!?…])\s+(?=[А-ЯІЇЄҐA-Z«\"(\d])")
-ABBR = re.compile(r"(?:\b[А-ЯІЇЄҐA-Zа-яіїєґ]\.|\b(?:ім|див|напр|тис|млн|млрд|род|бл|нар|пом|проф|акад|вул|обл|св|ст|рр|пор|англ|нім|фр|лат|рос|укр|грец|італ|ісп|пол|гр|др)\.)$")
-
-def sentences(par):
-    out = []
-    for s in SENT.split(par):
-        if out and (ABBR.search(out[-1]) or len(out[-1]) < 25): out[-1] += " " + s    # do not cut after an abbreviation or an initial
-        else: out.append(s)
-    return out
+sentences = L.sentences                          # where a paragraph is cut is the language's to say (lang/)
 
 class Tok:
     def __init__(s, path):
@@ -38,19 +31,18 @@ class Tok:
         return out
     def decode(s, toks): return "".join(s.vocab[t] for t in toks)
 
-# A crude Ukrainian stemmer: drop the reflexive ending, drop one inflection ending, keep at most 6 letters.
-SUF = sorted("ями ами ові еві єві ого ому ими іми ої ою ею єю ій ий их іх ім им ах ях ів їв ев ов ям ам ом ем єм ую юю ая яя еє ла ло ли ти ть в а у і и о е я ю ь й є ї".split(), key=len, reverse=True)
+# The key a word is looked up by is the language's to say (lang/: stem). The keys cut are kept here to be cut once.
 _sc = {}; STEMS = 200_000                         # the stems cut are kept to be cut once; no more of them than this, so that a long life of the model does not fill its memory
 def stem(w):
     r = _sc.get(w)
     if r is not None: return r
-    x = w.lower().replace("'", "").replace("’", "").replace("ʼ", "").replace("_", "")
-    if x and "а" <= x[-1] <= "ї" or x[-1:] in "ґє":
-        if len(x) > 5 and (x.endswith("ся") or x.endswith("сь")): x = x[:-2]
-        for s in SUF:
-            if x.endswith(s) and len(x) - len(s) >= 3: x = x[:-len(s)]; break
-        x = x[:6]
-    else: x = x[:10]
+    x = L.stem(w)
     if len(_sc) >= STEMS: _sc.clear()
     _sc[w] = x; return x
 def stems(text): return [t for t in (stem(w) for w in WORD.findall(text)) if t]
+def language(d, write=False):                        # a store is built with the keys of one language pack and must be read with the same: data/kb/lang.json says which
+    f = os.path.join(d, "lang.json"); mine = {"lang": L.__name__.split(".")[-1], "stems": L.STEMS}
+    if os.path.exists(f):
+        its = json.load(open(f, encoding="utf-8"))
+        if its != mine: raise SystemExit(f"the store {d} was built with the language {its}, and it is read with {mine}: its indexes hold other keys")
+    elif write: json.dump(mine, open(f, "w", encoding="utf-8"))

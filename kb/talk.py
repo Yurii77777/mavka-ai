@@ -24,7 +24,7 @@ import sys, os, json, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ME = "own:me"; TAU = 0.5; SURE = 0.9                 # a reading is kept when it is likelier right than wrong; an answer is said as sure when the fact it stands on is at least SURE
 class Talk:
-    def __init__(s, own, me="я", w=None):            # me: how the speaker is called in a state (the teacher's word); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
+    def __init__(s, own, me="me", w=None):            # me: how the speaker is called in a state (the teacher's word); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
         s.own = own; s.me = me; s.w = w; s.things = {}; s.k = 0; s.n = 0; s.t = 0; s.e = 0; s.last = None; s.focus = None
         # things: id -> {"label", "names", "mods", "agree", "mine", "place": was it a place, "seen": when it was spoken of last}
     def suits(s, M, T):                              # may the pronoun mean the thing? what is not known does not forbid
@@ -56,8 +56,9 @@ class Talk:
         if c and c["text"].lower() not in s.things[a]["names"]:
             s.things[a]["names"].append(c["text"].lower()); E.append(s.event({"type": "claim", "thing": a, "concept": c["concept"], "value": {"text": c["text"]}, "key": c["text"], "witness": "user", "stage": "talk", "said": said}))
         return a, None
-    def prob(s, A):                                  # how likely the reading says a fact that holds: a logistic regression over its marks (teacher/talk_fit.py); 1 when nothing was fitted
-        if s.w is None or "marks" not in A: return 1.0
+    def prob(s, A):                                  # how likely the reading says a fact that holds: a logistic regression over its marks (teacher/talk_fit.py)
+        if "marks" not in A: return 1.0             # a reading with no marks is typed by a hand that knows (a test, a tool): it is taken
+        if s.w is None: return 0.0                   # a reading of a reader, and nothing was fitted to judge it by: it is not believed. Typed events are still taken (Own.tell)
         return 1.0 / (1.0 + math.exp(-(s.w["b"] + sum(s.w["w"].get(m, 0.0) for m in set(A["marks"])))))
     def rank(s, A):                                  # how well the mentions of a reading find things of the talk: 0 - all are there; 100 and more - a mention points at a thing and none is there
         return sum({"one": 0, "new": 1, "many": 2}.get(s.bind(m)[0], 100) for m in [A["subject"]] + ([A["value"]["thing"]] if "thing" in (A.get("value") or {}) else []))
@@ -139,7 +140,7 @@ def selftest():
     C = own.declared([{"type": "concept", "concept": "місце", "kind": "name", "changes": True}, {"type": "concept", "concept": "ім'я", "kind": "name"}, {"type": "concept", "concept": "вік", "kind": "num", "changes": True}])
     N = lambda w, g="m", **k: {"how": "noun", "names": [w], "mods": [], "label": w, "agree": {"gender": [g], "number": ["sg"]}, "mine": False, **k}; P = lambda g: {"how": "pronoun", "agree": {"gender": [g], "number": ["sg"]}}
     tell = lambda sub, c, v, way=None: [{"said": "-", "alts": [{"act": "tell", "concept": c, "subject": sub, "value": v, **({"way": way} if way else {})}]}]; ask = lambda sub, c: [{"said": "-", "alts": [{"act": "ask", "concept": c, "subject": sub}]}]
-    T = Talk(own.Own(C, lambda x: False)); L = lambda r: [v["label"] for v in r["values"]]
+    T = Talk(own.Own(C, lambda x: False), me="я"); L = lambda r: [v["label"] for v in r["values"]]
     assert T.hear(tell(N("ключ"), "місце", {"thing": N("шухляда", "f")}, "у"))["did"] == "told" and L(T.hear(ask(P("m"), "місце"))) == ["шухляда"] and T.hear(ask(P("f"), "місце"))["did"] == "unknown"
     assert T.hear(tell(P("m"), "місце", {"thing": N("сумка", "f")}, "в"))["did"] == "told" and T.holds() == [["ключ", "місце", "сумка"]] and T.hear(ask(N("телефон"), "місце"))["did"] == "unknown" and len(T.things) == 3
     assert T.hear(tell({"how": "speaker"}, "вік", {"number": "30"}))["did"] == "told" and T.hear(ask({"how": "speaker"}, "вік"))["values"][0]["label"] == "30" and ["я", "вік", "30"] in T.holds()
@@ -152,6 +153,7 @@ def selftest():
     k = len(T.own.log); assert T.hear(tell(N("ключ"), "місце", {"thing": N("полиця", "f")}, "на") + [{"said": "?", "alts": []}]) == {"did": "told", "told": 1, "unread": 1} and len(T.own.log) == k + 2 and T.hear([])["did"] == "lost"      # a sentence that was not read is said aloud
     r = T.hear(ask(N("ключ"), "місце")); assert L(r) == ["полиця"] and r["sure"] is False and T.hear([{"said": "?", "alts": []}]) == {"did": "lost", "why": "a sentence was not read", "told": 0, "unread": 1}; k = len(T.own.log)                              # and what is held of the thing spoken of last may be old
     assert T.hear(tell(N("книжка", "f"), "місце", {"thing": N("полиця", "f")}, "на") + tell({"how": "pronoun", "agree": {"number": ["pl"]}}, "місце", {"thing": {"how": "place"}}, "туди")) == {"did": "told", "told": 1, "unread": 1} and "книжка" in [x["label"] for x in T.things.values()]      # a sentence that points at nothing is not read; the one before it is kept
-    R = Talk(own.Own(C, lambda x: False)); R.own.restore(json.loads(json.dumps(T.own.state()))); R.restore(json.loads(json.dumps(T.state()))); assert R.holds() == T.holds() and L(R.hear(ask(P("m"), "місце"))) == ["полиця"]
+    R = Talk(own.Own(C, lambda x: False), me="я"); R.own.restore(json.loads(json.dumps(T.own.state()))); R.restore(json.loads(json.dumps(T.state()))); assert R.holds() == T.holds() and L(R.hear(ask(P("m"), "місце"))) == ["полиця"]
+    Z = Talk(own.Own(C, lambda x: False)); z = tell(N("ключ"), "місце", {"thing": N("шафа", "f")}, "у"); z[0]["alts"][0]["marks"] = ["good"]; assert Z.hear(z)["told"] == 0 and Z.holds() == []      # a reader's reading with no fitted weights is not believed
     print("talk: the facts are kept and answered")
 if __name__ == "__main__": selftest()

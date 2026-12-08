@@ -35,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
 from kb import KB
 import mark
+from typed import IS
 STAGES = ("no name", "name in part", "no bond", "thing cut", "thing not tried", "bond weak", "other value", "no word", "other concept", "other thing", "under the floor", "said wrong")
 class Exam:
     def __init__(s, d, tokp): s.kb = KB(d, tokp); s.g = s.kb.graph()
@@ -61,7 +62,7 @@ class Exam:
         if not name and not tried: return "no name", ""
         span, every, kept = name or ("", [], []); kept_ = {a for a, _ in kept}; total = sum(k for _, k in every) or 1; gold = []
         for a in dict.fromkeys([a for a, _ in every] + tried):
-            for f, b, k, p in s.g.execute("select concept, dst, key, p from edge where src = ? and concept != 'це'", (a,)):
+            for f, b, k, p in s.g.execute("select concept, dst, key, p from edge where src = ? and concept != ?", (a, IS)):
                 if mark.right(s.said(b, k), key): gold.append((a, f, b, k, p))
         if not gold: return "no bond", f"«{span}»: {len(every)} things carry the name" if name else "no name was read; the things tried are those the search found"
         share = {a: k / total for a, k in every}; tell = lambda a: f"{s.title(a)} ({share.get(a, 0.0):.3f} of the uses of «{span}»)"

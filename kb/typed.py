@@ -65,8 +65,8 @@
 import sys, os, re, json, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
-from common import WORD
-SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = "це"
+from common import WORD, L
+SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
 TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
 SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1

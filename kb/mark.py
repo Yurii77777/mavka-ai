@@ -25,10 +25,12 @@
 # usage: python3 kb/mark.py                       checks the measure on the examples below
 #   right(answer, key)    is the answer right?              within(text, key)    does the text hold a right answer? (for the search)
 #        python3 kb/mark.py FILE [FILE ...]       reads the keys of question files: how many of each kind, which are weak, which are broken
-import re, sys
-SIZE = {"тис": 1e3, "тисяч": 1e3, "тисячі": 1e3, "млн": 1e6, "мільйон": 1e6, "мільйона": 1e6, "мільйонів": 1e6, "млрд": 1e9, "мільярд": 1e9, "мільярда": 1e9, "мільярдів": 1e9}
+import re, sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import lang; L = lang.pack()
+SIZE = L.SIZES                                       # the words of size after a number: the language says them (lang/)
 WORD = re.compile(r"[^\W_]+")
-def plain(t): return re.sub(r"[’'ʼ`]", "", t.lower().replace("ґ", "г"))
+plain = L.fold                                       # the spellings the measure does not tell apart: the language says them
 def words(t): return WORD.findall(plain(t))
 def number(t):                                       # the number an answer says, or None
     m = re.fullmatch(r"\s*(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
@@ -65,7 +67,7 @@ def right(answer, key):                              # is the answer right by th
         if kd == "name" and held(answer, w): return True
     return False
 def within(text, key):                              # does a text (a sentence, a passage) hold a right answer? a lenient measure: for the search, not for the answer
-    nums = [number(m) for m in re.findall(r"\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s(?:тис|млн|млрд)\b)?", text)]
+    nums = [number(m) for m in re.findall(r"\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s(?:" + "|".join(L.SIZE) + r")\b)?", text)]
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
         if kd == "name" and held(text, w): return True

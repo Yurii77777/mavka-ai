@@ -1,0 +1,25 @@
+# hear_same.py - what the reader and the talk do with every turn of the dialogs, to the last bit: a change of how the
+# language is kept (lang/, teacher/utter.py, kb/talk.py) must not change it. Beside kb/same.py, which records the
+# answers of the store: this records the words of a user read into facts.
+# A record: the dialog and the turn; every reading of the reader with its marks; what the talk did; all that holds;
+# the state of the talk as it is kept outside the model.
+#
+# usage: python3 -I teacher/hear_same.py dump OUT FILE [FILE ...]
+#        python3 -I teacher/hear_same.py diff A B
+import sys, os, json
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
+if __name__ == "__main__":
+    if sys.argv[1] == "diff":
+        A, B = (open(f, encoding="utf-8").read().splitlines() for f in sys.argv[2:4]); bad = [i for i in range(max(len(A), len(B))) if (A[i] if i < len(A) else None) != (B[i] if i < len(B) else None)]
+        for i in bad[:3]: print(f"  the first that differ, record {i}:\n    {(A[i] if i < len(A) else '')[:300]}\n    {(B[i] if i < len(B) else '')[:300]}")
+        print(f"{len(A)} and {len(B)} records, differing {len(bad)}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
+    import talk_exam as X, utter
+    R = utter.Reader(); w = json.load(open(X.WEIGHTS, encoding="utf-8")); n = 0
+    with open(sys.argv[2], "w", encoding="utf-8") as o:
+        for f in sys.argv[3:]:
+            for l in open(f, encoding="utf-8"):
+                d = json.loads(l); T = X.new(w)
+                for i, t in enumerate(d["turns"]):
+                    cl = R.read(t["say"]); r = T.hear(cl); said = [R.say(r["concept"], x["label"], x["way"]) for x in r["values"]] if r["did"] == "answer" else None
+                    o.write(json.dumps([d["dialog"], i, cl, r, said, T.holds(), T.state(), T.own.state()], ensure_ascii=False, sort_keys=True) + "\n"); n += 1
+    print(f"{sys.argv[2]}: {n} turns")

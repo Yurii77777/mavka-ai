@@ -31,7 +31,7 @@
 import sys, os, re, json, time, zlib, array, sqlite3, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import Tok, stems, PIECE, WORD
+from common import Tok, stems, PIECE, WORD, language
 import typed
 import disk
 from typed import IS, Bad
@@ -42,6 +42,7 @@ def skey(w): return " ".join(stems(w))               # all the forms of a name a
 class Store:
     def __init__(s, d, tokp):
         s.d = d; s.tokp = tokp; os.makedirs(d + "/links", exist_ok=True); new = not os.path.exists(d + "/kb.sqlite"); s.c = c = sqlite3.connect(d + "/kb.sqlite")
+        language(d, write=new)                       # a new store is of the language it is built with; an old one is read with its own
         if new: c.executescript("pragma page_size=8192;")
         elif "sid" not in [r[1] for r in c.execute("pragma table_info(art)")]: sys.exit(f"{d}: this store was built before the template (kb/typed.py); pour into a new folder")
         c.executescript("pragma cache_size=-400000; create table if not exists art(id integer primary key, sid text, title text, label text, p0 integer, np integer);"

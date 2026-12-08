@@ -9,11 +9,12 @@
 import os, re, math, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import Tok, stems, stem, WORD
+from common import Tok, stems, stem, WORD, language
 import disk
-from typed import SORTS
+from typed import SORTS, IS
+from common import L
 from near import Near
-QSTOP = set(stems("коли хто що який яка яке які якій якому якого яку де куди звідки скільки чому як чи це є був була було були у в на і та й з із зі до від для за про по під над при не а але або році року рік роки час назва назву називається автор автором авторка"))
+QSTOP = set(stems(L.STOP))                           # the words of a question that name nothing to look for: the language says them (lang/)
 NO, COMMON, NAME, PLACE, PATR, YEAR, NUM = (SORTS.index(x) + 1 for x in "-wNPFyn")     # the sorts of a word, as the store keeps them
 NAMES = (NAME, PLACE, PATR); FITS = {"year": (YEAR,), "num": (YEAR, NUM), "name": (NAME, PLACE), "place": (PLACE,), "any": (COMMON, NAME, PLACE, PATR)}   # the sorts that answer a question of a kind
 ASKS = {"entity": "name", "place": "place", "time": "year", "number": "num"}      # what a form of the language asks for (kb/typed.py, a form) -> the kind of the question
@@ -22,7 +23,7 @@ def spread_on():                                       # association (kb/spread.
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
 class KB:
     def __init__(s, d, tokp):
-        s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
+        language(d); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
         s.c.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = disk.mm(d + "/tok.u16", np.uint16); s.P = disk.mm(d + "/pass.u32", np.uint32).reshape(-1, 2)
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
@@ -160,7 +161,7 @@ class KB:
         tot, rows = best; every = rows; rows = [(a, k) for a, k in rows if k / tot >= 0.05]; lit = {}; g = s.graph(); s._name = (span, every, rows)
         if g is not None and len(rows) > 1:
             ctx = set(stems(q)) - set(stems(span))
-            for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = 'це'", (a,)) if key in ctx)
+            for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = ?", (a, IS)) if key in ctx)
         # where its own words do not tell the things apart, the links to the other names of the question do (near, from the association)
         named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._lit = lit; s._named = named[0] if named else None
         v = sorted(lit.values(), reverse=True); s._one = len(rows) == 1 or (len(v) > 1 and v[0] > v[1])     # the name has one thing, or the context chose it: a bond of a namesake is then an answer about another thing
@@ -195,11 +196,8 @@ class KB:
     # the sentences that hold the words of the question; one article gives one vote; the closer to those words, the stronger.
     # The same count is the check: an answer that few independent articles agree on is given as "not sure".
     def kind2(s, q):
-        ql = q.lower()
-        if re.search(r"\bколи\b|як(ому|ого) ро", ql): return "year"
-        if re.search(r"\bскільки\b|^\s*як\w+ (висот|температур|швидкіст|довжин|площ)", ql): return "num"
-        if re.search(r"^\s*де\b", ql): return "place"
-        if re.search(r"^\s*хто\b|\bяке місто\b", ql): return "name"
+        k = L.ask_kind(q)                               # by its words: the language says it (lang/)
+        if k: return k
         for _, rd in s.forms(q):                        # the forms the teacher marked say it wherever they stand: "А де він помер?"
             for use, target, _, _ in rd:
                 if use == "ask": return ASKS[target]
@@ -214,8 +212,7 @@ class KB:
         V = s.vec(); ws = [w for w in WORD.findall(q) if stem(w) not in QSTOP]
         return V.place(V.text(ws)) if ws else None
     def qtype(s, q):                                    # "Яка найдовша річка ..." asks for a river: the noun after the question word
-        m = re.match(r"(?i)^\s*як(?:а|ий|е|і)\s+(?:най\w+\s+)?(\w+)", q)
-        return m.group(1) if m and not re.search(r"(ий|ій|ша|ще|ші|на|не|ні|ва|ве)$", m.group(1)) else None
+        return L.ask_class(q)
     def reader(s):
         if not hasattr(s, "_rd"):
             f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "reader.npz")
@@ -283,7 +280,7 @@ class KB:
             # believed is said, and only when it is more likely true than false. The belief chooses among the values of one thing;
             # which thing is meant is for the path and the context.
             most = {}
-            for f, b, v, k, n, fc, who, p in s.graph().execute("select concept, dst, val, key, n, fact, who, p from edge where src = ? and concept != 'це' and p >= 0.5", (a,)):
+            for f, b, v, k, n, fc, who, p in s.graph().execute("select concept, dst, val, key, n, fact, who, p from edge where src = ? and concept != ? and p >= 0.5", (a, IS)):
                 if f not in most or p > most[f][4][4]: most[f] = (f, v, k, 1.0, (b, n, fc, who, p))
             rows = [r for r in most.values() if f0 is None or r[0] == f0]
             if given and given.get("all"): rows = [(f, None, None, 1.0, (None, 0, 0, None, 0.5)) for f in shp]      # asked(): what the words ask, whatever bonds the thing has
@@ -425,31 +422,12 @@ class KB:
             top = max(tw.values()); w = min((x for x in tw if tw[x] * 4 >= top), key=lambda x: (len(x), -tw[x]))    # of the common ones, the shortest: the nominative
             return w if next(iter(forms))[0].isupper() else w.lower()
         return max(forms, key=lambda f: (forms[f], -len(f)))
-    def say(s, q, r):
-        t = q.strip().rstrip("?").strip(); kind = r["kind"]; cap = lambda x: x[:1].upper() + x[1:]
-        k = r["key"] if kind in ("year", "num") or r.get("bond") else s.lemma(r["forms"])
-        m = re.match(r"(?i)^(?:коли|[ув] якому році|якого року)\s+(.+)$", t)
-        if m and kind == "year": return f"{cap(m.group(1))} у {k} році."
-        m = re.match(r"(?i)^хто\s+(.+)$", t)
-        if m:
-            rest = m.group(1); verb = re.match(r"(?i)^(є|був|була|\w+(?:в|ла|ло|ли|вся|лася|лись|ує|ає|ить))\b", rest)
-            return f"{k} {rest}." if verb else f"{cap(rest)} — {k}."
-        m = re.match(r"(?i)^де\s+(.+)$", t)
-        if m and kind == "place": return f"{k} — там {m.group(1)}."
-        m = re.match(r"(?i)^скільки\s+(.+)$", t)
-        if m and kind == "num": return f"{cap(m.group(1))} — {k}."
-        m = re.match(r"(?i)^як(?:а|ий|е|і)\s+(\w+)\s+є\s+(.+)$", t)
-        if m: return f"{cap(k)} є {m.group(2)}."
-        m = re.match(r"(?i)^як(?:а|ий|е|і)\s+(.+)$", t)
-        if m:
-            rest = m.group(1).split()
-            if len(rest) == 2 and re.search(r"(ий|ій|ша|ще|ші)$", rest[1]): rest = rest[::-1]      # "океан найбільший" -> "найбільший океан"
-            return f"{cap(' '.join(rest))} — {k}."
-        return None
+    def say(s, q, r):                                  # the answer as a sentence: the language makes it (lang/)
+        return L.say(q, r["kind"], r["key"] if r["kind"] in ("year", "num") or r.get("bond") else s.lemma(r["forms"]))
 if __name__ == "__main__":
     import time
     kb = KB("data/kb", "data/tok.json")
     for q in sys.argv[1:]:
         t0 = time.time(); r = kb.answer(q); dt = time.time() - t0
-        if not r: print(f"? {q}\n  нічого не знайдено"); continue
-        print(f"? {q}\n  {r['key']}{'' if r['confirmed'] else '  (не впевнена)'}\n  {r['answer']}\n  [стаття: {r['source']}; голосів від статей: {r['articles']}; впевненість {r['conf']:.2f}; інші варіанти: {', '.join(r['others'])}; {dt*1000:.0f} мс]")
+        if not r: print(f"? {q}\n  {L.T['nothing']}"); continue
+        print(f"? {q}\n  {r['key']}{'' if r['confirmed'] else '  ' + L.T['unsure']}\n  {r['answer']}\n  [{L.T['article']}: {r['source']}; {L.T['votes']}: {r['articles']}; {L.T['sure']} {r['conf']:.2f}; {L.T['others']}: {', '.join(r['others'])}; {dt*1000:.0f} {L.T['ms']}]")

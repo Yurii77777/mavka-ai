@@ -10,7 +10,7 @@
 #               accusative: both are kept, nothing is guessed here.
 #   2. groups   a noun with what stands by it ("мого кота", "синю ручку", "значок із лисом"), a preposition with its
 #               noun ("у шухляду"), a number ("двадцять п'ять"), a verb, a word that asks ("де").
-#   3. the questions of the cases, written once as constants of the grammar (teacher/grammar.jsonl), no list of verbs:
+#   3. the questions of the cases, written once as constants of the grammar (lang/uk/grammar.jsonl), no list of verbs:
 #               куди?  "в, на, під, за" + the accusative, "до" + the genitive       the thing went there
 #               де?    "в, на" + the locative, "під, за, над" + the instrumental     the thing is there
 #               кого? що? (the accusative) - what was put; хто? що? (the nominative, agreeing with the verb) - what
@@ -46,7 +46,9 @@ class Reader:
     def __init__(s, grammar=None, government=None):
         s.m = pymorphy3.MorphAnalyzer(lang="uk"); s.g = {}; f = government or os.path.join(HERE, "..", "data", "vesum", "government.json")
         s.gov = json.load(open(f, encoding="utf-8"))["verbs"] if os.path.exists(f) else {}      # which cases a verb governs, as the dictionary says it (teacher/vesum.py); without the table no verb is known to be intransitive
-        for l in open(grammar or os.path.join(HERE, "grammar.jsonl"), encoding="utf-8"): s.g.update({k: v for k, v in json.loads(l).items() if k != "what"})
+        for f in (grammar or os.path.join(HERE, "..", "lang", "uk", "grammar.jsonl"), os.path.join(HERE, "meanings.jsonl")):      # the grammar (lang/uk: constants of the language) and, apart from it, what this reader looks for (the words of the three meanings of docs/talk.md)
+            for l in open(f, encoding="utf-8"): s.g.update({k: v for k, v in json.loads(l).items() if k != "what"})
+        s.me = "я"                                   # how the one who speaks is called in what holds
         s.num = s.g["numbers"]; s.phrases = s.g["phrases"]
     def word(s, t, first):                           # a word -> its readings: (the first form, the part of speech, the marks of the form, is it a proper name)
         R = []

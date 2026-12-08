@@ -67,6 +67,7 @@
 import sys, os, json, time, collections, statistics, sqlite3, threading, queue, copy
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from typed import IS
 os.environ.setdefault("LIVE", "1")
 Frame = collections.namedtuple("Frame", "subject concept answer level firm p time", defaults=(1.0, None)); DEPTH = 3      # p: how sure the reading was that left the frame       # firm: 1 - the answer is a thing the bond led to; 0.5 - a thing read from the word of the answer
 FACT = 0.9
@@ -116,7 +117,7 @@ class Session:
     def __init__(s, kb, rule=None, concepts=None, reader=None, weights=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
         import choose, own, talk                     # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
         s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (teacher/utter.py): read(text) -> readings, say(concept, value, way) -> words;
-        s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, w=weights)          # weights: the fitted weights of its marks (teacher/talk_fit.py). The core knows no word of the language: the reader is given to it
+        s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, me=getattr(reader, "me", "me"), w=weights)          # weights: the fitted weights of its marks (teacher/talk_fit.py). The core knows no word of the language: the reader is given to it
         s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f = os.path.join(kb.d, "session.npz"); s.w = None; s.fact = None; s.pask = 0.0; k = os.path.join(kb.d, "kinds.json"); s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
         # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)
         if rule is None and os.path.exists(f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z else None
@@ -127,7 +128,7 @@ class Session:
     def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
         import own
         import talk
-        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, w=S.weights); return S
+        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, me=getattr(S.reader, "me", "me"), w=S.weights); return S
     def hear(s, text):                               # what a user typed: a fact of their own is kept, a question about it is answered from the talk, any other question goes to the store (ask)
         r = s.talk.hear(s.reader.read(text)) if s.reader else {"did": "lost"}; did = r["did"]; asks = text.rstrip().endswith("?")
         if did == "answer": return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]), "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"], "by": [v["by"] for v in r["values"]], "conflict": r["conflict"], "unread": r.get("unread", 0)}
@@ -142,7 +143,7 @@ class Session:
         F = [list(F) for F in s.frames]; return {"v": 1, "frames": F, "own": s.own.state(), "talk": s.talk.state()} if s.own.log else F
     def restore(s, st):                              # nothing is changed when the state does not hold
         import own, talk
-        new = isinstance(st, dict); O = own.Own(s.concepts, s.known); T = talk.Talk(O, w=getattr(s, "weights", None))
+        new = isinstance(st, dict); O = own.Own(s.concepts, s.known); T = talk.Talk(O, me=getattr(getattr(s, "reader", None), "me", "me"), w=getattr(s, "weights", None))
         if new:
             if st.get("v") != 1 or not isinstance(st.get("frames"), list): raise ValueError("not a state of a talk")
             O.restore(st["own"])
@@ -219,7 +220,7 @@ def loose(kb, q):                                    # the things a capital word
     return out[:10]
 def kinds(kb):                                       # {concept: {kind: the share of things of the kind that have it, against the kind that has it most}}; "-" - a thing of no kind said
     K = {a: (k or "-").split(",") for a, k in kb.c.execute("select art, kinds from referent")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter)
-    for f, a in kb.graph().execute("select distinct concept, src from edge where p >= 0.5 and concept != 'це'"):
+    for f, a in kb.graph().execute("select distinct concept, src from edge where p >= 0.5 and concept != ?", (IS,)):
         for k in K.get(a, ("-",)): cnt[f][k] += 1
     out = {}
     for f, c in cnt.items():
