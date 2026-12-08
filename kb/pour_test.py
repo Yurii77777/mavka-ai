@@ -94,8 +94,9 @@ print("5. refused: a taken name with other words"); pour(write("d", [E("t1", {"t
 print("6. refused: a thing others lead to is taken back"); pour(write("e", [E("t2w", None, "withdraw", "t2")]), ok=False)
 import sqlite3, numpy as np
 c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); nm = sqlite3.connect(D + ("/w.sqlite" if WORLD else "/links/names.sqlite")); j = sqlite3.connect(D + "/journal.sqlite")
+cf = sqlite3.connect(D + "/w.sqlite") if WORLD else c      # the search of words: in the store of the world when the pointer names one
 print("art", c.execute("select * from art").fetchall())
-print("search «поет»", c.execute("select rowid from f where f match 'поет'").fetchall(), "«народився»", c.execute("select rowid from f where f match 'народився'").fetchall(), "«книга»", c.execute("select rowid from f where f match 'title:книга'").fetchall())
+print("search «поет»", cf.execute("select rowid from f where f match 'поет'").fetchall(), "«народився»", cf.execute("select rowid from f where f match 'народився'").fetchall(), "«книга»", cf.execute("select rowid from f where f match 'title:книга'").fetchall())
 print("pass", np.fromfile(D + "/pass.u32", np.uint32).reshape(-1, 2).tolist())
 print("name", nm.execute("select * from name order by 1, 2").fetchall(), "sname", nm.execute("select * from sname order by 1, 2").fetchall())
 print("links", np.fromfile(D + "/links/off.i64", np.int64).tolist(), np.fromfile(D + "/links/dst.i32", np.int32).tolist(), np.fromfile(D + "/links/cnt.u8", np.uint8).tolist())

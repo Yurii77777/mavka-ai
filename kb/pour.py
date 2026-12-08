@@ -42,12 +42,13 @@ def skey(w): return " ".join(stems(w))               # all the forms of a name a
 class Store:
     def __init__(s, d, tokp):
         s.d = d; s.tokp = tokp; os.makedirs(d + "/links", exist_ok=True); new = not os.path.exists(d + "/kb.sqlite"); s.c = c = sqlite3.connect(d + "/kb.sqlite")
+        w = d + "/world"; s.w = os.path.join(d, open(w).read().strip()) if os.path.exists(w) else None      # the store of the world (kb/world.py), when the pointer names one: the book of names and the search of words are there, not here
         language(d, write=new)                       # a new store is of the language it is built with; an old one is read with its own
         if new: c.executescript("pragma page_size=8192;")
         elif "sid" not in [r[1] for r in c.execute("pragma table_info(art)")]: sys.exit(f"{d}: this store was built before the template (kb/typed.py); pour into a new folder")
         c.executescript("pragma cache_size=-400000; create table if not exists art(id integer primary key, sid text, title text, label text, p0 integer, np integer);"
                         "create unique index if not exists art_sid on art(sid); create index if not exists art_title on art(title);"
-                        "create virtual table if not exists f using fts5(title, body, content='', contentless_delete=1, tokenize=\"unicode61 remove_diacritics 0\");"
+                        + ("" if s.w else "create virtual table if not exists f using fts5(title, body, content='', contentless_delete=1, tokenize=\"unicode61 remove_diacritics 0\");") +
                         "create table if not exists concept(name text primary key, shape text, n integer, told real);")
         if os.path.exists(d + "/tok.u16") and os.path.getsize(d + "/tok.u16") != 2 * (os.path.getsize(d + "/sort.u8") if os.path.exists(d + "/sort.u8") else 0):
             sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py); pour into a new folder")
@@ -57,7 +58,6 @@ class Store:
         j.executescript("create table if not exists event(n integer primary key, id text, op text, type text, target integer, state integer, by integer, sha blob, batch integer, thing integer, stage text, body blob);"
                         "create unique index if not exists event_id on event(id); create index if not exists event_thing on event(thing, type); create index if not exists event_stage on event(stage) where stage is not null;"
                         "create table if not exists batch(n integer primary key, files text, events integer, at text, done integer);")
-        w = d + "/world"; s.w = os.path.join(d, open(w).read().strip()) if os.path.exists(w) else None      # the store of the world (kb/world.py), when the pointer names one: the book of names is there, not here
         s.nm = nm = sqlite3.connect(d + "/links/names.sqlite" if not s.w else ":memory:")
         nm.executescript("create table if not exists name(name text, art int, n int); create unique index if not exists name_i on name(name, art);"
                          "create table if not exists sname(key text, art int, n int); create unique index if not exists sname_i on sname(key, art);")
@@ -258,7 +258,8 @@ class Store:
         s.finish(t0); j.execute("update batch set done = 1 where n = ?", (b,)); j.commit()
     def flush(s):
         s.j.executemany("insert into event values (?,?,?,?,?,?,?,?,?,?,?,?)", s.ev); s.ev.clear()
-        s.c.executemany("insert into f(rowid, title, body) values (?,?,?)", s.fts); s.fts.clear()
+        if not s.w: s.c.executemany("insert into f(rowid, title, body) values (?,?,?)", s.fts)
+        s.fts.clear()
         s.g.executemany("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", s.say); s.say.clear(); s.g.executemany("insert into proof values (?,?,?)", s.proof); s.proof.clear(); s.g.executemany("insert into told values (?,?,?,?,?)", s.told); s.told.clear()
         s.ft.flush(); s.fp.flush(); s.fs.flush()
     def thing(s, r, a):                              # a new thing, or a known thing under a new title
@@ -266,7 +267,7 @@ class Store:
         if a is None:
             a = s.na; s.na += 1; s.ids[r["thing"]] = a; s.c.execute("insert into art values (?,?,?,?,0,0)", (a, r["thing"], title, lab)); return a
         old, p0, n = s.c.execute("select title, p0, np from art where id = ?", (a,)).fetchone(); s.c.execute("update art set title = ?, label = ? where id = ?", (title, lab, a))
-        if n and stems(old) != stems(title):         # its passages are found by the words of the title too: under the new ones now
+        if n and stems(old) != stems(title) and not s.w:         # its passages are found by the words of the title too: under the new ones now
             if s.tk is None: s.tk = Tok(s.tokp)
             tok = np.memmap(s.d + "/tok.u16", dtype=np.uint16, mode="r"); P = np.memmap(s.d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2); ts = " ".join(stems(title))
             for p in range(p0, p0 + n):
@@ -301,7 +302,7 @@ class Store:
     def undo(s, tn, by):                             # what an event wrote is taken out of the store; the event stays in the journal, ended
         t, a, body = s.j.execute("select type, thing, body from event where n = ?", (tn,)).fetchone(); s.j.execute("update event set state = 0, by = ? where n = ?", (by, tn))
         if t == "text":
-            p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); s.c.executemany("delete from f where rowid = ?", [(p + 1,) for p in range(p0, p0 + n)])
+            p0, n = s.c.execute("select p0, np from art where id = ?", (a,)).fetchone(); s.c.executemany("delete from f where rowid = ?", [(p + 1,) for p in range(p0, p0 + n)]) if not s.w else None
             s.c.execute("update art set p0 = 0, np = 0 where id = ?", (a,)); s.dead += list(range(p0, p0 + n))
         elif t == "names": s.dn += [(k, a, -v) for k, v in json.loads(zlib.decompress(body)).items()]
         elif t == "links": s.relink.add(a)
@@ -331,7 +332,7 @@ class Store:
             if os.path.exists(d + "/" + f): os.remove(d + "/" + f)
         if s.dead:
             P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r+").reshape(-1, 2); P[s.dead, 1] = DEAD; P.flush(); del P
-        if s.added >= BIG: c.execute("insert into f(f) values ('optimize')"); c.commit(); print(f"  the index of the search is packed  [{time.time()-t0:.0f} s]", flush=True)
+        if s.added >= BIG and not s.w: c.execute("insert into f(f) values ('optimize')"); c.commit(); print(f"  the index of the search is packed  [{time.time()-t0:.0f} s]", flush=True)
         if s.vec and (s.dead or s.fresh):
             import vec
             vec.move(d, s.fresh, s.dead); print(f"  the passages found by meaning: {len(s.fresh)} added, {len(s.dead)} taken out")
