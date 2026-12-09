@@ -59,7 +59,7 @@ if __name__ == "__main__":
     from kb import KB
     import graph as G
     d, tokp = sys.argv[1:3]; CAP = next((int(x) for x in sys.argv[3:] if x.isdigit()), 3000); stages = [x for x in sys.argv[3:] if not x.isdigit()]; t0 = time.time()
-    kb = KB(d, tokp); c = sqlite3.connect(d + "/kb.sqlite"); g = G.opened(d)      # the school writes what it learned into the store: its own connection; r = G.ref(g); SH = dict(c.execute("select name, shape from concept order by rowid"))
+    kb = KB(d, tokp); c = sqlite3.connect(d + "/kb.sqlite"); g = G.opened(d); r = G.ref(g); SH = dict(c.execute("select name, shape from concept order by rowid"))      # the school writes what it learned into the store: its own connection
     if not r: sys.exit("there is no reference witness: nothing to learn the words from")
     has = {}; byc = {}
     for a, c_, k in g.execute("select src, concept, key from say where who = ? and sign > 0 order by rowid", (r[0],)):
