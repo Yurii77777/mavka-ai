@@ -197,7 +197,11 @@ class Store:
         if not left and not todo: return
         if left and left[4] == 1: return s.again(left, t0)
         if left:                                     # stopped before the books were written: what it had put at the end of the files of the texts is cut off, and the books are made now
-            b, n0, nt, npass = left[:4]; print(f"the pour {b} was stopped: its books are made now", flush=True)
+            b, n0, nt, npass = left[:4]; need = W.c.execute("select count(*) from event where n > ?", (n0,)).fetchone()[0]
+            got = sum(1 for f in files for _, e in typed.read(f) if (W.known(e["id"]) or (0,))[0] > n0)
+            if got != need: raise Bad(f"the pour {b} was stopped before its books were made: give its own files again ({W.c.execute('select files from batch where n = ?', (b,)).fetchone()[0]}); these hold {got} of its {need} events")
+            if s.g.execute("select 1 from say where eid > ? union all select 1 from told where eid > ? limit 1", (n0, n0)).fetchone(): raise Bad(f"the pour {b} was stopped while its books were being written: they hold a part of it. The store of the world is whole; the books of this store are not to be trusted: pour the events into a new folder")
+            print(f"the pour {b} was stopped: its books are made now", flush=True)
             for f, k in (("tok.u16", 2 * nt), ("sort.u8", nt), ("pass.u32", 8 * npass)): os.truncate(s.d + "/" + f, k)
         else:
             n0 = W.c.execute("select max(n) from event").fetchone()[0] or 0

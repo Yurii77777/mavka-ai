@@ -124,14 +124,15 @@ assert c2.execute("select words, emit from construction").fetchall() == [("ав�
 pour(write("s12c", [E("z12j", {"type": "construction", "lang": "uk", "match": ["автора", "*"], "emit": [], "is": ["person"], "class": "автор"})])); assert c2.execute("select count(*), max(cls) from construction where words = 'автора *'").fetchall() == [(2, "автор")] and g.execute("select reading, anchor, steps from composition").fetchall() == [("chain", 2, '[["автор", 0], ["місце народження", null]]')]
 pour(write("t12", [E("z12k2", CN(["автор"]))]), ok=False); pour(write("u12", [E("z12k3", {**CN(["автор"]), "match": ["творця", "*"], "emit": ["творець"]})]), ok=False); pour(write("v12", [E("z12n2", CP("Де?", "t:99"))]), ok=False)
 pour(write("w12", [E("z12n3", CP("Де народився автор «Кобзаря»?", T(1)))]), ok=False)
-pour(write("x12", [E("z12k1b", CN(["автор", "місце народження"]), "replace", "z12k1"), E("z12n1w", None, "withdraw", "z12n1")]))
+before = write("x12", [E("z12k1b", CN(["автор", "місце народження"]), "replace", "z12k1"), E("z12n1w", None, "withdraw", "z12n1")]); pour(before)
 assert c2.execute("select emit from construction where words = 'автора *' order by emit").fetchall() == [('["автор", "місце народження"]',), ("[]",)] and not g.execute("select 1 from composition").fetchone()
 print("13. a pour stopped between the store of the world and the books, then given again")
 f = write("y13", [E("t13", {"type": "thing", "thing": T(13), "title": "Канів", "label": "Канів"}), E("x13", TX(13, [["Канів — місто над Дніпром."]])), E("n13", {"type": "names", "thing": T(13), "names": {"канів": 3}})])
 r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="between")); assert r.returncode == 9
 o = sqlite3.connect(D + "/kb.sqlite")
 assert w.execute("select 1 from thing where sid = ?", (T(13),)).fetchone() and not o.execute("select 1 from art where sid = ?", (T(13),)).fetchone(); o.close()
-print("   stopped: the store of the world holds the pour whole, the books hold none of it"); pour(f)
+r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, before], capture_output=True, text=True); assert r.returncode != 0 and "its own files" in r.stdout + r.stderr, (r.returncode, r.stdout[-300:], r.stderr[-300:])      # a file of an earlier pour does not finish the stopped one
+print("   stopped: the store of the world holds the pour whole, the books hold none of it; a file of another pour is refused"); pour(f)
 print("14. a pour stopped after its books were written and before what depends on them was made, then given again")
 f = write("y14", [E("t14", {"type": "thing", "thing": T(14), "title": "Дніпро", "label": "Дніпро"}), E("x14", TX(14, [["Дніпро — річка."]])), E("l14", {"type": "links", "thing": T(14), "to": {T(13): 2, T(3): 1}}),
                   E("l13", {"type": "links", "thing": T(13), "to": {T(14): 1}}), E("k14", {"type": "claim", "thing": T(13), "concept": "місце народження", "value": {"thing": T(14)}, "key": "Дніпро", "witness": "card", "stage": "school"}), E("x13w", None, "withdraw", "x13")])

@@ -25,9 +25,9 @@
 # The file: data/kb/choice.npz. With no file, or CHOICE=0, the model answers as before: the graph when the path scores
 # 0.8 or more, else the reader.
 #
-# usage: python3 -I kb/choose.py signs data/kb data/tok.json out.tsv stage=NAME ...   the signs and the answers of both sides, a line a question of the lessons of these stages (poured: kb/pour.py)
-#        python3 -I kb/choose.py fit data/kb signs.tsv                  fits the two regressions on the lines, checks them on parts held out, writes choice.npz
-#        python3 -I kb/choose.py check data/kb signs.tsv                the written choice against other lines: an exam
+# The lessons are those that were poured (kb/pour.py): no file of questions or of signs is read here.
+# usage: python3 -I kb/choose.py fit data/kb data/tok.json stage=NAME ...     fits the two regressions on the lessons of the stages, checks them on parts held out, writes choice.npz
+#        python3 -I kb/choose.py check data/kb data/tok.json stage=NAME ...   the written choice against the lessons of other stages: an exam
 #        python3 kb/choose.py                                           checks the mathematics
 import sys, os, math, hashlib
 import numpy as np
@@ -65,24 +65,16 @@ class Choice:
         return r
 def load(d):
     f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
-# the lines of signs: stage, question, key, key again (what the parts are divided by), [graph: answer, right, 3 signs], [reader: answer, right, 3 signs], the model as it is: answer, right, level
-def signs(d, tokp, out, stages):
+def signs(d, tokp, stages):                          # the lessons of these stages that were poured (kb/pour.py) -> a line a question: both sides with their signs and whether each is right, and the model as it is
     os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
     from kb import KB
     import mark
-    kb = KB(d, tokp)
-    with open(out, "w", encoding="utf-8") as o:
-        for f in stages:
-            for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
-                G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); now = (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")
-                side = lambda S, n: [S[0]["key"], int(mark.right(S[0]["key"], key))] + [f"{x:.6f}" for x in S[1]] if S else [""] * (2 + n)
-                o.write("\t".join(str(x) for x in [f, q, key, key] + side(G, len(GN)) + side(R, len(RN)) + list(now)) + "\n")
-def lines(path):
-    out = []
-    for l in open(path, encoding="utf-8"):
-        p = l.rstrip("\n").split("\t"); num = lambda a: [float(x) for x in a]
-        g = 4; r = g + 2 + len(GN); n = r + 2 + len(RN)
-        out.append({"file": p[0], "q": p[1], "key": p[2], "thing": p[3], "g": (p[g], int(p[g + 1]), num(p[g + 2:r])) if p[g + 1] != "" else None, "r": (p[r], int(p[r + 1]), num(p[r + 2:n])) if p[r + 1] != "" else None, "now": (p[n], int(p[n + 1]), p[n + 2])})
+    kb = KB(d, tokp); out = []
+    for f in stages:
+        for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
+            G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); side = lambda S: (S[0]["key"], int(mark.right(S[0]["key"], key)), [float(x) for x in S[1]]) if S else None
+            out.append({"file": f, "q": q, "key": key, "thing": key, "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})      # thing: what the parts are divided by - the right answer
+    if not out: sys.exit(f"{d}: no lesson of the stages {', '.join(stages)} was poured")
     return out
 def models(L): g = [x["g"] for x in L if x["g"]]; r = [x["r"] for x in L if x["r"]]; return fit([x[2] for x in g], [x[1] for x in g]), fit([x[2] for x in r], [x[1] for x in r])
 def decide(mg, mr, x, first=2.0):                    # a line -> (right, probability, the graph alone, P of the graph, the graph right) of the chosen side
@@ -119,9 +111,8 @@ def check():
     print("choose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check()
-    elif sys.argv[1] == "signs": signs(sys.argv[2], sys.argv[3], sys.argv[4], [x[6:] for x in sys.argv[5:] if x.startswith("stage=")])
     elif sys.argv[1] == "fit":
-        d = sys.argv[2]; L = lines(sys.argv[3]); D = [None] * len(L)
+        d = sys.argv[2]; L = signs(d, sys.argv[3], [x[6:] for x in sys.argv[4:] if x.startswith("stage=")]); D = [None] * len(L)
         for k in range(5):                           # every lesson is judged by regressions that did not see the lessons with its right answer
             mg, mr = models([x for x in L if part(x["thing"]) != k])
             for i, x in enumerate(L):
@@ -136,6 +127,6 @@ if __name__ == "__main__":
         print("  the graph:  " + tell(mg, GN)); print("  the reader: " + tell(mr, RN)); print(f"  the most the reader can give: {most(mr, RLO, RHI):.3f}")
         np.savez(os.path.join(d, "choice.npz"), gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3], first=first); print(f"  written: {os.path.join(d, 'choice.npz')}")
     elif sys.argv[1] == "check":
-        C = Choice(os.path.join(sys.argv[2], "choice.npz")); L = lines(sys.argv[3])
+        C = Choice(os.path.join(sys.argv[2], "choice.npz")); L = signs(sys.argv[2], sys.argv[3], [x[6:] for x in sys.argv[4:] if x.startswith("stage=")])
         for f in sorted({x["file"] for x in L}) + (["all"] if len({x["file"] for x in L}) > 1 else []):
             M = [x for x in L if f in ("all", x["file"])]; report(f, M, [decide(C.g, C.r, x, C.first) for x in M])
