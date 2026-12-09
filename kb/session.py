@@ -61,7 +61,7 @@
 # against a bond.
 #
 # usage: python3 -I kb/session.py fit data/kb data/tok.json                    fits the readings on the dialogs poured, writes session.npz
-#        python3 -I kb/session.py exam data/kb data/tok.json NOTEBOOK [out=turns.tsv]   an exam of dialogs (teacher/dialogs.py describes the notebook)
+#        python3 -I kb/session.py exam data/kb data/tok.json NOTEBOOK [out=turns.tsv]   an exam of dialogs (kb/mark.py dialogs() describes the notebook)
 #        python3 -I kb/session.py data/kb data/tok.json "question" "question" ...       a dialog, turn by turn
 #        python3 kb/session.py                                                 checks the mathematics
 import sys, os, json, time, collections, statistics, sqlite3, threading, queue, copy
@@ -462,9 +462,8 @@ if __name__ == "__main__":
                 for x, y in zip(W, N): o.write("\t".join(str(v) for v in (x[2]["q"], x[2]["key"], x[2]["sort"], (x[1] or {}).get("key", ""), int(x[0]), (x[1] or {}).get("reading", ""), (x[1] or {}).get("level", ""), (y[1] or {}).get("key", ""), int(y[0]))) + "\n")
     elif cmd == "users":                             # many users at once on the living model: every talk must come out as it does alone
         a = sys.argv[2:4]; n = int(sys.argv[5]) if len(sys.argv) > 5 else 12; D = [[t["q"] for t in d] for d in mark.dialogs(sys.argv[4])][:n]
-        if len(sys.argv) > 6:                        # nested questions too (teacher/compositions.py): each user asks two between the turns of their talk, and a turn after leans on what the chain left
-            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "teacher")); import compositions
-            C = [t["q"] for t in compositions.read(sys.argv[6]) if t["kind"] == "chain"]; D = [d[:1] + [C[2 * u]] + d[1:] + [C[2 * u + 1]] for u, d in enumerate(D)]
+        if len(sys.argv) > 6:                        # nested questions too (kb/mark.py nested()): each user asks two between the turns of their talk, and a turn after leans on what the chain left
+            C = [t["q"] for t in mark.nested(sys.argv[6]) if t["kind"] == "chain"]; D = [d[:1] + [C[2 * u]] + d[1:] + [C[2 * u + 1]] for u, d in enumerate(D)]
         kb = KB(*a); one = []; key = lambda r: None if not r else (r.get("key"), "chain" if r.get("hops") is not None else r.get("reading"), (r.get("stopped") or {}).get("says"))
         for d in D:
             S = Session(kb); one.append([key(S.ask(q)) for q in d])

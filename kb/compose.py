@@ -37,7 +37,7 @@
 #
 # usage: python3 -I kb/compose.py fit data/kb data/tok.json                       fits the reading and the belief on the lessons poured
 #        python3 -I kb/compose.py cover data/kb data/tok.json STAGE              the chains of the lessons, followed by the teacher's own plan: what the graph holds
-#        python3 -I kb/compose.py exam data/kb data/tok.json NOTEBOOK [out=F]     an exam (teacher/compositions.py describes the notebook)
+#        python3 -I kb/compose.py exam data/kb data/tok.json NOTEBOOK [out=F]     an exam (kb/mark.py nested() reads the notebook)
 #        python3 -I kb/compose.py data/kb data/tok.json "question" ...           the answers, with the chains
 #        python3 kb/compose.py                                                   checks the mathematics
 import sys, os, re, json, math, time, collections, statistics
@@ -225,9 +225,9 @@ def answer(kb, q, w=None, flat=None, reader=None):                # the answer t
 def poured(kb, stage):                               # -> [{"q", "key", "reading", "anchor", "steps": [(concept, thing or None)]}]
     return [{"q": q, "key": k, "reading": rd, "anchor": a, "steps": [tuple(x) for x in json.loads(st)]} for q, k, rd, a, st in kb.graph().execute("select q, key, reading, anchor, steps from composition where stage = ? order by eid", (stage,))]
 def notebook(kb, path):                              # a notebook of the teacher (an exam is never poured) -> the same lessons
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "teacher")); import compositions
+    import mark
     art = lambda t: (kb.c.execute("select id from art where title = ?", (t,)).fetchone() or (None,))[0] if t else None
-    return [{"q": t["q"], "key": t["key"], "reading": t["kind"], "anchor": art(t["anchor"]), "steps": [(f, art(v)) for f, v in t["steps"]], "hopq": t.get("hopq")} for t in compositions.read(path)]
+    return [{"q": t["q"], "key": t["key"], "reading": t["kind"], "anchor": art(t["anchor"]), "steps": [(f, art(v)) for f, v in t["steps"]], "hopq": t.get("hopq")} for t in mark.nested(path)]
 def meant(t, R):                                     # the reading the teacher meant, among the readings -> its number; None - no plan was laid for it
     if t["reading"] != "chain": return 0
     hops = tuple(f for f, _ in t["steps"])           # the plan is judged by its build: the named thing, the bonds inside, whether a bond is asked outside

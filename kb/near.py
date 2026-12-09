@@ -29,7 +29,7 @@ K = 12              # how many neighbours of a stem are kept on the disk
 FLOOR = 0.6         # and how far the farthest of them may be
 TAU = 0.7           # a neighbour is lent a link when it is at least this near
 SHARE = 1.2         # and gets the link times how near it is, times this: the nearest neighbours (0.83 and nearer) get it whole
-# TAU and SHARE were chosen on kb/near-dev.tsv (questions in other words) and checked on the notebooks of feedback, not on an exam.
+# TAU and SHARE were chosen on a notebook of questions said in other words and checked on the notebooks of feedback, not on an exam.
 class Near:
     def __init__(s, d):
         f = d + "/near.sqlite"; s.c = sqlite3.connect(f) if os.path.exists(f) and os.environ.get("NEAR") != "0" else None; s._of = {}

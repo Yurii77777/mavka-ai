@@ -38,7 +38,7 @@ def number(t):                                       # the number an answer says
     x = float(re.sub(r"\D", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
     if m.group(3) is None: return x
     return x * SIZE[m.group(3).lower()] if m.group(3).lower() in SIZE else None
-def dialogs(path):                                   # a notebook of dialogs (teacher/dialogs.py describes it) -> [[turn, ...], ...]
+def dialogs(path):                                   # a notebook of dialogs: turns a line each, dialogs divided by an empty line -> [[turn, ...], ...]
     out = [[]]                                       # a turn: {"line", "q", "key", "thing", "concept", "from": (where the thing is from, where the concept is from), "full", "cols"}
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
         l = l.rstrip("\n")
@@ -88,6 +88,15 @@ def traced(path, must=False):                        # a question file -> [(ques
         out.append((p[0], p[1], p[2], p[3]) if len(p) == 4 else (p[0], p[1], None, None))
     return out
 def read(path): return [(q, k) for q, k, _, _ in traced(path)]      # a question file -> [(question, key)]; a line that breaks the template stops the reading
+def nested(path):                                    # a notebook of nested questions -> [{"line", "q", "key", "kind", "anchor", "steps": [(concept, title or None)], "hopq", "cols"}]
+    out = []
+    for n, l in enumerate(open(path, encoding="utf-8"), 1):
+        l = l.rstrip("\n")
+        if l.startswith("#") or not l.strip(): continue
+        p = [x.strip() for x in l.split("\t")] + [""] * 6
+        st = [tuple((x.split("=", 1) + [None])[:2]) for x in (y.strip() for y in p[4].split(">")) if x]
+        out.append({"line": n, "q": p[0], "key": p[1], "kind": p[2], "anchor": p[3], "steps": [(a.strip(), b.strip() if b else None) for a, b in st], "hopq": [x.strip() for x in p[5].split("|")] if p[5] else None, "cols": len(l.split("\t"))})
+    return out
 def check():
     assert right("Роман Поланський", "Поланськ") and right("Поланського", "Поланськ") and not right("Крим", "Рим") and not right("Галілей", "Лі") and right("Лі Бьон Чхоль", "Лі")
     assert right("Едґар Деґа", "Дега") and right("Дега", "Деґа") and right("Ім'я троянди", "Імя") and right("Ла-Манш", "Ла-Манш|Манш") and right("протока Ла-Манш", "Манш")

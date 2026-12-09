@@ -14,10 +14,10 @@
 # The gold: questions of the teacher that say which thing they name (traced question files; the anchor of a nested
 # question). They were written before this measure and none was looked at to shape it.
 #
-# usage: python3 -I teacher/names_shadow.py data/kb [show]
+# usage: python3 -I teacher/names_shadow.py data/kb NOTEBOOKS [show]      NOTEBOOKS: the folder of the notebooks of questions, kept outside the project
 import sys, os, re, glob, time, sqlite3, itertools, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
-import mark, compositions, disk
+import mark, disk
 from common import stems
 import pymorphy3
 CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); W = re.compile(r"[\w'’ʼ-]+"); MOST = 4; TOP = 8; COMBOS = 24
@@ -64,17 +64,17 @@ def find(N, D, q, arm, cost):                        # the things the question n
             if tot >= 5 and (best is None or tot > best[0]): best = (tot, rows)
         if best: return [a for a, _ in sorted(best[1], key=lambda r: -r[1])]
     return []
-def gold(d):                                         # the questions that say which thing they name -> [(question, thing, where it is from)]
+def gold(d, nb):                                         # the questions that say which thing they name -> [(question, thing, where it is from)]
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []; art = lambda t: (c.execute("select id from art where title = ?", (t,)).fetchone() or [None])[0]
-    for f in sorted(glob.glob(os.path.join(HERE, "..", "kb", "*.tsv"))):
+    for f in sorted(glob.glob(os.path.join(nb, "kb", "*.tsv"))):
         try: T = mark.traced(f)
         except (Exception, SystemExit): continue      # a file of another shape
         out += [(q, art(th), "one bond") for q, _, th, _ in T if th]
-    for f in sorted(glob.glob(os.path.join(HERE, "compose-*.tsv"))):
-        out += [(t["q"], art(t["anchor"]), "nested") for t in compositions.read(f) if t.get("anchor")]
+    for f in sorted(glob.glob(os.path.join(nb, "teacher", "compose-*.tsv"))):
+        out += [(t["q"], art(t["anchor"]), "nested") for t in mark.nested(f) if t.get("anchor")]
     seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))]
 if __name__ == "__main__":
-    d = sys.argv[1]; N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); G = gold(d); show = "show" in sys.argv      # the book of names: in the store of the world
+    d = sys.argv[1]; N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); G = gold(d, sys.argv[2]); show = "show" in sys.argv      # the book of names: in the store of the world
     print(f"{len(G)} questions that say which thing they name: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(x[2] for x in G).items()))
     R = {}
     for arm in ("exact", "keys", "dict", "both"):

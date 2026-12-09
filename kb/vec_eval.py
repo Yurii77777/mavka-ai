@@ -1,6 +1,6 @@
 # vec_eval.py - does the search by meaning find what the search by words misses?
 # For every question: is the string of the right answer in the passages found by words (BM25), by vectors, by both.
-# usage: python3 -I kb/vec_eval.py data/kb data/tok.json kb/questions.tsv ...
+# usage: python3 -I kb/vec_eval.py data/kb data/tok.json NOTEBOOK ...
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB

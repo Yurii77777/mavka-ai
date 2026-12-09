@@ -15,7 +15,7 @@ import sys, os, json, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
 import mark, own, talk, utter
-CONCEPTS = own.concepts(os.path.join(HERE, "talk-concepts.jsonl"))      # what the teacher declares for a talk (docs/talk.md)
+CONCEPTS = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))      # what the teacher declares for a talk (docs/talk.md)
 WEIGHTS = os.path.join(HERE, "..", "data", "kb", "talk.json")
 def same(model, gold):                               # is the state of the model the state the examiner wrote? one triple for one
     if len(model) != len(gold): return False

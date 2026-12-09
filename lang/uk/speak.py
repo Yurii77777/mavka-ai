@@ -79,7 +79,7 @@ class Speaker:
             out += ([s.prep(prep, out[-1] if out else "", w)] if prep else []) + [w]
         t = " ".join(out); return t[:1].upper() + t[1:] + ".", None
 def selftest():
-    T = {"народився": 9, "народивсь": 1, "народилася": 9, "народилась": 5, "в нью-йорку": 9, "в нью-йоркові": 1, "базару": 9, "в базарі": 2, "в львові": 9, "в моринцях": 3}; S = Speaker(count=lambda w, before=None: T.get((before + " " if before else "") + w, 0)); f = lambda c: [json.loads(l) for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "teacher", "sayings.jsonl"), encoding="utf-8") if c in l][0]["say"]
+    T = {"народився": 9, "народивсь": 1, "народилася": 9, "народилась": 5, "в нью-йорку": 9, "в нью-йоркові": 1, "базару": 9, "в базарі": 2, "в львові": 9, "в моринцях": 3}; S = Speaker(count=lambda w, before=None: T.get((before + " " if before else "") + w, 0)); f = lambda c: [json.loads(l) for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sayings.jsonl"), encoding="utf-8") if c in l][0]["say"]
     born = f('"місце народження"'); cap = f('"столиця"'); year = f('"дата народження"')
     assert S.say(born, "Тарас Шевченко", "Моринці", "m", "sg") == ("Тарас Шевченко народився в Моринцях.", None), S.say(born, "Тарас Шевченко", "Моринці", "m", "sg")
     assert S.say(born, "Хтось", "Сполучені Штати Америки", "m", "sg") == (None, "the build of the name is not sure")      # a noun with another noun after it: which word takes the case is not sure, so there is no sentence

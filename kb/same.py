@@ -19,8 +19,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 os.environ.setdefault("LIVE", "1")
-HERE = os.path.dirname(os.path.abspath(__file__)); T = lambda *p: os.path.join(HERE, "..", *p)
-SINGLE = ("kb/questions20.tsv", "kb/questions19.tsv", "kb/questions18.tsv", "kb/calib.tsv")
+HERE = os.path.dirname(os.path.abspath(__file__)); T = lambda *p: os.path.join(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), *p)
+SINGLE = ("kb/questions20.tsv", "kb/questions19.tsv", "kb/questions18.tsv", "kb/calib.tsv")      # the notebooks of the comparison, by their names in the folder NOTEBOOKS
 DIALOGS = ("teacher/dialogs-exam6.tsv", "teacher/dialogs-dev.tsv"); NESTED = ("teacher/compose-spent7.tsv", "teacher/compose-dev.tsv")
 def canon(x):                                        # anything an answer holds -> plain lists, texts and whole numbers; a fraction as its bits
     if isinstance(x, (bool, type(None), str)): return x
@@ -61,7 +61,6 @@ if __name__ == "__main__":
         print(f"{sys.argv[2]} and {sys.argv[3]}: {sum(n.values())} records, differing {sum(bad.values())}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
     from kb import KB
     import mark, session, compose
-    sys.path.insert(0, T("teacher")); import compositions
     kb = KB(*sys.argv[2:4])
     if cmd == "dump":
         every = next((int(a[6:]) for a in sys.argv[5:] if a.startswith("every=")), 1); t0 = time.time(); n = 0
@@ -76,7 +75,7 @@ if __name__ == "__main__":
                         v = kb.vec(); W("near words", name, [(w, v.close(w)) for w in mark.words(q)[:6]] if v else None)
                         if r: W("said", name, kb.say(q, r) if hasattr(kb, "say") else None)
             for f in NESTED:                         # a question that may be nested: the answer with its chain or its stop
-                for i, t in enumerate(compositions.read(T(f))[::every]):
+                for i, t in enumerate(mark.nested(T(f))[::every]):
                     kb.byname(t["q"]); W("nested", f"{f}/{i}", {"q": t["q"], "r": compose.answer(kb, t["q"])}); n += 1
             for f in DIALOGS:                        # a talk: every turn, and the frames it leaves
                 for i, d in enumerate(mark.dialogs(T(f))[::every]):
@@ -113,7 +112,7 @@ if __name__ == "__main__":
         S = session.Session(kb); t = time.time()
         for q in common.L.ASK["talk"]: S.ask(q)
         say("after a talk of three turns", t); t = time.time(); compose.answer(kb, common.L.ASK["nested"]); say("after a nested question", t)
-        Q = list(dict.fromkeys([q for f in SINGLE for q in questions(T(f))] + [t["q"] for f in NESTED for t in compositions.read(T(f))] + [t["q"] for f in DIALOGS for d in mark.dialogs(T(f)) for t in d])); Q = Q[::max(1, len(Q) // N)][:N]; ms = []
+        Q = list(dict.fromkeys([q for f in SINGLE for q in questions(T(f))] + [t["q"] for f in NESTED for t in mark.nested(T(f))] + [t["q"] for f in DIALOGS for d in mark.dialogs(T(f)) for t in d])); Q = Q[::max(1, len(Q) // N)][:N]; ms = []
         for k, q in enumerate(Q, 1):
             t = time.time(); kb.answer(q); ms.append(1000 * (time.time() - t))
             if k in (10, 100, 300, 1000, 2000, len(Q)): say(f"after {k} different questions")

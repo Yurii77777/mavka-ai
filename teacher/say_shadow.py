@@ -1,5 +1,5 @@
 # say_shadow.py - the measure of sentences, in shadow: nothing here is joined to the model.
-# A fact of the graph (a thing, a concept, a value) and a saying of the teacher (teacher/sayings.jsonl) go to the grammar
+# A fact of the graph (a thing, a concept, a value) and a saying of the teacher (lang/uk/sayings.jsonl) go to the grammar
 # (lang/uk/speak.py); it gives a sentence or says why it gives none. Measured, on facts taken by a fixed rule:
 #   said            how many facts get a sentence, and why the others get none
 #   the place       was the place after its preposition ever written so in the texts of the store? (teacher/forms_count.py)
@@ -17,7 +17,7 @@ def main(d, forms, n=1500):
     def count(x, before=None):                       # how often the texts write a form; after a preposition: how often right after it ("в" and "у" are one preposition)
         if before: return F.execute("select coalesce(sum(n), 0) from pair where p in (?, ?) and w = ?", (before, {"в": "у", "у": "в"}.get(before, before), norm(x))).fetchone()[0]
         return (F.execute("select n from word where w = ?", (norm(x),)).fetchone() or (0,))[0]
-    S = speak.Speaker(count=count); say = {r["concept"]: r["say"] for r in map(json.loads, open(HERE + "/sayings.jsonl", encoding="utf-8"))}
+    S = speak.Speaker(count=count); say = {r["concept"]: r["say"] for r in map(json.loads, open(os.path.join(HERE, "..", "lang", "uk", "sayings.jsonl"), encoding="utf-8"))}
     art = lambda a: w.execute("select sid, label from art where id = ?", (a,)).fetchone(); tot = Counter()
     for concept, parts in say.items():
         rows = g.execute("select src, dst, key, val from edge where fact and concept = ? and (src * 7919) % 53 = 0 order by src limit ?", (concept, n)).fetchall()

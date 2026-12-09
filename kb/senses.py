@@ -1,6 +1,6 @@
-# senses.py - the check of the layer of context (kb/senses.tsv): does the association choose the thing that is meant?
+# senses.py - the check of the layer of context, by a notebook of phrases: does the association choose the thing that is meant?
 # For every phrase: what people mean by the word most often (the book of names alone), and what the association chooses in the context.
-# usage: python3 -I kb/senses.py data/kb data/tok.json kb/senses.tsv
+# usage: python3 -I kb/senses.py data/kb data/tok.json NOTEBOOK
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB

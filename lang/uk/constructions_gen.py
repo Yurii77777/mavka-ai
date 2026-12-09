@@ -1,4 +1,4 @@
-# makes teacher/constructions.tsv from hand-written paradigms; every form below is written or derived by a fixed rule of declension
+# makes a notebook of constructions (OUT) from hand-written paradigms; every form below is written or derived by a fixed rule of declension
 import sys
 OUT = sys.argv[1]
 L = []            # (section, words, bond)

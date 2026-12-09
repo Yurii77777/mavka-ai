@@ -22,7 +22,7 @@
 #               у Львові" speaks of the one who lives, and nothing is left out of it.
 #   4. marks    a reading carries marks of how it was said: the verb, its tense and aspect, a denial, a second verb,
 #               a conjunction, the words that found no place. The reader does not judge by them. Whether a reading
-#               with such marks says a fact that holds is LEARNED from dialogs the teacher marked (teacher/talk_fit.py):
+#               with such marks says a fact that holds is LEARNED from dialogs the teacher marked:
 #               "поклала" and a verb never seen are both read; "шукала", "хотіла покласти", "не поклала" are read too,
 #               and the weights say that they put nothing there.
 # What it does not read: a correction ("ні, не в шухляду, а в сумку"), whose thing a third one's is ("її сумка").
