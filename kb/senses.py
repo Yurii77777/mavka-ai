@@ -12,10 +12,10 @@ from spread import Spread
 kb = KB(sys.argv[1], sys.argv[2]); sp = Spread(kb); T = lambda a: kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0]
 n = byfreq = byctx = 0; out = []; none = []
 for _, (phrase, word, want) in Q:
-    r = sp.think(phrase)
+    r = sp.think(phrase); low = want.lower()      # the part and the title are compared in small letters, both
     ss = next((s for span, k, s in r["senses"] if span == word.lower()), None)
-    if not ss or not any(want in T(a).lower() for _, a, _ in ss): none.append((phrase, word, want, [T(a) for _, a, _ in (ss or [])][:4])); continue
-    f = max(ss, key=lambda x: x[2]); c = ss[0]; n += 1; fo = want in T(f[1]).lower(); co = want in T(c[1]).lower(); byfreq += fo; byctx += co
+    if not ss or not any(low in T(a).lower() for _, a, _ in ss): none.append((phrase, word, want, [T(a) for _, a, _ in (ss or [])][:4])); continue
+    f = max(ss, key=lambda x: x[2]); c = ss[0]; n += 1; fo = low in T(f[1]).lower(); co = low in T(c[1]).lower(); byfreq += fo; byctx += co
     out.append((("+" if co else "-") + ("+" if fo else "-"), phrase, T(f[1]), f[2], T(c[1]), c[0]))
 print(f"phrases where the book of names has the thing that is meant: {n} (not there: {len(none)})")
 print(f"  by what people mean most often: {byfreq}/{n}")

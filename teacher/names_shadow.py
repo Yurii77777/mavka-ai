@@ -14,10 +14,10 @@
 # The gold: questions of the teacher that say which thing they name (traced question files; the anchor of a nested
 # question). They were written before this measure and none was looked at to shape it.
 #
-# usage: python3 -I teacher/names_shadow.py data/kb NOTEBOOKS [show]      NOTEBOOKS: the folder of the notebooks of questions, kept outside the project
+# usage: python3 -I teacher/names_shadow.py data/kb NOTEBOOKS [show]      NOTEBOOKS: the folder of the notebooks, kept outside the project; its file shadow.txt names the ones read
 import sys, os, re, time, sqlite3, itertools, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
-import mark, disk, read_shadow
+import disk, read_shadow
 from common import stems
 import pymorphy3
 CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); W = re.compile(r"[\w'’ʼ-]+"); MOST = 4; TOP = 8; COMBOS = 24
@@ -39,7 +39,7 @@ class Dict:
             if not any(case in r for r, _ in R): continue
             opts = [sorted(r[case]) if case in r else [w.lower()] for (r, _), w in zip(R, words)]; n = 1
             for o in opts: n *= len(o)
-            if n > COMBOS: continue                  # too many ways: not looked up, said in the count
+            if n > COMBOS: continue                  # too many ways: not looked up
             out += [" ".join(x) for x in itertools.product(*opts)]
         me = " ".join(w.lower() for w in words); return [x for x in dict.fromkeys(out) if x != me]
 def spans(q):                                        # the spans of a question that may be a name: up to MOST words, with a capital past the first word or inside quotes
@@ -67,10 +67,9 @@ def find(N, D, q, arm, cost):                        # the things the question n
 def gold(d, nb):                                         # the questions that say which thing they name -> [(question, thing, where it is from)]
     if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []; art = lambda t: (c.execute("select id from art where title = ?", (t,)).fetchone() or [None])[0]
-    for f in read_shadow.notebooks(nb, "kb", "*.tsv"):
-        out += [(q, art(th), "one bond") for q, _, th, _ in read_shadow.traced(f) if th]      # a file that is no notebook of questions is left out and named; a broken line stops the measure
-    for f in read_shadow.notebooks(nb, "teacher", "compose-*.tsv"):      # no notebook of nested questions stops the measure too: the nested part is not left out in silence
-        out += [(t["q"], art(t["anchor"]), "nested") for t in mark.nested(f) if t.get("anchor")]
+    NB = read_shadow.notebooks(nb)                   # the notebooks NOTEBOOKS/shadow.txt names; a broken line stops the measure, and so does a kind with no notebook: the nested part is not left out in silence
+    out += [(q, art(th), "one bond") for _, rows in NB["single"] for q, _, th, _ in rows if th]
+    out += [(t["q"], art(t["anchor"]), "nested") for _, ts in NB["nested"] for t in ts if t.get("anchor")]
     seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))] or sys.exit(f"no question of the notebooks in {nb} names a thing of the store")
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[3:] not in ([], ["show"]): sys.exit("usage: names_shadow.py data/kb NOTEBOOKS [show]")

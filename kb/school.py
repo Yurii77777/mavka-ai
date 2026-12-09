@@ -10,6 +10,7 @@
 # no lessons, the run fails and the tables stay as they were. With no stage named the question words are not learned
 # again: the table qshape stays as it was.
 # usage: python3 -I kb/school.py data/kb data/tok.json [STAGE of lessons ...] [things per concept, default 3000]
+#        python3 -I kb/school.py                         checks how a number is looked for in a sentence
 import sys, os, re, math, random, time, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import stems, stem, WORD
@@ -21,19 +22,30 @@ def shape(v):                                        # what a value looks like
     if YEARRE.search(v): return "year"
     if re.match(r"\d", v): return "num"
     return "name" if v[:1].isupper() else "word"
-def kstems(k, sh):                                   # the value as it is looked for in the text
-    return [k] if sh == "year" else [re.sub(r"\D", "", re.split(r"[.,]", k)[0])] if sh == "num" else stems(k)[:4]
+def kstems(k, sh):                                   # the value as it is looked for in the text: a year as its word, a name as its first stems. A number is not cut: it is looked for whole (spot),
+    if sh != "num": return [k] if sh == "year" else stems(k)[:4]
+    v = mark.number(k)                               # as the key the measure reads: written so already ("-12.5"), or a whole number written with spaces or a word of size ("17 098 246"). Any other value is not looked for
+    return k.strip() if mark.kind(k) == "number" else str(v.numerator) if v is not None and v.denominator == 1 else None
 def find(st, k):
     n = len(k)
     return next((i for i in range(len(st) - n + 1) if st[i:i + n] == k), -1)
+def spot(x, at, st, k):                              # where a sentence (its text, where its words start, their stems) says the value -> (the number of its first word, how many words it takes) or None
+    if not isinstance(k, str): i = find(st, k); return (i, len(k)) if i >= 0 else None
+    if not mark.within(x, k): return None            # a number: by the measure (kb/mark.py), whole, with its sign and its fraction: "12.8" says no 12 and "-12" says no 12
+    C = [m.span() for m in re.finditer(r"\S+", x)]
+    for n in range(1, 5):                            # the shortest run of written words that says it, and says it still with a neighbour on each side: the "2" of "2 505 000" is no 2
+        for j in range(len(C) - n + 1):
+            a, b = C[j][0], C[j + n - 1][1]
+            if mark.within(x[a:b], k) and mark.within(x[C[max(0, j - 1)][0]:C[min(len(C) - 1, j + n)][1]], k): return sum(p < a for p in at), sum(a <= p < b for p in at)
+    return None
 def chosen(byc, cap, rnd):                           # the things the school reads: at most cap of every concept
     s = set()
     for c_, arts in byc.items(): s.update(rnd.sample(arts, min(cap, len(arts))))
     return sorted(s)
-def read(kb, a):                                     # the sentences of the first passages of a thing: (words, their stems)
+def read(kb, a):                                     # the sentences of the first passages of a thing: (the sentence, where its words start, their stems)
     p0, np_ = kb.c.execute("select p0, np from art where id = ?", (a,)).fetchone()
     for p in range(p0, p0 + min(np_, NPAR)):
-        for x in kb.sents(p): words = WORD.findall(x); yield words, [stem(w) for w in words]
+        for x in kb.sents(p): ws = list(WORD.finditer(x)); yield x, [m.start() for m in ws], [stem(m.group()) for m in ws]
 def words(kb, sample, has, SH, tstems):              # -> the words of every concept (the 30 best of each are kept), the 15 best of each to be shown, how often the text tells the value
     tried = dict.fromkeys(SH, 0); said = dict.fromkeys(SH, 0); nsent = dict.fromkeys(SH, 0); near = {c_: {} for c_ in SH}
     for a in sample:
@@ -41,11 +53,11 @@ def words(kb, sample, has, SH, tstems):              # -> the words of every con
         for c_, k in has[a].items():
             if not k: continue
             tried[c_] += 1; hit = False
-            for ws, st in sents:
-                i = find(st, k)
-                if i < 0: continue
-                hit = True; nsent[c_] += 1; nf = near[c_]
-                for x in set(st[max(0, i - 8):i] + st[i + len(k):i + len(k) + 8]) - own - set(k):
+            for snt, at, st in sents:
+                w = spot(snt, at, st, k)
+                if not w: continue
+                i, n = w; hit = True; nsent[c_] += 1; nf = near[c_]
+                for x in set(st[max(0, i - 8):i] + st[i + n:i + n + 8]) - own - set(() if isinstance(k, str) else k):
                     if len(x) > 1 and not x[0].isdigit(): nf[x] = nf.get(x, 0) + 1
             said[c_] += hit
     cw = []; lex = {}
@@ -59,7 +71,15 @@ def words(kb, sample, has, SH, tstems):              # -> the words of every con
             if pmi > 1.0: ws.append((pmi * math.sqrt(k / nsent[c_]), x))
         top = sorted(ws, reverse=True)[:30]; cw += [(c_, x, w) for w, x in top]; lex[c_] = [x for w, x in top[:15]]
     return cw, lex, said, tried
+def check():
+    S = lambda x, k: spot(x, [m.start() for m in WORD.finditer(x)], [stem(w) for w in WORD.findall(x)], kstems(k, "num"))
+    assert S("It was 12.8 degrees there.", "-12.5") is None and S("It was 12.8 degrees there.", "12") is None and S("It was -12 there.", "12") is None      # a number is compared whole: not by the digits before its point, not without its sign
+    assert S("It was -12,5 degrees there.", "-12.5") == (2, 2) and S("It was 12.8 and then 12 degrees.", "12") == (6, 1) and S("About 2 505 000 people and 2 dogs.", "2") == (6, 1) and S("About 2 505 000 people.", "2505000") == (1, 3)
+    assert kstems("12 or 13", "num") is None and kstems("839 1", "num") is None and kstems(" 17 098 246", "num") == "17098246" and S("An area of 17 098 246 there.", "17 098 246") == (3, 3) and kstems("1856", "year") == ["1856"] and spot("Born in 1856 there.", [0, 5, 8, 13], ["born", "in", "1856", "there"], ["1856"]) == (2, 1)      # a year and a name are found by their stems, as before
+    print("school: a number is found whole")
 if __name__ == "__main__":
+    if len(sys.argv) < 2: check(); sys.exit()
+    if len(sys.argv) < 3: sys.exit("usage: school.py data/kb data/tok.json [STAGE of lessons ...] [things per concept, default 3000]     no argument: the search of a number is checked")
     from kb import KB
     import graph as G
     d, tokp = sys.argv[1:3]; CAP = next((int(x) for x in sys.argv[3:] if x.isdigit()), 3000); stages = [x for x in sys.argv[3:] if not x.isdigit()]; t0 = time.time()

@@ -59,6 +59,8 @@ class World:
     def __init__(s, path, write=False, still=False):
         # still: a short look of the loader before it writes. To read a store kept in a write-ahead log SQLite makes two files beside it. Where no log lies
         # beside the store, nobody writes it and the file is whole by itself: it is read as it lies (immutable), and no file is made.
+        # Where a log lies there, a writer is at work or one was stopped, and the log is a part of the store: it is read through the log, to read
+        # what was written last, and SQLite may then make its file of shared memory (-shm) beside the store. That one file is the whole of what a look may leave.
         new = not os.path.exists(path); s.c = sqlite3.connect(path if write else f"file:{path}?mode=ro" + ("&immutable=1" if still and not os.path.exists(path + "-wal") else ""), uri=not write, isolation_level=None)
         if write:
             s.c.execute("pragma journal_mode=wal"); s.c.execute("pragma synchronous=full")

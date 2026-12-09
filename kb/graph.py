@@ -143,7 +143,8 @@ def whose(S):                                        # -> the function kb/belief
 # A line l of a witness beside a line c of the reference, of one concept of one thing. The sign is a part of what a line says: the two are compared
 # (MET) where both affirm, or where they speak of one value; they agree (SAME) where they say the same of one value: both affirm it, or both deny it.
 # A witness that affirms what the reference denies is a miss. A value the reference only denies says nothing of another value: such a pair is not counted.
-MET = "(l.sign > 0 and c.sign > 0 or l.obj = c.obj)"; SAME = "(l.obj = c.obj and l.sign = c.sign)"
+# A concept that holds several values at once (table many): a value says nothing of another value there, so the two are compared where they speak of one value only.
+MET = "(l.sign > 0 and c.sign > 0 and l.concept not in (select concept from many) or l.obj = c.obj)"; SAME = "(l.obj = c.obj and l.sign = c.sign)"
 def ways(g):                                         # the witnesses measured by their ways: every way against the reference -> {(witness, way): (right, of)}
     r = ref(g); out = {}
     for who, in g.execute("select who from source where mode = 'ways'").fetchall():
@@ -182,6 +183,7 @@ def verdicts(g):                                     # how much a verdict "the a
                         (select 1 from say c where c.src = e.src and c.concept = e.concept and c.obj = e.obj and c.who = ? and c.sign > 0) group by src, concept, obj)""", ((ref(g) or ("",))[0],)).fetchone()
     q = 1.0 / (1.0 + B.rate(k, n)); g.execute("update source set q = ?, right = ?, total = ? where who = 'experience'", (q, k, n)); g.commit(); return q, k, n
 def witness(who, way): return who + ":" + way if way else who                 # a witness is a name and a way of saying
+def sayer(w): return w.partition(":")[0]             # the name of a witness, whatever its way: the reference may name a way too
 def origin(S, w): return S.get(w.partition(":")[0], (w.partition(":")[0],))[0]      # what a witness is made from, as table source tells it
 def kind(S, a, b): return "one origin" if origin(S, a) == origin(S, b) else "two origins"
 def said(S, lines, raw=False):                       # the lines of the log about one concept of one thing -> the testimonies as kb/belief.py takes them (raw: the reliabilities as they were measured)
@@ -281,7 +283,7 @@ def check(g):                                        # are the beliefs honest? t
             ("two layers, the measured copies", lambda T, R: B.judge(T, True, share, src), met))
     stat = {w: [0, 0, 0.0, 0.0, collections.defaultdict(lambda: [0, 0, 0.0])] for w, _, _ in ways}
     for _, ls in lines(g, "and src % 2 = 1", ()):
-        T = said(S, ls); card = [o for o, w, p, sign in T if w == R and sign > 0]; rest = [(t, r) for t, r in zip(T, said(S, ls, True)) if t[1] != R]
+        T = said(S, ls); card = sorted({o for o, w, p, sign in T if sayer(w) == R and sign > 0}); rest = [(t, r) for t, r in zip(T, said(S, ls, True)) if sayer(t[1]) != R]
         if len(card) != 1 or len({t[1] for t, _ in rest if t[3] > 0}) < 2 or any((r[2] >= B.CERTAIN and src(r[1])[1] >= 1.0) or r[3] < 0 for _, r in rest): continue
         for w, f, see in ways:
             P = f([t for t, _ in rest], [r for _, r in rest]); o = max(P, key=P.get); b = min(0.999999, max(1e-6, see(P[o], len(P)))); r = o == card[0]; st = stat[w]
@@ -294,23 +296,24 @@ def check(g):                                        # are the beliefs honest? t
         for i in sorted(bins): bn = bins[i]; print(f"      believed {i/10:.1f} - {(i+1)/10:.1f}: {bn[0]:7d} values, right {bn[1]/bn[0]:.3f}, promised {bn[2]/bn[0]:.3f}")
 def extractors(g, quiet=True):                       # the precision and the recall of every extractor, concept by concept, against the cards
     # precision: of the values it read, the share that the card gives. recall: of the card values that its origin does
-    # say (some extractor of the origin read it), the share that this one read. The recall takes no part in the beliefs:
-    # it tells how much of what is written the extractor leaves unread.
+    # say (some extractor of the origin read it), the share that this one read. Neither takes part in the beliefs: they are
+    # printed (told). The recall tells how much of what is written the extractor leaves unread. Counted where the card gives one value:
+    # said - every value the extractor read there; right - the card value among them; found - the card value read by any extractor of the origin.
     S = sources(g); src = whose(S); said_ = collections.Counter(); right = collections.Counter(); found = collections.Counter(); R = (ref(g) or ("",))[0]
     for f, ls in lines(g, "", ()):
-        T = said(S, ls, True); card = {o for o, w, p, sign in T if w == R and sign > 0}
+        T = said(S, ls, True); card = {o for o, w, p, sign in T if sayer(w) == R and sign > 0}
         if len(card) != 1: continue
         by = collections.defaultdict(lambda: collections.defaultdict(set))
         for o, w, p, sign in T:
-            if w != R and sign > 0: by[src(w)[0]][w].add(o)
+            if sayer(w) != R and sign > 0: by[src(w)[0]][w].add(o)
         for org, ws in by.items():
-            for w, v in ws.items(): said_[(w, f)] += 1; right[(w, f)] += bool(card & v)
+            for w, v in ws.items(): said_[(w, f)] += len(v); right[(w, f)] += bool(card & v)
             found[(org, f)] += any(card & v for v in ws.values())
     g.execute("delete from extractor"); g.executemany("insert into extractor values (?,?,?,?,?)", [(w, f, n, right[(w, f)], found[(src(w)[0], f)]) for (w, f), n in said_.items()]); g.commit()
     if not quiet: told(g)
 def told(g, concept=None):                           # the extractors in words
     for n, a, k, how_ in g.execute("select name, a, checked, how from origin order by name"): print(f"the origin «{n}» is right in {a:.4f} of what it says ({how_})")
-    print("extractor, concept: precision = right of said (against the card); recall = right of the card values its origin gives")
+    print("extractor, concept: precision = right of the values it said (against the card); recall = right of the card values its origin gives")
     for w, f, n, k, fd in g.execute("select who, concept, said, right, found from extractor where (? is null or concept = ?) order by concept, said desc", (concept, concept)):
         if n >= 30: print(f"  {f}, {w}: precision {k/n:.3f} ({k} of {n}); recall {k/max(1, fd):.3f} ({k} of {fd})")
 MARKS = """insert into edge select src, concept, null, min(key), min(val), count(distinct case when sign > 0 then who end),
@@ -393,10 +396,12 @@ def weights(g):                                      # everything the bonds of e
 def settle(g, touched=None, quiet=True):             # after new knowledge: the witnesses are measured, then the bonds are judged -> were the bonds of every thing judged?
     # A measure belongs to a witness, not to a thing: when one moves, every bond that the witness speaks of moves with it.
     # So the bonds of the touched things are judged anew when no measure moved, and all of them when one did.
+    # Every measure is taken before that is decided, and each before the measures that read it: what a verdict "wrong" weighs (verdicts)
+    # is read by the copies (depend) and by the bonds, so it is measured here, before both, and is one of the weights that are compared.
     was = weights(g) if touched is not None and g.execute("select 1 from edge limit 1").fetchone() else None
     accuracy(g, quiet)
     for w, in g.execute("select who from source where mode is null and who in (select distinct who from say)").fetchall(): weigh(g, w, quiet)
-    depend(g, quiet=quiet); every = was is None or weights(g) != was
+    verdicts(g); depend(g, quiet=quiet); every = was is None or weights(g) != was
     bonds(g, None if every else touched); extractors(g); return every
 def show(d, tokp, name):
     kb = KB(d, tokp); g = opened(d); nm = Names(d); rows = nm.meant(name); tot = sum(n for _, n in rows) or 1
@@ -423,7 +428,11 @@ def why(d, tokp, title, concept=None):               # the testimonies about a t
                     if mine < 0.9995 and r is not None and r < B.CERTAIN: how_ += f", {mine:.2f} of it is its own word: counts {B.weight(r) * mine:+.2f}"
                     print(f"            {'for' if sign > 0 else 'against'}: {who} (origin {org}, stage {stage}): {how_}")
 if __name__ == "__main__":
+    ARGS = {"settle": (0, 0), "sources": (0, 0), "depend": (0, 0), "copies": (0, 0), "check": (0, 0), "origins": (0, 0), "extractors": (0, 1), "off": (1, 1), "on": (1, 1), "stages": (0, 0), "bonds": (0, 0), "show": (1, 1), "why": (1, 2)}      # a command: the fewest and the most words after it
+    USAGE = "usage: graph.py STORE TOK.json settle | sources | depend | copies | check | origins | extractors [measure | CONCEPT] | off STAGE | on STAGE | stages | bonds | show NAME | why TITLE [CONCEPT]"
+    if len(sys.argv) < 4 or sys.argv[3] not in ARGS or not ARGS[sys.argv[3]][0] <= len(sys.argv) - 4 <= ARGS[sys.argv[3]][1]: sys.exit(USAGE)      # the words are checked before anything is opened
     d, tokp, cmd = sys.argv[1:4]; arg = sys.argv[4:]
+    if not os.path.exists(d + "/graph.sqlite"): sys.exit(f"{d}: there is no graph here (graph.sqlite): a graph is made by a pour (kb/pour.py), not by this command")
     if cmd == "settle":
         t0 = time.time(); g = opened(d); settle(g, quiet=False); n, k = g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
         print(f"graph: {n} bonds, {k} of them facts (believed at {FACT} or more) [{time.time()-t0:.0f} s]")
@@ -453,4 +462,3 @@ if __name__ == "__main__":
         print(f"graph: {n} bonds, {k} of them facts (believed at {FACT} or more) [{time.time()-t0:.0f} s]")
     elif cmd == "show": show(d, tokp, arg[0])
     elif cmd == "why": why(d, tokp, arg[0], arg[1] if len(arg) > 1 else None)
-    else: sys.exit("settle | sources | depend | copies | check | origins | extractors | off STAGE | on STAGE | stages | bonds | show NAME | why TITLE [CONCEPT]")

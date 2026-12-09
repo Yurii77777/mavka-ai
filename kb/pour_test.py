@@ -1,5 +1,7 @@
 # pour_test.py - the loader is tried on a store of three things: add, pour again, replace, withdraw, the files it must
 # refuse, two witnesses that disagree, a value written in two ways, and what the model answers after knowledge is taken back.
+# Step 29 is the measure of the incremental loader: a store poured in batches is compared, table by table, with the same log
+# measured all anew and with one pour of the same events into a new folder.
 # usage: python3 -I kb/pour_test.py data/tok.json
 import sys, os, re, json, subprocess, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import typed
@@ -260,11 +262,14 @@ print("25. the tokenizer is written down when a pour is taken, not before: not b
 d = tiny("s25"); a = S + "/s25.jsonl"; os.remove(d + "/tok.sha"); pour(a, d=d); assert not os.path.exists(d + "/tok.sha"); pour(write("b25", [E("z", TH(1, "Інше"))]), ok=False, d=d); assert not os.path.exists(d + "/tok.sha")
 pour(write("c25", [E("t2", TH(2, "Київ"))]), d=d); assert os.path.exists(d + "/tok.sha"); tk = json.load(open(TOK, encoding="utf-8")); i = tk["vocab"].index("а"); tk["vocab"][1], tk["vocab"][i] = tk["vocab"][i], tk["vocab"][1]; json.dump(tk, open(S + "/tok3.json", "w", encoding="utf-8"), ensure_ascii=False)
 r = subprocess.run([py, "-I", HERE + "/pour.py", S + "/none", S + "/tok3.json", a], capture_output=True, text=True); assert r.returncode != 0 and "the token 1" in r.stderr and "Traceback" not in r.stderr and not os.path.exists(S + "/none"), r.stderr
-print("26. what was fitted on the kinds of things goes with a changed referent, all of it: the three files of the fit of the working state and the reading of nested questions; a changed form takes the weights of the working state alone")
+print("26. what was fitted on the kinds of things goes with a changed referent and with a thing that gets or loses a bond of a concept, all of it: the three files of the fit of the working state and the reading of nested questions; a changed form takes the weights of the working state alone")
 d = tiny("s26"); fit = ("session.npz", "kinds.json", "session-facts.tsv", "compose.npz"); mk = lambda: [open(d + "/" + f, "w").close() for f in fit]; there = lambda: [f for f in fit if os.path.exists(d + "/" + f)]
 mk(); pour(write("b26", [E("f1", FRM("там"))]), d=d); assert there() == list(fit[1:]), there()
 mk(); pour(write("c26", [E("r1", {"type": "referent", "thing": T(1), "lang": "uk", "kinds": ["place"]})]), d=d); assert there() == [], there()
 mk(); pour(write("d26", W1("r1")), d=d); assert there() == [], there()
+mk(); pour(write("e26", [E("t2", TH(2, "Київ")), E("s2", LS("Коли?")), CL("k1again", 1, "Рим")]), d=d); assert there() == list(fit), there()      # the bonds are judged, and the things that have a bond of a concept are the same: every fit stays
+mk(); pour(write("f26", [CL("k2", 2, "Київ")]), d=d); assert there() == [], there()      # a claim gives a thing a bond of a concept: the kinds are counted from that too, and all four go
+mk(); pour(write("g26", W1("k2")), d=d); assert there() == [], there()
 print("27. the sign is a part of agreement: a witness that affirms what the reference denies is not credited, one that denies it too is; what the reference does not affirm is no true bond for the measure of a verdict")
 d = S + "/s27"; os.mkdir(d); G = graph.opened(d); G.executemany("insert into source(who, origin, mode) values (?,?,?)", [("ref", "card", "reference"), ("lead", "body", "ways"), ("src", "src", None)])
 SAY = lambda a, o, who, sign=1, way=None: (a, "c", o, o, o, who, "s", sign, None, way, None)
@@ -282,4 +287,39 @@ for part, book, sql, back in (("dialog", "graph.sqlite", "update dialog set subj
                               ("source", "graph.sqlite", "update source set mode = 'x' where who = 'teacher'", "update source set mode = 'declared' where who = 'teacher'")):
     bk(B, sql, f=book); assert differ() == [part], (sql, differ()); bk(B, back, f=book); assert differ() == [], back
 open(B + "/tok.sha", "w").write("0\n"); assert differ() == ["tok.sha"]
+print("29. a store poured in batches holds what measuring it all anew gives, and what one pour of the same events holds: the witnesses, the origins, the bonds, the copies, the extractors")
+D4 = S + "/inc"; TABLES = ("source", "origin", "edge", "model", "copies", "extractor")
+def tables(d):                                       # the measures and the bonds of a store, row by row; a number to nine places
+    c_ = db("graph.sqlite", d); out = {t: {tuple(round(x, 9) if isinstance(x, float) else x for x in r) for r in c_.execute(f"select * from {t}")} for t in TABLES}; c_.close(); return out
+def anew(d):                                         # the graph of a store, copied and measured all anew -> its tables
+    x = S + "/anew"; shutil.rmtree(x, ignore_errors=True); os.mkdir(x); shutil.copy(d + "/graph.sqlite", x); G = graph.opened(x); graph.settle(G); G.close(); return tables(x)
+def same(what, mine, other): odd = sorted(((t, r) for t in TABLES for r in mine[t] ^ other[t]), key=repr); assert not odd, (what, odd[:8])
+KC = lambda id, i, f, v, who, **more: {"type": "claim", "thing": T(i), "concept": f, "value": {"text": v}, "key": v, "witness": who, "stage": "s", **more}; EK = lambda id, *a, **more: E(id, KC(id, *a, **more))
+WT = lambda id, who, of, **more: E(id, {"type": "witness", "witness": who, "of": of, **more}); CITY = "місто"; TONGUE = "мова"; EXP = typed.OWN[1]
+def line(d, lesson, i, v, sign):                     # a line of experience as kb/exp.py writes it, under the number of its lesson; then all is measured anew
+    n = one("w.sqlite", "select n from event where id = ?", (lesson,), d)[0][0]; bk(d, "insert into say values (?,?,?,?,?,?,?,?,?,?,?)", (i - 1, CITY, v.lower(), v, v, EXP, "exp:t", sign, None, None, n)); G = graph.opened(d); graph.settle(G); G.close()
+batches = [write("a29", [E(f"t{i}", TH(i, x)) for i, x in enumerate(("Перше", "Друге", "Третє", "Четверте", "П'яте", "Шосте"), 1)] + [E("c1", {"type": "concept", "concept": CITY, "kind": "name"}), E("c2", {"type": "concept", "concept": TONGUE, "kind": "name", "many": True}),
+    WT("w1", "card", "card", reference=True), WT("w2", "lead", "body", measure="ways", exact=["tpl"]), WT("w3", "text", "body", measure="lines"), WT("w4", "book", "book"), WT("w5", "atlas", "atlas"),
+    EK("k1", 1, CITY, "Рим", "card"), EK("k2", 2, CITY, "Київ", "card"), EK("k3", 3, CITY, "Львів", "card"), EK("k5", 5, CITY, "Одеса", "card", way="box"),      # the reference may name a way too: its claim is its claim
+    EK("l1", 1, CITY, "Рим", "lead", way="tpl"), EK("l2", 2, CITY, "Київ", "lead", way="tpl"), EK("l3", 3, CITY, "Харків", "lead", way="rule"), EK("l4", 3, CITY, "Львів", "lead", way="rule"), EK("x3", 3, CITY, "Львів", "text", p=0.8), EK("x5", 5, CITY, "Одеса", "text", p=0.7),
+    EK("b1", 1, CITY, "Рим", "book"), EK("b2", 2, CITY, "Житомир", "book"), EK("b3", 3, CITY, "Львів", "book"), EK("a1", 1, CITY, "Рим", "atlas"), EK("a2", 2, CITY, "Житомир", "atlas"), EK("a3", 3, CITY, "Львів", "atlas"),
+    EK("m1", 1, TONGUE, "одна", "card"), EK("m2", 1, TONGUE, "друга", "card"), EK("m3", 1, TONGUE, "одна", "book"), EK("m4", 1, TONGUE, "друга", "book"),
+    EK("e1", 1, CITY, "Рим", EXP), EK("e4", 4, CITY, "Суми", EXP, sign=-1), E("s1", LS("Де перше?")), E("s2", LS("Де друге?"))]),
+    write("b29", [EK("k4", 4, CITY, "Суми", "card")]),      # the reference affirms a bond that experience spoke against, and no other measure moves: what a verdict "wrong" weighs does
+    write("c29", [EK("h6", 6, TONGUE, "третя", typed.OWN[0])]),      # no measure moves: the bonds of one thing are judged
+    write("d29", [E("s1w", None, "withdraw", "s1"), E("k2b", KC("k2b", 2, CITY, "Житомир", "card"), "replace", "k2"), EK("b6", 6, CITY, "Суми", "book"), E("a1w", None, "withdraw", "a1")]),
+    write("e29", [E("s2w", None, "withdraw", "s2"), EK("k6", 6, CITY, "Суми", "card"), E("e1w", None, "withdraw", "e1")])]
+pour(batches[0], d=D4); same("the first pour", tables(D4), anew(D4)); row = lambda t, w: sorted(r for r in tables(D4)[t] if r[0] == w)
+assert [r[3:5] for r in row("source", "book")] == [(4, 5)], row("source", "book")      # a concept of several values: the book and the reference both say the same two, and that is two hits of two, not two of four
+assert [r[1:] for r in row("extractor", "text")] == [(CITY, 2, 2, 4)] and [r[1:] for r in row("extractor", "lead:rule")] == [(CITY, 2, 1, 4)], tables(D4)["extractor"]      # the claim of the reference that names a way is seen; a way that read two values where the card gives one said two, one of them right
+pour(batches[1], d=D4); same("a claim of the reference on a bond that experience denied", tables(D4), anew(D4)); assert "the bonds of 1 things" in pour(batches[2], d=D4); same("a pour that moves no measure", tables(D4), anew(D4))
+line(D4, "s1", 5, "Одеса", -1); line(D4, "s2", 3, "Львів", 1); pour(batches[3], d=D4); same("a lesson with a line against a bond taken back, a claim replaced, a claim taken back", tables(D4), anew(D4))
+pour(batches[4], d=D4); same("a lesson with a line for a bond taken back", tables(D4), anew(D4)); pour(*batches, d=S + "/once"); same("one pour of the same events", tables(D4), tables(S + "/once"))
+print("30. the words of a command are checked before anything is opened: a command with a word missing, a command nobody knows, a file of events that is not there say how they are used and fail; nothing is made")
+d = S + "/s30"; os.mkdir(d)
+for args in (["off"], ["on"], ["show"], ["why"], ["settle", "x"], ["grow"], []):
+    r = subprocess.run([py, "-I", HERE + "/graph.py", d, TOK, *args], capture_output=True, text=True); assert r.returncode == 1 and "usage" in r.stderr and "Traceback" not in r.stderr and os.listdir(d) == [], (args, r.stderr)
+r = subprocess.run([py, "-I", HERE + "/graph.py", d, TOK, "stages"], capture_output=True, text=True); assert r.returncode == 1 and "there is no graph here" in r.stderr and os.listdir(d) == [], r.stderr      # a command that reads makes no graph
+for args in ([S + "/none.jsonl"], ["journal", "x"], []):
+    r = subprocess.run([py, "-I", HERE + "/pour.py", S + "/s30b", TOK, *args], capture_output=True, text=True); assert r.returncode == 1 and "usage" in r.stderr and "Traceback" not in r.stderr and not os.path.exists(S + "/s30b"), (args, r.stderr)
 shutil.rmtree(S); print("pour: the loader holds")

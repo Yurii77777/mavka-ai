@@ -50,10 +50,11 @@ import graph as G
 import mark
 from typed import IS
 LEAST = 100                                          # the reader of experience is fitted on so many told questions or more
-FED = "select t.q, min(t.right) from told t join fed f on f.stage = t.stage where t.right is not null and t.eid <= f.upto group by t.q order by min(t.rowid)"      # the questions with a right answer that were fed, each once (kb/reader_train.py reads the same). No number on either side: nothing is proven, the lesson is not one of them
-PROVEN = "(select max(e) from (select max(eid) e from feel where stage = fed.stage union all select max(eid) from say where who = 'experience' and stage = fed.stage))"
+FED = "select t.q, min(t.right) from told t join fed f on f.stage = t.stage where t.right is not null and t.eid <= f.upto group by t.q order by min(t.rowid)"      # the questions with a right answer that were fed, each once: counted here (kb/reader_train.py reads the same lessons, with every key of a question). No number on either side: nothing is proven, the lesson is not one of them
+PROVEN = "(select max(t.eid) from told t where t.stage = fed.stage and (exists (select 1 from feel where eid = t.eid and stage = t.stage) or exists (select 1 from say where who = 'experience' and eid = t.eid and stage = t.stage)))"
 def fedto(g):                                        # fed(stage, upto): the number of the last lesson of the stage that was answered. A store made before the number was kept does not say it.
     if "upto" not in [r[1] for r in g.execute("pragma table_info(fed)")]:      # What is proven there: the last lesson of the stage that wrote a line. Only an answered lesson writes one, and the lessons before it were answered before it.
+        # A line counts when its number is the number of a lesson of the stage: a claim of the witness "experience" that was poured as any claim (kb/pour.py) is no lesson and proves nothing. The bound only leaves lessons out
         g.execute("alter table fed add column upto integer"); g.execute("update fed set upto = " + PROVEN); g.commit()      # A lesson after it may have been answered too and written nothing: it waits for the next feed. A stage with no line: nothing proven
 def objof(g, a, f, b, key, val, who):                # the value of the bond that was chosen, as the log names it ("1408,3" as it is shown, "1408.3" as it is kept): experience makes no second value beside it
     if b is not None: return G.obj(b, key)           # a bond of the living graph is one value of the stages that are on (kb/graph.py, bonds): shown by its least key and val, said by its witnesses
@@ -169,9 +170,13 @@ class Exp:
             if v: print(f"  word: «{t}» -> {f}: {v:+.1f}")
         print(f"links lent to the neighbours of these words (kb/near.py): {len(E['lent'])}")
 if __name__ == "__main__":
-    d, tokp, cmd = sys.argv[1:4]; e = Exp(d, tokp); a = sys.argv[4:]
+    cmd = sys.argv[3] if len(sys.argv) > 3 else None; a = sys.argv[4:]; need = {"feed": (1, 2), "why": (1, 1), "refit": (0, 0), "stages": (0, 0)}.get(cmd)
+    if not need or not need[0] <= len(a) <= need[1] or (cmd == "feed" and len(a) > 1 and not (a[1].isdigit() and int(a[1]) >= 1)):      # the arguments first: the graph is opened, for writing, only by a command that is whole
+        sys.exit("usage: exp.py data/kb data/tok.json feed STAGE [times, 1 or more] | why QUESTION | refit | stages")
+    none = [x for x in sys.argv[1:3] if not os.path.exists(x)]
+    if none: sys.exit(f"{cmd}: not there: {', '.join(none)}; nothing is opened, nothing is written")
+    e = Exp(*sys.argv[1:3])
     if cmd == "feed": e.feed(a[0], int(a[1]) if len(a) > 1 else 10)
     elif cmd == "why": e.why(a[0])
     elif cmd == "refit": e.refit()
-    elif cmd == "stages": e.stages()
-    else: sys.exit("feed STAGE [times] | why QUESTION | refit | stages")
+    else: e.stages()

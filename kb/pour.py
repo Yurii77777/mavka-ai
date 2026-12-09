@@ -3,7 +3,8 @@
 #
 # How a file is poured:
 #   1. it is read whole and checked: every line is an event of the template, every thing, concept and witness it
-#      names is known, no name of an event is taken, every target is alive. One bad line and nothing is written.
+#      names is known, no name of an event is taken, every target is alive. One bad line and nothing of the knowledge is
+#      written (what a refused pour may leave beside the knowledge is said below).
 #   2. the store of the world (kb/world.py) takes every event first, all or none. It is the journal of the events, the
 #      book of names and the search of words. Then every event is written into the part of the store its record belongs to:
 #        thing    -> the things (kb.sqlite, art)                  text  -> the passages (tok.u16, pass.u32)
@@ -29,8 +30,19 @@
 # Before anything is opened to write, the store is looked at, opened to read (check): the books are there and number the
 # events as the store of the world does (kb/world.py, strange), the files of the texts are as long as the store of the
 # world says. A store that fails is refused with every file as it was: no table, no counter, no file is made in it.
-# What a pour that passed the look and is refused later (a bad line of a file) may leave: the tables and the counter of
-# things that an older store did not have, the empty books of a new store. Nothing of the knowledge.
+# (One file may come: where a write-ahead log lies beside the store of the world - a writer is at work, or one was stopped -
+# the store is read through the log, and SQLite may make its file of shared memory, -shm, beside it. kb/world.py, World.)
+# The files of events are looked at after that: a name that is no file is refused before the store is opened to write; a
+# bad line is found by the check (1), when the store is open. So what a pour that passed the look and is refused later
+# (a bad line of a file) may leave: the tables and the counter of things that an older store did not have, the empty
+# books of a new store. Nothing of the knowledge.
+#
+# What was fitted on what a pour changed is taken away (finish). kinds.json (kb/session.py, kinds) is counted from two things:
+# the kinds of the referents, and which thing has a bond of which concept believed at 0.5 or more (BONDS). It is written with
+# the two other files of the fit of the working state, and the reading of nested questions (compose.npz) is fitted on it. So
+# all four go when a referent changed, or when the judging of the bonds added or took away one such pair of a concept and a
+# thing - by a claim, a witness, a lesson taken back. A changed form or dialog takes session.npz alone, a changed construction
+# or nested question compose.npz alone. Bonds moved by other commands (kb/exp.py feed, kb/graph.py off, on) are not seen here.
 #
 # What is not undone in place: the tokens of a text taken back stay in tok.u16, unreachable, until the store is built again.
 # What the model learned from the texts (the vectors of words, the near words, the reader) is not learned again by
@@ -51,13 +63,16 @@ LINK3 = ("off.i64", "dst.i32", "cnt.u8")              # the links of the things:
 CODE = {ch: i + 1 for i, ch in enumerate(typed.SORTS)}   # the sort of a word as a byte of sort.u8; 0 - the token does not begin a word
 TEXTS = ("tok.u16", "pass.u32", "sort.u8")            # the files of the texts: the tokens, where a passage begins and whose it is, the sort of every word
 FITS = ("session.npz", "kinds.json", "session-facts.tsv")      # the three files of one fit of kb/session.py; kinds.json is read by kb/compose.py too
+BONDS = "select distinct concept, src from edge where p >= 0.5 and concept != ?"      # what kinds.json counts of the graph (kb/session.py, kinds): the things that have a bond of a concept
 def unfinished(wp):                                  # the pour the store of the world took and whose books are not finished -> (its number,), or None; read, not written
     if not os.path.exists(wp): return None
     W = world.World(wp, still=True)
     try: return W.c.execute("select n from batch where state < 2 order by n limit 1").fetchone()
     finally: W.c.close()
 def journal(d):                                      # what was poured: the store of the world is read; nothing is opened to write
-    W = world.World(disk.world(d), still=True); c = W.c
+    wp = disk.world(d)
+    if not os.path.exists(wp): sys.exit(f"{d}: its file `world` names the store of the world {wp}, and that is not there")
+    W = world.World(wp, still=True); c = W.c
     for n, files, ev, at, st in c.execute("select n, files, events, at, state from batch order by n"): print(f"batch {n} ({at}): {ev} events from {files}" + ("" if st == 2 else "  NOT FINISHED: pour its files again"))
     for t, live, ended in c.execute("select coalesce(type, '-'), sum(live = 1), sum(live = 0) from event where op != 'withdraw' group by 1 order by 1"): print(f"  {t}: {live} alive, {ended} ended")
     c.close()
@@ -403,8 +418,8 @@ class Store:
         s.relink = {s.ids[x] for x, in W.execute("select thing from event where type = 'links' and thing is not null and (n > ?1 or n in (select target from event where n > ?1))", (n0,)) if x in s.ids}
         s.left = {x for x, in W.execute("select thing from event where type = 'thing' and n in (select target from event where n > ?)", (n0,))}
         s.touched = {a for a, in s.g.execute("select distinct src from say where eid > ?", (n0,))} | {s.ids[x] for x, in W.execute("select thing from event where type = 'claim' and n in (select target from event where n > ?)", (n0,)) if x in s.ids}
-        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = s.every = "lesson" in types; s.unfit = bool(types & {"form", "referent", "dialog"}); s.rekind = "referent" in types; s.uncomposed = bool(types & {"construction", "composition"})
-        s.finish(t0); W.execute("update batch set state = 2 where n = ?", (b,))
+        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = s.every = "lesson" in types; s.rekind = bool(types & {"referent", "claim", "lesson", "concept", "witness"}); s.unfit = s.rekind or bool(types & {"form", "dialog"}); s.uncomposed = bool(types & {"construction", "composition"})
+        s.finish(t0); W.execute("update batch set state = 2 where n = ?", (b,))      # rekind: the bonds may have been judged before the stop, so what they were before the pour is not known: what may have moved them takes the fit of the kinds away
     def ended_things(s):                             # a thing whose event was taken back and not replaced is no thing any more
         gone = [s.ids[x] for x in s.left if x in s.ids and not s.W.c.execute("select 1 from thing where sid = ?", (x,)).fetchone()]
         gone = [a for a in gone if s.c.execute("select 1 from art where id = ?", (a,)).fetchone()]
@@ -428,15 +443,21 @@ class Store:
             vec.move(d, s.fresh, s.dead); print(f"  the passages found by meaning: {sum(x[1] is not None for x in s.fresh)} added, {len(set(s.dead) - {x[0] for x in s.fresh})} taken out")
         s.mend(); N = c.execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]; have = os.path.exists(d + "/links/off.i64")      # a store of things with no links has the files of the links too, empty: it opens
         if s.relink or not have or os.path.getsize(d + "/links/off.i64") // 8 != N + 1: s.links(N); print(f"  the links between things: those of {len(s.relink)} things written anew  [{time.time()-t0:.0f} s]", flush=True)
-        if s.touched or s.graphed:
-            s.g.commit(); every = s.G.settle(s.g, s.touched); n, k = s.g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
+        # A lesson taken back takes its lines of experience with it: the things they spoke of are touched (undo), and what a verdict "wrong" weighs is
+        # measured anew with every other measure (kb/graph.py, settle). every: the lines are gone from the log and with them the things they spoke of (again).
+        if s.touched or s.graphed or s.every:
+            fit = not s.rekind and any(os.path.exists(d + "/" + f) for f in FITS + ("compose.npz",))      # is there a fit of the kinds to keep or to take away?
+            s.g.commit()
+            if fit: s.g.execute("create temp table had as " + BONDS, (IS,))
+            every = s.G.settle(s.g, None if s.every else s.touched); n, k = s.g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
             print(f"  the graph: the bonds of {'every thing' if every else str(len(s.touched)) + ' things'} judged anew; {n} bonds, {k} of them facts  [{time.time()-t0:.0f} s]", flush=True)
-        if s.untold:                                 # a lesson was taken back, and its lines with it: the bonds that experience spoke of are judged anew
-            s.g.commit(); s.G.verdicts(s.g); s.G.bonds(s.g, None if s.every else s.touched | {a for a, in s.g.execute("select distinct src from say where who = 'experience' and sign < 0")})      # every: the lines of the lesson are gone from the log and with them the things they spoke of (again): every bond is judged
-            print("  a lesson was taken back: fit the reader again (kb/exp.py refit)")
-        # What was fitted on what has changed is no more. The kinds of things (kinds.json) are counted from the referents and written by the fit of the
-        # working state with its two other files; the reading of nested questions reads kinds.json too. So a changed referent takes all four away, a
-        # changed form or dialog the weights of the working state alone, a changed construction or nested question the reading of nested questions alone.
+            if fit:
+                if s.g.execute(f"select 1 from (select * from had except {BONDS}) union all select 1 from ({BONDS} except select * from had) limit 1", (IS, IS)).fetchone(): s.rekind = s.unfit = True
+                s.g.execute("drop table had"); s.g.commit()
+        if s.untold: print("  a lesson was taken back: fit the reader again (kb/exp.py refit)")
+        # What was fitted on what has changed is no more (the header says what each fit stands on). rekind: a referent changed, or the things that have a
+        # bond of a concept (BONDS) are not what they were before the bonds were judged: all four files go. A changed form or dialog takes the weights
+        # of the working state alone, a changed construction or nested question the reading of nested questions alone.
         if (s.uncomposed or s.rekind) and os.path.exists(d + "/compose.npz"):
             os.remove(d + "/compose.npz"); print("  the reading of nested questions was fitted on what has changed: fit it again (kb/compose.py fit" + (", after kb/session.py fit)" if s.rekind else ")"))
         stale = [f for f in (FITS if s.rekind else FITS[:1]) if s.unfit and os.path.exists(d + "/" + f)]
@@ -470,9 +491,12 @@ class Store:
         if os.environ.get("POUR_DIES") == "links": os.replace(d + LINK3[0] + ".new", d + LINK3[0]); os._exit(9)      # the trial of a pour stopped between the files of the links
         s.mend()
 if __name__ == "__main__":
-    if len(sys.argv) < 4: sys.exit("usage: pour.py data/kb data/tok.json FILE.jsonl [FILE.jsonl ...] | journal")
+    USAGE = "usage: pour.py data/kb data/tok.json FILE.jsonl [FILE.jsonl ...] | journal"
+    if len(sys.argv) < 4 or (sys.argv[3] == "journal" and len(sys.argv) > 4): sys.exit(USAGE)
     if sys.argv[3] == "journal": journal(sys.argv[1])
     else:
+        lost = [f for f in sys.argv[3:] if not os.path.isfile(f)]      # the names are checked before the store is looked at
+        if lost: sys.exit(f"nothing was poured.\n{lost[0]}: there is no such file of events\n{USAGE}")
         st = Store(sys.argv[1], sys.argv[2])
         try: st.pour(sys.argv[3:])
         except Bad as x:

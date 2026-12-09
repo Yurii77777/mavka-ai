@@ -4,6 +4,7 @@
 // Learning: a word must tell its neighbours (5 to each side) from 5 random words. Threads write the table without locks.
 // in:  words.i32, woff.u64, vocab.tsv (kb/words.py)      out: wv.f32 (a vector per word), ng.f32 (a row per piece)
 // usage: build/vec data/kb [dim 100] [epochs 2] [threads 6]
+//        build/vec data/kb mend      what a stopped run left beside the two tables is put right, nothing is learned
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -58,9 +59,32 @@ static void *work(void *arg) {
   }
   done += local; return 0;
 }
+// The two tables are put in place as one. While that is done the pair that was there stands beside under second names, wv.f32.old and
+// ng.f32.old, and kb/vec.py reads no table while either name is there. The names are made pieces first, words last; after the new pair is in
+// place they go words first, pieces last. So, of what a stopped run left:
+//   ng.f32.old alone   no table moved, or both did and the names were going: the pair in place is whole, the name goes;
+//   both names         the run was stopped while it put its pair in place: the old pair goes back whole;
+//   wv.f32.old alone   stopped while the old pair went back, or left by an older build of this tool: the two tables in place may be of
+//                      two runs, and nothing whole is left to go back to. Only a new pair ends it: the vectors are learned again.
+static char wv[1040], ng[1040], wvo[1040], ngo[1040];
+static int back(void) {                                // the old pair goes back whole: pieces first, words last. A second name of the very table in place is only taken away
+  if (rename(ngo, ng) || rename(wvo, wv)) return 1;
+  remove(wvo); remove(ngo); return 0;
+}
+static int mend(void) {                                // -> 0: the pair in place is whole (or there is none); 1: it may be of two runs; -1: the old pair could not go back
+  int hw = access(wvo, F_OK) == 0, hn = access(ngo, F_OK) == 0;
+  if (hw && hn) return back() ? -1 : 0;
+  if (hn) remove(ngo);
+  return hw;
+}
 int main(int argc, char **argv) {
-  if (argc < 2) { fprintf(stderr, "usage: vec dir [dim] [epochs] [threads]\n"); return 1; }
-  const char *d = argv[1]; if (argc > 2) D = atoi(argv[2]); if (argc > 3) EP = atoi(argv[3]); if (argc > 4) TH = atoi(argv[4]);
+  if (argc < 2) { fprintf(stderr, "usage: vec dir [dim] [epochs] [threads] | vec dir mend\n"); return 1; }
+  const char *d = argv[1]; snprintf(wv, sizeof wv, "%s/wv.f32", d); snprintf(ng, sizeof ng, "%s/ng.f32", d); snprintf(wvo, sizeof wvo, "%s.old", wv); snprintf(ngo, sizeof ngo, "%s.old", ng);
+  if (argc == 3 && !strcmp(argv[2], "mend")) {
+    int m = mend(); if (m < 0) { perror("vec: the old tables did not go back"); return 1; }
+    fprintf(stderr, m ? "vec: wv.f32.old stands alone: wv.f32 and ng.f32 may be of two runs and no whole pair is left. Learn the vectors again\n" : "vec: no second name is left beside the tables: the pair in place is whole\n"); return m != 0;
+  }
+  if (argc > 2) D = atoi(argv[2]); if (argc > 3) EP = atoi(argv[3]); if (argc > 4) TH = atoi(argv[4]);
   if (D < 1 || EP < 1 || TH < 1 || TH > 64) { fprintf(stderr, "vec: dim and epochs are 1 or more, threads 1 to 64: nothing is written\n"); return 1; }
   uint64_t sz; W = map(d, "words.i32", &sz); NW = sz / 4; OFF = map(d, "woff.u64", &sz); NP = sz / 8 - 1;
   char p[1024], line[4096]; snprintf(p, sizeof p, "%s/vocab.tsv", d); FILE *f = fopen(p, "r"); if (!f) { perror(p); return 1; } int cap = 1 << 20; char **word = malloc(cap * sizeof(char *)); double *cnt = malloc(cap * sizeof(double)), tot = 0;
@@ -89,23 +113,27 @@ int main(int argc, char **argv) {
           NW / 1e6, V, (double)gn / V - 1, (rows + V) * D * 4 / 1e9, D, EP, TH);
   t0 = now(); pthread_t th[64]; for (long i = 0; i < TH; i++) pthread_create(&th[i], 0, work, (void *)i); for (int i = 0; i < TH; i++) pthread_join(th[i], 0);
   double dt = now() - t0; float *v = malloc(D * sizeof(float));
-  char wv[1040], ng[1040], wvn[1040], ngn[1040], wvo[1040]; int bad = 0;      // both tables are written whole under a second name, every write is checked, and only then do they take their names
-  snprintf(wv, sizeof wv, "%s/wv.f32", d); snprintf(ng, sizeof ng, "%s/ng.f32", d); snprintf(wvn, sizeof wvn, "%s.new", wv); snprintf(ngn, sizeof ngn, "%s.new", ng); snprintf(wvo, sizeof wvo, "%s.old", wv);
+  char wvn[1040], ngn[1040]; int bad = 0;                // both tables are written whole under a second name, every write is checked, and only then do they take their names
+  snprintf(wvn, sizeof wvn, "%s.new", wv); snprintf(ngn, sizeof ngn, "%s.new", ng);
   f = fopen(wvn, "wb"); if (!f) { perror(wvn); return 1; }
   for (int w = 0; w < V; w++) {
-    int ng = goff[w + 1] - goff[w]; memset(v, 0, D * sizeof(float));
-    for (int k = 0; k < ng; k++) { const float *r = IN + (size_t)gl[goff[w] + k] * D; for (int j = 0; j < D; j++) v[j] += r[j] / ng; }
+    int n = goff[w + 1] - goff[w]; memset(v, 0, D * sizeof(float));
+    for (int k = 0; k < n; k++) { const float *r = IN + (size_t)gl[goff[w] + k] * D; for (int j = 0; j < D; j++) v[j] += r[j] / n; }
     bad |= fwrite(v, sizeof(float), D, f) != (size_t)D;
   }
   bad |= fclose(f) != 0; f = fopen(ngn, "wb"); if (!f) { perror(ngn); remove(wvn); return 1; }
   bad |= fwrite(IN + (size_t)V * D, sizeof(float), (size_t)NG * D, f) != (size_t)NG * D; bad |= fclose(f) != 0;
-  // The two are put in place as one. The table of words that was there stays beside as wv.f32.old until the table of pieces is in place too:
-  // when the second cannot be put, the first goes back. A wv.f32.old found here was left by a run killed between the two: it is the table
-  // that goes with the ng.f32 that is there, so it is kept as the one to go back to. While it is there, kb/vec.py refuses to read the tables.
-  int was = access(wv, F_OK) == 0, held = access(wvo, F_OK) == 0 || (was && link(wv, wvo) == 0);
-  if (bad || (was && !held) || rename(wvn, wv)) { perror("vec: the vectors were not written whole, the tables that were there stay"); remove(wvn); remove(ngn); return 1; }
-  if (rename(ngn, ng)) { perror("vec: the table of pieces was not put in place, the table of words goes back"); if (held ? rename(wvo, wv) : remove(wv)) perror(wvo); remove(ngn); return 1; }
-  remove(wvo);
+  int m = mend(), was = !m && access(wv, F_OK) == 0 && access(ng, F_OK) == 0;      // what a stopped run left is put right first; was: a whole pair is in place, to go back to
+  if (bad || m < 0 || (was && (link(ng, ngo) || link(wv, wvo)))) {                 // nothing moved yet: a second name made here goes, the tables that were there stay as they were
+    perror("vec: the vectors were not written whole, the tables that were there stay"); if (was) remove(ngo); remove(wvn); remove(ngn); return 1;
+  }
+  int put = rename(wvn, wv) == 0;
+  if (!put || rename(ngn, ng)) {
+    perror("vec: the new tables were not put in place, the tables that were there go back");
+    if (was ? back() : put && !m && remove(wv)) perror(wvo);
+    remove(wvn); remove(ngn); return 1;
+  }
+  remove(wvo); remove(ngo);
   printf("vec: learned in %.0f s on %d threads, %.0f thousand words a second; wv.f32 %.2f GB, ng.f32 %.2f GB\n", dt, TH, EP * NW / dt / 1e3, (double)V * D * 4 / 1e9, (double)NG * D * 4 / 1e9);
   return 0;
 }

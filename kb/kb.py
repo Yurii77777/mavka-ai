@@ -220,7 +220,8 @@ class KB:
             f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "reader.npz")
             fx = f[:-4] + "-exp.npz"                    # the reader fitted again on everything the model was told (kb/exp.py refit); a part of the living graph, off with EXP=0
             if os.environ.get("LIVE") and os.environ.get("EXP") != "0" and os.path.exists(fx): f = fx
-            s._rd = dict(np.load(f, allow_pickle=True)) if os.path.exists(f) and not os.environ.get("NOREADER") else None
+            if os.path.exists(f) and not os.environ.get("NOREADER"): import choose; s._rd = dict(np.load(choose.whole(f), allow_pickle=True))      # not read while its fit is putting it in place, or was stopped there
+            else: s._rd = None
             if s._rd: s._rd["w"] = s._rd["w"].item(); s._rd["sure"] = float(s._rd["sure"])
         return s._rd
     # What the store learned at school (kb/school.py): the words that the text uses near every concept, and what a question
@@ -314,7 +315,7 @@ class KB:
         if floor is None and not raw and given is None and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers; its probability goes with the answer ("p"), the level stays the side's own
             if not hasattr(s, "_choice"): import choose; s._choice = choose.load(s.d)
             if s._choice is not None: return s._choice.pick(s, q)
-        terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
+        terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q))
         LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms)
         s._aq = None; s.assoc(q)
         if os.environ.get("NAMES") or LIVE: fa = s.byname(q)

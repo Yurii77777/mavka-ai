@@ -29,17 +29,7 @@ USAGE = "usage: same.py dump data/kb data/tok.json OUT.tsv [every=N] [seed=K] | 
 # it its notebooks, in the order of asking. One that is not there, or holds no question, stops the measure.
 def notebooks():                                     # -> {kind: [(name, its rows)]}
     import mark
-    S = {"single": [], "nested": [], "dialogs": []}; read = {"single": questions, "nested": mark.nested, "dialogs": mark.dialogs}; k = None; p = T("same.txt")
-    if not os.path.isfile(p): sys.exit(f"no file {p}: it names the notebooks of the comparison")
-    for l in (x.strip() for x in open(p, encoding="utf-8")):
-        if not l or l.startswith("#"): continue
-        if l[:-1] in S and l.endswith(":"): k = l[:-1]; continue
-        if k is None or not os.path.isfile(T(l)): sys.exit(f"{p}: " + ("a notebook stands before its kind (single:, nested:, dialogs:)" if k is None else f"no notebook {l}"))
-        S[k].append((l, read[k](T(l))))
-        if not S[k][-1][1]: sys.exit(f"{T(l)}: no question")
-    none = [k for k in S if not S[k]]
-    if none: sys.exit(f"{p}: no notebook of the kind {none[0]}")
-    return S
+    return mark.manifest(T(), "same.txt", {"single": questions, "nested": mark.nested, "dialogs": mark.dialogs})      # the reader of such a file: kb/mark.py
 def canon(x):                                        # anything an answer holds -> plain lists, texts and whole numbers; a fraction as its bits
     if isinstance(x, (bool, type(None), str)): return x
     if isinstance(x, (int, np.integer)): return int(x)

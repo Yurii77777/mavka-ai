@@ -54,7 +54,7 @@ def reader_side(kb, q, given=None):                  # the answer of the reader 
     r = kb.answer(q, floor=float("inf"), given=given)
     return (r, [r["conf"], r["conf"] - r["next"], math.log(1 + min(r["articles"], 10))]) if r else None
 class Choice:
-    def __init__(s, f): z = np.load(f); s.g = (z["gmu"], z["gsd"], z["gw"], float(z["gb"])); s.r = (z["rmu"], z["rsd"], z["rw"], float(z["rb"])); s.first = min(most(s.r, RLO, RHI), float(z["first"]))
+    def __init__(s, f): z = np.load(whole(f)); s.g = (z["gmu"], z["gsd"], z["gw"], float(z["gb"])); s.r = (z["rmu"], z["rsd"], z["rw"], float(z["rb"])); s.first = min(most(s.r, RLO, RHI), float(z["first"]))
     def pick(s, kb, q, given=None):                  # -> the answer of the likelier side, with its probability and its level
         G = graph_side(kb, q, given); pg = prob(s.g, G[1]) if G else 0.0
         R = reader_side(kb, q, given) if pg < s.first else None; pr = prob(s.r, R[1]) if R else 0.0
@@ -65,6 +65,10 @@ class Choice:
 def load(d):
     f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
 def beside(how, f): return os.path.join(os.path.dirname(f), how + os.path.basename(f))
+def whole(*files):                                   # the files of one fit, asked by the one who reads them -> the first of them. A put() that was killed leaves its second names beside them:
+    left = [beside(how, f) for f in files for how in (".new.", ".old.", ".none.") if os.path.lexists(beside(how, f))]      # the set may be half new, half old, and is not read (as kb/vec.py does not read its tables)
+    if left: sys.exit(f"{', '.join(left)}: a fit is putting its files in place, or was stopped there (kb/choose.py, put): the set may be half new and is not read. Run that fit again: it mends the set first")
+    return files[0]
 def mend(files):                                     # what a put() that was killed left beside these files is told apart and resolved; nothing is removed before it is known what it is
     there = lambda how: [f for f in files if os.path.lexists(beside(how, f))]
     if there(".new."):                               # a new file never took its place: the set was not whole, so every file goes back to what it was
@@ -91,21 +95,23 @@ def npz(**arrays):                                   # a writer for put(): numpy
     def write(t):
         with open(t, "wb") as o: np.savez(o, **arrays)
     return write
-def ways(key):                                       # the ways of a key as the measure sees them (kb/mark.py), each once: a number as its value ("001000" is 1000, "1,50" is 1.5),
-    import mark                                      # a range as its two ends, a name in the spelling the measure does not tell apart
-    way = lambda w: str(mark.val(w)) if mark.kind(w) == "number" else "..".join(str(int(x)) for x in w.strip().split("..")) if mark.kind(w) == "range" else " ".join(mark.words(w))
-    return sorted({way(w) for w in key.split("|")})
-def thing(key): return "|".join(ways(key))           # the right answer of one key
-def groups(keys):                                    # what the parts are divided by: keys that share a way accept a common answer and are one thing, and so on along the chain
-    root = {}                                        # ("A" and "Alpha|A", then "Alpha|B"): -> the name of the thing of every key, the ways of its whole chain
+def groups(keys):                                    # what the parts are divided by: two keys are one thing when the measure (kb/mark.py, right) takes a spelling of one for an answer to the other
+    import mark                                      # ("Alph" and "Alpha", "100" and "99..101", "A" and "Alpha|A"), and so on along the chain. The spellings of a key are its own ways, of a range its two ends.
+    uniq = list(dict.fromkeys(keys)); root = {k: k for k in uniq}      # The bound (BOUND): an answer that no key spells and two keys both take is not looked for. -> the name of the thing of every key: the least key of its chain
     def find(x):
-        while root.setdefault(x, x) != x: root[x] = root[root[x]]; x = root[x]
+        while root[x] != x: root[x] = root[root[x]]; x = root[x]
         return x
-    W = [ways(k) for k in keys]; all_ = {}
-    for ws in W:
-        for w in ws: root[find(w)] = find(ws[0])
-    for w in sorted(root): all_.setdefault(find(w), []).append(w)
-    return ["|".join(all_[find(ws[0])]) for ws in W]
+    says = {k: [x.strip() for w in k.split("|") for x in (w.split("..") if mark.kind(w) == "range" else [w])] for k in uniq}
+    for i, a in enumerate(uniq):                     # every key against every other: a few hundred lessons, a second
+        for b in uniq[:i]:
+            if find(a) != find(b) and (any(mark.right(w, b) for w in says[a]) or any(mark.right(w, a) for w in says[b])): root[find(a)] = find(b)
+    name = {}
+    for k in sorted(uniq): name.setdefault(find(k), k)
+    return [name[find(k)] for k in keys]
+BOUND = "two lessons are in one part when a spelling of the key of one (of a range: an end of it) is right by the key of the other (kb/mark.py), and so on along the chain; an answer that no key spells and two keys both take is not looked for"
+def named(args): return list(dict.fromkeys(x[6:] for x in args if x.startswith("stage=")))      # the stages a command names: one named twice is one stage, its lessons are counted once
+def tables(L, stages):                               # the lessons of an exam -> [(what is reported, its lessons)]: every stage by its name alone, whatever the name is; then all together, when there are several
+    return [(f"the stage {f}", [x for x in L if x["file"] == f]) for f in stages] + ([(f"the {len(stages)} stages together", L)] if len(stages) > 1 else [])
 def signs(d, tokp, stages):                          # the lessons of these stages that were poured (kb/pour.py) -> a line a question: both sides with their signs and whether each is right, and the model as it is
     os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
     from kb import KB
@@ -142,7 +148,7 @@ def report(name, L, D):                              # the lines and the decisio
         if m.sum(): print(f"      said at {lo:.2f} - {min(hi, 1.0):.2f}: {int(m.sum()):4d} answers, right {Y[m].mean():.3f}, promised {P[m].mean():.3f}")
     sure0 = [x for x in L if x["now"][2] == "sure"]; sure1 = [d for d in D if d[5] == "sure"]      # as pick says it: by the level of the chosen side, not by its probability
     print(f"  said as a fact: as the model is {len(sure0)}, wrong {sum(not x['now'][1] for x in sure0)}; by the choice {len(sure1)}, wrong {sum(not d[0] for d in sure1)}")
-def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons with one right answer (groups) stay in one part: a question said in other words is never judged by a regression that saw it
+def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons of one thing (groups) stay in one part: a question said in other words is not judged by a regression that saw it, within the bound said there
 def tell(m, names): mu, sd, w, b = m; return f"intercept {b:+.3f}; " + "; ".join(f"{n} {x:+.3f} (mean {u:.3f}, deviation {s_:.3f})" for n, x, u, s_ in zip(names, w, mu, sd))
 GN, RN = ("the score of the path", "its lead", "the belief in the bond"), ("the confidence", "its lead", "log(1 + articles)")
 def check():
@@ -153,12 +159,13 @@ def check():
     m3 = fit(X[:300], y[:300]); assert all(g(m3) >= g((m3[0], m3[1], m3[2] + e, m3[3] + d)) - 1e-9 for e, d in ((0.01, 0), (-0.01, 0), (0, 0.01), (0, -0.01)))   # Newton stops at the maximum of the posterior
     assert abs(most(m, np.full(3, -1.0), np.full(3, 1.0)) - max(prob(m, x) for x in np.array(np.meshgrid(*[[-1, 1]] * 3)).T.reshape(-1, 3))) < 1e-12           # the most over a box is at a corner
     one = fit(np.ones((50, 3)), np.r_[np.ones(40), np.zeros(10)]); assert abs(prob(one, [1, 1, 1]) - 0.8) < 1e-3                                         # signs that tell nothing give the share of the right answers
-    assert thing("Alpha|b") == thing("b | alpha") != thing("beta") and part(thing("Alpha")) == part(thing("alpha"))                                         # two keys the measure takes for one answer go to one part
-    assert thing("1000") == thing("001000") == thing(" 1000 | 1000") != thing("100") and thing("5..09") == thing("05..9") and thing("a|a|b") == thing("b|a")     # a number by its value, a way said twice once
-    assert thing("1.5") == thing("1,50") != thing("15") and thing("-12") != thing("12") and thing("1.5|2") == thing("2 | 1,5")                                  # a key with a fraction or a sign is a number too
-    g = groups(["A", "Alpha|A", "Beta", "alpha | b", "B", "1,50", "1.5|7"]); assert g[0] == g[1] == g[3] == g[4] != g[2] and g[5] == g[6] and len(set(g)) == 3    # keys that accept a common answer are one thing, along the chain
+    g = groups(["Alpha|b", "b | alpha", "Gamma", "alpha", "1000", "001000", " 1000 | 1000", "100", "5..09", "05..9", "1.5", "1,50", "15", "-12", "12", "2 | 1,5"])     # two keys the measure takes for one answer go to one part:
+    assert g[0] == g[1] == g[3] != g[2] and g[4] == g[5] == g[6] != g[7] and g[8] == g[9] and g[10] == g[11] == g[15] != g[12] and g[13] != g[14] and len(set(g)) == 9     # a name in any capitals, a number by its value with its sign and fraction
+    g = groups(["Alph", "Alpha", "100", "99..101", "Delta", "5..9", "9..12", "13..20", "Zed|Alp", "Delta Epsilon", "Eps"]); assert g[0] == g[1] == g[8] and g[2] == g[3] and g[5] == g[6] != g[7] and g[4] == g[9] == g[10] and len(set(g)) == 5      # a spelling of one key that the other takes: a name cut shorter, a number inside a range, ranges that share a number; along the chain
+    assert groups(["b", "a", "b"]) == ["b", "a", "b"] and groups(["Alpha", "Alph"]) == groups(["Alph", "Alpha"])[::-1] and part("Alph") == part(groups(["Alpha", "Alph"])[0])      # the name of a thing does not hang on the order of the lessons
     L = {"g": ("a", 1, [1, 1, 1], "doubt"), "r": ("b", 0, [1, 1, 1], "sure")}; hi = (np.zeros(3), np.ones(3), np.zeros(3), 3.0); lo = (np.zeros(3), np.ones(3), np.zeros(3), -3.0)
     assert decide(hi, lo, L)[5] == "doubt" and decide(lo, hi, L)[5] == "sure" and decide(hi, lo, {"g": None, "r": None})[5] == "none"                       # a fact is counted by the level of the side chosen, however likely
+    T = tables([{"file": "all"}, {"file": "b"}, {"file": "b"}], named(["stage=all", "stage=b", "stage=all"])); assert [(n, len(M)) for n, M in T] == [("the stage all", 1), ("the stage b", 2), ("the 2 stages together", 3)]      # a stage named twice is counted once; a stage named "all" is a stage
     import tempfile
     with tempfile.TemporaryDirectory() as t:
         a, b = os.path.join(t, "a.npz"), os.path.join(t, "b.txt"); w = lambda v: lambda f: open(f, "w").write(v); put({a: w("1"), b: w("1")})
@@ -185,12 +192,20 @@ def check():
         left(_new_a_npz="4"); mend([a, b]); assert now() == {"a.npz": "3", "b.txt": "3"}                                                                   # killed while it wrote: nothing took a place
         left(c_txt="1", _none_c_txt="", _new_b_txt="4"); mend([c, b]); assert now() == {"a.npz": "3", "b.txt": "3"}                                        # killed after a file that was not there before took its place: it leaves
         left(a_npz="5", _old_a_npz="3", _new_b_txt="5"); put({a: w("6"), b: w("6")}); assert now() == {"a.npz": "6", "b.txt": "6"}                         # a put after a kill mends first, and does not fail on the names that were left
+        def refused(*f):
+            try: whole(*f); return False
+            except SystemExit: return True
+        assert whole(a, b) == a; left(_new_b_txt="7"); assert refused(a, b) and refused(b) and whole(a) == a; mend([a, b]); assert whole(b, a) == b; left(_old_a_npz="6"); assert refused(a); mend([a])      # a set with a second name beside one of its files is not read, till it is mended
         r = os.path.join(t, "r"); put({r: npz(x=np.arange(3))}); assert sorted(os.listdir(t)) == ["a.npz", "b.txt", "r"] and np.load(r)["x"].tolist() == [0, 1, 2]      # a name with no ".npz" is the name written
     print("choose: the mathematics holds")
 if __name__ == "__main__":
-    if len(sys.argv) < 2: check()
-    elif sys.argv[1] == "fit":
-        d = sys.argv[2]; L = signs(d, sys.argv[3], [x[6:] for x in sys.argv[4:] if x.startswith("stage=")]); D = [None] * len(L)
+    a = sys.argv[1:]; stages = named(a[3:])
+    if not a: check(); sys.exit()
+    if a[0] not in ("fit", "check") or not stages or "" in stages or not all(x.startswith("stage=") for x in a[3:]): sys.exit("usage: choose.py fit|check data/kb data/tok.json stage=NAME ...     no argument: the mathematics is checked")
+    d, tokp = a[1:3]; none = [x for x in (d, tokp) + ((os.path.join(d, "choice.npz"),) if a[0] == "check" else ()) if not os.path.exists(x)]
+    if none: sys.exit(f"{a[0]}: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
+    if a[0] == "fit":
+        L = signs(d, tokp, stages); D = [None] * len(L); print(f"  the parts: {len({x['thing'] for x in L})} things in {len(L)} lessons; {BOUND}")
         for k in range(5):                           # every lesson is judged by regressions that did not see the lessons with its right answer
             mg, mr = models([x for x in L if part(x["thing"]) != k])
             for i, x in enumerate(L):
@@ -204,7 +219,6 @@ if __name__ == "__main__":
         report("the lessons, each judged by the other four parts, the graph first (the bar was chosen on these same answers: not a fresh measure of it)", L, D2)
         print("  the graph:  " + tell(mg, GN)); print("  the reader: " + tell(mr, RN)); print(f"  the most the reader can give: {most(mr, RLO, RHI):.3f}")
         put({os.path.join(d, "choice.npz"): npz(gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3], first=first)}); print(f"  written: {os.path.join(d, 'choice.npz')}")
-    elif sys.argv[1] == "check":
-        C = Choice(os.path.join(sys.argv[2], "choice.npz")); L = signs(sys.argv[2], sys.argv[3], [x[6:] for x in sys.argv[4:] if x.startswith("stage=")])
-        for f in sorted({x["file"] for x in L}) + (["all"] if len({x["file"] for x in L}) > 1 else []):
-            M = [x for x in L if f in ("all", x["file"])]; report(f, M, [decide(C.g, C.r, x, C.first) for x in M])
+    else:
+        C = Choice(os.path.join(d, "choice.npz")); L = signs(d, tokp, stages)
+        for name, M in tables(L, stages): report(name, M, [decide(C.g, C.r, x, C.first) for x in M])

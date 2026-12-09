@@ -106,6 +106,7 @@ def agreement(kb, back, a):                          # the forms of the question
         if any(x is True for x in v): ok += 1
         elif v and all(x is False for x in v): bad += 1
     return float(ok > 0 and bad == 0), float(bad > 0)
+def FITS(d): return [os.path.join(d, n) for n in ("session.npz", "kinds.json", "session-facts.tsv")]      # the three files of one fit, put in place together (fit) and read as one set
 class Alone:                                         # a question answered with no state, and what its reading left behind
     def __init__(s, kb, q, nested=True):
         import choose
@@ -119,7 +120,8 @@ class Session:
         import choose, own, talk                     # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
         s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (lang/uk/utter.py): read(text) -> readings, say(concept, value, way) -> words;
         s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, me=getattr(reader, "me", talk.ME), w=weights)          # weights: the fitted weights of its marks (data/kb/talk.json; the tool that fits them is kept outside the project). The core knows no word of the language: the reader is given to it
-        s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f = os.path.join(kb.d, "session.npz"); s.w = None; s.fact = None; s.pask = 0.0; k = os.path.join(kb.d, "kinds.json"); s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
+        s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f, k, ff = FITS(kb.d); choose.whole(f, k, ff); s.w = None; s.fact = None; s.pask = 0.0; s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
+        # the three files of one fit are read as one set: while a fit that was stopped left a second name beside one of them, none is read (kb/choose.py, whole)
         # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)
         if rule is None and os.path.exists(f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z else None
     @property
@@ -426,6 +428,10 @@ def check():
     one = H.users["b"][0].own.b; assert H.held == H.users["a"][0].own.b + one and H.forget("a") is None and H.held == one; H.close()
     H = Hub(lambda: kb, Talk, room=3 * one); [H.tell(u, turn({"text": "стіл"})) for u in "abcde"]                    # the facts of all the talks have a bound together: the talks left alone longest go
     assert list(H.users) == ["c", "d", "e"] and H.held == 3 * one and H.holds("a", "own:key", "місце")["status"] == "unknown" and H.holds("e", "own:key", "місце")["status"] == "known"; H.close()
+    with tempfile.TemporaryDirectory() as t_:        # the files of a fit that was stopped half in place are not read
+        K_ = type("K", (), {"d": t_}); assert Session(K_).kinds == {}; open(os.path.join(t_, ".old.session-facts.tsv"), "w").close()
+        try: Session(K_); assert False
+        except SystemExit: pass
     print("session: the mathematics holds")
 def table(name, W, later=True):                      # the lines of a walk -> one line of the report
     L = [x for x in W if x[2]["i"]] if later else W; fact = [x for x in L if x[1] and x[1].get("level") == "sure"]
@@ -436,8 +442,9 @@ if __name__ == "__main__":
     import mark
     cmd = sys.argv[1]
     if cmd == "fit":
-        kb = KB(*sys.argv[2:4]); f = os.path.join(kb.d, "session.npz"); K = json.loads(json.dumps(kinds(kb), ensure_ascii=False)); kb._kinds = K      # nothing is deleted or written till all is fitted: the table of kinds is held here (kb/compose.py reads kb._kinds)
+        kb = KB(*sys.argv[2:4]); f, fk, ff = FITS(kb.d); K = json.loads(json.dumps(kinds(kb), ensure_ascii=False)); kb._kinds = K      # nothing is deleted or written till all is fitted: the table of kinds is held here (kb/compose.py reads kb._kinds)
         import choose
+        choose.mend([f, fk, ff])                     # but what a fit that was killed left half in place is put right first, as put() would: the set is read below, and a half set is not read
         D = poured(kb, "dialog-fit") + poured(kb, "dialog-dev"); E3, lost = examples(kb, D, K); E = [(X, y) for X, y, _ in E3]
         if len({di % 5 for _, _, di in E3}) < 2: sys.exit(f"the stages dialog-fit and dialog-dev gave {len(D)} dialogs and {len(E)} lessons, in fewer than two parts: nothing to fit, session.npz and kinds.json are left as they are")
         w = fit(E); hit = sum(int(np.argmax(probs(w, X))) == y for X, y in E)
@@ -461,7 +468,7 @@ if __name__ == "__main__":
             with open(t, "w", encoding="utf-8") as o:
                 for x in W0:
                     if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
-        choose.put({os.path.join(kb.d, "kinds.json"): tokinds, os.path.join(kb.d, "session-facts.tsv"): tofacts, f: choose.npz(w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])})      # the three files of one fit, put in place together
+        choose.put({fk: tokinds, ff: tofacts, f: choose.npz(w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])})      # the three files of one fit, put in place together
         ab = [x for x in W0 if x[1] and x[1].get("clarify")]
         print(f"  walked with its own answers by the other four parts: turns {len(W0)}, right {sum(x[0] for x in W0)}; asked back {len(ab)}, rightly {sum(x[0] for x in ab)}, of {sum(x[2]['key'] == '?' for x in W0)}")
         print(f"    facts read through the state {len(L)}, wrong of them {sum(not y for _, y in L)}; said as a fact when the reading is sure too (P >= {FACT}): {len(kept)}, wrong of them {sum(not y for y in kept)}"); print(f"  written: {f}")

@@ -74,7 +74,7 @@ def right(answer, key):                              # is the answer right by th
         if kd == "name" and held(answer, w): return True
     return False
 def within(text, key):                              # does a text (a sentence, a passage) hold a right answer? a lenient measure: for the search, not for the answer
-    nums = [number(m) for m in re.findall(r"(?:(?<!\w)[-+\u2212])?\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s(?:" + "|".join(L.SIZE) + r")\b)?", text)]
+    nums = [number(m) for m in re.findall(r"(?:(?<!\w)[-+\u2212])?\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s*(?:" + "|".join(SIZE) + r")\b)?", text, re.I)]      # the same words of size, written the same ways, as number() reads
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
         if kd == "name" and held(text, w): return True
@@ -106,6 +106,18 @@ def nested(path):                                    # a notebook of nested ques
         st = [tuple((x.split("=", 1) + [None])[:2]) for x in (y.strip() for y in p[4].split(">")) if x]
         out.append({"q": p[0], "key": p[1], "kind": p[2], "anchor": p[3], "steps": [(a.strip(), b.strip() if b else None) for a, b in st], "hopq": [x.strip() for x in p[5].split("|")] if p[5] else None})
     return out
+def manifest(nb, name, read):                        # the set of notebooks a measure is defined on: the file `name` of the folder nb says a kind ("single:") and under it its notebooks, in the order of asking -> {kind: [(notebook, its rows)]}
+    S = {k: [] for k in read}; k = None; p = os.path.join(nb, name)      # read: {kind: the reader of its notebooks}. A notebook that is not there or holds no question, a kind with no notebook, stops the measure
+    if not os.path.isfile(p): sys.exit(f"no file {p}: it names the notebooks of the measure")
+    for l in (x.strip() for x in open(p, encoding="utf-8")):
+        if not l or l.startswith("#"): continue
+        if l[:-1] in S and l.endswith(":"): k = l[:-1]; continue
+        if k is None or not os.path.isfile(os.path.join(nb, l)): sys.exit(f"{p}: " + (f"a notebook stands before its kind ({', '.join(x + ':' for x in S)})" if k is None else f"no notebook {l}"))
+        S[k].append((l, read[k](os.path.join(nb, l))))
+        if not S[k][-1][1]: sys.exit(f"{os.path.join(nb, l)}: no question")
+    none = [k for k in S if not S[k]]
+    if none: sys.exit(f"{p}: no notebook of the kind {none[0]}")
+    return S
 def check():
     assert right("Роман Поланський", "Поланськ") and right("Поланського", "Поланськ") and not right("Крим", "Рим") and not right("Галілей", "Лі") and right("Лі Бьон Чхоль", "Лі")
     assert right("Едґар Деґа", "Дега") and right("Дега", "Деґа") and right("Ім'я троянди", "Імя") and right("Ла-Манш", "Ла-Манш|Манш") and right("протока Ла-Манш", "Манш")
@@ -121,6 +133,8 @@ def check():
     assert kind("-12") == kind("1.5") == kind("603,7") == "number" and right("-12", "-12") and right("\u221212", "-12") and not right("12", "-12") and not right("-12", "12") and right("1.5", "1.5") and right("1,50", "1.5") and not right("1.59", "1.5") and not right("1", "1.5") and right("603,7", "603,7") and within("it is 1,5 here", "1.5") and not within("it is 1,59 here", "1.5")      # a key with a sign or a fraction is a number, not a name
     assert within("it is -12 here", "-12") and not within("it is -12 here", "12") and within("it is \u221212 here", "-12") and within("it is +12 here", "12") and within("in 1939-1945", "1945") and not within("in 1939-1945", "-1945") and within("Ла-5", "5")      # a text keeps the sign of its number; a hyphen after a letter or a digit is no sign
     assert kind("\u221212") == kind("+12") == "number" and right("-12", "\u221212") and right("12", "+12") and right("+12", "12") and not right("12", "\u221212") and number("+1,5 млн") == 1500000
+    assert right("5 мільйонів", "5000000") and within("5 мільйонів", "5000000") and not within("5 мільйонів", "5") and not right("5 мільйонів", "5") and within("їх 2 тисячі тут", "2000") and not within("їх 2 тисячі тут", "2")      # the two measures read one number in a word of size written whole
+    assert all(right(a, k) == within(a, k) for a in ("5млн", "5 Млн", "5 млрд.", "3 тисяч", "1,4 мільйона", "7 мільярдів", "5 мільйонів") for k in ("5000000", "5", "5000000000", "3000", "3", "1400000", "7000000000", "7"))      # an answer that is a number alone: both say the same
     import tempfile
     with tempfile.TemporaryDirectory() as d:         # a line of a notebook with a column missing is refused, not filled
         def reads(f, text):
@@ -129,6 +143,11 @@ def check():
             except SystemExit: return None
         assert reads(dialogs, "q\n") is None and reads(dialogs, "q\tk\tt\tc\n") is None and reads(dialogs, "q\t\tt\tc\t\t\t\n") is None and reads(dialogs, "# n\nq\tk\t\t\t\t\t\n\nq\tk\tt\tc\tthing 1\t\tfull\n") == [[{"q": "q", "key": "k", "thing": "", "concept": "", "from": ("here", "here"), "full": ""}], [{"q": "q", "key": "k", "thing": "t", "concept": "c", "from": ("thing 1", "here"), "full": "full"}]]
         assert reads(nested, "q\n") is None and reads(nested, "q\tk\tchain\ta\n") is None and reads(nested, "q\t\tchain\ta\tc\n") is None and reads(nested, "q\tk\tchain\ta\tc=b > e\n")[0]["steps"] == [("c", "b"), ("e", None)] and reads(nested, "q\tk\tchain\ta\tc\th1|h2\n")[0]["hopq"] == ["h1", "h2"]
+        def named(text, rows="q\tk\n"):               # a manifest and the one notebook it may name
+            open(d + "/n.tsv", "w", encoding="utf-8").write(rows); open(d + "/m.txt", "w", encoding="utf-8").write(text)
+            try: return manifest(d, "m.txt", {"single": read})
+            except SystemExit: return None
+        assert named("# m\nsingle:\nn.tsv\n") == {"single": [("n.tsv", [("q", "k")])]} and named("n.tsv\n") is None and named("single:\n") is None and named("single:\nno.tsv\n") is None and named("single:\nn.tsv\n", "") is None and named("single:\nn.tsv\n", "q\n") is None      # a first row that is damaged stops the reading
     assert weak("Ма") and weak("Лі|Ма") and not weak("Еко") and not weak("7") and not weak("Ма|Джек")
     print("mark: the measure holds")
 if __name__ == "__main__":

@@ -12,7 +12,7 @@
 #   - the comments, the files *_test.py, the C files of kb/, and any file outside kb/*.py;
 #   - the self-tests, which are examples: the body of a selftest() or check() that takes no argument, is called from
 #     the "__main__" block of its own file and is named nowhere else in the files looked at - not in the rest of its
-#     file, and anywhere in another file not as MODULE.check or "from MODULE import check". A self-test reached under
+#     file (the "else" arm of that block is of the rest), and anywhere in another file not as MODULE.check or "from MODULE import check". A self-test reached under
 #     another name (import MODULE as M, getattr, a name from a string) is not seen, and stays exempt.
 # The guard stops a word written into the core by oversight. It does not stop one hidden on purpose.
 #
@@ -35,15 +35,15 @@ def held(src):                                       # the code -> the lines of 
             b = ast.literal_eval(t.string); out += [x.decode("utf-8", "ignore") for x in (b, OCT.sub(lambda m: bytes([int(m.group(1), 16) if m.group(1) else int(m.group(2), 8) & 255]), b.replace(b"\\\\", b"\\")))]
         return out
     return [t.start[0] for t in tokenize.generate_tokens(io.StringIO(src).readline) if t.type in TEXT and any(LETTERS.search(x) for x in texts(t))]
-def parts(src):                                      # the code -> (its tree, its "__main__" blocks, every node of the rest)
+def parts(src):                                      # the code -> (its tree, every node of the "__main__" arm of its tests of __name__, every node of the rest); the "else" arm of such a test runs on import: it is of the rest
     tree = ast.parse(src); main = [n for n in tree.body if isinstance(n, ast.If) and ast.unparse(n.test) == "__name__ == '__main__'"]
-    return tree, main, [x for n in tree.body if n not in main for x in ast.walk(n)]
+    return tree, [x for m in main for b in m.body for x in ast.walk(b)], [x for n in tree.body for b in (n.orelse if n in main else [n]) for x in ast.walk(b)]
 def far(src):                                        # the self-tests of other files that this file names, its "__main__" block too: {(module, name)}
     rest = list(ast.walk(parts(src)[0])); out = {(x.value.id, x.attr) for x in rest if isinstance(x, ast.Attribute) and x.attr in NAMES and isinstance(x.value, ast.Name)}
     return out | {(x.module, a.name) for x in rest if isinstance(x, ast.ImportFrom) for a in x.names if a.name in NAMES}
 def tests(src, used=()):                             # the lines of the self-tests: a selftest() or check() of no argument that the "__main__" block of the file calls, and nothing else names (used: the names other files use)
     tree, main, rest = parts(src); used = set(used) | {x.id for x in rest if isinstance(x, ast.Name) and x.id in NAMES}
-    called = {c.func.id for m in main for c in ast.walk(m) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and not c.args and not c.keywords}
+    called = {c.func.id for c in main if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and not c.args and not c.keywords}
     return {i for f in tree.body if isinstance(f, ast.FunctionDef) and f.name in NAMES and f.name in called and f.name not in used and not ast.unparse(f.args) for i in range(f.lineno, f.end_lineno + 1)}
 def strings(src, used=()):                           # the lines of the code that hold a word of a language
     test = tests(src, used); return sorted({n for n in held(src) if n not in test})

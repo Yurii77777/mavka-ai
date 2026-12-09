@@ -14,26 +14,21 @@
 #
 # usage: python3 -I teacher/read_shadow.py sids data/kb OUT             the things the questions of the teacher name
 #        python3 -I teacher/read_shadow.py STORE.sqlite data/kb         the measure
-import sys, os, re, glob, json, sqlite3, time, collections, zlib
+# NOTEBOOKS=the folder of the notebooks, kept outside the project; its file shadow.txt names the ones read.
+import sys, os, re, json, sqlite3, time, collections, zlib
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
 import mark
 from common import stems, L
 from world import World
 MOST = 8; W = re.compile(r"[\w'’ʼ-]+"); STOP = set(stems(L.STOP))
-def notebooks(nb, *pat):                             # the notebooks of a folder by a pattern; a folder that is not there, or holds none, stops the measure
-    fs = sorted(glob.glob(os.path.join(nb, *pat)))
-    return fs or sys.exit(f"no notebook {os.path.join(*pat)} in the folder {nb}")
-def traced(f):                                       # a notebook of questions with their labels (kb/mark.py); a broken line of it, or no line, stops the measure
-    first = next((l for l in open(f, encoding="utf-8") if l.strip()), None)
-    if first is None: sys.exit(f"{f}: no question")
-    if len(first.rstrip("\n").split("\t")) in (2, 4): return mark.traced(f)
-    print(f"  not a notebook of questions (its first line has not two columns or four), left out: {f}", file=sys.stderr); return []      # the folder holds notebooks of other kinds too
+def notebooks(nb):                                   # the notebooks of the shadow measures: the file shadow.txt of the folder names them (kb/mark.py, manifest) -> {"single": [(name, [(question, key, thing, concept)])], "nested": [(name, its questions)]}
+    return mark.manifest(nb, "shadow.txt", {"single": mark.traced, "nested": mark.nested})      # a broken line of a notebook, the first one too, stops the measure
 def gold(d):                                         # the questions of the teacher that say their thing and their concept -> [(question, key, thing, concept)]
     if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []
-    for f in notebooks(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), "kb", "*.tsv"):
-        for q, key, th, co in traced(f):
+    for _, rows in notebooks(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"))["single"]:
+        for q, key, th, co in rows:
             r = c.execute("select sid from art where title = ?", (th,)).fetchone() if th else None
             if r: out.append((q, key, r[0], co))
     return out or sys.exit("no question of the notebooks names a thing of the store")

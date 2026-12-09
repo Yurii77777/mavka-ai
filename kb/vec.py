@@ -17,7 +17,8 @@ A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
 class Vec:
     def __init__(s, d):
-        if os.path.exists(d + "/wv.f32.old"): sys.exit(f"{d}: the word vectors were stopped between their two tables (kb/vec.c): wv.f32 is new, ng.f32 is not. Run build/vec again, or put wv.f32.old back as wv.f32")
+        left = [f for f in ("wv.f32.old", "ng.f32.old") if os.path.lexists(d + "/" + f)]      # the second names of the pair that was there, while a new pair is put in place (kb/vec.c): the two tables may be of two runs
+        if left: sys.exit(f"{d}: the word vectors are being put in place, or were stopped there (kb/vec.c): {', '.join(left)} left beside them, wv.f32 and ng.f32 may be of two runs and are not read. Run: build/vec {d} mend - it puts the whole pair back, or says the vectors must be learned again")
         s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
         s.wv = disk.mm(d + "/wv.f32", np.float32).reshape(s.V, -1); s.D = s.wv.shape[1]
         s.ng = disk.mm(d + "/ng.f32", np.float32).reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
@@ -136,7 +137,10 @@ def move(d, fresh, dead):                               # fresh: [(passage, thin
         if len(dead): pv = np.memmap(d + "/pv.i8", dtype=np.int8, mode="r+").reshape(-1, D); pv[[p for p in dead if p < len(pv)]] = 0; pv.flush()
 
 if __name__ == "__main__":
-    d, cmd = sys.argv[1:3]
+    a = sys.argv[1:]
+    if len(a) < 2 or a[1] not in ("build", "index", "near") or (len(a) > 2) != (a[1] == "near"): sys.exit("usage: vec.py data/kb build | index | near WORD ...")      # the arguments first: an unknown word opens nothing
+    if not os.path.isdir(a[0]): sys.exit(f"{a[1]}: not there: {a[0]}; nothing is opened, nothing is written")
+    d, cmd = a[:2]
     if cmd == "build": build(d)
     elif cmd == "index": index(d)
     elif cmd == "near":

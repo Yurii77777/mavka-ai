@@ -109,7 +109,8 @@ def plans(kb, q):                                    # -> (the words of the ques
 # ---- the readings of a question and their signs
 def kinds(kb):
     if not hasattr(kb, "_kinds"):
-        f = os.path.join(kb.d, "kinds.json"); kb._kinds = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+        import session, choose
+        f = os.path.join(kb.d, "kinds.json"); choose.whole(*session.FITS(kb.d)); kb._kinds = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}      # a file of the fit of kb/session.py: read when the set of that fit is whole
     return kb._kinds
 def has(kb, a, f):                                   # how usual the bond is for things of the kind of a (kb/session.py, kinds): 0..1
     ref = kb.referent(a); row = kinds(kb).get(f)
@@ -199,7 +200,7 @@ def chain(kb, R, reader=False):                      # a nested reading -> its a
 class Model:
     def __init__(s, f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z and bool(z["gate"]) else None
 def load(kb):
-    if not hasattr(kb, "_compose"): f = os.path.join(kb.d, "compose.npz"); kb._compose = Model(f) if os.path.exists(f) and os.environ.get("COMPOSE") != "0" else None
+    if not hasattr(kb, "_compose"): import choose; f = os.path.join(kb.d, "compose.npz"); kb._compose = Model(choose.whole(f)) if os.path.exists(f) and os.environ.get("COMPOSE") != "0" else None
     return kb._compose
 def fx(r, p, lead, R):                               # the signs of a finished chain, for the belief in it
     x = R["x"]; own = [float(x[N[n]]) for n in ("the name is written as a name", "a noun of its class says what the name is", "the title of the thing says that class", "the kind of the named thing has the first bond",
@@ -279,6 +280,15 @@ def check():
     assert meant(t, R) == 2 and meant(t, R[:2] + R[3:]) == 2 and meant({**t, "anchor": 7}, R) is None and meant({**t, "reading": "flat"}, R) == 0
     assert exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 2}, {"thing": 2, "concept": "батько", "dst": 3}]}) and not exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 8}, {"thing": 8, "concept": "батько", "dst": 3}]})
     assert odd([{"kind": "chain"}, {"kind": "flat"}, {"kind": "unsupported"}]) == [] and odd([{"kind": "chain"}, {"kind": "chains"}, {"kind": "Flat"}]) == ["Flat", "chains"]      # a reading no line of the exam counts is named
+    import tempfile
+    with tempfile.TemporaryDirectory() as t_:        # a file of a fit that was stopped half in place is not read (kb/choose.py, whole)
+        K_ = type("K", (), {"d": t_}); assert load(K_()) is None and kinds(K_()) == {}; refused = 0
+        for mark_, read_ in ((".new.compose.npz", load), (".none.kinds.json", kinds), (".old.session.npz", kinds)):
+            open(os.path.join(t_, mark_), "w").close(); open(os.path.join(t_, "compose.npz"), "w").close()
+            try: read_(K_())
+            except SystemExit: refused += 1
+            os.remove(os.path.join(t_, mark_))
+        assert refused == 3
     print("compose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
