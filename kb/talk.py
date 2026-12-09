@@ -46,7 +46,7 @@ class Talk:
     def make(s, M, E):                               # a new thing of the talk for a mention; its event goes to E
         s.n += 1; a = ME if M["how"] == "speaker" else f"own:{s.n}"; label = s.me if a == ME else M["label"]
         s.things[a] = {"label": label, "names": list(M.get("names", [])), "mods": list(M.get("mods", [])), "agree": M.get("agree") or {}, "mine": bool(M.get("mine")), "place": False, "seen": 0, "unread": False}
-        E.append(s.event({"type": "thing", "thing": a, "title": (s.me + " " if M.get("mine") else "") + label, "label": label})); return a
+        E.append(s.event({"type": "thing", "thing": a, "title": label, "label": label})); return a      # whose the thing is stands in "mine", with no word: the order of the words of a title is the language's, not made here
     def thing(s, M, E, taken=(), new=True, said=""): # the thing a mention means -> (id, None) | (None, why)
         how, x = s.bind(M, taken)
         if how == "many": return None, {"did": "ask back", "of": [s.things[a]["label"] for a in x], "ids": x}
@@ -116,10 +116,11 @@ class Talk:
                 got = s.choose(c) if c["alts"] else None
                 if got is None: s.unread(c); unread += 1; continue
                 r = s.one(c, *got)
-                if r["did"] in ("lost", "ask back") and got[0]["act"] != "ask": s.back(keep); s.t += 1; return r        # a mention has no thing, or two fit: nothing of the turn is kept
+                if r["did"] in ("lost", "ask back") and got[0]["act"] != "ask": s.back(keep); return r        # a mention has no thing, or two fit: nothing of the turn is kept; the turn was one turn all the same
                 told += r["did"] == "told"
                 if out is None or r["did"] not in ("told", "noted") or out["did"] in ("told", "noted"): out = r
-        except BaseException: s.back(keep); s.t = t0; raise      # a turn that breaks in the middle leaves the talk as it was before it, as a turn of typed events does (kb/own.py, tell)
+        except BaseException: s.back(keep); s.t = t0; raise      # a turn that breaks in the middle leaves the talk as it was before it, as a turn of typed events does (kb/own.py, tell).
+        # All or nothing covers these two: a turn that raises, and a turn with a read statement whose mention has no thing or two. A sentence that is only not read takes nothing back: the sentences read before it stay kept, and "unread" says how many were not
         out = dict(out or {"did": "lost", "why": "a sentence was not read"}, told=told)
         if unread: out["unread"] = unread             # said aloud: so many sentences of the turn were not read
         if out["did"] == "noted" and told: out["did"] = "told"
@@ -149,7 +150,8 @@ def selftest():
     assert T.hear(tell({"how": "speaker"}, "вік", {"number": "30"}))["did"] == "told" and T.hear(ask({"how": "speaker"}, "вік"))["values"][0]["label"] == "30" and ["я", "вік", "30"] in T.holds()
     a = N("ключ", mods=["від гараж"], label="ключ від гаража"); b = N("ключ", mods=["від дім"], label="ключ від дому"); U = Talk(own.Own(C, lambda x: False))
     assert U.hear(tell(a, "місце", {"thing": N("шафа", "f")}, "у"))["told"] == 1 and U.hear(tell(b, "місце", {"thing": N("стіл")}, "на"))["told"] == 1 and U.hear(ask(N("ключ"), "місце")) == {"did": "ask back", "of": ["ключ від гаража", "ключ від дому"], "told": 0}
-    assert L(U.hear(ask(b, "місце"))) == ["стіл"] and U.hear(tell(N("ключ"), "місце", {"thing": N("стіл")}, "на"))["did"] == "ask back" and len(U.own.log) == 6                # a turn that asks back keeps nothing
+    t = U.t; assert L(U.hear(ask(b, "місце"))) == ["стіл"] and U.hear(tell(N("ключ"), "місце", {"thing": N("стіл")}, "на"))["did"] == "ask back" and len(U.own.log) == 6 and U.t == t + 2      # a turn that asks back keeps nothing, and is one turn: two turns, the count is two more
+    assert U.hear(tell(N("корона", "f", mine=True), "місце", {"thing": N("стіл")}, "на"))["told"] == 1 and [r["title"] for r in (U.own.event(i)["record"] for i in U.own.log) if r.get("label") == "корона"] == ["корона"] and [T_["mine"] for T_ in U.things.values() if T_["label"] == "корона"] == [True]      # a thing of the speaker: the title is its label, no word is put before it
     W = Talk(own.Own(C, lambda x: False), w={"b": 0.0, "w": {"good": 3.0, "bad": -3.0}}); g = tell(N("ключ"), "місце", {"thing": N("шафа", "f")}, "у"); g[0]["alts"][0]["marks"] = ["good"]; b = tell(N("ключ"), "місце", {"thing": N("стіл")}, "на"); b[0]["alts"][0]["marks"] = ["bad"]
     assert W.hear(b) == {"did": "lost", "why": "a sentence was not read", "told": 0, "unread": 1} and W.hear(g)["told"] == 1 and W.hear([{"said": "-", "alts": b[0]["alts"] + g[0]["alts"]}])["told"] == 1 and W.holds() == [["ключ", "місце", "шафа"]]     # the likelier reading is kept; an unlikely one is not read
     r = W.hear(ask(N("ключ"), "місце")); assert r["sure"] is True and r["values"][0]["p"] > 0.95 and W.hear(tell({**N("пес"), "called": {"concept": "ім'я", "text": "Грім"}}, "місце", {"thing": N("диван")}, "на"))["told"] == 1 and ["пес", "ім'я", "Грім"] in W.holds() and L(W.hear(ask(N("грім"), "місце"))) == ["диван"]
@@ -160,7 +162,7 @@ def selftest():
     Z = Talk(own.Own(C, lambda x: False)); z = tell(N("ключ"), "місце", {"thing": N("шафа", "f")}, "у"); z[0]["alts"][0]["marks"] = ["good"]; assert Z.hear(z)["told"] == 0 and Z.holds() == []      # a reader's reading with no fitted weights is not believed
     X = Talk(own.Own(C, lambda x: False)); X.hear(tell(N("ключ"), "місце", {"thing": N("шафа", "f")}, "у")); was = (json.dumps(X.state()), len(X.own.log), X.holds())
     try: X.hear(tell(N("книжка", "f"), "місце", {"thing": N("полиця", "f")}, "на") + [{"said": "-", "alts": [{"act": "tell", "concept": "місце"}]}]); assert False      # the second sentence is broken: reading it raises
-    except KeyError: assert (json.dumps(X.state()), len(X.own.log), X.holds()) == was                                                       # and the first sentence of that turn is not kept: a turn is taken whole or not at all
+    except KeyError: assert (json.dumps(X.state()), len(X.own.log), X.holds()) == was                                                       # and the first sentence of that turn is not kept: a turn that breaks is not kept in part
     st = X.state(); st["things"]["own:1"]["names"].append("x"); st["things"].pop("own:2"); assert json.dumps(X.state()) == was[0]            # a state handed out is not the talk itself
     st = X.state(); Y = Talk(own.Own(C, lambda x: False)).restore(st); st["things"]["own:1"]["names"].append("x"); assert Y.things == X.things and Y.things is not X.things
     print("talk: the facts are kept and answered")

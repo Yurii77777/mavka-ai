@@ -15,8 +15,10 @@ if __name__ == "__main__":
         A, B = (open(f, encoding="utf-8").read().splitlines() for f in sys.argv[2:4]); bad = [i for i in range(max(len(A), len(B))) if (A[i] if i < len(A) else None) != (B[i] if i < len(B) else None)]
         for i in bad[:3]: print(f"  the first that differ, record {i}:\n    {(A[i] if i < len(A) else '')[:300]}\n    {(B[i] if i < len(B) else '')[:300]}")
         print(f"{len(A)} and {len(B)} records, differing {len(bad)}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
-    D = [json.loads(l) for f in sys.argv[3:] for l in open(f, encoding="utf-8") if l.strip()]      # the dialogs are read whole before the record is opened: OUT may be one of the files
-    if not D: sys.exit("hear_same: no dialog in " + ", ".join(sys.argv[3:]))
+    read = {f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()] for f in sys.argv[3:]}      # the dialogs are read whole before the record is opened: OUT may be one of the files
+    none = [f for f in read if not read[f] or not all(isinstance(d, dict) and d.get("turns") for d in read[f])]      # every file by itself: one that is empty is not hidden by the others
+    if none: sys.exit(f"hear_same: {none[0]}: no dialog, or a dialog of no turn: {sys.argv[2]} is not written")
+    D = [d for f in read for d in read[f]]
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
     import talk_exam as X, utter
     R = utter.Reader(); w = json.load(open(X.WEIGHTS, encoding="utf-8")) if os.path.exists(X.WEIGHTS) else None; n = 0      # with no fitted weights no reading is believed, as in the examination

@@ -49,7 +49,7 @@ class Exam:
     def had(s, q, key):                               # was a right word among the candidates of the reader?
         c = s.kb.answer(q, raw=True); return bool(c) and any(mark.right(c[2][k], key) for k in c[0])
     def one(s, q, key):                               # -> (the answer, right, level, way, stage of the loss, note)
-        kb = s.kb; ans, level, way, name, paths, tried = s.ask(q); ok = mark.right(ans, key)
+        ans, level, way, name, paths, tried = s.ask(q); ok = mark.right(ans, key)
         ms = s.ms
         if ok: return ans, ok, level, way, "", "", ms
         stage, note = s.lost(key, name, paths, tried, way)

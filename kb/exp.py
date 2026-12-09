@@ -27,8 +27,8 @@
 #
 # The reader of the text learns from the same feedback. Most answers are read from the text, not taken from a bond, and
 # there the links are the weights of the reader's signs. Every question that came with its right answer is kept in the
-# log told(q, right, stage); "refit" fits the reader again on all of them and saves it apart (reader-exp.npz), so the
-# reader of the school stays as it was. "feed" ends with a refit. The reader of experience answers while its file is
+# log told(q, right, stage); "refit" fits the reader again on those of them that "feed" answered (the table fed: a stage
+# and the last lesson of it that was answered) and saves it apart (reader-exp.npz), so the reader of the school stays as it was. "feed" ends with a refit. The reader of experience answers while its file is
 # there (kb/kb.py, reader). With fewer than LEAST questions told there is nothing to fit it on: none is made, and one
 # that was there - fitted on lessons since taken back - is removed, and "refit" says so; the reader of the school answers.
 # A fit that fails leaves the reader that was there, and the command fails.
@@ -40,7 +40,7 @@
 #
 # usage: python3 -I kb/exp.py data/kb data/tok.json feed STAGE [10]                  answer the lessons of the stage that were poured, and learn from them
 #        python3 -I kb/exp.py data/kb data/tok.json why "Хто зняв фільм «Титанік»?"   the answer, its path and what experience says about every link
-#        python3 -I kb/exp.py data/kb data/tok.json refit                            fit the reader again on everything that was told with a right answer
+#        python3 -I kb/exp.py data/kb data/tok.json refit                            fit the reader again on every lesson with a right answer that was fed
 #        python3 -I kb/exp.py data/kb data/tok.json stages
 import sys, os, time, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -50,9 +50,17 @@ import graph as G
 import mark
 from typed import IS
 LEAST = 100                                          # the reader of experience is fitted on so many told questions or more
+FED = "select t.q, min(t.right) from told t join fed f on f.stage = t.stage where t.right is not null and (f.upto is null or t.eid is null or t.eid <= f.upto) group by t.q order by min(t.rowid)"      # the questions with a right answer that were fed, each once (kb/reader_train.py reads the same)
+def fedto(g):                                        # fed(stage, upto): the number of the last lesson of the stage that was answered. A store made before the number was kept: its fed stages were fed whole
+    if "upto" not in [r[1] for r in g.execute("pragma table_info(fed)")]:
+        g.execute("alter table fed add column upto integer"); g.execute("update fed set upto = (select max(eid) from told where told.stage = fed.stage)"); g.commit()
+def objof(g, a, f, b, key):                          # the value of a bond as the log names it: experience speaks of the bond that is there, it makes no second value beside it ("1408,3" as it is shown, "1408.3" as it is kept)
+    if b is not None: return G.obj(b, key)
+    r = g.execute("select obj from say where src = ? and concept = ? and key = ? and sign > 0 order by who = 'experience', rowid limit 1", (a, f, key)).fetchone(); return r[0] if r else G.obj(None, key)
 class Exp:
     def __init__(s, d, tokp):
         s.g = G.opened(d); s.kb = KB(d, tokp); s.d = d; s.tokp = tokp; s.eid = None; s.T = s.kb.name      # experience writes into the graph: its own connection; the model reads through its own
+        fedto(s.g); s.q = s.g.execute("select q from source where who = 'experience'").fetchone()[0]      # q: what a verdict "wrong" weighs now (kb/graph.py, verdicts)
     def keyof(s, b, key): return s.kb.label(b) if b is not None else key
     def hit(s, key, right): return mark.right(key, right)        # the one measure of the project (kb/mark.py)
     def link(s, kind, a, b, sign, q, stage):         # a line for a shared link: a lesson speaks once for a link, or changes its mind. Two lessons of one question write a line each; they count as one question (kb/kb.py, felt)
@@ -63,7 +71,7 @@ class Exp:
     def word(s, t, f, sign, q, stage): return s.link("word", t, f, sign, q, stage)
     def path(s, p, sign, q, stage): return s.word(p["word"], p["concept"], sign, q, stage) + s.link("ask", s.kb._w0, p["shape"], sign, q, stage)
     def bond(s, p, sign, stage):                     # a line of the witness "experience" for a bond of the graph
-        a, f, b = p["thing"], p["concept"], p["bond"][0]; o = G.obj(b, p["key"])
+        a, f, b = p["thing"], p["concept"], p["bond"][0]; o = objof(s.g, a, f, b, p["key"])
         if s.g.execute("select 1 from say where who = 'experience' and stage = ? and src = ? and concept = ? and obj = ? and sign = ? and eid is ?", (stage, a, f, o, sign, s.eid)).fetchone(): return 0     # a lesson says a thing once; every lesson that says it owns a line, so the line of one goes with it and the bond keeps the others (the belief counts a witness once: kb/belief.py, pool)
         s.g.execute("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", (a, f, o, p["key"], p["val"], "experience", stage, sign, None, None, s.eid)); s.touched.add(a); return 1
     def tell(s, q, verdict, right, stage, eid):      # one lesson -> (the answer, was it good, how many lines were written)
@@ -87,23 +95,28 @@ class Exp:
                 if used and used["concept"] not in fs: n += s.word(used["word"], used["concept"], -1, q, stage)
             elif used: n += s.word(used["word"], used["concept"], -1, q, stage) + s.bond(used, -1, stage)
         s.g.commit()
-        if s.touched: G.verdicts(s.g); G.bonds(s.g, s.touched)
+        if s.touched: s.judge()
         if n: kb._felt = None
         return r, good, n
+    def judge(s):                                    # the bonds after a lesson wrote a line of the witness. One verdict moves what every verdict "wrong" weighs:
+        q = G.verdicts(s.g)[0]                       # then all the bonds with such a verdict are judged again, not only those of this lesson - the bonds are what the log says, in whatever order the lessons came
+        far = {a for a, in s.g.execute("select distinct src from say where who = 'experience' and sign < 0")} if q != s.q else set()
+        s.q = q; G.bonds(s.g, s.touched | far)
     def feed(s, stage, times=10):                    # the lessons of a stage, told until nothing changes
+        if times < 1: sys.exit("the lessons are answered once or more: nothing is fed, nothing is fitted")
         lessons = s.g.execute("select eid, q, right, verdict from told where stage = ? order by rowid", (stage,)).fetchall(); t0 = time.time()
         if not lessons: sys.exit(f"no lesson of the stage «{stage}» was poured")
-        s.g.execute("insert or ignore into fed values (?)", (stage,)); s.g.commit()
         for i in range(times):
             ok = wrote = 0
             for eid, q, right, verdict in lessons:
                 r, good, n = s.tell(q, verdict, right, stage, eid); ok += good; wrote += n
+            if i == 0: s.g.execute("insert or replace into fed values (?, ?)", (stage, max((e for e, *_ in lessons if e is not None), default=None))); s.g.commit()      # fed: every lesson of the stage up to this one was answered. A lesson poured later is not, until the stage is fed again
             print(f"  time {i + 1}: right {ok}/{len(lessons)}, lines written {wrote} [{time.time()-t0:.0f} s]", flush=True)
             if not wrote: break
         s.refit()
     def refit(s):                                    # the reader learns from the same feedback: fitted again on every question that was told with its right answer
         if os.environ.get("NOREFIT"): return           # several stages are taken back in a row: fit once, after the last
-        rows = s.g.execute("select q, min(right) from told where right is not null and stage in (select stage from fed) group by q order by min(rowid)").fetchall(); out = s.d + "/reader-exp.npz"
+        rows = s.g.execute(FED).fetchall(); out = s.d + "/reader-exp.npz"
         if len(rows) < LEAST:                        # too little to fit a reader of experience on. One that is there was fitted on lessons that were taken back since: it must not go on answering
             had = os.path.exists(out)
             if had: os.remove(out)
@@ -121,7 +134,7 @@ class Exp:
                 bel = s.g.execute("select p from edge where src = ? and concept = ? and key = ?", (a, f, key)).fetchone()
                 print(f"  judged by experience: {s.T(a)} --{f}--> {key}: an answer by it was wrong ({sts}); " + (f"it is believed at {bel[0]:.3f} now" if bel and bel[0] >= 0.5 else "the model does not say it any more"))
         if not p: print("  the answer was read from the text: no bond of the graph gave it"); return
-        b = p["bond"]; t, f = p["word"], p["concept"]; o = G.obj(b[0], p["key"])
+        b = p["bond"]; t, f = p["word"], p["concept"]
         print(f"  path: «{t}» -> {f} -> {s.T(p['thing'])} --{f}--> {s.keyof(b[0], p['key'])}")
         rows = s.g.execute("select stage, sum(sign > 0), sum(sign < 0), count(distinct q) from feel where kind = 'word' and a = ? and b = ? group by stage", (t, f)).fetchall(); E = kb.felt()
         print(f"  the word link «{t}» -> {f}: strength now {p['lex']:.2f}; experience moved it by {E['word'].get((t, f), 0.0):+.1f}")
@@ -142,7 +155,8 @@ class Exp:
     def stages(s):
         for st, kind, n, pos, links in s.g.execute("select stage, kind, count(*), sum(sign > 0), count(distinct a || '>' || b) from feel group by stage, kind"): print(f"{st}: {n} lines about {links} {kind} links ({pos} for, {n - pos} against)")
         for st, n, pos in s.g.execute("select stage, count(*), sum(sign > 0) from say where who = 'experience' group by stage"): print(f"{st}: {n} lines about bonds ({pos} for, {n - pos} against)")
-        for st, n in s.g.execute("select stage, count(*) from told group by stage"): print(f"{st}: {n} questions told with their right answers")
+        for st, k, n, fed in s.g.execute("select stage, count(right), count(*), sum(exists(select 1 from fed f where f.stage = told.stage and (f.upto is null or told.eid is null or told.eid <= f.upto))) from told group by stage"):
+            print(f"{st}: {n} lessons, {k} with the right answer and {n - k} with a verdict alone; {fed} of them were fed")
         E = s.kb.felt(); print("shared links that hold now:")
         for (t, f), v in sorted(E["ask"].items(), key=lambda x: -x[1]): print(f"  ask: «{t}» -> {f}: right in {v} questions")
         for (t, f), v in sorted(E["word"].items(), key=lambda x: -x[1]):

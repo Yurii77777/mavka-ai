@@ -195,6 +195,35 @@ class World:
         return [i for t, x in q.items() if only in (None, t) for i, in s.c.execute(f"select id from event where n in ({x}) order by n", (sid,))]
     def staged(s, stage):                            # the events of a stage that are alive -> [(number, name)]
         return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
+    def strange(s, d):                               # do the books of the store d (kb/pour.py) number the events as this store does? -> None, or what is wrong
+        # A book keeps, beside a row, the number of the event that owns it, and the row is taken out by that number. Books made by another
+        # journal carry other numbers: a withdrawal would take out the rows of other events. A few rows of every table are looked at
+        # (the first, the last, three between; in a table kept by stages, of every stage, the first 64 stages): is the event of that
+        # number of the right type and, alive, does it say what the row says? Every look is one step in an index: the tables are not read.
+        W = s.c; said = lambda n, *k: (lambda b: tuple(b.get(x) for x in k))(json.loads((W.execute("select body from other where ev = ?", (n,)).fetchone() or ("{}",))[0]))
+        claim = lambda n, *r: W.execute("select thing.num, claim.concept, claim.key from claim join thing on thing.sid = claim.thing where claim.ev = ?", (n,)).fetchone() == r
+        def ok(n, want, same=None):                  # an ended event has no rows here to compare with: a stopped pour takes its rows out of the books when it is finished
+            e = W.execute("select type, live from event where n = ?", (n,)).fetchone(); return bool(e) and e[0] == want and (not e[1] or same is None or same())
+        lesson = lambda r: ok(r[0], "lesson", lambda: said(r[0], "question", "stage") == r[1:])
+        tables = (("graph.sqlite", "say", "eid, src, concept, key, who, stage", True, lambda r: ok(r[0], "lesson", lambda: said(r[0], "stage") == r[5:]) if r[4] == typed.OWN[1] else ok(r[0], "claim", lambda: claim(*r[:4]))),      # a line of experience carries the number of its lesson
+                  ("graph.sqlite", "told", "eid, q, stage", False, lesson), ("graph.sqlite", "feel", "eid, q, stage", True, lesson),
+                  ("graph.sqlite", "dialog", "eid, stage, dialog", True, lambda r: ok(r[0], "dialog", lambda: said(r[0], "stage", "dialog") == r[1:])), ("graph.sqlite", "composition", "eid, stage, q", True, lambda r: ok(r[0], "composition", lambda: said(r[0], "stage", "q") == r[1:])),
+                  ("graph.sqlite", "proof", "eid", False, lambda r: ok(r[0], "claim")), ("kb.sqlite", "form", "eid", False, lambda r: ok(r[0], "form")), ("kb.sqlite", "referent", "eid", False, lambda r: ok(r[0], "referent")), ("kb.sqlite", "construction", "eid", False, lambda r: ok(r[0], "construction")))
+        for book in ("graph.sqlite", "kb.sqlite"):
+            if not os.path.exists(d + "/" + book): continue
+            c = sqlite3.connect(f"file:{d}/{book}?mode=ro", uri=True)
+            try:
+                for _, tb, cols, staged, right in (t for t in tables if t[0] == book):
+                    if not c.execute("select 1 from sqlite_master where name = ?", (tb,)).fetchone(): continue
+                    parts = [("", ())]
+                    if staged: parts = [("stage = ? and ", st) for st in c.execute(f"with recursive t(s) as (select min(stage) from {tb} union all select (select min(stage) from {tb} where stage > t.s) from t where t.s is not null) select s from t where s is not null limit 64")]
+                    for w, a in parts:
+                        ends = [c.execute(f"select rowid from {tb} where {w}1 order by rowid {o} limit 1", a).fetchone() for o in ("", "desc")]
+                        for at in sorted({ends[0][0] + (ends[1][0] - ends[0][0]) * k // 4 for k in range(5)}) if ends[0] else ():
+                            r = c.execute(f"select {cols} from {tb} where {w}rowid >= ? order by rowid limit 1", a + (at,)).fetchone()
+                            if r[0] is not None and not right(r): return f"{d}: the books number the events otherwise than the store of the world: a row of the table {tb} ({book}) is of the event {r[0]}, and the store of the world has another event under that number, or none. Nothing may be written into such a store: pour its events into a new folder"
+            finally: c.close()
+        return None
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
     def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
@@ -214,7 +243,7 @@ class World:
         out += [("other",) + r for r in c.execute("select type, body from other order by 1, 2")]
         return out
 def selftest():
-    import tempfile
+    import tempfile, shutil
     d = tempfile.mkdtemp(); W = World(d + "/w.sqlite", write=True); o = {"source": "t", "doc": "7"}; ev = lambda i, r=None, op="assert", target=None: {"id": i, "op": op, "origin": o, **({"target": target} if target else {}), **({"record": r} if r else {})}
     th = lambda t, title: {"type": "thing", "thing": t, "title": title}; cl = lambda t, c, v, w="book": {"type": "claim", "thing": t, "concept": c, "value": v, "key": "k", "witness": w, "stage": "s"}
     wt = lambda n: ev("w:" + n, {"type": "witness", "witness": n, "of": n}); RF = lambda t: {"type": "referent", "thing": t, "lang": "uk", "kinds": ["place"]}; DG = lambda t: {"type": "dialog", "stage": "s", "dialog": "d", "turns": [{"q": "Де?", "key": "Рим", "subject": t}]}
@@ -242,5 +271,6 @@ def selftest():
     p = d + "/old.sqlite"; O = World(p, write=True); O.apply([ev("a", th("t:0", "A")), ev("b", th("t:1", "B"))]); O.apply([ev("bw", op="withdraw", target="b")]); O.c.execute("alter table seq drop column thing"); O.c.close()      # a store of the old form: the thing 1 was withdrawn, and its number is written nowhere
     O = World(p, write=True); O.apply([ev("c", th("t:2", "C"))]); assert O.c.execute("select sid, num from thing order by 2").fetchall() == [("t:0", 0), ("t:2", 2)] and O.c.execute("select thing from seq").fetchone() == (3,)      # the counter starts above every number ever given: 1 is not given again
     r = O.apply([ev("d", th("t:3", "D"))], pour=("f", 1, 0, 0)); assert r == {"taken": 1, "known": 0, "batch": 4, "first": 4} and O.c.execute("select n, first from batch").fetchall() == [(4, 4)]      # a pour is told its own batch
+    W.c.close(); O.c.close(); shutil.rmtree(d)
     print("world: one update changes every way of finding a record, or none")
 if __name__ == "__main__": selftest()

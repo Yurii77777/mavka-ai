@@ -25,6 +25,7 @@ for b in range(0, n, B):
     if b % 1000000 == 0: print(f"  {b} passages, {tot/1e6:.0f}M words, {len(ids)} different  [{time.time()-t0:.0f}s]", flush=True)
 out.close(); del tok
 a = np.fromfile(d + "/words.tmp", dtype=np.int32); cnt = np.bincount(a, minlength=len(ids)); order = np.argsort(-cnt, kind="stable"); keep = int((cnt >= MIN).sum())
+if not keep: os.remove(d + "/words.tmp"); sys.exit(f"words: of {len(ids)} different words none is seen {MIN} times or more: nothing is written, the vocabulary that was there stays")
 remap = np.full(len(ids), -1, dtype=np.int32); remap[order[:keep]] = np.arange(keep, dtype=np.int32)
 remap[a].tofile(d + "/words.i32"); off.tofile(d + "/woff.u64"); os.remove(d + "/words.tmp")
 names = [None] * len(ids)

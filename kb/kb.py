@@ -9,7 +9,7 @@
 import os, re, math, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import Tok, stems, stem, WORD, language
+from common import Tok, stems, stem, WORD, language, tokenizer
 import disk
 from typed import SORTS, IS
 from common import L
@@ -23,7 +23,7 @@ def spread_on():                                       # association (kb/spread.
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
 class KB:
     def __init__(s, d, tokp):
-        language(d); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
+        language(d); tokenizer(d, tokp); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
         s.w = disk.world(d); s.t = disk.ro(s.w)      # the things and the search of words: from the store of the world (kb/world.py)
         s.t.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = disk.mm(d + "/tok.u16", np.uint16); s.P = disk.mm(d + "/pass.u32", np.uint32).reshape(-1, 2)
@@ -401,7 +401,7 @@ class KB:
             rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]; next_ = float(pr[o[1]]) if len(o) > 1 else 0.0
         else:
             rk = keys; k = rk[0]; conf = sc[k] / (sc[k] + (sc[rk[1]] if len(rk) > 1 else 0)); next_ = 1.0 - conf
-        thing = s.thing(fa, rk, pr if R is not None else None, tstems) if os.environ.get("THINGS") and kind not in ("year", "num") else None
+        thing = s.thing(fa, rk, pr[o] if R is not None else None, tstems) if os.environ.get("THINGS") and kind not in ("year", "num") else None
         # Three levels of knowing. Sure: the vote is clear and two articles or more agree. Doubt: there is a best guess.
         # None: the guess is as good as a coin lost (measured on the lessons: confidence under 0.3 or one article only -> 1 right of 20).
         ok = conf >= sure and len(votes[k]) >= 2; level = "sure" if ok else "none" if conf < s.LOW or len(votes[k]) < 2 else "doubt"

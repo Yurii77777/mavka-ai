@@ -1,5 +1,5 @@
 # vec_eval.py - does the search by meaning find what the search by words misses?
-# For every question: is the string of the right answer in the passages found by words (BM25), by vectors, by both.
+# For every question: does ONE of the passages found by words (BM25), by vectors, by both hold the string of the right answer.
 # usage: python3 -I kb/vec_eval.py data/kb data/tok.json NOTEBOOK ...      EXACT=1: also the search over all vectors (needs pv.i8)
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -11,7 +11,7 @@ from kb import KB
 kb = KB(sys.argv[1], sys.argv[2]); V = kb.vec(); N = 40
 if V is None: sys.exit("vec_eval: the store has no vectors (pvc.i8), or NOVEC is set")
 if EXACT and V.pv is None: sys.exit("vec_eval: EXACT=1 reads pv.i8 and the store has none (kb/vec.py build)")
-has = lambda ps, g: mark.within(" ".join(" ".join(kb.sents(p)) for p in ps), g)
+has = lambda ps, g: any(mark.within(" ".join(kb.sents(p)), g) for p in ps)      # a passage alone: an answer cut between two passages is in neither
 for f, qs in QS:
     r = {k: 0 for k in ("words", "vec") + ("vec exact",) * EXACT + ("both", "only vec", "only words")}; tv = tw = 0.0      # the search over all vectors has a column only when it was made
     for q, g in qs:

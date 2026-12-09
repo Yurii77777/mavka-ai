@@ -33,14 +33,14 @@ import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
 from exam import Exam
-import mark
+import mark, graph
 KNOW = ("no article", "not in the source", "not read", "bond weak", "other value")
 ASK = ("name not read", "thing cut", "thing not tried", "no word", "other path", "under the floor", "reader chosen", "said wrong", "reached")
 class Cover(Exam):
     def art(s, thing): r = s.kb.t.execute("select id, p0, np from art where title = ?", (thing,)).fetchone(); return r
     def text(s, p0, n): return " ".join(x for p in range(p0, p0 + n) for x in s.kb.sents(p))
     def value(s, obj, val):                           # what a line of the log says as an answer: the thing it points at, or its value
-        return s.title(int(obj[1:])) if obj and obj.startswith("#") else val
+        a = graph.thing(obj) if obj else None; return s.title(a) if a is not None else val      # "#перелік" is a word, not a thing
     def known(s, a, p0, n, f, key):                   # the way of knowledge -> (station or None, note, what the graph says of the concept, is that right)
         E = s.g.execute("select dst, key, p from edge where src = ? and concept = ? order by p desc", (a, f)).fetchall()
         top = E[0] if E and E[0][2] >= 0.5 else None; says = s.said(top[0], top[1]) if top else ""; ok = bool(top) and mark.right(says, key)

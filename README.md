@@ -160,7 +160,7 @@
 | вектори 10,46 млн абзаців | 5 хв | 1,05 ГБ |
 | індекс сусідів | 3,5 хв | 1,1 ГБ |
 
-| Правильний факт у 40 абзацах | За словами (BM25) | За векторами | Обидва |
+| Правильний факт у 40 склеєних абзацах | За словами (BM25) | За векторами | Обидва |
 |---|---|---|---|
 | набір 1 (70) | 61 | 62 | 67 |
 | набір 2 (32) | 30 | 31 | 32 |
@@ -231,15 +231,15 @@
 
 ```
 make
-python3 -I kb/pour.py data/kb data/tok.json data/events/ukwiki/text-*.jsonl      # єдиний вхід знань (docs/typed.md)
+python3 -I kb/pour.py data/kb data/tok.json data/events/ukwiki/text-*.jsonl  # єдиний вхід знань (docs/typed.md)
 python3 -I kb/kb.py "Коли народився Іван Франко?"
-python3 -I kb/exam.py data/kb data/tok.json NOTEBOOK   # іспит: скільки правих і на якому етапі загублено решту (docs/exam.md)
-python3 -I kb/cover.py data/kb data/tok.json NOTEBOOK     # простеження: на якій станції зникає розмічений зв'язок (docs/cover.md)
-python3 -I kb/choose.py fit data/kb data/tok.json stage=ЕТАП      # вибір «граф чи читач» і певність відповіді (docs/cover.md); без файла choice.npz вимкнено
-python3 -I kb/words.py data/kb data/tok.json && build/vec data/kb 100 2 6        # слова і вектори слів
-python3 -I kb/vec.py data/kb build && python3 -I kb/vec.py data/kb index       # вектори абзаців та індекс сусідів
-python3 -I kb/vec_eval.py data/kb data/tok.json NOTEBOOK               # пошук за словами проти пошуку за змістом
-python3 -I kb/reader_train.py data/kb data/tok.json fed out=reader-exp.npz     # читач на долитих уроках
+python3 -I kb/exam.py data/kb data/tok.json NOTEBOOK  # іспит: скільки правих і на якому етапі загублено решту (docs/exam.md)
+python3 -I kb/cover.py data/kb data/tok.json NOTEBOOK  # простеження: на якій станції зникає розмічений зв'язок (docs/cover.md)
+python3 -I kb/choose.py fit data/kb data/tok.json stage=ЕТАП  # вибір «граф чи читач» і певність відповіді (docs/cover.md); без файла choice.npz вимкнено
+python3 -I kb/words.py data/kb data/tok.json && build/vec data/kb 100 2 6  # слова і вектори слів
+python3 -I kb/vec.py data/kb build && python3 -I kb/vec.py data/kb index  # вектори абзаців та індекс сусідів
+python3 -I kb/vec_eval.py data/kb data/tok.json NOTEBOOK  # слова проти змісту; факт тепер в одному абзаці
+python3 -I kb/reader_train.py data/kb data/tok.json fed out=reader-exp.npz  # читач на долитих уроках
 ```
 
 Джерело: `huggingface.co/datasets/wikimedia/wikipedia`, набір `20231101.uk` (CC BY-SA), лежить у `data/wiki/`.

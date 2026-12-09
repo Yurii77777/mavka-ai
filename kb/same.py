@@ -12,16 +12,19 @@
 #          seed=K: the seed of Python's sets (0 when not said). The model as it stood gave another answer to one question
 #          of 2672 under another seed (the reader read 108 passages or 112): its choice of title words breaks a tie by the
 #          order of a set. That is kept as it is here, and said in results/disk.txt; a record is compared under one seed.
+#          Python reads the seed from PYTHONHASHSEED only when it does not ignore the environment (-I and -E do): the tool
+#          starts itself again without them, and goes on only when seeded() finds the seed in force.
 #        python3 -I kb/same.py diff A.tsv B.tsv                               what differs, by the way of asking
 #        python3 -I kb/same.py mem data/kb data/tok.json [N]                  the memory of one model, step by step, and after N different questions
-#        python3 -I kb/same.py                                                checks the record itself
+#        python3 -I kb/same.py seed [seed=K]                                  the hash of a fixed text under the seed: one number at every start
+#        python3 -I kb/same.py                                                checks the record itself, and that the seed is in force
 import sys, os, json, time, subprocess, resource, collections
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 os.environ.setdefault("LIVE", "1")
 T = lambda *p: os.path.join(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), *p)
-USAGE = "usage: same.py dump data/kb data/tok.json OUT.tsv [every=N] [seed=K] | diff A.tsv B.tsv | mem data/kb data/tok.json [N]"
+USAGE = "usage: same.py dump data/kb data/tok.json OUT.tsv [every=N] [seed=K] | diff A.tsv B.tsv | mem data/kb data/tok.json [N] | seed [seed=K]"
 # The set the comparison is defined on. NOTEBOOKS/same.txt names it: a kind ("single:", "nested:", "dialogs:") and under
 # it its notebooks, in the order of asking. One that is not there, or holds no question, stops the measure.
 def notebooks():                                     # -> {kind: [(name, its rows)]}
@@ -57,18 +60,32 @@ def footprint(peak=False):                                     # the memory that
         o = subprocess.run(["vmmap", "-summary", str(os.getpid())], capture_output=True, text=True).stdout
         v = next(l.split(":")[1].strip() for l in o.splitlines() if l.startswith("Physical footprint (peak):" if peak else "Physical footprint:")); return float(v[:-1]) * {"K": 1 / 1024, "M": 1.0, "G": 1024.0}[v[-1]]
     except Exception: return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
+def seeded(seed):                                    # is the seed of Python's sets in force in this process? The variable is read only when the environment is not ignored
+    return not sys.flags.ignore_environment and os.environ.get("PYTHONHASHSEED") == seed and sys.flags.hash_randomization == (seed != "0")
+def tokens(path):                                    # is the file a tokenizer (kb/common.py Tok)?
+    try: m = json.load(open(path, encoding="utf-8")); return isinstance(m, dict) and isinstance(m.get("vocab"), list) and isinstance(m.get("merges"), list)
+    except (OSError, ValueError): return False
 def check():
     a = line("k", "n", {"b": (1, 0.1, np.float32(0.5), None), "a": np.array([1, 2]), "s": {3, 1}}); assert a == 'k\tn\t{"a": [1, 2], "b": [1, "0x1.999999999999ap-4", "0x1.0000000000000p-1", null], "s": [1, 3]}', a
     assert canon(0.1 + 0.2) != canon(0.3) and canon(np.float64(0.25)) == canon(0.25) and canon({2: 1, 1: 2}) == {"1": 2, "2": 1}
-    print("same: the record holds")
+    env = lambda k: {**os.environ, "PYTHONHASHSEED": k}; me = os.path.abspath(__file__)      # the seed is asked for under -I with the variable set already: the start that used to pass for seeded
+    h = lambda k: subprocess.run([sys.executable, "-I", me, "seed", f"seed={k}"], env=env(k), capture_output=True, text=True).stdout
+    plain = lambda k: subprocess.run([sys.executable, "-s", "-P", "-c", "print(hash('same'))"], env=env(k), capture_output=True, text=True).stdout
+    assert h("0") == plain("0") != "" and h("7") == plain("7") != h("0"), (h("0"), plain("0"), h("7"), plain("7"))
+    print("same: the record holds; the seed is in force")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
-    cmd = sys.argv[1]; seed = next((a[5:] for a in sys.argv if a.startswith("seed=")), "0"); av = [x for x in sys.argv[2:] if not x.startswith(("seed=", "every="))]
+    cmd = sys.argv[1]; seed = next((a[5:] for a in sys.argv if a.startswith("seed=")), "0"); every = next((a[6:] for a in sys.argv if a.startswith("every=")), "1"); av = [x for x in sys.argv[2:] if not x.startswith(("seed=", "every="))]
+    num = lambda x, most: x.isascii() and x.isdigit() and int(x) <= most      # a whole number written in digits
     if cmd == "diff": ok = len(av) == 2 and all(os.path.isfile(f) for f in av)
-    else: ok = cmd in ("dump", "mem", "step") and len(av) >= (2 if cmd == "mem" else 3) and os.path.isdir(av[0]) and os.path.isfile(av[1]) and (cmd != "mem" or av[2:3] == [] or av[2].isdigit() and int(av[2]) > 0)
-    if not ok: sys.exit(USAGE)                       # the arguments are counted and the files looked for before anything is opened
-    if cmd in ("dump", "mem", "step") and os.environ.get("PYTHONHASHSEED") != seed:      # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said
-        os.execve(sys.executable, [sys.executable, "-s", "-P"] + sys.argv, {**os.environ, "PYTHONHASHSEED": seed})
+    elif cmd == "seed": ok = not av
+    else: ok = cmd in ("dump", "mem", "step") and len(av) >= (2 if cmd == "mem" else 3) and os.path.isfile(av[0] + "/kb.sqlite") and tokens(av[1]) and (cmd != "mem" or av[2:3] == [] or num(av[2], 1 << 31) and int(av[2]) > 0) and (cmd != "step" or av[2] in tuple("12345"))
+    if not ok or not num(seed, 0xFFFFFFFF) or not num(every, 1 << 31) or int(every) < 1: sys.exit(USAGE)      # every argument is counted, converted and looked for before anything is opened
+    seed = str(int(seed)); every = int(every)
+    if cmd != "diff" and not seeded(seed):           # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said
+        if os.environ.get("SAME_SEED") == seed: sys.exit(f"same: started again and the seed {seed} is still not in force")
+        os.execve(sys.executable, [sys.executable, "-s", "-P"] + sys.argv, {**{k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}, "PYTHONHASHSEED": seed, "SAME_SEED": seed})      # as -I, but for the one variable: no other PYTHON* of the caller comes with it
+    if cmd == "seed": print(hash("same")); sys.exit()
     if cmd == "diff":
         A = open(sys.argv[2], encoding="utf-8").read().splitlines(); B = open(sys.argv[3], encoding="utf-8").read().splitlines(); bad = collections.Counter(); n = collections.Counter(); first = {}
         for i in range(max(len(A), len(B))):
@@ -82,7 +99,7 @@ if __name__ == "__main__":
     import mark, session, compose
     kb = KB(*av[:2])
     if cmd == "dump":
-        every = max(1, next((int(x[6:]) for x in sys.argv if x.startswith("every=")), 1)); t0 = time.time(); n = 0
+        t0 = time.time(); n = 0
         with open(av[2] + ".part", "w", encoding="utf-8") as o:      # the record gets its name when it is whole
             W = lambda *x: o.write(line(*x) + "\n")
             for f, qs in NB["single"]:               # a question alone: the answer, what was read from it, the association, the words near its words
@@ -105,7 +122,7 @@ if __name__ == "__main__":
                 for u, d in enumerate(D):
                     if k < len(d): W("hub", f"{u}/{k}", {"q": d[k]["q"], "r": H.ask(u, d[k]["q"]), "frames": H.state(u)}); n += 1
             H.close()
-        os.replace(av[2] + ".part", av[2]); print(f"{av[2]}: {n} questions asked, {time.time() - t0:.0f} s")
+        os.replace(av[2] + ".part", av[2]); print(f"{av[2]}: {n} questions asked under the seed {seed}, {time.time() - t0:.0f} s")
     elif cmd == "step":                              # one part of the model alone, in a process of its own: what it costs in memory
         k = av[2]; Q = SINGLE[::35][:30]; f0 = footprint()
         if k == "1":

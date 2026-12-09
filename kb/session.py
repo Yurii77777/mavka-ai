@@ -443,7 +443,11 @@ if __name__ == "__main__":
         print(f"  walked with its own answers by the other four parts: turns {len(W0)}, right {sum(x[0] for x in W0)}; asked back {len(ab)}, rightly {sum(x[0] for x in ab)}, of {sum(x[2]['key'] == '?' for x in W0)}")
         print(f"    facts read through the state {len(L)}, wrong of them {sum(not y for _, y in L)}; said as a fact when the reading is sure too (P >= {FACT}): {len(kept)}, wrong of them {sum(not y for y in kept)}"); print(f"  written: {f}")
     elif cmd == "exam":
-        kb = KB(*sys.argv[2:4]); path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); D = notebook(kb, path); memo = {}
+        if len(sys.argv) < 5: sys.exit("exam: a store, a tokenizer and a notebook are needed, then maybe out=FILE")
+        path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); none = [x for x in sys.argv[2:5] if not os.path.exists(x)] + ([os.path.dirname(os.path.abspath(out))] if out and not os.path.isdir(os.path.dirname(os.path.abspath(out))) else [])
+        if none: sys.exit(f"exam: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
+        if not mark.dialogs(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")
+        kb = KB(*sys.argv[2:4]); D = notebook(kb, path); memo = {}
         for d in D:
             for i, t in enumerate(d): t["i"] = i; t["sort"] = sort(t)
         S = Session(kb); W = walk(kb, D, S, memo=memo); G = walk(kb, D, Session(kb), gold=True, memo=memo); C = walk(kb, D, Session(kb, rule="thing"), memo=memo)
@@ -471,7 +475,7 @@ if __name__ == "__main__":
         print(f"a question that stood alone, {len(al)}: read as leaning on the state {len(carried)}; right with no state and wrong with it {sum(N[i][0] and not W[i][0] for i in al)}")
         asked = [x for x in later if x[1] and x[1].get("clarify")]; print(f"asked back: {len(asked)}, rightly {sum(x[0] for x in asked)}; turns where asking back was right: {sum(x[2]['key'] == '?' for x in later)}")
         I = [i for i, x in enumerate(W) if x[2]["i"]]; print(f"turn by turn, the state against no state: right only with the state {sum(W[i][0] and not N[i][0] for i in I)}, right only with no state {sum(N[i][0] and not W[i][0] for i in I)}")
-        ms = sorted(x[3] for x in later); print(f"the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one {statistics.median(ms):.0f} ms, 95% under {ms[int(0.95 * (len(ms) - 1))]:.0f} ms")
+        ms = sorted(x[3] for x in later); print(f"the time of a turn after the first (the readings and the answer, the question alone already answered): " + (f"the middle one {statistics.median(ms):.0f} ms, 95% under {ms[int(0.95 * (len(ms) - 1))]:.0f} ms" if ms else "no dialog has a second turn, nothing was timed"))
         r = np.random.default_rng(1)
         starts = np.cumsum([0] + [len(d) for d in D]); dif = []; bad = []; rt = []
         for _ in range(2000):                        # whole dialogs drawn again: how far the gain over no state may be chance
@@ -479,8 +483,9 @@ if __name__ == "__main__":
             fc = [i for i in I if W[i][1] and W[i][1].get("level") == "sure"]; bad.append(sum(not W[i][0] for i in fc) / max(len(fc), 1)); rt.append(sum(W[i][0] for i in I) / max(len(I), 1))
         dif.sort(); bad.sort(); rt.sort(); print(f"by dialogs drawn again 2000 times (95 of 100): the gain over no state from {dif[50]} to {dif[1949]} turns; right from {rt[50]:.3f} to {rt[1949]:.3f}; wrong among the facts from {bad[50]:.3f} to {bad[1949]:.3f}")
         if out:
-            with open(out, "w", encoding="utf-8") as o:
+            with open(out + ".part", "w", encoding="utf-8") as o:
                 for x, y in zip(W, N): o.write("\t".join(str(v) for v in (x[2]["q"], x[2]["key"], x[2]["sort"], (x[1] or {}).get("key", ""), int(x[0]), (x[1] or {}).get("reading", ""), (x[1] or {}).get("level", ""), (y[1] or {}).get("key", ""), int(y[0]))) + "\n")
+            os.replace(out + ".part", out)            # the report gets its name when it is whole
     elif cmd == "users":                             # many users at once on the living model: every talk must come out as it does alone
         a = sys.argv[2:4]; n = int(sys.argv[5]) if len(sys.argv) > 5 else 12; D = [[t["q"] for t in d] for d in mark.dialogs(sys.argv[4])][:n]
         if len(sys.argv) > 6:                        # nested questions too (kb/mark.py nested()): each user asks two between the turns of their talk, and a turn after leans on what the chain left

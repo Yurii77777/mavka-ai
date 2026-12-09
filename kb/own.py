@@ -19,7 +19,7 @@
 # A talk is small, so nothing is indexed: what holds is read from the journal every time (2000 events at most).
 #
 # usage: python3 -I kb/own.py                        the self-test
-#        python3 -I kb/own.py FILE [FILE ...]         stories (docs/own.md, kb/own.py story()): every step against its expectation
+#        python3 -I kb/own.py FILE [FILE ...]         notebooks of stories, a story a line (story() below reads one): every step against its expectation
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed
@@ -165,9 +165,13 @@ def selftest():
     print("own: the facts of a talk hold")
 if __name__ == "__main__":
     if len(sys.argv) < 2: selftest(); sys.exit()
-    fail = 0
-    for f in sys.argv[1:]:
-        S = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; n = sum(len(st["steps"]) for st in S); wrong = 0; broke = 0
+    fail = 0; none = [f for f in sys.argv[1:] if not os.path.isfile(f)]
+    if none: sys.exit(f"usage: own.py [FILE ...]\n  no file {none[0]}")
+    read = {f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()] for f in sys.argv[1:]}      # every notebook is read before a story is told
+    none = [f for f in read if not read[f] or not all(isinstance(st, dict) and st.get("steps") for st in read[f])]
+    if none: sys.exit(f"{none[0]}: no story, or a story of no step: nothing is measured")
+    for f, S in read.items():
+        n = sum(len(st["steps"]) for st in S); wrong = 0; broke = 0
         for st in S:
             bad = story(st); wrong += len(bad); broke += bool(bad)
             for k, want, got in bad[:2]: print(f"  {st['story']}, step {k}:\n    expected {json.dumps(want, ensure_ascii=False)[:300]}\n    came     {json.dumps(got, ensure_ascii=False)[:300]}")

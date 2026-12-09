@@ -317,7 +317,11 @@ if __name__ == "__main__":
             print(f"  the gate of the fact: {n} answers at P >= {FACT}, wrong {bad}, the upper bound {upper(bad, n):.3f}; wanted at least {GATE_N} and no more than {GATE_BAD}: " + ("it holds: such answers are facts" if gate else "it does not hold: a nested answer stays a doubt"))
         choose.put({f: lambda t: np.savez(t, w=w, gate=gate, **({"fmu": m[0], "fsd": m[1], "fw": m[2], "fb": m[3]} if m else {}))}); print(f"  written: {f}")      # only now, all fitted and the gate checked: the weights that were there stay till then
     elif cmd == "exam":
-        kb = KB(*sys.argv[2:4]); path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); T = notebook(kb, path); M = load(kb)
+        if len(sys.argv) < 5: sys.exit("exam: a store, a tokenizer and a notebook are needed, then maybe out=FILE")
+        path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); none = [x for x in sys.argv[2:5] if not os.path.exists(x)] + ([os.path.dirname(os.path.abspath(out))] if out and not os.path.isdir(os.path.dirname(os.path.abspath(out))) else [])
+        if none: sys.exit(f"exam: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
+        if not mark.nested(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")
+        kb = KB(*sys.argv[2:4]); T = notebook(kb, path); M = load(kb)
         if M is None: sys.exit("no compose.npz: fit first")
         W = walk(kb, T, None, {}, live=True); n = len(T); C = [i for i, t in enumerate(T) if t["reading"] == "chain"]; Fl = [i for i, t in enumerate(T) if t["reading"] == "flat"]; U = [i for i, t in enumerate(T) if t["reading"] == "unsupported"]
         flat = [bool(kb.answer(t["q"]) or {}) and mark.right((kb.answer(t["q"]) or {}).get("key", ""), t["key"]) for t in T]; fr = [kb.answer(t["q"]) for t in T]
@@ -363,13 +367,14 @@ if __name__ == "__main__":
         print(f"nested answers said as a fact: {len(nf)}, wrong {sum(not full[i] for i in nf)}, the upper bound {upper(sum(not full[i] for i in nf), len(nf)):.3f}; chains that ended honestly with no answer: {len(stopped)}")
         r_ = np.random.default_rng(1); fam = collections.defaultdict(list)
         for i in C: fam[family(T[i])].append(i)
-        fam = list(fam.values()); dif = sorted(sum(int(full[i]) - int(flat[i]) for k in r_.integers(0, len(fam), len(fam)) for i in fam[k]) / max(len(C), 1) for _ in range(2000))
+        fam = list(fam.values()); dif = sorted(sum(int(full[i]) - int(flat[i]) for k in r_.integers(0, len(fam), len(fam)) for i in fam[k]) / max(len(C), 1) for _ in range(2000)) if fam else [0.0] * 2000      # a notebook with no chain: nothing to draw again
         print(f"the gain over flat on the nested questions: {(sum(full[i] for i in C) - sum(flat[i] for i in C)) / max(len(C), 1):+.3f}; by things drawn again 2000 times, 95 of 100: from {dif[50]:+.3f} to {dif[1949]:+.3f}")
         a = sorted(x[3] for x in W); b = sorted(x[4] for x in W); q95 = lambda v: v[int(0.95 * (len(v) - 1))]
         print(f"the time of a whole question: flat the middle one {statistics.median(a):.0f} ms, 95% under {q95(a):.0f} ms; with the stack {statistics.median(b):.0f} ms, 95% under {q95(b):.0f} ms")
         if out:
-            with open(out, "w", encoding="utf-8") as o:
+            with open(out + ".part", "w", encoding="utf-8") as o:
                 for i, t in enumerate(T): o.write("\t".join(str(v) for v in (t["q"], t["key"], t["reading"], (fr[i] or {}).get("key", ""), int(flat[i]), (rs[i] or {}).get("key", ""), int(full[i]), (rs[i] or {}).get("reading", ""), (rs[i] or {}).get("level", ""), ((rs[i] or {}).get("stopped") or {}).get("says", (rs[i] or {}).get("answer", "")))) + "\n")
+            os.replace(out + ".part", out)            # the report gets its name when it is whole
     else:
         kb = KB(*sys.argv[1:3])
         for q in sys.argv[3:]:

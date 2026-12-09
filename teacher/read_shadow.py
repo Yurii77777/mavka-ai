@@ -12,7 +12,7 @@
 #   key, lead ...  the same, and the lead of the thing named most before all
 # And apart: how many questions need no passage at all, for a claim of the thing and the concept holds the answer.
 #
-# usage: python3 -I teacher/read_shadow.py sids OUT                     the things the questions of the teacher name
+# usage: python3 -I teacher/read_shadow.py sids data/kb OUT             the things the questions of the teacher name
 #        python3 -I teacher/read_shadow.py STORE.sqlite data/kb         the measure
 import sys, os, re, glob, json, sqlite3, time, collections, zlib
 import numpy as np
@@ -46,9 +46,12 @@ def named(Wd, q):                                    # the things a question nam
         if best: return [a for a, _ in best[1][:3]]
     return []
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[1] != "sids" and not os.path.isfile(sys.argv[1]): sys.exit("usage: read_shadow.py sids OUT | STORE.sqlite data/kb      the store must be there")
-    if sys.argv[1] == "sids":
-        S = sorted({g[2] for g in gold("data/kb")}); open(sys.argv[2], "w").write("".join(x + "\n" for x in S)); sys.exit()      # the questions are read first: no empty file is written
+    sids = sys.argv[1:2] == ["sids"]
+    if len(sys.argv) != 3 + sids or not sids and not os.path.isfile(sys.argv[1]): sys.exit("usage: read_shadow.py sids data/kb OUT | STORE.sqlite data/kb      the store must be there")
+    if sids:
+        S = sorted({g[2] for g in gold(sys.argv[2])}); out = sys.argv[3]      # the questions are read first: no empty file is written
+        with open(out + ".part", "w", encoding="utf-8") as o: o.write("".join(x + "\n" for x in S))
+        os.replace(out + ".part", out); sys.exit()   # the list gets its name when it is whole
     from vec import Vec
     G = gold(sys.argv[2]); Wd = World(sys.argv[1]); c = Wd.c; P = c.execute("select id, thing, ord, body from passage order by id").fetchall()      # the questions are read before anything is opened
     if not P: sys.exit(f"{sys.argv[1]}: no passage: nothing is measured")
@@ -65,17 +68,17 @@ if __name__ == "__main__":
         score = collections.Counter()
         for order in (lex, den):
             for k, i in enumerate(order): score[i] += 1.0 / (60 + k)
-        both = [i for i, _ in score.most_common()]; T = named(Wd, q); mine = [i for t in T for i in of[t]]; inside = sorted(mine, key=lambda i: -score.get(i, 0.0)); rest = [i for i in both if i not in set(mine)]
-        lead = [of[T[0]][0]] if T else []
+        both = [i for i, _ in score.most_common()]; T = named(Wd, q); mine = [i for t in T for i in of.get(t, ())]; inside = sorted(mine, key=lambda i: -score.get(i, 0.0)); rest = [i for i in both if i not in set(mine)]
+        lead = of.get(T[0], [])[:1] if T else []     # a thing named that has no passage in the subset has no lead: the way goes on without it
         ways = {"words": lex, "vectors": den, "words+vectors": both, "key, then words+vectors": inside + rest, "key, lead, then words+vectors": lead + [i for i in inside if i not in lead] + rest}
         reach += any(mark.within(text[i], key) for i in of[thing])
         claims += any(mark.right(str(k), key) for k, in c.execute("select key from claim where thing = ? and concept = ? and sign = 1", (thing, concept))) if concept else 0
         for name, order in ways.items():
-            read = 0; got = None
-            for k, i in enumerate(order[:MOST]):
+            read = 0; got = None; k = 0
+            for k, i in enumerate(order[:MOST], 1):
                 read += size[i]
-                if mark.within(text[i], key): got = k + 1; break
-            R[name].append((got, read))
+                if mark.within(text[i], key): got = k; break
+            R[name].append((got, read, k))            # k: the passages really read, the answer found or not
     n = len(G); print(f"{n} questions whose thing is in the subset; a passage of that thing holds the answer for {reach}; a claim of the thing and the concept holds it for {claims} ({claims / n:.2f}): no passage is read for those")
     for name, r in R.items():
-        hit = [x for x in r if x[0]]; print(f"  {name:30s} the answer within {MOST} passages {len(hit):4d} ({len(hit) / n:.3f}); in the first {sum(x[0] == 1 for x in r):4d}; bytes of text read a question {sum(x[1] for x in r) / n:7.0f}; passages read a question {sum((x[0] or MOST) for x in r) / n:.2f}")
+        hit = [x for x in r if x[0]]; print(f"  {name:30s} the answer within {MOST} passages {len(hit):4d} ({len(hit) / n:.3f}); in the first {sum(x[0] == 1 for x in r):4d}; bytes of text read a question {sum(x[1] for x in r) / n:7.0f}; passages read a question {sum(x[2] for x in r) / n:.2f}")

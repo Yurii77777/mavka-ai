@@ -1,5 +1,5 @@
 # common.py - what the loader and a question must agree on: the tokenizer; and, asked of the language (lang/): the keys of words.
-import re, json, sys, os
+import re, json, sys, os, hashlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import lang; L = lang.pack()
 PIECE = re.compile(r" ?\w+|[^\w]")
@@ -41,3 +41,9 @@ def language(d, write=False):                        # a store is built with the
         its = json.load(open(f, encoding="utf-8"))
         if its != mine: raise SystemExit(f"the store {d} was built with the language {its}, and it is read with {mine}: its indexes hold other keys")
     elif write: json.dump(mine, open(f, "w", encoding="utf-8"))
+def tokenizer(d, tokp, write=False):                 # the texts of a store are the tokens of one tokenizer: data/kb/tok.sha keeps the digest of its vocabulary and merges
+    f = os.path.join(d, "tok.sha"); m = json.load(open(tokp, encoding="utf-8")); mine = hashlib.sha256(json.dumps([m["vocab"], m["merges"]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+    if os.path.exists(f):
+        its = open(f, encoding="utf-8").read().strip()
+        if its != mine: raise SystemExit(f"the store {d} holds the tokens of the tokenizer {its[:12]}, and {tokp} is the tokenizer {mine[:12]}: its texts would be read as other words")
+    elif write: open(f, "w", encoding="utf-8").write(mine + "\n")      # a store built before this record has none, and is read with any tokenizer until its next pour writes one

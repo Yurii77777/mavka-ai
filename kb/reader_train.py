@@ -19,9 +19,12 @@ d, tokp = sys.argv[1:3]
 kb = KB(d, tokp); t0 = time.time()
 qs = {"year": [], "name": [], "any": [], "place": [], "num": []}
 FED = "fed" in sys.argv[3:]
-if FED:                                               # every question told with its right answer in the stages that were fed to experience, each once
-    for q, g in kb.graph().execute("select q, min(right) from told where right is not null and stage in (select stage from fed) group by q order by min(rowid)"): qs[kb.kind2(q)].append((q, g))
-STAGES = [x[6:] for x in sys.argv[3:] if x.startswith("stage=")]
+if FED:                                               # every question with its right answer that was fed to experience, each once: the lessons of a fed stage up to the last one that was answered (kb/exp.py, FED: the same)
+    if "upto" not in [r[1] for r in kb.graph().execute("pragma table_info(fed)")]: sys.exit(f"{d}: the store does not say yet which lessons were fed: run kb/exp.py refit, it calls this")
+    for q, g in kb.graph().execute("select t.q, min(t.right) from told t join fed f on f.stage = t.stage where t.right is not null and (f.upto is null or t.eid is null or t.eid <= f.upto) group by t.q order by min(t.rowid)"): qs[kb.kind2(q)].append((q, g))
+STAGES = list(dict.fromkeys(x[6:] for x in sys.argv[3:] if x.startswith("stage=")))      # a stage named twice is one stage: its questions must not stand on both sides of a cut
+none = [st for st in STAGES if not kb.graph().execute("select 1 from told where stage = ? and right is not null limit 1", (st,)).fetchone()]
+if none: sys.exit(f"{d}: no lesson with a key of the stage {', '.join(none)} was poured: nothing is fitted or written")      # one stage named wrongly among several is an error, not a smaller fit
 for st in STAGES:                                     # lessons that were poured (kb/pour.py): the questions of a stage with their keys
     for q, g in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (st,)): qs[kb.kind2(q)].append((q, g))
 if not FED and not STAGES: sys.exit("usage: reader_train.py data/kb data/tok.json stage=NAME ... | fed [out=reader-exp.npz]")

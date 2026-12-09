@@ -47,7 +47,7 @@ static void *work(void *arg) {
         for (int k = 0; k <= NEG; k++) {
           int32_t t = k ? neg[rnd(&seed) & (TAB - 1)] : sen[q]; if (k && t == sen[q]) continue;
           float *o = OUT + (size_t)t * D, f = 0; for (int j = 0; j < D; j++) f += h[j] * o[j];
-          float s = f > 8 ? 1 : f < -8 ? 0 : SIG[(int)((f + 8) * 64)], gr = ((k == 0) - s) * lr;
+          float s = f >= 8 ? 1 : f < -8 ? 0 : SIG[(int)((f + 8) * 64)], gr = ((k == 0) - s) * lr;
           for (int j = 0; j < D; j++) { e[j] += gr * o[j]; o[j] += gr * h[j]; }
         }
       }
@@ -60,19 +60,20 @@ static void *work(void *arg) {
 int main(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "usage: vec dir [dim] [epochs] [threads]\n"); return 1; }
   const char *d = argv[1]; if (argc > 2) D = atoi(argv[2]); if (argc > 3) EP = atoi(argv[3]); if (argc > 4) TH = atoi(argv[4]);
+  if (D < 1 || EP < 1 || TH < 1 || TH > 64) { fprintf(stderr, "vec: dim and epochs are 1 or more, threads 1 to 64: nothing is written\n"); return 1; }
   uint64_t sz; W = map(d, "words.i32", &sz); NW = sz / 4; OFF = map(d, "woff.u64", &sz); NP = sz / 8 - 1;
-  char p[1024], line[4096]; snprintf(p, sizeof p, "%s/vocab.tsv", d); FILE *f = fopen(p, "r"); int cap = 1 << 20; char **word = malloc(cap * sizeof(char *)); double *cnt = malloc(cap * sizeof(double)), tot = 0;
+  char p[1024], line[4096]; snprintf(p, sizeof p, "%s/vocab.tsv", d); FILE *f = fopen(p, "r"); if (!f) { perror(p); return 1; } int cap = 1 << 20; char **word = malloc(cap * sizeof(char *)); double *cnt = malloc(cap * sizeof(double)), tot = 0;
   while (fgets(line, sizeof line, f)) {
     char *tab = strchr(line, '\t'); if (!tab) continue; *tab = 0;
     if (V == cap) { cap *= 2; word = realloc(word, cap * sizeof(char *)); cnt = realloc(cnt, cap * sizeof(double)); }
     word[V] = strdup(line); cnt[V] = atof(tab + 1); tot += cnt[V]; V++;
   }
-  fclose(f);
-  goff = malloc((V + 1) * sizeof(uint32_t)); size_t gcap = (size_t)V * 32, gn = 0; gl = malloc(gcap * sizeof(int32_t));       // a word: its own row, then its pieces
+  fclose(f); if (!V) { fprintf(stderr, "vec: %s has no word: nothing to learn, nothing is written\n", p); return 1; }
+  goff = malloc((V + 1) * sizeof(uint32_t)); size_t gcap = (size_t)V * 32 + 64, gn = 0; gl = malloc(gcap * sizeof(int32_t));       // a word: its own row, then its pieces
   for (int w = 0; w < V; w++) {
-    goff[w] = gn; unsigned char s[512]; int L = snprintf((char *)s, sizeof s, "<%s>", word[w]), cp[512], nc = 0;
+    goff[w] = gn; unsigned char s[512]; int L = snprintf((char *)s, sizeof s, "<%s>", word[w]), cp[512], nc = 0; if (L >= (int)sizeof s) L = sizeof s - 1;      // a word longer than the buffer is cut: snprintf tells the length it wanted
     for (int i = 0; i < L; i++) if ((s[i] & 0xC0) != 0x80) cp[nc++] = i;
-    cp[nc] = L; if (gn + 3 * nc + 8 > gcap) { gcap *= 2; gl = realloc(gl, gcap * sizeof(int32_t)); }
+    cp[nc] = L; while (gn + 3 * nc + 8 > gcap) { gcap *= 2; gl = realloc(gl, gcap * sizeof(int32_t)); }
     gl[gn++] = w;
     for (int n = 3; n <= 5; n++) for (int i = 0; i + n <= nc; i++) { if (n == nc) continue; gl[gn++] = V + piece_hash(s + cp[i], cp[i + n] - cp[i]); }
   }
@@ -87,13 +88,17 @@ int main(int argc, char **argv) {
           NW / 1e6, V, (double)gn / V - 1, (rows + V) * D * 4 / 1e9, D, EP, TH);
   t0 = now(); pthread_t th[64]; for (long i = 0; i < TH; i++) pthread_create(&th[i], 0, work, (void *)i); for (int i = 0; i < TH; i++) pthread_join(th[i], 0);
   double dt = now() - t0; float *v = malloc(D * sizeof(float));
-  snprintf(p, sizeof p, "%s/wv.f32", d); f = fopen(p, "wb");
+  char wv[1040], ng[1040], wvn[1040], ngn[1040]; int bad = 0;      // both tables are written whole under a second name, every write is checked, and only then do they take their names
+  snprintf(wv, sizeof wv, "%s/wv.f32", d); snprintf(ng, sizeof ng, "%s/ng.f32", d); snprintf(wvn, sizeof wvn, "%s.new", wv); snprintf(ngn, sizeof ngn, "%s.new", ng);
+  f = fopen(wvn, "wb"); if (!f) { perror(wvn); return 1; }
   for (int w = 0; w < V; w++) {
     int ng = goff[w + 1] - goff[w]; memset(v, 0, D * sizeof(float));
     for (int k = 0; k < ng; k++) { const float *r = IN + (size_t)gl[goff[w] + k] * D; for (int j = 0; j < D; j++) v[j] += r[j] / ng; }
-    fwrite(v, sizeof(float), D, f);
+    bad |= fwrite(v, sizeof(float), D, f) != (size_t)D;
   }
-  fclose(f); snprintf(p, sizeof p, "%s/ng.f32", d); f = fopen(p, "wb"); fwrite(IN + (size_t)V * D, sizeof(float), (size_t)NG * D, f); fclose(f);
+  bad |= fclose(f) != 0; f = fopen(ngn, "wb"); if (!f) { perror(ngn); remove(wvn); return 1; }
+  bad |= fwrite(IN + (size_t)V * D, sizeof(float), (size_t)NG * D, f) != (size_t)NG * D; bad |= fclose(f) != 0;
+  if (bad || rename(wvn, wv) || rename(ngn, ng)) { perror("vec: the vectors were not written whole"); remove(wvn); remove(ngn); return 1; }
   printf("vec: learned in %.0f s on %d threads, %.0f thousand words a second; wv.f32 %.2f GB, ng.f32 %.2f GB\n", dt, TH, EP * NW / dt / 1e3, (double)V * D * 4 / 1e9, (double)NG * D * 4 / 1e9);
   return 0;
 }

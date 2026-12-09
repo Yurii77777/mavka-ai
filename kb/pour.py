@@ -24,6 +24,9 @@
 # events, or the pour is refused. One pours at a time: a second pourer of the same store of the world is refused at once.
 #
 # A store has a file `world`: one line, the path of the store of the world from the folder of the store. A new store gets it (w.sqlite).
+# It has a file `tok.sha` too: the digest of the tokenizer its texts are cut by; a pour with another tokenizer is refused.
+# The books keep the number of the event beside a row and take the row out by it: books that number the events otherwise
+# than the store of the world (kb/world.py, strange) are refused before anything is written.
 #
 # What is not undone in place: the tokens of a text taken back stay in tok.u16, unreachable, until the store is built again.
 # What the model learned from the texts (the vectors of words, the near words, the reader) is not learned again by
@@ -34,7 +37,7 @@
 import sys, os, re, json, time, array, sqlite3, fcntl, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import Tok, PIECE, WORD, L, language
+from common import Tok, PIECE, WORD, L, language, tokenizer
 import typed
 import disk, world
 from typed import IS, Bad
@@ -44,8 +47,10 @@ LINK3 = ("off.i64", "dst.i32", "cnt.u8")              # the links of the things:
 CODE = {ch: i + 1 for i, ch in enumerate(typed.SORTS)}   # the sort of a word as a byte of sort.u8; 0 - the token does not begin a word
 class Store:
     def __init__(s, d, tokp):
-        s.d = d; s.tokp = tokp; os.makedirs(d + "/links", exist_ok=True); new = not os.path.exists(d + "/kb.sqlite"); s.wp = disk.world(d, new); s.W = world.World(s.wp, write=True); s.c = c = sqlite3.connect(d + "/kb.sqlite")      # the store of the world: the journal of the events, the book of names and the search of words are there, not here
-        language(d, write=new)                       # a new store is of the language it is built with; an old one is read with its own
+        s.d = d; s.tokp = tokp; new = not os.path.exists(d + "/kb.sqlite"); os.makedirs(d, exist_ok=True); s.wp = disk.world(d, new)
+        if not new and not os.path.exists(s.wp): sys.exit(f"{d}: its file `world` names the store of the world {s.wp}, and that is not there. The books are numbered by it: it is not made anew, empty. Put it back, or write its path into the file `world`")
+        language(d, write=new); tokenizer(d, tokp, write=new)      # a new store is of the language and of the tokenizer it is built with; an old one is read with its own
+        os.makedirs(d + "/links", exist_ok=True); s.W = world.World(s.wp, write=True); s.c = c = sqlite3.connect(d + "/kb.sqlite")      # the store of the world: the journal of the events, the book of names and the search of words are there, not here
         if new: c.executescript("pragma page_size=8192;")
         elif "sid" not in [r[1] for r in c.execute("pragma table_info(art)")]: sys.exit(f"{d}: this store was built before the template (kb/typed.py); pour into a new folder")
         c.executescript("pragma cache_size=-400000; create table if not exists art(id integer primary key, sid text, title text, label text, p0 integer, np integer);"
@@ -54,8 +59,10 @@ class Store:
         stopped = s.W.c.execute("select 1 from batch where state = 0").fetchone()      # a pour stopped while it wrote the texts: their files are cut back to their lengths before it (pour), not judged here
         if not stopped and os.path.exists(d + "/tok.u16") and os.path.getsize(d + "/tok.u16") != 2 * (os.path.getsize(d + "/sort.u8") if os.path.exists(d + "/sort.u8") else 0):
             sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py); pour into a new folder")
-        for f in ("tok.u16", "pass.u32", "sort.u8"):
-            if not os.path.exists(d + "/" + f): open(d + "/" + f, "wb").close()
+        for f in ("tok.u16", "pass.u32", "sort.u8"):      # a store that has no passage yet gets the files of the texts, empty; a file that is gone from a store with passages is a loss, and is not made anew
+            if os.path.exists(d + "/" + f): continue
+            if s.W.c.execute("select passage from seq").fetchone()[0]: sys.exit(f"{d}: the store of the world has passages, and the file {f} of their texts is not there. It is not made anew, empty: put it back, or pour the events into a new folder")
+            open(d + "/" + f, "wb").close()
         c.executescript("create table if not exists form(surface text, use text, target text, gender text, number text, eid integer); create index if not exists form_s on form(surface);"
                         "create table if not exists construction(eid integer primary key, lang text, words text, emit text);"
                         "create table if not exists referent(art integer primary key, kinds text, gender text, number text, eid integer);")
@@ -216,7 +223,11 @@ class Store:
         lock = open(s.wp + ".lock", "w")
         try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError: lock.close(); raise Bad(f"another pour writes into the store of the world {s.wp} now: one pours at a time")
-        try: s.run(files)
+        try:
+            odd = s.W.strange(s.d)                   # books numbered by another journal: a withdrawal would take out the rows of other events
+            if odd: raise Bad(odd)
+            tokenizer(s.d, s.tokp, write=True)       # a store built before the tokenizer was written down takes the one of its first pour
+            s.run(files)
         finally: fcntl.flock(lock, fcntl.LOCK_UN); lock.close()
     def run(s, files):
         t0 = time.time(); todo, old, seal = s.plan(files)
@@ -276,7 +287,7 @@ class Store:
                     s.g.execute("insert into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", (r["witness"], r["of"], r.get("p"), r.get("how") or ("declared" if "p" in r else "not checked yet"), mode))
                     s.g.executemany("insert into exact values (?, ?)", [(r["witness"], w) for w in r.get("exact", ())])
                 elif t == "claim":
-                    v = r["value"]; o = "#%d" % s.ids[v["thing"]] if "thing" in v else typed.held(v, kinds.get(r["concept"], "word"))
+                    v = r["value"]; o = "#%d" % s.ids[v["thing"]] if "thing" in v else s.G.lit(typed.held(v, kinds.get(r["concept"], "word")))
                     s.proof += [(n, s.ids[x["thing"]], x["passage"]) for x in r.get("evidence", ())]
                     s.say.append((a, r["concept"], o, r["key"], r.get("said", r["key"]) if r["concept"] != IS else "", r["witness"], r["stage"], r.get("sign", 1), r.get("p"), r.get("way"), n)); s.touched.add(a)
                 elif t == "form":
@@ -329,7 +340,8 @@ class Store:
             if s.ntok >= 1 << 32: sys.exit("the store is full: a passage must begin under 2^32 tokens")
             s.fp.write(np.array([s.ntok, DEAD if a is None else a], dtype=np.uint32).tobytes()); t.tofile(s.ft); s.fs.write(m); s.ntok += len(t)
             s.np += 1
-            if s.vec and a is not None: s.fresh.append((s.np - 1, a, " ".join(par)))
+            if s.vec: s.fresh.append((s.np - 1, a, " ".join(par)))
+            if s.vec and a is None: s.dead.append(s.np - 1)      # it has a row among the vectors too, of nothing (kb/vec.py, move): the rows stay in step with the passages
         if a is not None: s.c.execute("update art set p0 = ?, np = ? where id = ?", (p0, len(passages), a)); s.added += len(passages)
     def vectors(s): return os.path.exists(s.d + "/pvc.i8")
     def undo(s, tn):                                 # what an event wrote is taken out of the books; the event stays in the journal of the store of the world, ended
@@ -364,7 +376,9 @@ class Store:
     def ended_things(s):                             # a thing whose event was taken back and not replaced is no thing any more
         gone = [s.ids[x] for x in s.left if x in s.ids and not s.W.c.execute("select 1 from thing where sid = ?", (x,)).fetchone()]
         gone = [a for a in gone if s.c.execute("select 1 from art where id = ?", (a,)).fetchone()]
-        s.c.executemany("delete from art where id = ?", [(a,) for a in gone]); return gone
+        s.c.executemany("delete from art where id = ?", [(a,) for a in gone])
+        for x in [x for x in s.left if x in s.ids and not s.W.c.execute("select 1 from thing where sid = ?", (x,)).fetchone()]: del s.ids[x]      # a store that pours again knows it no more
+        return gone
     # ---- 3. what depends on the new knowledge
     def finish(s, t0):
         c = s.c; d = s.d
@@ -379,7 +393,7 @@ class Store:
             P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r+").reshape(-1, 2); P[s.dead, 1] = DEAD; P.flush(); del P
         if s.vec and (s.dead or s.fresh):
             import vec
-            vec.move(d, s.fresh, s.dead); print(f"  the passages found by meaning: {len(s.fresh)} added, {len(s.dead)} taken out")
+            vec.move(d, s.fresh, s.dead); print(f"  the passages found by meaning: {sum(x[1] is not None for x in s.fresh)} added, {len(set(s.dead) - {x[0] for x in s.fresh})} taken out")
         s.mend(); N = c.execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]; have = os.path.exists(d + "/links/off.i64")      # a store of things with no links has the files of the links too, empty: it opens
         if s.relink or not have or os.path.getsize(d + "/links/off.i64") // 8 != N + 1: s.links(N); print(f"  the links between things: those of {len(s.relink)} things written anew  [{time.time()-t0:.0f} s]", flush=True)
         if s.touched or s.graphed:
@@ -425,4 +439,6 @@ if __name__ == "__main__":
     if sys.argv[3] == "journal": st.journal()
     else:
         try: st.pour(sys.argv[3:])
-        except Bad as x: sys.exit(f"nothing was poured.\n{x}")
+        except Bad as x:
+            left = st.W.c.execute("select n from batch where state < 2 order by n limit 1").fetchone()      # did the store of the world take a pour that is not finished?
+            sys.exit((f"the store of the world holds the pour {left[0]}, and its books are not finished: it is finished by its own files, given again." if left else "nothing was poured.") + f"\n{x}")

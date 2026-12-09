@@ -7,7 +7,8 @@
 #                                             A word of the key is written without its ending ("Поланськ" is right for
 #                                             "Поланський" and "Поланського"), so it must begin a word of the answer:
 #                                             "Лі" is not inside "Галілей", "Рим" is not inside "Крим".
-#   a number   1685 | 8848                    the answer is this very number: 1685 is not 16850 and not 168.
+#   a number   1685 | 8848 | -12 | 1.5        the answer is this very number: 1685 is not 16850 and not 168, 12 is not -12,
+#                                             1.59 is not 1.5. The fraction is written after a point or a comma.
 #   a range    385000..386000                 the answer is a number between the two, the ends count. For what is measured
 #                                             and changes, or is given differently by different books: an area, a population.
 #
@@ -34,25 +35,28 @@ WORD = re.compile(r"[^\W_]+")
 plain = L.fold                                       # the spellings the measure does not tell apart: the language says them
 def words(t): return WORD.findall(plain(t))
 def number(t):                                       # the number an answer says, exactly (a fraction: two large numbers one apart are two numbers), or None
-    m = re.fullmatch(r"\s*(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
+    m = re.fullmatch(r"\s*([-\u2212])?(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
     if not m: return None
-    x = Fraction(re.sub(r"\D", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
-    if m.group(3) is None: return x
-    return x * Fraction(SIZE[m.group(3).lower()]) if m.group(3).lower() in SIZE else None
+    x = Fraction(re.sub(r"\D", "", m.group(2)) + ("." + m.group(3) if m.group(3) else "")) * (-1 if m.group(1) else 1)
+    if m.group(4) is None: return x
+    return x * Fraction(SIZE[m.group(4).lower()]) if m.group(4).lower() in SIZE else None
 def dialogs(path):                                   # a notebook of dialogs: turns a line each, dialogs divided by an empty line -> [[turn, ...], ...]
-    out = [[]]                                       # a turn: {"line", "q", "key", "thing", "concept", "from": (where the thing is from, where the concept is from), "full", "cols"}
+    out = [[]]                                       # a turn: {"q", "key", "thing", "concept", "from": (where the thing is from, where the concept is from), "full"}; a line has all seven columns, some of them empty
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
         l = l.rstrip("\n")
         if l.startswith("#"): continue
         if not l.strip():
             if out[-1]: out.append([])
             continue
-        p = [x.strip() for x in l.split("\t")] + [""] * 7
-        out[-1].append({"line": n, "q": p[0], "key": p[1], "thing": p[2], "concept": p[3], "from": (p[4] or "here", p[5] or "here"), "full": p[6], "cols": len(l.split("\t"))})
+        p = [x.strip() for x in l.split("\t")]
+        if len(p) != 7 or not p[0] or not p[1]: sys.exit(f"{path}, line {n}: seven columns are needed (question, key, thing, concept, where the thing is from, where the concept is from, the full question); the question and the key are not empty\n  {l}")
+        out[-1].append({"q": p[0], "key": p[1], "thing": p[2], "concept": p[3], "from": (p[4] or "here", p[5] or "here"), "full": p[6]})
     return [d for d in out if d]
+NUM = re.compile(r"-?\d+(?:[.,]\d+)?")                # a key that is a number: whole, or with a sign, or with a fraction ("-12", "1.5", "603,7")
+def val(w): return Fraction(w.strip().replace(",", "."))      # the number such a key says, exactly
 def kind(way):                                       # a way of being right -> "number", "range", "name", or None when it is broken
     w = way.strip()
-    if re.fullmatch(r"\d+", w): return "number"
+    if NUM.fullmatch(w): return "number"
     if re.fullmatch(r"\d+\.\.\d+", w): lo, hi = map(int, w.split("..")); return "range" if lo <= hi else None
     return "name" if words(w) and not re.search(r"\d\s*\.\.|\.\.\s*\d", w) else None
 def held(answer, way):                               # the words of a name key stand in the answer, in order, each beginning a word
@@ -63,7 +67,7 @@ def right(answer, key):                              # is the answer right by th
     x = number(answer)
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
-        if kd == "number" and x is not None and x == int(w): return True
+        if kd == "number" and x is not None and x == val(w): return True
         if kd == "range" and x is not None and int(w.split("..")[0]) <= x <= int(w.split("..")[1]): return True
         if kd == "name" and held(answer, w): return True
     return False
@@ -72,7 +76,7 @@ def within(text, key):                              # does a text (a sentence, a
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
         if kd == "name" and held(text, w): return True
-        if kd == "number" and int(w) in nums: return True
+        if kd == "number" and val(w) in nums: return True
         if kd == "range" and any(x is not None and int(w.split("..")[0]) <= x <= int(w.split("..")[1]) for x in nums): return True
     return False
 def weak(key):                                       # a key that chance satisfies too easily: every way of it a name of one or two letters
@@ -89,14 +93,16 @@ def traced(path, must=False):                        # a question file -> [(ques
         out.append((p[0], p[1], p[2], p[3]) if len(p) == 4 else (p[0], p[1], None, None))
     return out
 def read(path): return [(q, k) for q, k, _, _ in traced(path)]      # a question file -> [(question, key)]; a line that breaks the template stops the reading
-def nested(path):                                    # a notebook of nested questions -> [{"line", "q", "key", "kind", "anchor", "steps": [(concept, title or None)], "hopq", "cols"}]
+def nested(path):                                    # a notebook of nested questions -> [{"q", "key", "kind", "anchor", "steps": [(concept, title or None)], "hopq"}]; a line has five columns, or six with the questions of the hops
     out = []
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
         l = l.rstrip("\n")
         if l.startswith("#") or not l.strip(): continue
-        p = [x.strip() for x in l.split("\t")] + [""] * 6
+        p = [x.strip() for x in l.split("\t")]
+        if len(p) not in (5, 6) or not all(p[:3]): sys.exit(f"{path}, line {n}: five columns are needed (question, key, reading, anchor, steps), or six (the questions of the hops); the question, the key and the reading are not empty\n  {l}")
+        p += [""] * (6 - len(p))
         st = [tuple((x.split("=", 1) + [None])[:2]) for x in (y.strip() for y in p[4].split(">")) if x]
-        out.append({"line": n, "q": p[0], "key": p[1], "kind": p[2], "anchor": p[3], "steps": [(a.strip(), b.strip() if b else None) for a, b in st], "hopq": [x.strip() for x in p[5].split("|")] if p[5] else None, "cols": len(l.split("\t"))})
+        out.append({"q": p[0], "key": p[1], "kind": p[2], "anchor": p[3], "steps": [(a.strip(), b.strip() if b else None) for a, b in st], "hopq": [x.strip() for x in p[5].split("|")] if p[5] else None})
     return out
 def check():
     assert right("Роман Поланський", "Поланськ") and right("Поланського", "Поланськ") and not right("Крим", "Рим") and not right("Галілей", "Лі") and right("Лі Бьон Чхоль", "Лі")
@@ -110,6 +116,15 @@ def check():
     assert within("Площа Норвегії становить 385 207 км², населення 5,4 млн осіб.", "384000..386000") and within("народився 1685 року в Айзенаху", "1685") and not within("у 16850 випадках", "1685")
     assert within("фільм зняв Роман Поланський", "Поланськ") and not within("півострів Крим", "Рим") and within("близько 1,4 млн мешканців", "1300000..1500000")
     assert not right("9007199254740993", "9007199254740992") and right("9007199254740993", "9007199254740993") and not right("9007199254740994", "9007199254740992..9007199254740993") and within("their 9007199254740993 parts", "9007199254740993") and not within("their 9007199254740993 parts", "9007199254740992")      # large numbers are compared exactly
+    assert kind("-12") == kind("1.5") == kind("603,7") == "number" and right("-12", "-12") and right("\u221212", "-12") and not right("12", "-12") and not right("-12", "12") and right("1.5", "1.5") and right("1,50", "1.5") and not right("1.59", "1.5") and not right("1", "1.5") and right("603,7", "603,7") and within("it is 1,5 here", "1.5") and not within("it is 1,59 here", "1.5")      # a key with a sign or a fraction is a number, not a name
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:         # a line of a notebook with a column missing is refused, not filled
+        def reads(f, text):
+            open(d + "/n.tsv", "w", encoding="utf-8").write(text)
+            try: return f(d + "/n.tsv")
+            except SystemExit: return None
+        assert reads(dialogs, "q\n") is None and reads(dialogs, "q\tk\tt\tc\n") is None and reads(dialogs, "q\t\tt\tc\t\t\t\n") is None and reads(dialogs, "# n\nq\tk\t\t\t\t\t\n\nq\tk\tt\tc\tthing 1\t\tfull\n") == [[{"q": "q", "key": "k", "thing": "", "concept": "", "from": ("here", "here"), "full": ""}], [{"q": "q", "key": "k", "thing": "t", "concept": "c", "from": ("thing 1", "here"), "full": "full"}]]
+        assert reads(nested, "q\n") is None and reads(nested, "q\tk\tchain\ta\n") is None and reads(nested, "q\t\tchain\ta\tc\n") is None and reads(nested, "q\tk\tchain\ta\tc=b > e\n")[0]["steps"] == [("c", "b"), ("e", None)] and reads(nested, "q\tk\tchain\ta\tc\th1|h2\n")[0]["hopq"] == ["h1", "h2"]
     assert weak("Ма") and weak("Лі|Ма") and not weak("Еко") and not weak("7") and not weak("Ма|Джек")
     print("mark: the measure holds")
 if __name__ == "__main__":

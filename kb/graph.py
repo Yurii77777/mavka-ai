@@ -97,7 +97,7 @@ def opened(d):
         create table if not exists source(who text primary key, origin text, p real, right integer, total integer, how text, q real, mode text);
         create table if not exists exact(who text, way text, primary key (who, way));
         create table if not exists feel(kind text, a text, b text, sign integer, q text, stage text, eid integer); create index if not exists feel_stage on feel(stage); create index if not exists feel_eid on feel(eid);
-        create table if not exists told(q text, right text, stage text, eid integer, verdict text); create table if not exists fed(stage text primary key);
+        create table if not exists told(q text, right text, stage text, eid integer, verdict text); create table if not exists fed(stage text primary key, upto integer);
         create table if not exists copies(a text, b text, seen integer, dep real, ab real, ba real, primary key (a, b));
         create table if not exists model(name text primary key, value real);
         create table if not exists origin(name text primary key, a real, checked text, how text);
@@ -107,7 +107,8 @@ def opened(d):
         create table if not exists proof(eid integer, art integer, k integer); create index if not exists proof_art on proof(art); create index if not exists proof_eid on proof(eid);""")
     g.executemany("insert or ignore into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", DECLARED); g.commit()
     return g
-def obj(dst, key): return "#%d" % dst if dst is not None else re.sub(r"\s+", " ", key).strip().lower()
+def lit(x): return "#" + x if re.fullmatch(r"#+\d+", x) else x      # a text of the log that would read as the number of a thing takes one "#" more: "#2" is the thing 2, "##2" is the text "#2"
+def obj(dst, key): return "#%d" % dst if dst is not None else lit(re.sub(r"\s+", " ", key).strip().lower())
 def thing(o): return int(o[1:]) if re.fullmatch(r"#\d+", o) else None       # the thing a value of the log names, if it names one ("#перелік" is a word)
 def measured(g, who, right, total, how):             # a witness that was checked: its reliability is the rate of the checks
     g.execute("update source set p = ?, right = ?, total = ?, how = ? where who = ?", (B.rate(right, total), right, total, how, who))
@@ -313,7 +314,6 @@ def extractors(g, quiet=True):                       # the precision and the rec
     g.execute("delete from extractor"); g.executemany("insert into extractor values (?,?,?,?,?)", [(w, f, n, right[(w, f)], found[(src(w)[0], f)]) for (w, f), n in said_.items()]); g.commit()
     if not quiet: told(g)
 def told(g, concept=None):                           # the extractors in words
-    S = sources(g)
     for n, a, k, how_ in g.execute("select name, a, checked, how from origin order by name"): print(f"the origin «{n}» is right in {a:.4f} of what it says ({how_})")
     print("extractor, concept: precision = right of said (against the card); recall = right of the card values its origin gives")
     for w, f, n, k, fd in g.execute("select who, concept, said, right, found from extractor where (? is null or concept = ?) order by concept, said desc", (concept, concept)):

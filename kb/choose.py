@@ -32,7 +32,6 @@
 import sys, os, math, hashlib
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-FACT = 0.95                                          # kb/graph.py's: the bar a bond passes to be a fact; the table shows how many answers pass it by the probability of the choice
 def fit(X, y, prior=1.0):                            # logistic regression: X signs (n, k), y right or wrong -> (mean, deviation, weights, intercept)
     X = np.asarray(X, float); y = np.asarray(y, float); mu = X.mean(0); sd = X.std(0); sd[sd < 1e-9] = 1.0
     Z = np.hstack([np.ones((len(X), 1)), (X - mu) / sd]); w = np.zeros(Z.shape[1]); L = np.eye(Z.shape[1]) * prior; L[0, 0] = 1e-6      # the prior N(0, 1/prior) on the weights; the intercept is all but free
@@ -65,17 +64,23 @@ class Choice:
         return r
 def load(d):
     f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
-def put(files):                                      # {target: write(path)} -> every file is written whole beside its target, and only then are all put in place, together.
-    tmp = {f: os.path.join(os.path.dirname(f), ".new." + os.path.basename(f)) for f in files}      # A trainer calls it last, when all is fitted and checked: a fit that fails or stops leaves the old files as they were
-    try:
+def put(files):                                      # {target: write(path)} -> every file is written whole beside its target, and only then are all put in place, one after another.
+    beside = lambda how: {f: os.path.join(os.path.dirname(f), how + os.path.basename(f)) for f in files}; tmp = beside(".new."); old = beside(".old."); done = []
+    try:                                             # A trainer calls it last, when all is fitted and checked: a fit that fails leaves the old files as they were.
         for f, write in files.items(): write(tmp[f])
-        for f in files: os.replace(tmp[f], f)
-    finally:
-        for t in tmp.values():
+        for f in files:                              # The old file stays beside under a second name until every new one is in place: a failure at the second puts the first back
+            if os.path.exists(f): os.link(f, old[f])
+            os.replace(tmp[f], f); done.append(f)
+    except BaseException:
+        for f in done: os.replace(old[f], f) if os.path.exists(old[f]) else os.remove(f)
+        raise
+    finally:                                         # A process killed in the middle is not mended here: the names .old.* it leaves are the files as they were
+        for t in list(tmp.values()) + list(old.values()):
             if os.path.exists(t): os.remove(t)
-def thing(key):                                      # what the parts are divided by: the right answer as the measure sees it (kb/mark.py, words): its ways in one order, each in the spelling the measure does not tell apart
-    import mark
-    return "|".join(sorted(" ".join(mark.words(w)) for w in key.split("|")))
+def thing(key):                                      # what the parts are divided by: the right answer as the measure sees it (kb/mark.py): its ways, each once, in one order;
+    import mark                                      # a number as its value ("001000" is 1000), a range as its two ends, a name in the spelling the measure does not tell apart
+    way = lambda w: str(int(w)) if mark.kind(w) == "number" else "..".join(str(int(x)) for x in w.strip().split("..")) if mark.kind(w) == "range" else " ".join(mark.words(w))
+    return "|".join(sorted({way(w) for w in key.split("|")}))
 def signs(d, tokp, stages):                          # the lessons of these stages that were poured (kb/pour.py) -> a line a question: both sides with their signs and whether each is right, and the model as it is
     os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
     from kb import KB
@@ -123,6 +128,7 @@ def check():
     assert abs(most(m, np.full(3, -1.0), np.full(3, 1.0)) - max(prob(m, x) for x in np.array(np.meshgrid(*[[-1, 1]] * 3)).T.reshape(-1, 3))) < 1e-12           # the most over a box is at a corner
     one = fit(np.ones((50, 3)), np.r_[np.ones(40), np.zeros(10)]); assert abs(prob(one, [1, 1, 1]) - 0.8) < 1e-3                                         # signs that tell nothing give the share of the right answers
     assert thing("Alpha|b") == thing("b | alpha") != thing("beta") and part(thing("Alpha")) == part(thing("alpha"))                                         # two keys the measure takes for one answer go to one part
+    assert thing("1000") == thing("001000") == thing(" 1000 | 1000") != thing("100") and thing("5..09") == thing("05..9") and thing("a|a|b") == thing("b|a")     # a number by its value, a way said twice once
     L = {"g": ("a", 1, [1, 1, 1], "doubt"), "r": ("b", 0, [1, 1, 1], "sure")}; hi = (np.zeros(3), np.ones(3), np.zeros(3), 3.0); lo = (np.zeros(3), np.ones(3), np.zeros(3), -3.0)
     assert decide(hi, lo, L)[5] == "doubt" and decide(lo, hi, L)[5] == "sure" and decide(hi, lo, {"g": None, "r": None})[5] == "none"                       # a fact is counted by the level of the side chosen, however likely
     import tempfile
@@ -132,6 +138,19 @@ def check():
         try: put({a: w("2"), b: fail}); assert False
         except ValueError: assert open(a).read() == open(b).read() == "1" and sorted(os.listdir(t)) == ["a.npz", "b.txt"]                                 # a fit that fails in the middle leaves every old file, and nothing beside them
         put({a: w("2"), b: w("2")}); assert open(a).read() == open(b).read() == "2" and sorted(os.listdir(t)) == ["a.npz", "b.txt"]
+        real = os.replace; n = [0]
+        def second(x, y):                            # the second new file cannot be put in place
+            new = os.path.basename(x).startswith(".new."); n[0] += new
+            if new and n[0] == 2: raise OSError("stopped")
+            return real(x, y)
+        os.replace = second
+        try: put({a: w("3"), b: w("3")}); assert False
+        except OSError: n[0] = 0; assert open(a).read() == open(b).read() == "2" and sorted(os.listdir(t)) == ["a.npz", "b.txt"]                          # the first, already in place, is put back: the set is never mixed
+        finally: os.replace = real
+        c = os.path.join(t, "c.txt"); os.replace = second
+        try: put({c: w("3"), b: w("3")}); assert False
+        except OSError: assert open(b).read() == "2" and sorted(os.listdir(t)) == ["a.npz", "b.txt"]                                                      # a file that was not there before is not left there
+        finally: os.replace = real
     print("choose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check()

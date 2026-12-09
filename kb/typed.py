@@ -97,6 +97,10 @@ def span(d):                                         # a date as exact as it is 
     neg = d[0] == "-"; p = d.lstrip("-").split("-"); y = -int(p[0]) if neg else int(p[0]); m = int(p[1]) if len(p) > 1 else None; day = int(p[2]) if len(p) > 2 else None
     lo = y * 10000 + (m or 1) * 100 + (day or 1)
     return (lo, lo + 1) if day else (lo, y * 10000 + (m + 1) * 100 + 1) if m else (lo, (y + 1) * 10000 + 101)
+def eve(x):                                          # a day as span() writes it -> the day before it, by the calendar: the day before the first of March is the last of February
+    y, md = divmod(x, 10000); m, d = divmod(md, 100)
+    if d > 1: return x - 1
+    y, m = (y, m - 1) if m > 1 else (y - 1, 12); return y * 10000 + m * 100 + (31, 29 if y < 0 or (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[m - 1]
 def period(v):                                       # is it a period of validity of the template?
     if not isinstance(v, dict) or not v or any(k not in ("from", "to") for k in v): return False
     if "from" in v and not date(v["from"]): return False
@@ -105,8 +109,8 @@ def period(v):                                       # is it a period of validit
 def covers(valid, date):                             # does a claim hold at a date? "yes" | "part" (it may: a bound is not known, or not as exactly as the date asks) | "no" | "unknown" (no period was said)
     if not valid: return "unknown"
     q = span(date); f = span(valid["from"]) if "from" in valid else None; t = None if valid.get("to") in (None, OPEN) else span(valid["to"]); still = valid.get("to") == OPEN
-    may = (f[0] if f else -FAR, t[1] - 1 if t else FAR)   # the days it may hold: from the first day the beginning may be to the last day the end may be
-    sure = (f[1] - 1 if f else FAR, t[0] if t else (FAR if still else -FAR))      # the days it holds for sure: from the last day the beginning may be to the first day the end may be; an end not said is not known
+    may = (f[0] if f else -FAR, eve(t[1]) if t else FAR)   # the days it may hold: from the first day the beginning may be to the last day the end may be
+    sure = (eve(f[1]) if f else FAR, t[0] if t else (FAR if still else -FAR))      # the days it holds for sure: from the last day the beginning may be to the first day the end may be; an end not said is not known
     if q[1] <= may[0] or q[0] >= may[1]: return "no"
     return "yes" if sure[0] <= q[0] and q[1] <= sure[1] else "part"
 def plain(x):                                        # a number without spare zeros: "1055.50" and "1055.5" are one value
@@ -285,6 +289,7 @@ def selftest():
     assert ok({**c, "valid": {"from": "1991-12-05", "to": "1994-07-19"}}) is None and ok({**c, "valid": {"from": "2019", "to": "open"}}) is None and ok({**c, "valid": {"to": "1918"}}) is None and ok({**c, "valid": {}}) and ok({**c, "valid": {"from": "2005", "to": "1994"}}) and ok({**c, "valid": {"since": "1991"}})
     K = {"from": "1991-12-05", "to": "1994-07-19"}; assert [covers(K, d) for d in ("1990", "1991", "1992", "1993-03", "1994", "1994-07-19", "1994-07-18", "1995")] == ["no", "part", "yes", "yes", "part", "no", "yes", "no"]
     assert covers(None, "1992") == "unknown" and covers({"from": "2019", "to": "open"}, "2030") == "yes" and covers({"from": "2019"}, "2030") == "part" and covers({"to": "1918"}, "1900") == "part" and covers({"to": "1918"}, "1919") == "no" and covers({"from": "-0044", "to": "0014"}, "-0030") == "yes" and covers({"from": "1994", "to": "2005"}, "1994") == "part"
+    assert eve(20000301) == 20000229 and eve(19000301) == 19000228 and eve(20000101) == 19991231 and eve(20001301) == 20001231 and eve(20000216) == 20000215 and covers({"from": "2000-02", "to": "open"}, "2000-02-29") == "yes" and covers({"from": "2000-02", "to": "open"}, "2000-02-28") == "part" and covers({"from": "1999", "to": "open"}, "1999-12-31") == "yes" and covers({"to": "2010-02"}, "2010-02-28") == "no" and covers({"to": "2010-02"}, "2010-02-27") == "part"      # the day before a day is found by the calendar: on the last day of February every beginning in February has come
     assert ok({**c, "evidence": [{"thing": "t:1", "passage": 0}]}) is None and ok({**c, "evidence": []}) and ok({**c, "evidence": [{"thing": "t:1", "passage": -1}]}) and ok({**c, "evidence": [{"thing": "t:1"}]})
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим|Roma", "stage": "exp:1"}) is None and ok({"type": "lesson", "question": "Де?", "key": "1..", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "verdict": "good", "stage": "s"}) is None
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим", "verdict": "bad", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "stage": "s"})

@@ -12,6 +12,7 @@ E = lambda id, rec=None, op="assert", target=None: typed.event(id, "test", rec, 
 def pour(*files, ok=True, d=None, dies=None, why=None):      # dies: where the pour is stopped (POUR_DIES); why: words the refusal must hold. A refusal is said by the loader: a traceback is a fault
     r = subprocess.run([py, "-I", HERE + "/pour.py", d or D, TOK, *files], capture_output=True, text=True, env=dict(os.environ, **({"POUR_DIES": dies} if dies else {}))); out = r.stdout + r.stderr
     print("   " + out.strip().replace("\n", "\n   ")); assert r.returncode == (9 if dies else 0 if ok else 1) and "Traceback" not in out and (not why or why in out), (r.returncode, why)
+    return out
 T = lambda i: f"t:{i}"
 SORT = lambda w: ("y" if 3 <= len(w) <= 4 else "n") if w.isdigit() else "-" if len(w) < 3 else "N" if w[0].isupper() else "w"      # the sorts of the words of a trial text; who writes a real text says them (kb/typed.py)
 TX = lambda i, pars: {"type": "text", "thing": T(i), "passages": pars, "sorts": [["".join(SORT(w) for w in re.findall(r"\w+", x)) for x in p] for p in pars]}
@@ -203,4 +204,30 @@ print("17. two lessons confirm one bond, each with a line of its own: one lesson
 pour(write("a17", [E("s30", LS("Де Київ тепер?")), E("s31", LS("Де ж Київ?"))])); n30, n31 = (w.execute("select n from event where id = ?", (x,)).fetchone()[0] for x in ("s30", "s31"))
 g.executemany("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", [(a, "автор", "x", "X", "x", "experience", "exp:t", 1, None, None, x) for x in (n30, n31)]); g.commit(); pour(write("b17", [E("s30w", None, "withdraw", "s30")]))
 assert g.execute("select eid from say where who = 'experience' and src = ?", (a,)).fetchall() == [(n31,)] and g.execute("select 1 from edge where src = ? and concept = 'автор'", (a,)).fetchone()
+print("18. the guards of a store: a text that reads as the number of a thing stays a text; books numbered otherwise than the store of the world, a store of the world that is gone, a file of the texts that is gone, another tokenizer are refused; what is said of a refusal is true; a store that pours again forgets a thing taken back")
+D3 = S + "/three"; one3 = lambda f, q, a=(): one(f, q, a, D3); here = lambda id: one3("w.sqlite", "select 1 from event where id = ?", (id,)); CL = lambda id, i, v: E(id, {"type": "claim", "thing": T(i), "concept": "назва", "value": {"text": v}, "key": v, "witness": typed.OWN[0], "stage": "hand"})
+def book(sql, f="graph.sqlite"): c_ = db(f, D3); c_.execute(sql); c_.commit(); c_.close()
+pour(write("a18", [E("t1", TH(1, "Рим")), E("t2", TH(2, "Київ")), E("x1", TX(1, [["Рим тут."]])), E("c1", {"type": "concept", "concept": "назва", "kind": "name"}), CL("k1", 1, "#1"), CL("k2", 2, "Київ"), E("s1", LS("Де?")), E("s2", LS("Коли?"))]), d=D3)
+assert one3("graph.sqlite", "select obj, key from say where src = 0") == [("##1", "#1")] and one3("graph.sqlite", "select dst, key from edge where src = 0 and concept = 'назва'") == [(None, "#1")]      # "#1" was said as a text: it is not the thing 1
+assert graph.obj(1, "x") == "#1" and graph.thing("#1") == 1 and graph.obj(None, "#1") == "##1" and graph.thing("##1") is None and graph.obj(None, "##1") == "###1" and graph.thing("#x") is None
+f = write("b18", [E("t3", TH(3, "Львів"))]); k1, k2 = (one3("w.sqlite", "select n from event where id = ?", (x,))[0][0] for x in ("k1", "k2"))
+for sql in ("update told set eid = eid + 100", f"update say set eid = {k1 + k2} - eid"):      # a lesson under the number of no event; two claims under the numbers of each other. The second run of the same change puts the numbers back
+    book(sql); pour(f, ok=False, d=D3, why="otherwise than the store of the world"); assert not here("t3"); book(sql.replace("+", "-"))
+for name, why in (("w.sqlite", "is not there"), ("pass.u32", "is not made anew")):      # what is gone is not made anew, empty
+    os.rename(D3 + "/" + name, S + "/away"); pour(f, ok=False, d=D3, why=why); assert not os.path.exists(D3 + "/" + name); os.rename(S + "/away", D3 + "/" + name)
+tk = json.load(open(TOK, encoding="utf-8")); tk["vocab"][-2:] = tk["vocab"][-2:][::-1]; json.dump(tk, open(S + "/tok2.json", "w", encoding="utf-8"), ensure_ascii=False)
+r = subprocess.run([py, "-I", HERE + "/pour.py", D3, S + "/tok2.json", f], capture_output=True, text=True); assert r.returncode != 0 and "tokenizer" in r.stderr and "Traceback" not in r.stderr and not here("t3"), r.stderr
+os.remove(D3 + "/tok.sha"); pour(f, d=D3); assert here("t3") and os.path.exists(D3 + "/tok.sha")      # a store built before the tokenizer was written down takes the one of its next pour
+f = write("c18", [E("t4", TH(4, "Одеса"))]); pour(f, d=D3, dies="between"); assert "nothing was poured" not in pour(write("d18", [E("t5", TH(5, "Суми"))]), ok=False, d=D3, why="holds the pour 3"); pour(f, d=D3)
+pour(write("e18", [E("t9", TH(1, "Інше"))]), ok=False, d=D3, why="nothing was poured")
+st = P.Store(D3, TOK); [st.pour([write(n, [e])]) for n, e in (("f18", E("t6", TH(6, "Умань"))), ("g18", E("t6w", None, "withdraw", "t6")), ("h18", E("t6n", TH(6, "Умань"))))]; st.c.close(); st.g.close(); st.W.c.close()
+assert one3("kb.sqlite", "select count(*) from art where sid = ?", (T(6),)) == [(1,)]
+print("19. passages found by meaning: a text that comes and goes in one pour has its row among the vectors, of nothing, and the rows stay in step with the passages")
+n = os.path.getsize(D3 + "/pass.u32") // 8; rs = np.random.RandomState(3); open(D3 + "/vocab.tsv", "w", encoding="utf-8").write("рось\t3\nтут\t2\n"); rs.rand(2, 4).astype(np.float32).tofile(D3 + "/wv.f32"); rs.rand(16, 4).astype(np.float32).tofile(D3 + "/ng.f32")
+np.savez(D3 + "/vecmeta.npz", mu=np.zeros(4, np.float32), pc=np.array([1, 0, 0, 0], np.float32), scale=np.float32(100)); pv = rs.randint(-100, 100, (n, 4)).astype(np.int8); pv.tofile(D3 + "/pv.i8"); pv.tofile(D3 + "/pvc.i8")      # an index of two cells, made by hand: every passage in the first
+np.eye(2, 4, dtype=np.float32).tofile(D3 + "/cell.f32"); np.array([0, n, n], np.int64).tofile(D3 + "/cstart.i64"); np.arange(n, dtype=np.int32).tofile(D3 + "/crow.i32")
+pour(write("a19", [E("t7", TH(7, "Тінь")), E("x7", TX(7, [["Тінь була тут."]])), E("x7w", None, "withdraw", "x7"), E("t8", TH(8, "Рось")), E("x8", TX(8, [["Рось — річка."]])), E("x7b", TX(7, [["Тінь тут."]])), E("x7bw", None, "withdraw", "x7b"), E("t9", TH(9, "Сула")), E("x9", TX(9, [["Сула тече тут."]]))]), d=D3)
+pv = np.fromfile(D3 + "/pv.i8", np.int8).reshape(-1, 4); ps = np.fromfile(D3 + "/pass.u32", np.uint32).reshape(-1, 2)[:, 1].tolist()
+assert len(pv) == len(ps) == n + 4 and [x == 0xFFFFFFFF for x in ps[n:]] == [True, False, True, False] and not pv[n].any() and pv[n + 1].any() and not pv[n + 2].any() and pv[n + 3].any()
+assert sorted(np.fromfile(D3 + "/crow.i32", np.int32).tolist()) == list(range(n)) + [n + 1, n + 3] and len(np.fromfile(D3 + "/pvc.i8", np.int8)) == 4 * (n + 2) and np.fromfile(D3 + "/cstart.i64", np.int64)[-1] == n + 2
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

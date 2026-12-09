@@ -1,8 +1,8 @@
 # The language lives apart (lang/)
 
-The core (`kb/`) knows no word of any language. Knowledge is one thing, the language it is said in is another, and
-they are kept in different places. What the core needs of a language it asks a **language pack**, and it holds none
-of the answer in its own code. `lang/guard.py` looks at every string of the core and fails when it finds a Cyrillic letter.
+The core (`kb/`) knows no word of any language: knowledge and its language are kept apart. What the core needs of a language
+it asks a **language pack**, and holds none of it. `lang/guard.py` fails on a Cyrillic letter (U+0400-052F, 1C80-1C8F,
+2DE0-2DFF, A640-A69F) in a string of `kb/*.py`. Not read: comments, `*_test.py`, C files, a self-test only its own `__main__` names.
 
 ## The three layers
 
@@ -18,7 +18,7 @@ age, how a place is said back - these are choices of what this reader looks for,
 
 ## Where grammar comes from
 
-1. A rule people learn by heart, written as a constant: `lang/uk/grammar.jsonl` (the questions of the cases with
+1. A rule learnt by heart, written as a constant: `lang/uk/grammar.jsonl` (the questions of the cases with
    their prepositions, the adverbs of place, the words that deny, the conjunctions that hang one sentence on
    another, the numerals, the parenthetic phrases).
 2. A dictionary that says it: VESUM: the forms of a word, their cases, which cases a verb and a preposition
@@ -36,7 +36,7 @@ age, how a place is said back - these are choices of what this reader looks for,
 | `first_form(forms, title words)` | the nominative, of the forms that were read | `kb/kb.py` (`lemma`) |
 | `fold(text)`, `SIZES`, `SIZE` | spellings the measure does not tell apart; the words of size after a number | `kb/mark.py` |
 | `MARK` | the name of the mark concept | `kb/typed.py` (`IS`) |
-| `T` | the words a tool prints for a person | the tools of `kb/` run by hand |
+| `T`, `ASK` | what a tool prints for a person; its warm-up questions | tools run by hand; `kb/same.py` |
 
 A store is built with the keys of one pack and read with the same: `data/kb/lang.json` names the pack and the way
 of its keys (`STEMS`), and a store read with another is refused (`kb/common.py`, `language`). A store with no such
@@ -46,13 +46,13 @@ file is not checked: it is read with any pack. The file is written once, when a 
 
 It is the **legacy** pack. The stemmer (a list of endings, six letters), the list `STOP` (it has "автор" beside the
 prepositions), the kinds of a question and the sentence of an answer by patterns of words were moved out of the core
-**unchanged**, so that no answer changes (results/clean.txt). They are not school grammar. They stay because every
-index of the 11 GB store holds their keys and the models were fitted on them. They go when the store is built again
-with keys of the dictionary, and that is a later step, measured first on names alone.
+**unchanged**, so no answer changes (results/clean.txt). They are not school grammar. They stay because every
+index of the 11 GB store holds their keys and the models were fitted on them. They go when the store is rebuilt
+with keys of the dictionary: a later step, measured first on names alone.
 
-`kb/think.py`, an old tool that cut a question by patterns of Ukrainian words written by hand, was removed:
-the stack (`kb/compose.py`) does its work now. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the table `referent`) lie
-in the store of the world (`kb/world.py`) and in `kb.sqlite`: they are typed records of the teacher.
+`kb/think.py`, an old tool that cut a question by hand-written patterns of Ukrainian words, was removed: the stack
+(`kb/compose.py`) does its work. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the
+table `referent`) lie in the store of the world (`kb/world.py`) and in `kb.sqlite`: typed records of the teacher.
 
 ## The order of the work (after the consultation of 2026-12-08)
 
@@ -65,5 +65,5 @@ in the store of the world (`kb/world.py`) and in `kb.sqlite`: they are typed rec
 6. The whole store built in shadow, switched by one pointer.
 7. Only then: keys of the dictionary through the whole store.
 
-A sealed examination is for a decision to release, with the old and the new run on the same fresh material. Moving
-code, crashes of a database and a measure of the disk need none.
+A sealed examination is for a decision to release: the old and the new run on the same fresh material.
+Moving code, crashes of a database and a measure of the disk need none.

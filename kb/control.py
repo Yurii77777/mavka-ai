@@ -6,7 +6,8 @@
 # Two stores built from the same knowledge give the same lines; a line that differs names the part that differs.
 # A part that is in neither store, or that could not be read, does not pass: it is named ABSENT, and the comparison fails.
 # The verdict of a lesson (told.verdict) is in the line of told: it comes from the lesson as it was poured, so two stores
-# of the same knowledge hold the same.
+# of the same knowledge hold the same. The number of the event (eid) is in the lines of say, feel and told: a store
+# takes a saying back by that number, so two stores that number their events otherwise are not the same.
 # What has no line here, so two stores may differ in it and compare the same: sort.u8; the labels of the things; the
 # tables form, referent, construction (kb.sqlite) and exact, fed, extractor, stageoff, many, proof, dialog, composition
 # (graph.sqlite); the journal of the store of the world past the things, the search and the names; the fitted weights
@@ -23,11 +24,14 @@ TABLES = (("world", "art", "select id, title, p0, np from art"), ("kb.sqlite", "
           ("kb.sqlite", "cword", "select concept, stem, w from cword"), ("kb.sqlite", "wshape", "select stem, year, num, name_, word from wshape"),
           ("kb.sqlite", "qshape", "select word, shape, p from qshape"), ("world", "words of the search", "select term, doc, cnt from temp.fv"),
           ("world", "name", "select name, art, n from name"), ("world", "sname", "select key, art, n from sname"),
-          ("graph.sqlite", "say STAGE", "select stage, src, concept, obj, key, val, who, sign, p, way from say"),
+          ("graph.sqlite", "say STAGE", "select stage, src, concept, obj, key, val, who, sign, p, way, eid from say"),
           ("graph.sqlite", "edge", "select src, concept, dst, key, val, n, who, fact, p from edge"),
           ("graph.sqlite", "source", "select who, origin, p, right, total, q from source"), ("graph.sqlite", "origin", "select name, a, checked from origin"),
           ("graph.sqlite", "copies", "select a, b, seen, dep, ab, ba from copies"), ("graph.sqlite", "model", "select name, value from model"),
-          ("graph.sqlite", "feel", "select kind, a, b, sign, q, stage from feel"), ("graph.sqlite", "told", "select q, right, stage, verdict from told"))
+          ("graph.sqlite", "feel", "select kind, a, b, sign, q, stage, eid from feel"), ("graph.sqlite", "told", "select q, right, stage, verdict, eid from told"),
+          ("graph.sqlite", "proof", "select eid, art, k from proof"), ("graph.sqlite", "dialog", "select eid, stage, dialog, turn, q, key from dialog"),
+          ("graph.sqlite", "composition", "select eid, stage, q, key, reading from composition"), ("kb.sqlite", "form", "select surface, use, target, gender, number, eid from form"),
+          ("kb.sqlite", "referent", "select art, kinds, gender, number, eid from referent"), ("kb.sqlite", "construction", "select eid, lang, words, emit, kinds, cls from construction"))
 def cell(x): return repr(round(x, 9)) if isinstance(x, float) else repr(x)
 def rows(c, sql, split):                             # -> {part: (how many, the sum of the hashes of the rows)}
     out = {}

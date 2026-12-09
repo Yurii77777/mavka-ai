@@ -81,6 +81,7 @@ if __name__ == "__main__":
         for q, key in g.execute("select q, right from told where stage = ? and right is not null order by rowid", (st,)):
             w = next(iter(WORD.findall(q.lower())), None); way = key.split("|")[0]; sh = "num" if mark.kind(way) == "range" else shape(way)
             if w is not None: qs.setdefault(w, {}); qs[w][sh] = qs[w].get(sh, 0) + 1      # a question of signs alone ("?") has no word that asks
+    if stages and not qs: sys.exit(f"no question of the stages {', '.join(stages)} has a word: there is no question word to learn, the tables of the school are left as they were")
     c.execute("begin")                               # the old tables go and the new ones come in one transaction: a run that stops in the middle leaves the store as it was
     for x in ("drop table if exists cword", "drop table if exists wshape", "create table cword(concept text, stem text, w real)", "create table wshape(stem text primary key, year real, num real, name_ real, word real)") + \
              (("drop table if exists qshape",) if stages else ()) + ("create table if not exists qshape(word text, shape text, p real)",): c.execute(x)      # no stage was named: the question words that were learned stay

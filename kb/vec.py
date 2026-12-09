@@ -54,8 +54,13 @@ class Vec:
         if s.cell is not None and probe:
             cells = np.argsort(-(s.cell @ v))[:probe].astype(np.int32)
             n = s.lib.vs_cells(P(s.pvc.ctypes.data), P(s.cstart.ctypes.data), P(s.crow.ctypes.data), P(cells.ctypes.data), len(cells), s.D, P(q.ctypes.data), k, P(idx.ctypes.data), P(sc.ctypes.data))
-        else: n = s.lib.vs_top(P(s.pv.ctypes.data), ctypes.c_long(len(s.pv)), s.D, P(q.ctypes.data), k, P(idx.ctypes.data), P(sc.ctypes.data))
-        return [(int(idx[i]), float(sc[i]) / 1000 / float(s.meta["scale"])) for i in range(n)]
+            return [(int(idx[i]), float(sc[i]) / 1000 / float(s.meta["scale"])) for i in range(n)]
+        art = np.memmap(s.d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)[:, 1]; kk = k      # every row is read, and the row of a passage that was taken back is still there: it is no answer.
+        while True:                                     # More rows are asked for until k that live are found, or there are no more
+            idx = np.zeros(kk, dtype=np.int32); sc = np.zeros(kk, dtype=np.int32); n = s.lib.vs_top(P(s.pv.ctypes.data), ctypes.c_long(len(s.pv)), s.D, P(q.ctypes.data), kk, P(idx.ctypes.data), P(sc.ctypes.data))
+            got = [(int(idx[i]), float(sc[i]) / 1000 / float(s.meta["scale"])) for i in range(n) if art[idx[i]] != DEAD]
+            if len(got) >= k or n < kk: return got[:k]
+            kk *= 2
     def close(s, w, k=8, tau=0.72, top=300000):          # the common words nearest in meaning to w: [(word, cosine)]
         if not hasattr(s, "_M"): s._M = disk.unit_rows(s.d, s.wv, top, unit)      # the common words as unit vectors: a file made once and read in place
         x, _ = s.word(w); c = s._M @ x; o = np.argsort(-c)[:k + 1]
