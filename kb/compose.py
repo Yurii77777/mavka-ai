@@ -253,6 +253,11 @@ def exact(t, r):                                     # is the finished chain the
 def upper(bad, n, z=1.645):                          # the upper bound of a share, one-sided 95% (Wilson)
     if not n: return 1.0
     p = bad / n; d = 1 + z * z / n; return (p + z * z / (2 * n) + z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d
+def drawn(fam, full, flat, r, times=2000):           # the gain over flat with the families drawn again -> the gains, sorted. Families are of different sizes:
+    out = []                                         # a draw is divided by the questions it drew, not by the questions of the notebook
+    for _ in range(times):
+        I = [i for k in r.integers(0, len(fam), len(fam)) for i in fam[k]]; out.append(sum(int(full[i]) - int(flat[i]) for i in I) / len(I))
+    return sorted(out)
 def walk(kb, T, w, memo, live=False):                # the lessons, answered -> [(right, the answer, the lesson, ms flat, ms in all)]; w: the weights of the reading (a fit); live: the model as it answers, with what it loads
     import mark
     out = []
@@ -279,6 +284,8 @@ def check():
     t = {"reading": "chain", "anchor": 1, "steps": [("автор", 2), ("батько", None)]}; R = [{"kind": "flat"}, {"hops": ("автор",), "anchors": [1], "outer": None}, {"hops": ("автор", "батько"), "anchors": [5, 1], "outer": None}, {"hops": ("автор",), "anchors": [1], "outer": "Хто батько"}]
     assert meant(t, R) == 2 and meant(t, R[:2] + R[3:]) == 2 and meant({**t, "anchor": 7}, R) is None and meant({**t, "reading": "flat"}, R) == 0
     assert exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 2}, {"thing": 2, "concept": "батько", "dst": 3}]}) and not exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 8}, {"thing": 8, "concept": "батько", "dst": 3}]})
+    dif = drawn([[0], [1, 2, 3]], [1, 1, 1, 1], [0, 0, 0, 0], np.random.default_rng(1), 200); assert dif[0] == dif[-1] == 1.0      # every question gained: every draw says +1, whichever families it drew
+    dif = drawn([[0], [1, 2, 3]], [1, 0, 0, 0], [0, 0, 0, 0], np.random.default_rng(1), 200); assert set(dif) == {0.0, 0.25, 1.0}
     assert odd([{"kind": "chain"}, {"kind": "flat"}, {"kind": "unsupported"}]) == [] and odd([{"kind": "chain"}, {"kind": "chains"}, {"kind": "Flat"}]) == ["Flat", "chains"]      # a reading no line of the exam counts is named
     import tempfile
     with tempfile.TemporaryDirectory() as t_:        # a file of a fit that was stopped half in place is not read (kb/choose.py, whole)
@@ -295,6 +302,8 @@ if __name__ == "__main__":
     from kb import KB
     import mark, session, choose
     cmd = sys.argv[1]
+    need = {"cover": 5, "fit": 4}.get(cmd)           # the arguments first: the model is opened only by a command that is whole
+    if need and (len(sys.argv) != need or not os.path.isdir(sys.argv[2]) or not os.path.isfile(sys.argv[3])): sys.exit("usage: compose.py cover data/kb data/tok.json STAGE | fit data/kb data/tok.json     the model is not opened, nothing is written")
     if cmd == "cover":                               # the first slice: with the plan given, how many chains does the graph finish, and where do the others end
         kb = KB(*sys.argv[2:4]); T = [t for t in poured(kb, sys.argv[4]) if t["reading"] == "chain"]; why = collections.Counter(); ok = 0; ex = 0
         for t in T:
@@ -382,7 +391,7 @@ if __name__ == "__main__":
         print(f"nested answers said as a fact: {len(nf)}, wrong {sum(not full[i] for i in nf)}, the upper bound {upper(sum(not full[i] for i in nf), len(nf)):.3f}; chains that ended honestly with no answer: {len(stopped)}")
         r_ = np.random.default_rng(1); fam = collections.defaultdict(list)
         for i in C: fam[family(T[i])].append(i)
-        fam = list(fam.values()); dif = sorted(sum(int(full[i]) - int(flat[i]) for k in r_.integers(0, len(fam), len(fam)) for i in fam[k]) / max(len(C), 1) for _ in range(2000)) if fam else [0.0] * 2000      # a notebook with no chain: nothing to draw again
+        dif = drawn(list(fam.values()), full, flat, r_) if fam else [0.0] * 2000      # a notebook with no chain: nothing to draw again
         print(f"the gain over flat on the nested questions: {(sum(full[i] for i in C) - sum(flat[i] for i in C)) / max(len(C), 1):+.3f}; by things drawn again 2000 times, 95 of 100: from {dif[50]:+.3f} to {dif[1949]:+.3f}")
         a = sorted(x[3] for x in W); b = sorted(x[4] for x in W); q95 = lambda v: v[int(0.95 * (len(v) - 1))]
         print(f"the time of a whole question: flat the middle one {statistics.median(a):.0f} ms, 95% under {q95(a):.0f} ms; with the stack {statistics.median(b):.0f} ms, 95% under {q95(b):.0f} ms")
@@ -391,6 +400,7 @@ if __name__ == "__main__":
                 for i, t in enumerate(T): o.write("\t".join(str(v) for v in (t["q"], t["key"], t["reading"], (fr[i] or {}).get("key", ""), int(flat[i]), (rs[i] or {}).get("key", ""), int(full[i]), (rs[i] or {}).get("reading", ""), (rs[i] or {}).get("level", ""), ((rs[i] or {}).get("stopped") or {}).get("says", (rs[i] or {}).get("answer", "")))) + "\n")
             os.replace(out + ".part", out)            # the report gets its name when it is whole
     else:
+        if len(sys.argv) < 4 or not os.path.isdir(sys.argv[1]) or not os.path.isfile(sys.argv[2]): sys.exit("usage: compose.py data/kb data/tok.json QUESTION ...     the model is not opened")
         kb = KB(*sys.argv[1:3])
         for q in sys.argv[3:]:
             r = answer(kb, q)

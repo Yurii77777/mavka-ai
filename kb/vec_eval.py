@@ -15,8 +15,8 @@ has = lambda ps, g: any(mark.within(" ".join(kb.sents(p)), g) for p in ps)      
 for f, qs in QS:
     r = {k: 0 for k in ("words", "vec") + ("vec exact",) * EXACT + ("both", "only vec", "only words")}; tv = tw = 0.0      # the search over all vectors has a column only when it was made
     for q, g in qs:
-        t = time.time(); pw = [p for p, _ in kb.search(kb.qterms(q), N)]; tw += time.time() - t
-        qv = kb.qvec(q); t = time.time(); pv = [p for p, _ in V.near(qv, N)] if qv is not None else []; tv += time.time() - t      # a question of question words alone has no place among the vectors: they find nothing
+        t = time.time(); pw = [p for p, _ in kb.search(kb.qterms(q), N)]; tw += time.time() - t      # both times run from the question to its passages: the terms, and the vector, of the question are made inside
+        t = time.time(); qv = kb.qvec(q); pv = [p for p, _ in V.near(qv, N)] if qv is not None else []; tv += time.time() - t      # a question of question words alone has no place among the vectors: they find nothing
         a, b = has(pw, g), has(pv, g); r["words"] += a; r["vec"] += b; r["both"] += a or b; r["only vec"] += b and not a; r["only words"] += a and not b
         if EXACT and qv is not None: r["vec exact"] += has([p for p, _ in V.near(qv, N, probe=0)], g)
-    print(f"{f}: {len(qs)} questions, the right fact in {N} passages: " + ", ".join(f"{k} {v}" for k, v in r.items()) + f"; a question takes {tw/len(qs)*1000:.0f} ms by words, {tv/len(qs)*1000:.1f} ms by vectors")
+    print(f"{f}: {len(qs)} questions, the right fact in {N} passages: " + ", ".join(f"{k} {v}" for k, v in r.items()) + f"; from a question to its passages {tw/len(qs)*1000:.0f} ms by words, {tv/len(qs)*1000:.1f} ms by vectors")

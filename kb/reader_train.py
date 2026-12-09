@@ -15,7 +15,7 @@
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from kb import KB
+from kb import KB, liked
 import mark, choose
 os.environ["NOREADER"] = "1"
 USE = "usage: reader_train.py data/kb data/tok.json stage=NAME ... | fed [out=reader-exp.npz]"
@@ -23,12 +23,13 @@ FED = "fed" in sys.argv[3:]; OUTS = [x[4:] for x in sys.argv[3:] if x.startswith
 STAGES = list(dict.fromkeys(x[6:] for x in sys.argv[3:] if x.startswith("stage=")))      # a stage named twice is one stage: its questions must not stand on both sides of a cut
 # the arguments first: the model is opened only by a command that is whole. The file is written into the store, under a name with no folder in it
 if len(sys.argv) < 4 or not (FED or STAGES) or "" in STAGES or len(OUTS) > 1 or not OUT or os.path.basename(OUT) != OUT or OUT in (".", "..") or not all(x == "fed" or x[:6] == "stage=" or x[:4] == "out=" for x in sys.argv[3:]): sys.exit(USE)
-d, tokp = sys.argv[1:3]
+d, tokp = sys.argv[1:3]; NAMES = ("mu", "sd", "w", "sure"); no = choose.room(os.path.join(d, OUT), NAMES)      # the arrays of a reader: its file takes the place of a reader only, never of a book of the store or of another fit (kb/choose.py, room)
+if no: sys.exit(f"{d}/{OUT}: {no}; the model is not opened, nothing is written")
 if not os.path.isdir(d) or not os.path.exists(tokp): sys.exit(f"not there: {', '.join(x for x in (d, tokp) if not os.path.exists(x)) or d + ' is no folder'}; the model is not opened, nothing is written")
 kb = KB(d, tokp); t0 = time.time()
 qs = {"year": [], "name": [], "any": [], "place": [], "num": []}; K = {}
 def take(q, g):                                       # a question met again, in another stage or in other capitals and spaces, is the same example: its key is every way of every key it was given, each once
-    n = " ".join(q.lower().split()); K[n] = (K[n][0] if n in K else q, list(dict.fromkeys((K[n][1] if n in K else []) + ["|".join(w.strip() for w in g.split("|"))])))
+    n = choose.one(q); K[n] = (K[n][0] if n in K else q, list(dict.fromkeys((K[n][1] if n in K else []) + ["|".join(w.strip() for w in g.split("|"))])))
 if FED:                                               # every question with its right answer that was fed to experience, each once: the lessons of a fed stage up to the last one that was answered (kb/exp.py, FED)
     if "upto" not in [r[1] for r in kb.graph().execute("pragma table_info(fed)")]: sys.exit(f"{d}: the store does not say yet which lessons were fed: run kb/exp.py refit, it calls this")
     for q, g in kb.graph().execute("select t.q, t.right from told t join fed f on f.stage = t.stage where t.right is not null and t.eid <= f.upto order by t.rowid").fetchall(): take(q, g)
@@ -48,7 +49,7 @@ for kind, lst in qs.items():
         keys, F, shown = r
         y = np.array([mark.right(shown[k], gold) for k in keys])      # right by the one measure of the project (kb/mark.py), as the answer will be judged: a stem cut alike is not enough. Every candidate it takes is right
         if not y.any(): miss += 1; continue
-        rows.append((F, y, choose.part(" ".join(q.lower().split())))); allF.append(F)      # the part of a question is its own, wherever its row stands
+        rows.append((F, y, choose.part(choose.one(q)))); allF.append(F)      # the part of a question is its own, wherever its row stands
     data[kind] = rows; print(f"  {kind}: {len(rows)} questions have the right fact among the candidates, {miss} do not  [{time.time()-t0:.0f}s]", flush=True)
 LEAST = 15                                            # a kind of question is fitted on so many questions or more
 if not any(len(rows) >= LEAST for rows in data.values()):      # one usable question is not a reader: weights of zero must not take the place of fitted ones
@@ -74,7 +75,7 @@ for kind, rows in data.items():
         w = fit(rest)
         for F, y, part in rows:
             if part != k: continue
-            z = ((F - mu) / sd) @ w; p = np.exp(z - z.max()); p /= p.sum(); judged += 1; ok += int(y[p.argmax()]); confs.append((float(p.max()), bool(y[p.argmax()])))
+            p, o = liked(F, mu, sd, w); judged += 1; ok += int(y[o[0]]); confs.append((float(p[o[0]]), bool(y[o[0]])))      # the candidate the reader answers with (kb/kb.py, liked): of those liked alike, the same one
     if judged: print(f"  {kind}: on {judged} questions, each read by a reader that did not learn from it: hand formula {hand} right, learned reader {ok} right")
     else: print(f"  {kind}: all its {len(rows)} questions fall into one part: NOT JUDGED. The weights are fitted on them and saved; nothing says how often they are right, and the bar «sure» takes nothing from this kind")
     W[kind] = fit(rows)
@@ -87,4 +88,4 @@ for th in (0.9, 0.8, 0.7, 0.6, 0.5, 0.4):
     c = [o for p, o in confs if p >= th]
     if c: print(f"  confidence >= {th}: {len(c)} answers, {sum(c)} right ({sum(c)/len(c)*100:.0f}%)")
     if c and sum(c) / len(c) >= 0.93: sure = th
-choose.put({d + "/" + OUT: choose.npz(mu=mu, sd=sd, w=np.array(W, dtype=object), sure=sure)}); print(f"saved {d}/{OUT}; sure from confidence {sure}")
+choose.put({os.path.join(d, OUT): choose.npz(**dict(zip(NAMES, (mu, sd, np.array(W, dtype=object), sure))))}); print(f"saved {d}/{OUT}; sure from confidence {sure}")

@@ -84,6 +84,7 @@
 # usage: python3 kb/belief.py     checks the mathematics on the examples above
 import math, collections
 CERTAIN = 1.0
+FAR = 700.0                                          # e to this power is still a number (the largest is e to 709.78): a score below -FAR is not put through e to its opposite
 def rate(right, total, prior=(1.0, 1.0)):            # the reliability of a witness right in `right` checks of `total`
     return (right + prior[0]) / (total + prior[0] + prior[1])
 def weight(p):                                       # the weight of evidence of a witness of reliability p, in nats
@@ -107,8 +108,9 @@ def pool(said, copied=None):                         # said: (value, witness, re
         if pro: pros[value].append(witness)
     for (value, witness, pro), w in best.items(): score[value] += (w * own(witness, pros[value], copied) if copied else w) if pro else -w
     return score, sure - denied, denied
-def posterior(score, exclusive=True):                # {value: score} -> {value: probability}
-    if not exclusive: return {v: 1.0 / (1.0 + math.exp(-s)) for v, s in score.items()}
+def posterior(score, exclusive=True):                # {value: score} -> {value: probability}. Any score is taken: a reliability of the template (kb/typed.py, LEAST <= p) weighs 20.8 nats at most,
+    # and the weights of many witnesses add to a score of any size. Below -FAR, 1 / (1 + e^-s) is e^s to the last digit, and e^-s is not computed: it would not be a number
+    if not exclusive: return {v: 1.0 / (1.0 + math.exp(-s)) if s > -FAR else math.exp(s) for v, s in score.items()}
     m = max(max(score.values(), default=0.0), 0.0); z = math.exp(-m) + sum(math.exp(s - m) for s in score.values())
     return {v: math.exp(s - m) / z for v, s in score.items()}
 def settle(score, sure, denied, exclusive):          # scores and what is certain -> {value: probability}
@@ -187,6 +189,12 @@ def check():
     j = judge([("a", "card", 0.99, 1), ("b", "teacher", CERTAIN, 1)]); assert j == {"a": 0.0, "b": 1.0}                  # a certain word holds
     j = judge([("a", "card", 0.9, 1), ("b", "text", 0.9, 1)], exclusive=False); assert near(j["a"], 0.9) and near(j["b"], 0.9)   # several values may hold at once
     assert near(sum(judge([(v, "o%d" % i, 0.6 + 0.03 * i, 1) for i, v in enumerate("abcdefgh")]).values()) + 1 / (1 + sum(math.exp(weight(0.6 + 0.03 * i)) for i in range(8))), 1.0)
+    for p in (1e-9, 1e-310, 5e-324, 1.0 - 2.0 ** -53):                                              # the bounds: the least reliability of the template, the least numbers there are, the largest below 1 - one witness and a hundred, every way of judging
+        for T in ([("a", "w0", p, 1)], [("a", "w%d" % i, p, 1) for i in range(100)] + [("b", "v%d" % i, p, -1) for i in range(100)]):
+            for ex in (True, False):
+                for src in (None, lambda w: (w[0], 0.9), lambda w: (w, 0.99)):
+                    j = judge(T, ex, None, src); assert all(0.0 <= x <= 1.0 for x in j.values()), (p, ex, j)
+    assert near(posterior({"a": -699.0, "b": -701.0, "c": 800.0}, False)["c"], 1.0) and posterior({"a": -701.0}, False)["a"] == math.exp(-701.0) and judge([("a", "w", 1e-310, 1)], False)["a"] < 1e-300
     # a copier: what it copied is not its own word
     two = [("a", "x", 0.9, 1), ("a", "y", 0.9, 1)]
     assert near(judge(two, copied=lambda w, w0: 0.0)["a"], 81 / 82)                                # nobody copies: the weights add

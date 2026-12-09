@@ -68,7 +68,6 @@ def say(q, kind, k):
 # ---- the measure of answers: the spellings it does not tell apart, the words of size after a number
 def fold(t): return re.sub(r"[’'ʼ`]", "", t.lower().replace("ґ", "г"))
 SIZES = {"тис": 1e3, "тисяч": 1e3, "тисячі": 1e3, "млн": 1e6, "мільйон": 1e6, "мільйона": 1e6, "мільйонів": 1e6, "млрд": 1e9, "мільярд": 1e9, "мільярда": 1e9, "мільярдів": 1e9}
-SIZE = ("тис", "млн", "млрд")
 # ---- the words a tool of the core prints for a person
 T = {"nothing": "нічого не знайдено", "unsure": "(не впевнена)", "article": "стаття", "votes": "голосів від статей", "sure": "впевненість", "others": "інші варіанти", "ms": "мс", "unseen": "(не бачене)",
      "do not know": "(не знаю)", "do not know: %s": "(не знаю: %s)", "ask back": "(перепитую: не розумію, про що мова)", "then is %s": "(«тоді» — це %s; що було в тому році, сховище не знає)"}

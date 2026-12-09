@@ -239,7 +239,7 @@ python3 -I kb/choose.py fit data/kb data/tok.json stage=ЕТАП  # вибір �
 python3 -I kb/words.py data/kb data/tok.json && build/vec data/kb 100 2 6  # слова і вектори слів
 python3 -I kb/vec.py data/kb build && python3 -I kb/vec.py data/kb index  # вектори абзаців та індекс сусідів
 python3 -I kb/vec_eval.py data/kb data/tok.json NOTEBOOK  # слова проти змісту; факт тепер в одному абзаці
-python3 -I kb/reader_train.py data/kb data/tok.json fed out=reader-exp.npz  # читач на долитих уроках
+python3 -I kb/reader_train.py data/kb data/tok.json fed out=reader-exp.npz  # читач на уроках етапів, згодованих досвіду (`exp.py … feed`)
 ```
 
 Джерело: `huggingface.co/datasets/wikimedia/wikipedia`, набір `20231101.uk` (CC BY-SA), лежить у `data/wiki/`.

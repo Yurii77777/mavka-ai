@@ -10,7 +10,7 @@
 #   - a word in other letters: only Cyrillic (lang/uk) is searched, the blocks U+0400-U+052F, U+1C80-U+1C8F,
 #     U+2DE0-U+2DFF, U+A640-U+A69F. A word of English passes, and a transliterated one;
 #   - the comments, the files *_test.py, the C files of kb/, and any file outside kb/*.py;
-#   - the self-tests, which are examples: the body of a selftest() or check() that takes no argument, is called from
+#   - the self-tests, which are examples: the body (not the definition before it: its annotation is looked at) of a selftest() or check() that takes no argument, is called from
 #     the "__main__" block of its own file and is named nowhere else in the files looked at - not in the rest of its
 #     file (the "else" arm of that block is of the rest), and anywhere in another file not as MODULE.check or "from MODULE import check". A self-test reached under
 #     another name (import MODULE as M, getattr, a name from a string) is not seen, and stays exempt.
@@ -27,26 +27,27 @@ def letter(m):
     if x == "\\": return ""
     try: return unicodedata.lookup(x[2:-1]) if x[0] == "N" else chr(int(x[1:], 16))
     except (KeyError, ValueError, OverflowError): return ""
-def held(src):                                       # the code -> the lines of every text that holds a letter, as it is or as an escape
+def held(src):                                       # the code -> the place (line, column) of every text that holds a letter, as it is or as an escape
     twice = lambda x: (x, x.replace("\\\\", "\\"))      # the text of the code, and the same as a pattern reads it: a doubled backslash is one
     def texts(t):                                    # a token -> the texts it may stand for
         out = [ESC.sub(letter, x) for x in twice(t.string)]
         if t.type == tokenize.STRING and "b" in re.match("[A-Za-z]*", t.string).group().lower():      # bytes: what they say as UTF-8, as they are and with the escapes a raw literal or a doubled backslash keeps
             b = ast.literal_eval(t.string); out += [x.decode("utf-8", "ignore") for x in (b, OCT.sub(lambda m: bytes([int(m.group(1), 16) if m.group(1) else int(m.group(2), 8) & 255]), b.replace(b"\\\\", b"\\")))]
         return out
-    return [t.start[0] for t in tokenize.generate_tokens(io.StringIO(src).readline) if t.type in TEXT and any(LETTERS.search(x) for x in texts(t))]
+    return [t.start for t in tokenize.generate_tokens(io.StringIO(src).readline) if t.type in TEXT and any(LETTERS.search(x) for x in texts(t))]
 def parts(src):                                      # the code -> (its tree, every node of the "__main__" arm of its tests of __name__, every node of the rest); the "else" arm of such a test runs on import: it is of the rest
     tree = ast.parse(src); main = [n for n in tree.body if isinstance(n, ast.If) and ast.unparse(n.test) == "__name__ == '__main__'"]
     return tree, [x for m in main for b in m.body for x in ast.walk(b)], [x for n in tree.body for b in (n.orelse if n in main else [n]) for x in ast.walk(b)]
 def far(src):                                        # the self-tests of other files that this file names, its "__main__" block too: {(module, name)}
     rest = list(ast.walk(parts(src)[0])); out = {(x.value.id, x.attr) for x in rest if isinstance(x, ast.Attribute) and x.attr in NAMES and isinstance(x.value, ast.Name)}
     return out | {(x.module, a.name) for x in rest if isinstance(x, ast.ImportFrom) for a in x.names if a.name in NAMES}
-def tests(src, used=()):                             # the lines of the self-tests: a selftest() or check() of no argument that the "__main__" block of the file calls, and nothing else names (used: the names other files use)
+def tests(src, used=()):                             # the bodies of the self-tests, each from its first statement to its end [((line, column), (line, column))]: a selftest() or check() of no argument that the "__main__" block of the file calls, and nothing else names (used: the names other files use)
     tree, main, rest = parts(src); used = set(used) | {x.id for x in rest if isinstance(x, ast.Name) and x.id in NAMES}
     called = {c.func.id for c in main if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and not c.args and not c.keywords}
-    return {i for f in tree.body if isinstance(f, ast.FunctionDef) and f.name in NAMES and f.name in called and f.name not in used and not ast.unparse(f.args) for i in range(f.lineno, f.end_lineno + 1)}
+    col = lambda n: len(src.split("\n")[n.lineno - 1].encode("utf-8")[:n.col_offset].decode("utf-8"))      # the tree counts a column in bytes, a token in letters
+    return [((f.body[0].lineno, col(f.body[0])), (f.end_lineno + 1, 0)) for f in tree.body if isinstance(f, ast.FunctionDef) and f.name in NAMES and f.name in called and f.name not in used and not ast.unparse(f.args)]      # the line of the definition is not of the body: an annotation is text of the core
 def strings(src, used=()):                           # the lines of the code that hold a word of a language
-    test = tests(src, used); return sorted({n for n in held(src) if n not in test})
+    test = tests(src, used); return sorted({at[0] for at in held(src) if not any(a <= at < b for a, b in test)})
 if __name__ == "__main__":
     bad = 0; given = sys.argv[1:]; what = "kb/*.py" if not given else ", ".join(given); none = [f for f in given if not os.path.isfile(f)]
     if none: sys.exit(f"usage: guard.py [FILE ...]\n  no file {none[0]}")

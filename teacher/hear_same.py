@@ -11,11 +11,14 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 if __name__ == "__main__":
     a = sys.argv[1:]; none = [f for f in a[1 if a[:1] == ["diff"] else 2:] if not os.path.isfile(f)]
     if not ((a[:1] == ["diff"] and len(a) == 3) or (a[:1] == ["dump"] and len(a) >= 3)) or none or a[0] == "dump" and (os.path.isdir(a[1]) or not os.access(os.path.dirname(os.path.abspath(a[1])), os.W_OK)): sys.exit("usage: hear_same.py dump OUT FILE [FILE ...] | diff A B      the folder of OUT must be there" + (f"\n  no file {none[0]}" if none else ""))
+    if a[0] == "dump":                               # the record is not written over a file of dialogs nor into the store the fitted weights are read from (kb/mark.py, apart)
+        import mark; why = mark.apart(a[1], a[2:], [os.path.join(HERE, "..", "data", "kb")])
+        if why: sys.exit(f"hear_same: {why}: nothing is written")
     if sys.argv[1] == "diff":
         A, B = (open(f, encoding="utf-8").read().splitlines() for f in sys.argv[2:4]); bad = [i for i in range(max(len(A), len(B))) if (A[i] if i < len(A) else None) != (B[i] if i < len(B) else None)]
         for i in bad[:3]: print(f"  the first that differ, record {i}:\n    {(A[i] if i < len(A) else '')[:300]}\n    {(B[i] if i < len(B) else '')[:300]}")
         print(f"{len(A)} and {len(B)} records, differing {len(bad)}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
-    read = {f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()] for f in sys.argv[3:]}      # the dialogs are read whole before the record is opened: OUT may be one of the files
+    read = {f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()] for f in sys.argv[3:]}      # the dialogs are read whole before the record is opened
     none = [f for f in read if not read[f] or not all(isinstance(d, dict) and "dialog" in d and d.get("turns") and all(isinstance(t, dict) and "say" in t for t in d["turns"]) for d in read[f])]      # every file by itself: one that is empty is not hidden by the others
     if none: sys.exit(f"hear_same: {none[0]}: no dialog, or a dialog of no name or no turn, or a turn that says nothing: {sys.argv[2]} is not written")
     D = [d for f in read for d in read[f]]

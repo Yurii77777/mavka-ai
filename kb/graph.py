@@ -52,16 +52,21 @@
 # is true. Many readers of one text make sure of what the text says, not that the text is right. The precision and
 # the recall of every extractor are kept concept by concept (table extractor, the command extractors).
 #
-# Knowledge enters the log in one way: as events of the template (kb/typed.py) poured by kb/pour.py. A new source of
-# knowledge (another encyclopedia, a book, a file of your own) declares its witness and says its claims; it is then
+# The log is written by two: kb/pour.py writes the events of the template (kb/typed.py) into it, and kb/exp.py writes the
+# lines of the witness "experience", one for a bond that a fed lesson judged, under the number of the lesson. A new source
+# of knowledge (another encyclopedia, a book, a file of your own) declares its witness and says its claims; it is then
 # weighed by itself (settle): how often it agrees with the reference where both speak, and how much it copies from
 # every witness it meets. Until it was checked at least once it weighs nothing (reliability 0.5).
+# Everything else in the graph is counted from the log and the declarations (settle): the measures of the witnesses and of the
+# origins, the copies, the bonds, the report of the extractors. What the log gives no more is not kept: a store poured in
+# parts holds what one pour of the same events holds (kb/pour_test.py, step 29).
 #
 # The layer of context is made of the same log. A thing that shares its name with another thing gets the marks
 # "thing --це--> word": the words by which its own definition and title tell it from its namesakes ("роман", "фільм").
 # Marks are not judged: a mark is as strong as the number of its witnesses (kb/kb.py, byname).
 #
 # The stages. Every claim names its stage; a stage can be left out of the bonds and let back as a whole (off, on).
+# Then all that a pour measures after its books is measured again, and what was fitted on the bonds goes as after a pour (renew).
 # To take a stage back for good, the events of it are withdrawn (teacher/withdraw.py writes the file, kb/pour.py pours it).
 #
 # usage: python3 -I kb/graph.py data/kb data/tok.json settle                measure every witness and judge every bond anew
@@ -83,6 +88,10 @@ from kb import KB
 import belief as B, disk
 from typed import IS, OWN
 FACT = 0.95                                          # a bond believed at least so much is said as a fact; below it is a doubt
+UNCHECKED = "not checked yet"                        # how a witness that is to be measured was measured, before anything was
+FITS = ("session.npz", "kinds.json", "session-facts.tsv", "compose.npz")      # what is fitted on the kinds of things: the three files of one fit of kb/session.py, and the reading of nested questions (kb/compose.py), fitted on kinds.json
+BESIDE = (".new.", ".old.", ".none.")                # the second names a fit puts beside its files while it puts them in place (kb/choose.py, put)
+BONDS = "select distinct concept, src from edge where p >= 0.5 and concept != ?"      # what kinds.json counts of the graph (kb/session.py, kinds): the things that have a bond of a concept
 ROUNDS = 20; STILL = 0.005                           # the copies are measured in rounds, until no share moves by more than STILL
 # The witnesses the model has by itself, certain by their nature. Every other one is declared by an event and measured: see settle().
 # Their names are the template's (kb/typed.py, OWN): the store of the world takes their claims with no declaration, and no event declares them.
@@ -144,7 +153,8 @@ def whose(S):                                        # -> the function kb/belief
 # (MET) where both affirm, or where they speak of one value; they agree (SAME) where they say the same of one value: both affirm it, or both deny it.
 # A witness that affirms what the reference denies is a miss. A value the reference only denies says nothing of another value: such a pair is not counted.
 # A concept that holds several values at once (table many): a value says nothing of another value there, so the two are compared where they speak of one value only.
-MET = "(l.sign > 0 and c.sign > 0 and l.concept not in (select concept from many) or l.obj = c.obj)"; SAME = "(l.obj = c.obj and l.sign = c.sign)"
+# The marks of a thing are several at once too: two witnesses that say the same marks agree in every one of them.
+MET = f"(l.sign > 0 and c.sign > 0 and l.concept != '{IS}' and l.concept not in (select concept from many) or l.obj = c.obj)"; SAME = "(l.obj = c.obj and l.sign = c.sign)"
 def ways(g):                                         # the witnesses measured by their ways: every way against the reference -> {(witness, way): (right, of)}
     r = ref(g); out = {}
     for who, in g.execute("select who from source where mode = 'ways'").fetchall():
@@ -157,10 +167,11 @@ def accuracy(g, quiet=True):                         # the reference is measured
     # origins is wrong: they agree in a_reference * a_other. The rate of their agreement is a lower bound of the
     # reliability of the reference. Two origins and one number: which of them errs more cannot be told without a third
     # one, so the misses are shared equally. A poured source of its own origin is weighed against the reference the
-    # same way (weigh).
+    # same way (weigh). An exact way of the origin of the reference itself is no other origin: it reads what the reference
+    # reads, and its agreement checks nothing.
     r = ref(g); st = ways(g)
     if not r: g.commit(); return st
-    ex = [(w, y) for w, y in g.execute("select who, way from exact") if (w, y) in st]; k = sum(st[x][0] for x in ex); n = sum(st[x][1] for x in ex)
+    ex = [(w, y) for w, y in g.execute("select who, way from exact where who in (select who from source where origin != ?)", (r[1],)) if (w, y) in st]; k = sum(st[x][0] for x in ex); n = sum(st[x][1] for x in ex)
     measured(g, r[0], k, n, "measured: the reference and an exact way of another origin give the same value"); a = B.rate(k, n) ** 0.5
     other = sorted({o for o, in g.execute("select distinct origin from source where who in (select who from exact)")} - {r[1]})
     how_ = f"measured: the reference and an exact way of another origin agree in {k} of {n}; the misses are shared equally by the two origins"
@@ -288,7 +299,7 @@ def check(g):                                        # are the beliefs honest? t
         for w, f, see in ways:
             P = f([t for t, _ in rest], [r for _, r in rest]); o = max(P, key=P.get); b = min(0.999999, max(1e-6, see(P[o], len(P)))); r = o == card[0]; st = stat[w]
             st[0] += 1; st[1] += r; st[2] += b; st[3] -= np.log(b if r else 1.0 - b); bn = st[4][min(9, int(b * 10))]; bn[0] += 1; bn[1] += r; bn[2] += b
-    print(f"the check on the other half: the things where a card and two more witnesses speak; the card is hidden  [{time.time()-t0:.0f} s]")
+    print(f"the check on the other half: the things where the reference and two more witnesses speak; the reference is hidden  [{time.time()-t0:.0f} s]")
     for w, _, _ in ways:
         n, k, h, ls, bins = stat[w]
         if not n: print("  nothing to check by"); return
@@ -313,7 +324,7 @@ def extractors(g, quiet=True):                       # the precision and the rec
     if not quiet: told(g)
 def told(g, concept=None):                           # the extractors in words
     for n, a, k, how_ in g.execute("select name, a, checked, how from origin order by name"): print(f"the origin «{n}» is right in {a:.4f} of what it says ({how_})")
-    print("extractor, concept: precision = right of the values it said (against the card); recall = right of the card values its origin gives")
+    print("extractor, concept: precision = right of the values it said (against the reference); recall = right of the values of the reference its origin gives")
     for w, f, n, k, fd in g.execute("select who, concept, said, right, found from extractor where (? is null or concept = ?) order by concept, said desc", (concept, concept)):
         if n >= 30: print(f"  {f}, {w}: precision {k/n:.3f} ({k} of {n}); recall {k/max(1, fd):.3f} ({k} of {fd})")
 MARKS = """insert into edge select src, concept, null, min(key), min(val), count(distinct case when sign > 0 then who end),
@@ -398,11 +409,30 @@ def settle(g, touched=None, quiet=True):             # after new knowledge: the 
     # So the bonds of the touched things are judged anew when no measure moved, and all of them when one did.
     # Every measure is taken before that is decided, and each before the measures that read it: what a verdict "wrong" weighs (verdicts)
     # is read by the copies (depend) and by the bonds, so it is measured here, before both, and is one of the weights that are compared.
+    # What the log gives no more is not kept: the accuracy of every origin is measured anew or is not there, and a witness measured as a whole
+    # that has no line left is a witness nobody checked (its claims were taken back) - as a store poured anew from the same events has it.
     was = weights(g) if touched is not None and g.execute("select 1 from edge limit 1").fetchone() else None
+    g.execute("delete from origin"); g.execute("update source set p = null, right = null, total = null, how = ? where mode is null and total is not null and who not in (select who from say)", (UNCHECKED,))
     accuracy(g, quiet)
     for w, in g.execute("select who from source where mode is null and who in (select distinct who from say)").fetchall(): weigh(g, w, quiet)
     verdicts(g); depend(g, quiet=quiet); every = was is None or weights(g) != was
     bonds(g, None if every else touched); extractors(g); return every
+def unfit(d, names):                                 # fitted files that stand on what has changed are taken out of the store d -> the names that were there
+    gone = []                                        # with each goes what a fit that was stopped left beside it: the next fit would mend the set by putting the old file back (kb/choose.py, mend)
+    for f in names:
+        for x in (f,) + tuple(how + f for how in BESIDE):
+            if os.path.lexists(d + "/" + x): os.remove(d + "/" + x); gone.append(x)
+    return gone
+def keep(g):                                         # before the bonds are judged: which thing has a bond of which concept is written down, to be compared after (moved)
+    g.execute("drop table if exists temp.had"); g.execute("create temp table had as " + BONDS, (IS,))
+def moved(g):                                        # after the bonds were judged: did a thing get or lose a bond of a concept since keep()? Nothing kept: it is not known, and is taken as changed
+    if not g.execute("select 1 from sqlite_temp_master where name = 'had'").fetchone(): return True
+    m = g.execute(f"select 1 from (select * from had except {BONDS}) union all select 1 from ({BONDS} except select * from had) limit 1", (IS, IS)).fetchone()
+    g.execute("drop table had"); g.commit(); return bool(m)
+def renew(d, g, touched=None, quiet=True):           # after the log or the stages were changed outside a pour (a stage left out or let back, lessons fed; touched: the things of the changed lines)
+    # -> (were the bonds of every thing judged, the fitted files taken away). What a pour does after its books (kb/pour.py, finish), by the same functions: every
+    # measure, the copies, the bonds, the extractors (settle); and where a thing got or lost a bond of a concept, what was fitted on the kinds goes. Call keep(g) before the change.
+    every = settle(g, touched, quiet); return every, unfit(d, FITS) if moved(g) else []
 def show(d, tokp, name):
     kb = KB(d, tokp); g = opened(d); nm = Names(d); rows = nm.meant(name); tot = sum(n for _, n in rows) or 1
     for a, n in sorted(rows, key=lambda r: -r[1])[:6]:
@@ -433,8 +463,9 @@ if __name__ == "__main__":
     if len(sys.argv) < 4 or sys.argv[3] not in ARGS or not ARGS[sys.argv[3]][0] <= len(sys.argv) - 4 <= ARGS[sys.argv[3]][1]: sys.exit(USAGE)      # the words are checked before anything is opened
     d, tokp, cmd = sys.argv[1:4]; arg = sys.argv[4:]
     if not os.path.exists(d + "/graph.sqlite"): sys.exit(f"{d}: there is no graph here (graph.sqlite): a graph is made by a pour (kb/pour.py), not by this command")
+    gone = lambda x: print("fitted on the kinds of things, which have changed, and taken away: " + ", ".join(x) + ": fit again (kb/session.py fit, then kb/compose.py fit)") if x else None
     if cmd == "settle":
-        t0 = time.time(); g = opened(d); settle(g, quiet=False); n, k = g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
+        t0 = time.time(); g = opened(d); keep(g); gone(renew(d, g, quiet=False)[1]); n, k = g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
         print(f"graph: {n} bonds, {k} of them facts (believed at {FACT} or more) [{time.time()-t0:.0f} s]")
     elif cmd == "sources":
         for who, origin, p, right, total, how_, q in opened(d).execute("select who, origin, p, right, total, how, q from source order by who"):
@@ -442,8 +473,8 @@ if __name__ == "__main__":
     elif cmd in ("off", "on"):
         g = opened(d); srcs = {a for (a,) in g.execute("select distinct src from say where stage = ?", (arg[0],))}
         if not srcs: sys.exit(f"there is no stage «{arg[0]}»")
-        g.execute("insert or ignore into stageoff values (?)" if cmd == "off" else "delete from stageoff where name = ?", (arg[0],)); g.commit(); bonds(g, srcs)
-        print(f"stage {arg[0]} is {'left out' if cmd == 'off' else 'back'}: the bonds of {len(srcs)} things are computed anew")
+        keep(g); g.execute("insert or ignore into stageoff values (?)" if cmd == "off" else "delete from stageoff where name = ?", (arg[0],)); g.commit(); every, x = renew(d, g, srcs)
+        print(f"stage {arg[0]} is {'left out' if cmd == 'off' else 'back'}: the copies and the extractors are measured anew, the bonds of {'every thing' if every else str(len(srcs)) + ' things'} are judged anew"); gone(x)
     elif cmd == "stages":
         g = opened(d); off = {n for (n,) in g.execute("select name from stageoff")}
         for st, n, k, dn in g.execute("select stage, count(*), count(distinct src), sum(sign < 0) from say group by stage"): print(f"{st}: {n} testimonies about {k} things, {dn} denials" + (" (left out)" if st in off else ""))

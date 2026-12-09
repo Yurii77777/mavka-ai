@@ -76,6 +76,9 @@ if __name__ == "__main__":
     else: ok = cmd in ("dump", "mem", "step") and len(av) in ((2, 3) if cmd == "mem" else (3,)) and os.path.isfile(av[0] + "/kb.sqlite") and tokens(av[1]) and (cmd != "mem" or av[2:3] == [] or num(av[2], 1 << 31) and int(av[2]) > 0) and (cmd != "step" or av[2] in tuple("12345")) and (cmd != "dump" or room(av[2]))
     if not ok or not num(seed, 0xFFFFFFFF) or not num(every, 1 << 31) or int(every) < 1: sys.exit(USAGE)      # every argument is counted, converted and looked for before anything is opened; one too many is refused
     seed = str(int(seed)); every = int(every)
+    if cmd == "dump":                                # the record is not written over the tokenizer, a notebook or a file of the store (kb/mark.py, apart)
+        import mark; why = mark.apart(av[2], [av[1], T()], [av[0]])
+        if why: sys.exit(f"same: {why}: nothing is written")
     if cmd == "step" and av[2] == "5" and (not os.path.isfile(av[0] + "/pvc.i8") or os.environ.get("NOVEC")): sys.exit(f"same: the store {av[0]} has no vectors (pvc.i8), or NOVEC is set: step 5 measures nothing")
     if cmd != "diff" and not seeded(seed):           # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said
         if os.environ.get("SAME_SEED") == seed: sys.exit(f"same: started again and the seed {seed} is still not in force")

@@ -36,7 +36,7 @@ age, how a place is said back - these are choices of what this reader looks for,
 | `ask_kind(q)`, `ask_class(q)` | what a question asks for | `kb/kb.py` (`kind2`, `qtype`) |
 | `say(q, kind, key)` | the answer as a sentence | `kb/kb.py` (`say`) |
 | `first_form(forms, title words)` | the nominative, of the forms that were read | `kb/kb.py` (`lemma`) |
-| `fold(text)`, `SIZES`, `SIZE` | spellings the measure does not tell apart; the words of size after a number | `kb/mark.py` |
+| `fold(text)`, `SIZES` | spellings the measure does not tell apart; the words of size after a number | `kb/mark.py` |
 | `MARK` | the name of the mark concept | `kb/typed.py` (`IS`) |
 | `T`, `ASK` | what a tool prints for a person; its warm-up questions | tools run by hand; `kb/same.py` |
 
@@ -53,7 +53,7 @@ index of the 11 GB store holds their keys and the models were fitted on them. Th
 with keys of the dictionary: a later step, measured first on names alone.
 
 `kb/think.py`, an old tool that cut a question by hand-written patterns of Ukrainian words, was removed: the stack
-(`kb/compose.py`) does its work. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the
+(`kb/compose.py`) does its chains, not its differences and comparisons. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the
 table `referent`) lie in the store of the world (`kb/world.py`) and in `kb.sqlite`: typed records of the teacher.
 
 ## The order of the work (after the consultation of 2026-12-08)

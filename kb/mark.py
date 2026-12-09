@@ -36,8 +36,13 @@ SIZE = L.SIZES                                       # the words of size after a
 WORD = re.compile(r"[^\W_]+")
 plain = L.fold                                       # the spellings the measure does not tell apart: the language says them
 def words(t): return WORD.findall(plain(t))
+# The digits of a whole number. Digits divided by spaces are ONE number only when they are written as thousands: a first
+# group of one to three digits, then groups of exactly three, one space before each, no digit before the first group and
+# none after the last. Else a number ends where its digits end. "1 234 567" is one number; "2020 123" is two, a year and
+# a number (2020 is no first group); "2020 12345" is 2020 and 12345 (12345 is no group of three).
+WHOLE = r"\d{1,3}(?:[\s\u00a0\u202f]\d{3})+(?!\d)|\d+"
 def number(t):                                       # the number an answer says, exactly (a fraction: two large numbers one apart are two numbers), or None
-    m = re.fullmatch(r"\s*([-+\u2212])?(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
+    m = re.fullmatch(r"\s*([-+\u2212])?(" + WHOLE + r")(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
     if not m: return None
     x = Fraction(re.sub(r"\D", "", m.group(2)) + ("." + m.group(3) if m.group(3) else "")) * (-1 if m.group(1) in ("-", "\u2212") else 1)
     if m.group(4) is None: return x
@@ -74,7 +79,7 @@ def right(answer, key):                              # is the answer right by th
         if kd == "name" and held(answer, w): return True
     return False
 def within(text, key):                              # does a text (a sentence, a passage) hold a right answer? a lenient measure: for the search, not for the answer
-    nums = [number(m) for m in re.findall(r"(?:(?<!\w)[-+\u2212])?\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s*(?:" + "|".join(SIZE) + r")\b)?", text, re.I)]      # the same words of size, written the same ways, as number() reads
+    nums = [number(m) for m in re.findall(r"(?:(?<!\w)[-+\u2212])?(?<!\d)(?:" + WHOLE + r")(?:[.,]\d+)?(?:\s*(?:" + "|".join(SIZE) + r")\b)?", text, re.I)]      # the same words of size, written the same ways, as number() reads
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
         if kd == "name" and held(text, w): return True
@@ -118,6 +123,16 @@ def manifest(nb, name, read):                        # the set of notebooks a me
     none = [k for k in S if not S[k]]
     if none: sys.exit(f"{p}: no notebook of the kind {none[0]}")
     return S
+def apart(out, inputs=(), stores=()):                # the one rule of a tool that writes, asked before anything is opened: the output, and the ".part" it is written through,
+    real = os.path.realpath                          # is no file that is read and no file of a store -> None, or why it is refused
+    same = lambda a, b: real(a) == real(b) or os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
+    stores = list(stores) + [os.path.join(d, open(os.path.join(d, "world")).read().strip()) for d in stores if os.path.isfile(os.path.join(d, "world"))]      # the store of the world a store names is of it, wherever it lies (kb/disk.py, world)
+    for o in (out, out + ".part"):                   # inputs: the files and folders read; a folder is all that lies in it
+        for i in inputs:
+            if same(o, i) or real(o).startswith(real(i) + os.sep): return f"the output {o} is, or lies in, {i}, which is read here"
+        for d in stores:                             # a store: its folder, or its one file of SQLite with what SQLite keeps beside it
+            if real(o).startswith(real(d) + os.sep) or any(same(o, d + x) for x in ("", "-wal", "-shm", "-journal")): return f"the output {o} is a file of the store {d}"
+    return None
 def check():
     assert right("Роман Поланський", "Поланськ") and right("Поланського", "Поланськ") and not right("Крим", "Рим") and not right("Галілей", "Лі") and right("Лі Бьон Чхоль", "Лі")
     assert right("Едґар Деґа", "Дега") and right("Дега", "Деґа") and right("Ім'я троянди", "Імя") and right("Ла-Манш", "Ла-Манш|Манш") and right("протока Ла-Манш", "Манш")
@@ -135,6 +150,10 @@ def check():
     assert kind("\u221212") == kind("+12") == "number" and right("-12", "\u221212") and right("12", "+12") and right("+12", "12") and not right("12", "\u221212") and number("+1,5 млн") == 1500000
     assert right("5 мільйонів", "5000000") and within("5 мільйонів", "5000000") and not within("5 мільйонів", "5") and not right("5 мільйонів", "5") and within("їх 2 тисячі тут", "2000") and not within("їх 2 тисячі тут", "2")      # the two measures read one number in a word of size written whole
     assert all(right(a, k) == within(a, k) for a in ("5млн", "5 Млн", "5 млрд.", "3 тисяч", "1,4 мільйона", "7 мільярдів", "5 мільйонів") for k in ("5000000", "5", "5000000000", "3000", "3", "1400000", "7000000000", "7"))      # an answer that is a number alone: both say the same
+    assert within("In 2020 12345 records", "2020") and within("In 2020 12345 records", "12345") and not within("In 2020 12345 records", "2020123") and not within("In 2020 12345 records", "45")      # a number ends where its digits end
+    assert within("of 1 234 567 people", "1234567") and within("of 1\u2009234\u202f567 people", "1234567") and not within("of 1 234 567 people", "234") and within("it is 1 234,5 here", "1234.5") and within("6 6 1889 25 5", "1889")      # thousands, with ordinary or thin spaces, are one number
+    assert within("in 2020 123 came", "2020") and within("in 2020 123 came", "123") and not within("in 2020 123 came", "2020123") and within("in 20 123 came", "20123") and not within("in 20 123 came", "123")      # the two readings: a first group of four digits is a number of its own, one of two leads its thousands
+    assert number("2020 123") is None and not right("2020 123", "2020123") and right("20 123", "20123") and number("1 234 567") == 1234567      # an answer is read by the same rule
     import tempfile
     with tempfile.TemporaryDirectory() as d:         # a line of a notebook with a column missing is refused, not filled
         def reads(f, text):
@@ -148,10 +167,15 @@ def check():
             try: return manifest(d, "m.txt", {"single": read})
             except SystemExit: return None
         assert named("# m\nsingle:\nn.tsv\n") == {"single": [("n.tsv", [("q", "k")])]} and named("n.tsv\n") is None and named("single:\n") is None and named("single:\nno.tsv\n") is None and named("single:\nn.tsv\n", "") is None and named("single:\nn.tsv\n", "q\n") is None      # a first row that is damaged stops the reading
+        w = lambda x: open(d + "/" + x, "w").close() or d + "/" + x; n, t, st = w("n.tsv"), w("tok.json"), w("w.sqlite"); os.mkdir(d + "/kb"); open(d + "/kb/world", "w").write("../far.sqlite"); os.symlink(n, d + "/l.tsv"); os.link(n, d + "/h.tsv")
+        assert apart(d + "/out.tsv", [n, t], [d + "/kb", st]) is None and apart(d + "/kb.tsv", [n], [d + "/kb"]) is None and all(apart(d + "/" + o, [n, t], [d + "/kb", st]) for o in ("n.tsv", "tok.json", "l.tsv", "h.tsv", "kb/kb.sqlite", "kb/new/x.tsv", "w.sqlite", "w.sqlite-wal", "w.sqlite-shm", "far.sqlite", "far.sqlite-wal"))      # an input under any of its names, a file of a store that is there or not
+        w("p.part"); assert apart(d + "/p", [d + "/p.part"]) and apart(d + "/sub/out", [d + "/sub"]) and apart(d + "/out", [d + "/sub"]) is None      # the ".part" of the output is written too; a folder that is read is all in it
     assert weak("Ма") and weak("Лі|Ма") and not weak("Еко") and not weak("7") and not weak("Ма|Джек")
     print("mark: the measure holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check()
+    none = [f for f in sys.argv[1:] if not os.path.isfile(f)]
+    if none: sys.exit(f"usage: mark.py [FILE ...]\n  no file {none[0]}")
     for f in sys.argv[1:]:
         qs = read(f); n = {}
         for q, k in qs:

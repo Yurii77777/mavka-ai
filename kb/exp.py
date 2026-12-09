@@ -47,10 +47,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
 from kb import KB
 import graph as G
-import mark
+import mark, choose
 from typed import IS
 LEAST = 100                                          # the reader of experience is fitted on so many told questions or more
-FED = "select t.q, min(t.right) from told t join fed f on f.stage = t.stage where t.right is not null and t.eid <= f.upto group by t.q order by min(t.rowid)"      # the questions with a right answer that were fed, each once: counted here (kb/reader_train.py reads the same lessons, with every key of a question). No number on either side: nothing is proven, the lesson is not one of them
+FED = "select t.q from told t join fed f on f.stage = t.stage where t.right is not null and t.eid <= f.upto"      # the lessons with a right answer that were fed (kb/reader_train.py reads the same, with their keys). No number on either side: nothing is proven, the lesson is not one of them
+def fedqs(g): return len({choose.one(q) for q, in g.execute(FED)})      # how many questions they are, counted as the trainer counts its examples (kb/choose.py, one): capitals and spaces do not make another question
 PROVEN = "(select max(t.eid) from told t where t.stage = fed.stage and (exists (select 1 from feel where eid = t.eid and stage = t.stage) or exists (select 1 from say where who = 'experience' and eid = t.eid and stage = t.stage)))"
 def fedto(g):                                        # fed(stage, upto): the number of the last lesson of the stage that was answered. A store made before the number was kept does not say it.
     if "upto" not in [r[1] for r in g.execute("pragma table_info(fed)")]:      # What is proven there: the last lesson of the stage that wrote a line. Only an answered lesson writes one, and the lessons before it were answered before it.
@@ -66,7 +67,7 @@ class Held:                                          # the connection of experie
     def commit(s): pass
 class Exp:
     def __init__(s, d, tokp):
-        s.g = G.opened(d); s.kb = KB(d, tokp); s.d = d; s.tokp = tokp; s.eid = None; s.T = s.kb.name      # experience writes into the graph: its own connection; the model reads through its own
+        s.g = G.opened(d); s.kb = KB(d, tokp); s.d = d; s.tokp = tokp; s.eid = None; s.T = s.kb.name; s.moved = set()      # experience writes into the graph: its own connection; the model reads through its own
         fedto(s.g); s.q = s.g.execute("select q from source where who = 'experience'").fetchone()[0]      # q: what a verdict "wrong" weighs now (kb/graph.py, verdicts)
     def keyof(s, b, key): return s.kb.label(b) if b is not None else key
     def hit(s, key, right): return mark.right(key, right)        # the one measure of the project (kb/mark.py)
@@ -101,6 +102,7 @@ class Exp:
                         if t not in tst[a]: n += s.word(t, f, 1, q, stage)
                 if used and used["concept"] not in fs: n += s.word(used["word"], used["concept"], -1, q, stage)
             elif used: n += s.word(used["word"], used["concept"], -1, q, stage) + s.bond(used, -1, stage)
+        s.moved |= s.touched
         if s.touched: s.judge()                      # the lines of a lesson and the bonds they move are one transaction: a feed that stops leaves both or neither,
         s.g.commit()                                 # and the same lesson told again writes what an unbroken feed writes
         if n: kb._felt = None
@@ -113,6 +115,7 @@ class Exp:
         if times < 1: sys.exit("the lessons are answered once or more: nothing is fed, nothing is fitted")
         lessons = s.g.execute("select eid, q, right, verdict from told where stage = ? order by rowid", (stage,)).fetchall(); t0 = time.time()
         if not lessons: sys.exit(f"no lesson of the stage «{stage}» was poured")
+        G.keep(s.g)                                  # which thing has a bond of which concept, before any lesson moves one: the fits that stand on it go when it changed (kb/graph.py, renew)
         for i in range(times):
             ok = wrote = 0
             for eid, q, right, verdict in lessons:
@@ -120,17 +123,20 @@ class Exp:
             if i == 0: s.g.execute("insert or replace into fed values (?, ?)", (stage, max((e for e, *_ in lessons if e is not None), default=None))); s.g.commit()      # fed: every lesson of the stage up to this one was answered. A lesson poured later is not, until the stage is fed again
             print(f"  time {i + 1}: right {ok}/{len(lessons)}, lines written {wrote} [{time.time()-t0:.0f} s]", flush=True)
             if not wrote: break
+        if s.moved:                                  # a line of the witness was written: what a pour measures after new testimony is measured again here, by the same call (kb/graph.py, settle) -
+            G.renew(s.d, s.g, s.moved); s.g.commit(); s.moved = set()      # the reliabilities, the copies, the bonds they move, the report of the extractors: a fed store is the store the same log gives when it is settled whole
+            s.q = s.g.execute("select q from source where who = 'experience'").fetchone()[0]
         s.refit()
     def refit(s):                                    # the reader learns from the same feedback: fitted again on every question that was told with its right answer
         if os.environ.get("NOREFIT"): return           # several stages are taken back in a row: fit once, after the last
-        rows = s.g.execute(FED).fetchall(); out = s.d + "/reader-exp.npz"
-        if len(rows) < LEAST:                        # too little to fit a reader of experience on. One that is there was fitted on lessons that were taken back since: it must not go on answering
+        n = fedqs(s.g); out = s.d + "/reader-exp.npz"
+        if n < LEAST:                        # too little to fit a reader of experience on. One that is there was fitted on lessons that were taken back since: it must not go on answering
             had = os.path.exists(out)
             if had: os.remove(out)
-            print(f"  the reader: {len(rows)} told questions are fewer than {LEAST}, no reader of experience is fitted; " + (f"{out}, fitted on lessons since taken back, is REMOVED; " if had else "there was none; ") + "the reader of the school answers"); return
+            print(f"  the reader: {n} told questions are fewer than {LEAST}, no reader of experience is fitted; " + (f"{out}, fitted on lessons since taken back, is REMOVED; " if had else "there was none; ") + "the reader of the school answers"); return
         env = dict(os.environ, LIVE="1")             # the reader learns in the mode it answers in: with the living graph
         r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "reader_train.py"), s.d, s.tokp, "fed", "out=reader-exp.npz"], env=env, capture_output=True, text=True)
-        print(f"  the reader: fitted again on {len(rows)} told questions; " + (r.stdout.strip().split("\n")[-1] if r.returncode == 0 else "FAILED: " + r.stderr[-300:]))
+        print(f"  the reader: fitted again on {n} told questions; " + (r.stdout.strip().split("\n")[-1] if r.returncode == 0 else "FAILED: " + r.stderr[-300:]))
         if r.returncode: sys.exit(1)                  # the reader that was there stays; the one who called must know
     def why(s, q):
         kb = s.kb; kb._paths = []; kb._best = None; r = kb.answer(q); p = kb._best
@@ -173,7 +179,7 @@ if __name__ == "__main__":
     cmd = sys.argv[3] if len(sys.argv) > 3 else None; a = sys.argv[4:]; need = {"feed": (1, 2), "why": (1, 1), "refit": (0, 0), "stages": (0, 0)}.get(cmd)
     if not need or not need[0] <= len(a) <= need[1] or (cmd == "feed" and len(a) > 1 and not (a[1].isdigit() and int(a[1]) >= 1)):      # the arguments first: the graph is opened, for writing, only by a command that is whole
         sys.exit("usage: exp.py data/kb data/tok.json feed STAGE [times, 1 or more] | why QUESTION | refit | stages")
-    none = [x for x in sys.argv[1:3] if not os.path.exists(x)]
+    none = [x for x in (sys.argv[1] + "/graph.sqlite", sys.argv[1] + "/kb.sqlite", sys.argv[2]) if not os.path.isfile(x)]      # a folder with no store in it gets no graph made by this command (kb/graph.py, opened, makes the file it does not find)
     if none: sys.exit(f"{cmd}: not there: {', '.join(none)}; nothing is opened, nothing is written")
     e = Exp(*sys.argv[1:3])
     if cmd == "feed": e.feed(a[0], int(a[1]) if len(a) > 1 else 10)

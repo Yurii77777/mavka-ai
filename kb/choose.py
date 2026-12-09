@@ -72,12 +72,22 @@ def whole(*files):                                   # the files of one fit, ask
 def mend(files):                                     # what a put() that was killed left beside these files is told apart and resolved; nothing is removed before it is known what it is
     there = lambda how: [f for f in files if os.path.lexists(beside(how, f))]
     if there(".new."):                               # a new file never took its place: the set was not whole, so every file goes back to what it was
-        for f in there(".old."): os.replace(beside(".old.", f), f)
+        for f in there(".old."):                     # a file that is gone since was taken away by who had the right (a pour, of a fit on what it changed): it is not put back
+            if os.path.exists(f): os.replace(beside(".old.", f), f)
         for f in there(".none."):                    # nothing was there before: a new file that took the place leaves it
             if os.path.exists(f) and not os.path.lexists(beside(".new.", f)): os.remove(f)
     for how in (".new.", ".old.", ".none."):         # no new file waits: every one took its place, the set is whole. Either way the second names go now
         for f in there(how): os.remove(beside(how, f))
+def room(f, names):                                  # may a fit put its arrays of these names in the file f -> why not, or None. A file of a store that is no fit of this kind is never replaced:
+    if not f.endswith(".npz"): return "the name does not end in .npz"      # the name ends as a fit ends, and what stands there is a fit with the same arrays, or with some of them (a fit with a part that may be missing)
+    if not os.path.lexists(f): return None
+    try:
+        with np.load(f) as z: had = set(z.files)
+    except Exception: return "what stands there is no fit"
+    return None if had <= set(names) or set(names) <= had else f"what stands there is another fit ({', '.join(sorted(had))})"
 def put(files):                                      # {target: write(path)} -> every file is written whole beside its target, and only then are all put in place, one after another.
+    no = [f"{f}: {why}" for f, why in ((f, room(f, w.names)) for f, w in files.items() if hasattr(w, "names")) if why]      # asked before anything is touched
+    if no: sys.exit("; ".join(no) + ": nothing is written")
     mend(files); tmp, old, none = ({f: beside(how, f) for f in files} for how in (".new.", ".old.", ".none.")); done = []
     try:                                             # A trainer calls it last, when all is fitted and checked: a fit that fails leaves the old files as they were.
         for f, write in files.items(): write(tmp[f])
@@ -94,8 +104,9 @@ def put(files):                                      # {target: write(path)} -> 
 def npz(**arrays):                                   # a writer for put(): numpy adds ".npz" to a name that has none, so the file is opened here and its name is the one put() gave
     def write(t):
         with open(t, "wb") as o: np.savez(o, **arrays)
-    return write
-def groups(keys):                                    # what the parts are divided by: two keys are one thing when the measure (kb/mark.py, right) takes a spelling of one for an answer to the other
+    write.names = tuple(arrays); return write
+def one(q): return " ".join(q.lower().split())      # a question as one example: its capitals and its spaces do not make another (kb/reader_train.py and kb/exp.py count by it)
+def groups(keys, qs=None):                           # what the parts are divided by: two keys are one thing when the measure (kb/mark.py, right) takes a spelling of one for an answer to the other
     import mark                                      # ("Alph" and "Alpha", "100" and "99..101", "A" and "Alpha|A"), and so on along the chain. The spellings of a key are its own ways, of a range its two ends.
     uniq = list(dict.fromkeys(keys)); root = {k: k for k in uniq}      # The bound (BOUND): an answer that no key spells and two keys both take is not looked for. -> the name of the thing of every key: the least key of its chain
     def find(x):
@@ -105,10 +116,13 @@ def groups(keys):                                    # what the parts are divide
     for i, a in enumerate(uniq):                     # every key against every other: a few hundred lessons, a second
         for b in uniq[:i]:
             if find(a) != find(b) and (any(mark.right(w, b) for w in says[a]) or any(mark.right(w, a) for w in says[b])): root[find(a)] = find(b)
+    first = {}
+    for k, q in zip(keys, qs or ()):                 # qs: the questions of the keys. Two lessons of one question are one thing whatever their keys: the signs of both come from the same words
+        if find(first.setdefault(one(q), k)) != find(k): root[find(k)] = find(first[one(q)])
     name = {}
     for k in sorted(uniq): name.setdefault(find(k), k)
     return [name[find(k)] for k in keys]
-BOUND = "two lessons are in one part when a spelling of the key of one (of a range: an end of it) is right by the key of the other (kb/mark.py), and so on along the chain; an answer that no key spells and two keys both take is not looked for"
+BOUND = "two lessons are in one part when they ask one question (its capitals and spaces aside), or a spelling of the key of one (of a range: an end of it) is right by the key of the other (kb/mark.py), and so on along the chain; an answer that no key spells and two keys both take is not looked for"
 def named(args): return list(dict.fromkeys(x[6:] for x in args if x.startswith("stage=")))      # the stages a command names: one named twice is one stage, its lessons are counted once
 def tables(L, stages):                               # the lessons of an exam -> [(what is reported, its lessons)]: every stage by its name alone, whatever the name is; then all together, when there are several
     return [(f"the stage {f}", [x for x in L if x["file"] == f]) for f in stages] + ([(f"the {len(stages)} stages together", L)] if len(stages) > 1 else [])
@@ -122,7 +136,7 @@ def signs(d, tokp, stages):                          # the lessons of these stag
         for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
             G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); side = lambda S: (S[0]["key"], int(mark.right(S[0]["key"], key)), [float(x) for x in S[1]], S[0]["level"]) if S else None
             out.append({"file": f, "q": q, "key": key, "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})
-    for x, t in zip(out, groups([x["key"] for x in out])): x["thing"] = t
+    for x, t in zip(out, groups([x["key"] for x in out], [x["q"] for x in out])): x["thing"] = t
     return out
 def models(L):
     g = [x["g"] for x in L if x["g"]]; r = [x["r"] for x in L if x["r"]]
@@ -163,6 +177,7 @@ def check():
     assert g[0] == g[1] == g[3] != g[2] and g[4] == g[5] == g[6] != g[7] and g[8] == g[9] and g[10] == g[11] == g[15] != g[12] and g[13] != g[14] and len(set(g)) == 9     # a name in any capitals, a number by its value with its sign and fraction
     g = groups(["Alph", "Alpha", "100", "99..101", "Delta", "5..9", "9..12", "13..20", "Zed|Alp", "Delta Epsilon", "Eps"]); assert g[0] == g[1] == g[8] and g[2] == g[3] and g[5] == g[6] != g[7] and g[4] == g[9] == g[10] and len(set(g)) == 5      # a spelling of one key that the other takes: a name cut shorter, a number inside a range, ranges that share a number; along the chain
     assert groups(["b", "a", "b"]) == ["b", "a", "b"] and groups(["Alpha", "Alph"]) == groups(["Alph", "Alpha"])[::-1] and part("Alph") == part(groups(["Alpha", "Alph"])[0])      # the name of a thing does not hang on the order of the lessons
+    g = groups(["Rome", "Roma", "Oslo", "Bern"], ["Which city?", " which  CITY? ", "And which?", "which city?"]); assert g[0] == g[1] == g[3] != g[2] and groups(["Rome", "Roma"]) == ["Rome", "Roma"] and part(g[0]) == part(g[1])      # one question with two keys, or three, is one thing and stands in one part
     L = {"g": ("a", 1, [1, 1, 1], "doubt"), "r": ("b", 0, [1, 1, 1], "sure")}; hi = (np.zeros(3), np.ones(3), np.zeros(3), 3.0); lo = (np.zeros(3), np.ones(3), np.zeros(3), -3.0)
     assert decide(hi, lo, L)[5] == "doubt" and decide(lo, hi, L)[5] == "sure" and decide(hi, lo, {"g": None, "r": None})[5] == "none"                       # a fact is counted by the level of the side chosen, however likely
     T = tables([{"file": "all"}, {"file": "b"}, {"file": "b"}], named(["stage=all", "stage=b", "stage=all"])); assert [(n, len(M)) for n, M in T] == [("the stage all", 1), ("the stage b", 2), ("the 2 stages together", 3)]      # a stage named twice is counted once; a stage named "all" is a stage
@@ -196,7 +211,15 @@ def check():
             try: whole(*f); return False
             except SystemExit: return True
         assert whole(a, b) == a; left(_new_b_txt="7"); assert refused(a, b) and refused(b) and whole(a) == a; mend([a, b]); assert whole(b, a) == b; left(_old_a_npz="6"); assert refused(a); mend([a])      # a set with a second name beside one of its files is not read, till it is mended
-        r = os.path.join(t, "r"); put({r: npz(x=np.arange(3))}); assert sorted(os.listdir(t)) == ["a.npz", "b.txt", "r"] and np.load(r)["x"].tolist() == [0, 1, 2]      # a name with no ".npz" is the name written
+        left(b_txt="6", _old_b_txt="5", _new_a_npz="7"); os.remove(b); mend([a, b]); assert now() == {"a.npz": "6"}; left(b_txt="6")                           # a file taken away after the kill (a pour, of a fit on what it changed) is not put back
+        left(_old_a_npz="5", _old_b_txt="5", _new_b_txt="7"); os.remove(a); os.remove(b); mend([a, b]); assert now() == {}                                    # the whole set taken away: there is nothing to restore, the second names go
+        r = os.path.join(t, "r.npz"); put({r: npz(x=np.arange(3))}); assert sorted(os.listdir(t)) == ["r.npz"] and np.load(r)["x"].tolist() == [0, 1, 2]      # numpy adds no ".npz" of its own to the second name
+        def kept(f, text, **arrays):                 # a file that is no fit of the arrays is not replaced, and nothing is left beside it
+            if text is not None: open(f, "w").write(text)
+            try: put({f: npz(**arrays)}); return False
+            except SystemExit: return (text is None or open(f).read() == text) and not [x for x in os.listdir(t) if x.startswith(".")]
+        assert kept(os.path.join(t, "w.sqlite"), "a book", x=np.arange(3)) and kept(os.path.join(t, "book.npz"), "a book", x=np.arange(3)) and kept(r, None, mu=np.zeros(2)) and kept(os.path.join(t, "none"), None, x=np.arange(3))
+        put({r: npz(x=np.arange(2), y=np.arange(2))}); put({r: npz(x=np.arange(4))}); assert np.load(r)["x"].tolist() == [0, 1, 2, 3] and room(os.path.join(t, "new.npz"), ("x",)) is None      # a fit of the same kind, with or without its part that may be missing, is replaced; a new name is free
     print("choose: the mathematics holds")
 if __name__ == "__main__":
     a = sys.argv[1:]; stages = named(a[3:])

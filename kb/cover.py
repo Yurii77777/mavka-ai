@@ -25,7 +25,8 @@
 # right word where the bond of the label is lost), and was it said as a fact.
 # The triples themselves are judged too, with no question: of the labelled (thing, concept) the graph says a value for
 # (the most believed, at a half or more), how many are right by the key - the precision - and of all the labelled
-# pairs that have an article, how many the graph says right - the recall.
+# pairs that have an article, how many the graph says right - the recall. A pair is counted once, however many
+# questions ask of it.
 #
 # usage: python3 -I kb/cover.py data/kb data/tok.json FILE [FILE ...] [out=trace.tsv]
 #        out= writes a line for every question: file, question, key, thing, concept, station, note, answer, right, level, way
@@ -70,7 +71,8 @@ class Cover(Exam):
         if st is None: st, note = s.asked(r[0], f, key, ans, way, name, paths, tried)
         return st, note, ans, ok, level, way, says, good
 def table(rows, name):                               # rows: (file, q, key, thing, concept, station, note, answer, right, level, way, says, good)
-    n = len(rows); ok = sum(r[8] for r in rows); fact = [r for r in rows if r[9] == "sure"]; pairs = [r for r in rows if r[5] != "no article"]; said = [r for r in pairs if r[11]]
+    n = len(rows); ok = sum(r[8] for r in rows); fact = [r for r in rows if r[9] == "sure"]
+    pairs = list({(r[3], r[4], r[2]): r for r in rows if r[5] != "no article"}.values()); said = [r for r in pairs if r[11]]      # a labelled pair is counted once: two questions of one thing, one concept and one key are one pair
     print(f"{name}: {n} questions; right {ok}, said as a fact {len(fact)}, wrong of them {sum(not r[8] for r in fact)}")
     if said: print(f"  the triples: of {len(pairs)} labelled pairs with an article the graph says a value for {len(said)}; right {sum(r[12] for r in said)} of them (precision {sum(r[12] for r in said)/len(said):.3f}); recall {sum(r[12] for r in said)/len(pairs):.3f}")
     by = collections.Counter(r[5] for r in rows); good = collections.Counter(r[5] for r in rows if r[8]); sure = collections.Counter(r[5] for r in rows if r[9] == "sure" and not r[8])
@@ -84,6 +86,8 @@ if __name__ == "__main__":
     d, tokp = (sys.argv[1:3] + ["", ""])[:2]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; outs = [a[4:] for a in sys.argv[3:] if a.startswith("out=")]; out = outs[0] if outs else None
     none = [f for f in files if not os.path.isfile(f)]; room = lambda f: bool(f) and not os.path.isdir(f) and os.access(os.path.dirname(os.path.abspath(f)), os.W_OK)      # a file can be written there
     if not files or none or len(outs) > 1 or outs and not room(out) or not os.path.isfile(d + "/kb.sqlite") or not os.path.isfile(tokp): sys.exit("usage: cover.py data/kb data/tok.json FILE [FILE ...] [out=trace.tsv]      the store, the tokenizer and the folder of out= must be there" + (f"\n  no file {none[0]}" if none else ""))
+    why = mark.apart(out, files + [tokp], [d]) if out else None      # the trace is not written over a notebook, the tokenizer or a file of the store
+    if why: sys.exit(f"cover: {why}: nothing is written")
     read = {f: mark.traced(f, must=True) for f in files}; none = [f for f in files if not read[f]]      # the notebooks are read before the model is opened
     if none: sys.exit(f"{none[0]}: no question")
     qs = [(f,) + r for f in files for r in read[f]]; e = Cover(d, tokp); rows = [r + e.one(*r[1:]) for r in qs]

@@ -86,7 +86,7 @@ class World:
             batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.left = set(); s.kept = {}; first = None
             for e in events:
                 why = typed.check(e)
-                if why: raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")
+                if why and not (isinstance(e, dict) and isinstance(e.get("id"), str) and typed.same(e, (c.execute("select digest from event where id = ?", (e["id"],)).fetchone() or (None,))[0])): raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")      # an event this store took under an older template is known by its digest: it is counted as known, not judged again
                 d = typed.digest(e); old = c.execute("select digest from event where id = ?", (e["id"],)).fetchone()
                 if old:
                     if bytes(old[0]) == d: known += 1; continue                # the same event again: a retry
@@ -99,7 +99,7 @@ class World:
                     target = t[0]; s.drop(target, things, texts); c.execute("update event set live = 0 where n = ?", (target,))
                 r = e.get("record"); n = c.execute("insert into event(id, op, target, digest, origin, type, live, batch, thing) values (?,?,?,?,?,?,?,?,?)", (e["id"], e["op"], target, d, json.dumps(e["origin"], ensure_ascii=False, sort_keys=True), r["type"] if r else None, int(r is not None), batch, r.get("thing") if r else None)).lastrowid; first = first or n
                 if r: s.put(n, r, things, texts)
-                taken += 1
+                s.kept.clear(); taken += 1           # a number is kept by the record that replaces a thing, in the same event, and by nothing after it
             s.whole(things, texts)                   # nothing points at what is not there
             if pour and taken: c.execute("insert into batch values (?,?,?,datetime('now'),?,?,?,0)", (batch, pour[0], pour[1], first - 1, pour[2], pour[3]))
             c.execute("commit")
@@ -111,7 +111,7 @@ class World:
         c = s.c; t = r["type"]
         if t == "thing":
             if c.execute("select 1 from thing where sid = ?", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» is there already")
-            was = s.kept.pop(r["thing"], None); num = was[0] if was else c.execute("update seq set thing = thing + 1 returning thing - 1").fetchone()[0]      # a thing under a new title keeps its number; a new thing takes the next one, and a number is never given twice, whatever was withdrawn
+            was = s.kept.pop(r["thing"], None); num = was[0] if was else c.execute("update seq set thing = thing + 1 returning thing - 1").fetchone()[0]      # a thing that is replaced keeps its number; a thing that is asserted takes the next one, also when it was withdrawn before, in this batch or in an older one: a number is never given twice, and it does not depend on where a batch is cut
             c.execute("insert into thing values (?,?,?,?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n, num) + s.span(r["thing"]))
             if not was or stems(was[1]) != stems(r["title"]): s.retitle(r["thing"], r["title"])
         elif t == "concept":
@@ -305,6 +305,9 @@ def selftest():
     p = d + "/old.sqlite"; O = World(p, write=True); O.apply([ev("a", th("t:0", "A")), ev("b", th("t:1", "B"))]); O.apply([ev("bw", op="withdraw", target="b")]); O.c.execute("alter table seq drop column thing"); O.c.close()      # a store of the old form: the thing 1 was withdrawn, and its number is written nowhere
     O = World(p, write=True); O.apply([ev("c", th("t:2", "C"))]); assert O.c.execute("select sid, num from thing order by 2").fetchall() == [("t:0", 0), ("t:2", 2)] and O.c.execute("select thing from seq").fetchone() == (3,)      # the counter starts above every number ever given: 1 is not given again
     r = O.apply([ev("d", th("t:3", "D"))], pour=("f", 1, 0, 0)); assert r == {"taken": 1, "known": 0, "batch": 4, "first": 4} and O.c.execute("select n, first from batch").fetchall() == [(4, 4)]      # a pour is told its own batch
+    two = lambda p, *parts: (lambda N: ([N.apply(x) for x in parts], N.c.execute("select sid, num from thing order by 2").fetchall(), N.c.close())[1])(World(d + "/" + p, write=True))
+    evs = [ev("a", th("t:0", "A")), ev("aw", op="withdraw", target="a"), ev("b", th("t:1", "B")), ev("a2", th("t:0", "A")), ev("b2", th("t:1", "B2"), "replace", "b")]
+    assert two("n1.sqlite", evs) == two("n2.sqlite", evs[:2], evs[2:]) == two("n3.sqlite", evs[:3], evs[3:]) == [("t:1", 1), ("t:0", 2)]      # a thing said again after it was withdrawn has a new number, wherever the batch is cut; a thing that is replaced keeps its own
     W.c.close(); O.c.close(); shutil.rmtree(d)
     print("world: one update changes every way of finding a record, or none")
 if __name__ == "__main__": selftest()

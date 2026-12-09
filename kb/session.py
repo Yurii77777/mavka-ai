@@ -442,6 +442,7 @@ if __name__ == "__main__":
     import mark
     cmd = sys.argv[1]
     if cmd == "fit":
+        if len(sys.argv) != 4 or not os.path.isdir(sys.argv[2]) or not os.path.isfile(sys.argv[3]): sys.exit("usage: session.py fit data/kb data/tok.json     the model is not opened, nothing is written")      # the arguments first
         kb = KB(*sys.argv[2:4]); f, fk, ff = FITS(kb.d); K = json.loads(json.dumps(kinds(kb), ensure_ascii=False)); kb._kinds = K      # nothing is deleted or written till all is fitted: the table of kinds is held here (kb/compose.py reads kb._kinds)
         import choose
         choose.mend([f, fk, ff])                     # but what a fit that was killed left half in place is put right first, as put() would: the set is read below, and a half set is not read
@@ -547,6 +548,7 @@ if __name__ == "__main__":
         print(f"dealt out turn by turn, the states taken out and put back into a new hub in the middle: the talks that came out as they do alone: {same2}/{len(D)}; turns that leaned on the state of their own user: {lean}")
         if same2 != len(D): sys.exit(1)
     else:
+        if len(sys.argv) < 4 or not os.path.isdir(sys.argv[1]) or not os.path.isfile(sys.argv[2]): sys.exit("usage: session.py data/kb data/tok.json QUESTION ...     the model is not opened")
         kb = KB(*sys.argv[1:3]); S = Session(kb)
         for q in sys.argv[3:]:
             r = S.ask(q); F = S.frame

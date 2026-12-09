@@ -7,7 +7,8 @@
 # usage: python3 -I teacher/forms_count.py <the store of the world> <out.sqlite>
 import sys, os, re, json, zlib, sqlite3, time
 from collections import Counter
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kb"))
+import mark
 WORD = re.compile(r"[^\W\d_]+(?:[-'’ʼ][^\W\d_]+)*"); norm = lambda w: w.replace("’", "'").replace("ʼ", "'")
 GRAMMAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk", "grammar.jsonl")
 def main(world, out):
@@ -28,5 +29,6 @@ def main(world, out):
     print(f"{out}: {k} passages read, {n} forms, {m} pairs of a preposition and a form  [{time.time() - t0:.0f} s]")
 if __name__ == "__main__":
     if len(sys.argv) != 3 or not os.path.isfile(sys.argv[1]) or os.path.isdir(sys.argv[2]) or not os.access(os.path.dirname(os.path.abspath(sys.argv[2])), os.W_OK): sys.exit("usage: forms_count.py <the store of the world> <out.sqlite>      the store and the folder of the output must be there")
-    if any(os.path.exists(o) and os.path.samefile(i, o) for i in (sys.argv[1], GRAMMAR) for o in (sys.argv[2], sys.argv[2] + ".part")): sys.exit(f"forms_count: the output {sys.argv[2]} (or its .part) is a file that is read here: nothing is written")
+    why = mark.apart(sys.argv[2], [GRAMMAR], [sys.argv[1]])      # the output, or its .part, is not the grammar nor the store that is read, nor what SQLite keeps beside it
+    if why: sys.exit(f"forms_count: {why}: nothing is written")
     main(*sys.argv[1:3])

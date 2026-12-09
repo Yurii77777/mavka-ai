@@ -21,6 +21,8 @@ ASKS = {"entity": "name", "place": "place", "time": "year", "number": "num"}    
 OFTEN = 5                                              # a shared link of experience (a word, a question word) is full after so many different questions
 def spread_on():                                       # association (kb/spread.py) is a part of the living graph: LIVE=1 turns it on, SPREAD=0 turns it off
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
+def liked(F, mu, sd, w):                               # the learned reader on the signs of the candidates -> (the probability of each, their numbers from the most liked on)
+    z = ((F - mu) / sd) @ w; pr = np.exp(z - z.max()); pr /= pr.sum(); return pr, np.argsort(-pr)      # of candidates liked alike the first of this order answers: the trainer judges by the same call (kb/reader_train.py)
 class KB:
     def __init__(s, d, tokp):
         language(d); tokenizer(d, tokp); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
@@ -398,7 +400,7 @@ class KB:
         R = s.reader()
         if R is not None and len(R["mu"]) != F.shape[1]: raise ValueError(f"the reader was fitted on {len(R['mu'])} signs and the store gives {F.shape[1]}: the vectors were on at the fit and are off now, or the other way (NOVEC, NOVECSIGN); fit the reader again, or NOREADER=1")
         if R is not None:                                   # the learned reader: a few dozen numbers weigh the signs of every candidate
-            z = ((F - R["mu"]) / R["sd"]) @ R["w"][kind]; pr = np.exp(z - z.max()); pr /= pr.sum(); o = np.argsort(-pr)
+            pr, o = liked(F, R["mu"], R["sd"], R["w"][kind])
             rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]; next_ = float(pr[o[1]]) if len(o) > 1 else 0.0
         else:
             rk = keys; k = rk[0]; conf = sc[k] / (sc[k] + (sc[rk[1]] if len(rk) > 1 else 0)); next_ = 1.0 - conf

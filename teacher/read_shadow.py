@@ -46,6 +46,8 @@ if __name__ == "__main__":
     sids = sys.argv[1:2] == ["sids"]
     if len(sys.argv) != 3 + sids or not sids and not os.path.isfile(sys.argv[1]) or sids and (os.path.isdir(sys.argv[3]) or not os.access(os.path.dirname(os.path.abspath(sys.argv[3])), os.W_OK)): sys.exit("usage: read_shadow.py sids data/kb OUT | STORE.sqlite data/kb      the store, or the folder of OUT, must be there")
     if sids:
+        why = mark.apart(sys.argv[3], [os.environ["NOTEBOOKS"]] if os.environ.get("NOTEBOOKS") else [], [sys.argv[2]])      # the list is not written over a notebook or a file of the store
+        if why: sys.exit(f"read_shadow: {why}: nothing is written")
         S = sorted({g[2] for g in gold(sys.argv[2])}); out = sys.argv[3]      # the questions are read first: no empty file is written
         with open(out + ".part", "w", encoding="utf-8") as o: o.write("".join(x + "\n" for x in S))
         os.replace(out + ".part", out); sys.exit()   # the list gets its name when it is whole

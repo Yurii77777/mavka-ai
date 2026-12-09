@@ -42,7 +42,8 @@
 # the two other files of the fit of the working state, and the reading of nested questions (compose.npz) is fitted on it. So
 # all four go when a referent changed, or when the judging of the bonds added or took away one such pair of a concept and a
 # thing - by a claim, a witness, a lesson taken back. A changed form or dialog takes session.npz alone, a changed construction
-# or nested question compose.npz alone. Bonds moved by other commands (kb/exp.py feed, kb/graph.py off, on) are not seen here.
+# or nested question compose.npz alone. With a file goes what a fit that was stopped left beside it (.new., .old., .none.: kb/choose.py, put):
+# the next fit would put the old file back. Bonds moved outside a pour (kb/graph.py off, on; kb/exp.py feed) are judged by the same rule (kb/graph.py, renew).
 #
 # What is not undone in place: the tokens of a text taken back stay in tok.u16, unreachable, until the store is built again.
 # What the model learned from the texts (the vectors of words, the near words, the reader) is not learned again by
@@ -62,8 +63,6 @@ LANG = L.__name__.split(".")[-1]                     # the language of the pack 
 LINK3 = ("off.i64", "dst.i32", "cnt.u8")              # the links of the things: where the links of a thing begin, where they lead, how many times
 CODE = {ch: i + 1 for i, ch in enumerate(typed.SORTS)}   # the sort of a word as a byte of sort.u8; 0 - the token does not begin a word
 TEXTS = ("tok.u16", "pass.u32", "sort.u8")            # the files of the texts: the tokens, where a passage begins and whose it is, the sort of every word
-FITS = ("session.npz", "kinds.json", "session-facts.tsv")      # the three files of one fit of kb/session.py; kinds.json is read by kb/compose.py too
-BONDS = "select distinct concept, src from edge where p >= 0.5 and concept != ?"      # what kinds.json counts of the graph (kb/session.py, kinds): the things that have a bond of a concept
 def unfinished(wp):                                  # the pour the store of the world took and whose books are not finished -> (its number,), or None; read, not written
     if not os.path.exists(wp): return None
     W = world.World(wp, still=True)
@@ -245,8 +244,9 @@ class Store:
     def events(s, files):                            # the events of the files, in their order -> (file, line, event); s.seal after the last one: the hash of the name and the digest of every one, in the order read
         h = hashlib.blake2b(digest_size=16)
         for f in files:
-            for n, e in typed.read(f): h.update(e["id"].encode("utf-8") + b"\0" + typed.digest(e)); yield f, n, e
+            for n, e in typed.read(f, s.held): h.update(e["id"].encode("utf-8") + b"\0" + typed.digest(e)); yield f, n, e
         s.seal = h.digest()
+    def held(s, e): return isinstance(e, dict) and isinstance(e.get("id"), str) and typed.same(e, (s.W.known(e["id"]) or (None,) * 4)[3])      # the store of the world took this very event, maybe under an older template: it is read as it is, and a pour stopped on it is finished
     def same(s, files, seal):                        # the files read again for the store of the world: the very stream that was checked, or the store of the world keeps nothing of it
         for _, _, e in s.events(files): yield e
         if s.seal != seal: raise Bad("the files were changed while they were poured: the events read for the store of the world are not the events that were checked")
@@ -332,7 +332,7 @@ class Store:
                 elif t == "witness":
                     mode = "reference" if r.get("reference") else "declared" if "p" in r else r.get("measure"); s.graphed = True
                     s.g.execute("insert into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", (r["witness"], r["of"], r.get("p"), r.get("how") or ("declared" if "p" in r else "not checked yet"), mode))
-                    s.g.executemany("insert into exact values (?, ?)", [(r["witness"], w) for w in r.get("exact", ())])
+                    s.g.executemany("insert or ignore into exact values (?, ?)", [(r["witness"], w) for w in r.get("exact", ())])      # a way said twice (an event of an older template) is one way
                 elif t == "claim":
                     v = r["value"]; o = "#%d" % s.ids[v["thing"]] if "thing" in v else s.G.lit(typed.held(v, kinds.get(r["concept"], "word")))
                     s.proof += [(n, s.ids[x["thing"]], x["passage"]) for x in r.get("evidence", ())]
@@ -358,12 +358,12 @@ class Store:
     def flush(s):
         s.g.executemany("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", s.say); s.say.clear(); s.g.executemany("insert into proof values (?,?,?)", s.proof); s.proof.clear(); s.g.executemany("insert into told values (?,?,?,?,?)", s.told); s.told.clear()
         s.ft.flush(); s.fp.flush(); s.fs.flush()
-    def thing(s, r, a):                              # a new thing, or a known thing under a new title
-        title = r["title"]; lab = r.get("label", title); s.retitle = True
-        if a is None:
-            a = s.W.c.execute("select num from thing where sid = ?", (r["thing"],)).fetchone()
-            if a is None: return                     # it came and was taken back in this very pour: it has no number, and nothing of it is written
-            a = a[0]; s.ids[r["thing"]] = a; s.c.execute("insert into art values (?,?,?,?,0,0)", (a, r["thing"], title, lab))
+    def thing(s, r, a):                              # a new thing, or a known thing under a new title, or a thing said again after it was taken back
+        title = r["title"]; lab = r.get("label", title); s.retitle = True; num = s.W.c.execute("select num from thing where sid = ?", (r["thing"],)).fetchone()
+        if a is None or (num and num[0] != a):
+            if num is None: return                   # it came and was taken back in this very pour: it has no number, and nothing of it is written
+            s.c.execute("delete from art where id = ?", (a,))      # said again, it has a new number (kb/world.py, put): its row moves there. Nothing was left about it when it was taken back
+            a = num[0]; s.ids[r["thing"]] = a; s.c.execute("insert into art values (?,?,?,?,0,0)", (a, r["thing"], title, lab))
         else: s.c.execute("update art set title = ?, label = ? where id = ?", (title, lab, a))
     def text(s, a, passages, sorts):                 # the passages of a thing go to the end of the store; the sort of a word lies at its first token. a None: a text that came and was taken back in this very pour: its passages keep their places (the store of the world numbered them) and are of no thing
         if s.tk is None: s.tk = Tok(s.tokp)
@@ -445,24 +445,25 @@ class Store:
         if s.relink or not have or os.path.getsize(d + "/links/off.i64") // 8 != N + 1: s.links(N); print(f"  the links between things: those of {len(s.relink)} things written anew  [{time.time()-t0:.0f} s]", flush=True)
         # A lesson taken back takes its lines of experience with it: the things they spoke of are touched (undo), and what a verdict "wrong" weighs is
         # measured anew with every other measure (kb/graph.py, settle). every: the lines are gone from the log and with them the things they spoke of (again).
-        if s.touched or s.graphed or s.every:
-            fit = not s.rekind and any(os.path.exists(d + "/" + f) for f in FITS + ("compose.npz",))      # is there a fit of the kinds to keep or to take away?
+        # A store that was never measured is measured by its first pour, whatever that holds: a store of one thing has the measures of an empty log, as it has them after any later pour.
+        G = s.G
+        if s.touched or s.graphed or s.every or not s.g.execute("select 1 from model limit 1").fetchone():
+            fit = not s.rekind and any(os.path.lexists(d + "/" + how + f) for f in G.FITS for how in ("",) + G.BESIDE)      # is there a fit of the kinds to keep or to take away?
             s.g.commit()
-            if fit: s.g.execute("create temp table had as " + BONDS, (IS,))
-            every = s.G.settle(s.g, None if s.every else s.touched); n, k = s.g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
+            if fit: G.keep(s.g)
+            every = G.settle(s.g, None if s.every else s.touched); n, k = s.g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
             print(f"  the graph: the bonds of {'every thing' if every else str(len(s.touched)) + ' things'} judged anew; {n} bonds, {k} of them facts  [{time.time()-t0:.0f} s]", flush=True)
-            if fit:
-                if s.g.execute(f"select 1 from (select * from had except {BONDS}) union all select 1 from ({BONDS} except select * from had) limit 1", (IS, IS)).fetchone(): s.rekind = s.unfit = True
-                s.g.execute("drop table had"); s.g.commit()
+            for w, body in s.W.c.execute("select name, body from witness").fetchall():      # a witness measured as a whole that nobody checks says of itself what its event said (the graph keeps no such word: kb/graph.py, settle)
+                s.g.execute("update source set how = ? where who = ? and mode is null and total is null and ?1 is not null", (json.loads(body).get("how"), w))
+            s.g.commit()
+            if fit and G.moved(s.g): s.rekind = s.unfit = True
         if s.untold: print("  a lesson was taken back: fit the reader again (kb/exp.py refit)")
         # What was fitted on what has changed is no more (the header says what each fit stands on). rekind: a referent changed, or the things that have a
         # bond of a concept (BONDS) are not what they were before the bonds were judged: all four files go. A changed form or dialog takes the weights
         # of the working state alone, a changed construction or nested question the reading of nested questions alone.
-        if (s.uncomposed or s.rekind) and os.path.exists(d + "/compose.npz"):
-            os.remove(d + "/compose.npz"); print("  the reading of nested questions was fitted on what has changed: fit it again (kb/compose.py fit" + (", after kb/session.py fit)" if s.rekind else ")"))
-        stale = [f for f in (FITS if s.rekind else FITS[:1]) if s.unfit and os.path.exists(d + "/" + f)]
-        for f in stale: os.remove(d + "/" + f)
-        if stale: print("  the working state was fitted on what has changed: fit it again (kb/session.py fit)")
+        # With a file goes what a fit that was stopped left beside it (kb/graph.py, unfit): the next fit would put the old file back.
+        if (s.uncomposed or s.rekind) and G.unfit(d, G.FITS[3:]): print("  the reading of nested questions was fitted on what has changed: fit it again (kb/compose.py fit" + (", after kb/session.py fit)" if s.rekind else ")"))
+        if s.unfit and G.unfit(d, G.FITS[:3] if s.rekind else G.FITS[:1]): print("  the working state was fitted on what has changed: fit it again (kb/session.py fit)")
     def mend(s):                                     # the three files of the links are one: a stop while the new ones took the places of the old is finished here, a stop before that is undone
         d = s.d + "/links/"; ready = os.path.exists(d + "new")
         for f in disk.LINKS if ready else ():        # how many links a thing has, and the same links read backwards, are of the old three: they go first, and are made again when they are asked next (kb/disk.py)

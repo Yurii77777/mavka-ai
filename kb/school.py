@@ -10,6 +10,8 @@
 # no lessons, the run fails and the tables stay as they were. With no stage named the question words are not learned
 # again: the table qshape stays as it was.
 # usage: python3 -I kb/school.py data/kb data/tok.json [STAGE of lessons ...] [things per concept, default 3000]
+#        python3 -I kb/school.py data/kb data/tok.json [STAGE of lessons ...] cap=3000      with cap= every other word is a stage, also one of digits
+# With no cap= the last word, when it is digits, is the number of things; when lessons of a stage of that name were poured too, the run asks for cap=.
 #        python3 -I kb/school.py                         checks how a number is looked for in a sentence
 import sys, os, re, math, random, time, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +24,8 @@ def shape(v):                                        # what a value looks like
     if YEARRE.search(v): return "year"
     if re.match(r"\d", v): return "num"
     return "name" if v[:1].isupper() else "word"
-def kstems(k, sh):                                   # the value as it is looked for in the text: a year as its word, a name as its first stems. A number is not cut: it is looked for whole (spot),
+def kstems(k, sh):                                   # the value as it is looked for in the text: a name as its first stems. A number, and a year that is one, is not cut: it is looked for whole (spot),
+    if sh == "year" and mark.kind(k) == "number": return k.strip()      # by the one measure: the year 1999 is not said by "-1999.5". A year inside other words ("12 March 1856") is looked for as before
     if sh != "num": return [k] if sh == "year" else stems(k)[:4]
     v = mark.number(k)                               # as the key the measure reads: written so already ("-12.5"), or a whole number written with spaces or a word of size ("17 098 246"). Any other value is not looked for
     return k.strip() if mark.kind(k) == "number" else str(v.numerator) if v is not None and v.denominator == 1 else None
@@ -33,7 +36,7 @@ def spot(x, at, st, k):                              # where a sentence (its tex
     if not isinstance(k, str): i = find(st, k); return (i, len(k)) if i >= 0 else None
     if not mark.within(x, k): return None            # a number: by the measure (kb/mark.py), whole, with its sign and its fraction: "12.8" says no 12 and "-12" says no 12
     C = [m.span() for m in re.finditer(r"\S+", x)]
-    for n in range(1, 5):                            # the shortest run of written words that says it, and says it still with a neighbour on each side: the "2" of "2 505 000" is no 2
+    for n in range(1, len(C) + 1):                   # the shortest run of written words that says it, and says it still with a neighbour on each side: the "2" of "2 505 000" is no 2
         for j in range(len(C) - n + 1):
             a, b = C[j][0], C[j + n - 1][1]
             if mark.within(x[a:b], k) and mark.within(x[C[max(0, j - 1)][0]:C[min(len(C) - 1, j + n)][1]], k): return sum(p < a for p in at), sum(a <= p < b for p in at)
@@ -71,21 +74,33 @@ def words(kb, sample, has, SH, tstems):              # -> the words of every con
             if pmi > 1.0: ws.append((pmi * math.sqrt(k / nsent[c_]), x))
         top = sorted(ws, reverse=True)[:30]; cw += [(c_, x, w) for w, x in top]; lex[c_] = [x for w, x in top[:15]]
     return cw, lex, said, tried
+def asked(a):                                        # the words after the tokenizer -> (the stages, each once; the things per concept or None; was that number told by its place) or None: said wrongly
+    caps = [x[4:] for x in a if x.startswith("cap=")]; rest = [x for x in a if not x.startswith("cap=")]; num = lambda x: x.isascii() and x.isdigit()
+    if len(caps) > 1 or not all(num(x) for x in caps) or "" in rest: return None
+    last = not caps and bool(rest) and num(rest[-1]); cap = int(caps[0]) if caps else int(rest[-1]) if last else None
+    return list(dict.fromkeys(rest[:-1] if last else rest)), cap, last
 def check():
     S = lambda x, k: spot(x, [m.start() for m in WORD.finditer(x)], [stem(w) for w in WORD.findall(x)], kstems(k, "num"))
     assert S("It was 12.8 degrees there.", "-12.5") is None and S("It was 12.8 degrees there.", "12") is None and S("It was -12 there.", "12") is None      # a number is compared whole: not by the digits before its point, not without its sign
     assert S("It was -12,5 degrees there.", "-12.5") == (2, 2) and S("It was 12.8 and then 12 degrees.", "12") == (6, 1) and S("About 2 505 000 people and 2 dogs.", "2") == (6, 1) and S("About 2 505 000 people.", "2505000") == (1, 3)
-    assert kstems("12 or 13", "num") is None and kstems("839 1", "num") is None and kstems(" 17 098 246", "num") == "17098246" and S("An area of 17 098 246 there.", "17 098 246") == (3, 3) and kstems("1856", "year") == ["1856"] and spot("Born in 1856 there.", [0, 5, 8, 13], ["born", "in", "1856", "there"], ["1856"]) == (2, 1)      # a year and a name are found by their stems, as before
+    assert kstems("12 or 13", "num") is None and kstems("839 1", "num") is None and kstems(" 17 098 246", "num") == "17098246" and S("An area of 17 098 246 there.", "17 098 246") == (3, 3) and kstems("1856", "year") == "1856" and spot("Born in 1856 there.", [0, 5, 8, 13], ["born", "in", "1856", "there"], ["1856"]) == (2, 1)      # a year that is a number goes the way of a number; stems are found as before
+    Y = lambda x, k: spot(x, [m.start() for m in WORD.finditer(x)], [stem(w) for w in WORD.findall(x)], kstems(k, "year"))
+    assert S("It has 1 234 567 890 123 parts.", "1234567890123") == (2, 5) and S("In 1 234 567 890 123 parts and 7 more.", "7") == (8, 1)      # a number of any length written with spaces is found whole
+    assert Y("It was -1999.5 there.", "1999") is None and Y("Born in 1999 there.", "1999") == (2, 1) and Y("From 1998 to 1999.", " 1999") == (3, 1) and kstems("12 of 1856", "year") == ["12 of 1856"]      # a year is a number of the measure: not the digits of another number
+    assert asked(["a", "b", "a"]) == (["a", "b"], None, False) and asked(["a", "123"]) == (["a"], 123, True) and asked(["123", "a", "cap=5", "123"]) == (["123", "a"], 5, False) and asked([]) == ([], None, False)      # a stage named twice is one; with cap= a word of digits is a stage
+    assert asked(["a", "cap=5", "cap=6"]) is None and asked(["cap=x"]) is None and asked(["cap="]) is None and asked(["12", "34"]) == (["12"], 34, True)
     print("school: a number is found whole")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
-    if len(sys.argv) < 3: sys.exit("usage: school.py data/kb data/tok.json [STAGE of lessons ...] [things per concept, default 3000]     no argument: the search of a number is checked")
+    A = asked(sys.argv[3:]) if len(sys.argv) > 2 else None
+    if not A: sys.exit("usage: school.py data/kb data/tok.json [STAGE of lessons ...] [things per concept, default 3000 | cap=3000]     no argument: the search of a number is checked")
     from kb import KB
     import graph as G
-    d, tokp = sys.argv[1:3]; CAP = next((int(x) for x in sys.argv[3:] if x.isdigit()), 3000); stages = [x for x in sys.argv[3:] if not x.isdigit()]; t0 = time.time()
+    d, tokp = sys.argv[1:3]; stages, CAP, last = A; CAP = 3000 if CAP is None else CAP; t0 = time.time()
     if CAP < 1: sys.exit("the things read per concept must be 1 or more: nothing is written")
     kb = KB(d, tokp); c = sqlite3.connect(d + "/kb.sqlite"); g = G.opened(d); r = G.ref(g); SH = dict(c.execute("select name, shape from concept order by rowid"))      # the school writes what it learned into the store: its own connection
     if not r: sys.exit("there is no reference witness: nothing to learn the words from")
+    if last and g.execute("select 1 from told where stage = ? limit 1", (sys.argv[-1],)).fetchone(): sys.exit(f"{sys.argv[-1]} is the last word and lessons of a stage of that name were poured: say the things per concept as cap=N, then every other word is a stage. Nothing is written")
     none = [st for st in stages if not g.execute("select 1 from told where stage = ? and right is not null limit 1", (st,)).fetchone()]
     if none: sys.exit(f"no lesson with a key of the stage {', '.join(none)} was poured: nothing is written")      # a stage named wrongly must not empty the table of the question words
     has = {}; byc = {}

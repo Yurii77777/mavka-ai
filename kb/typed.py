@@ -73,6 +73,7 @@ from common import WORD, L
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
 TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
+LEAST = 1e-9                                         # the least reliability a claim may carry (p): what is right once in a milliard weighs -20.7 nats, and nothing is measured finer. kb/belief.py takes every p from here up to 1
 OWN = ("teacher", "experience")                      # the witnesses the model has by itself (kb/graph.py): known to every store, declared by no event
 SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1
 USES = ("argument", "possessor", "reference", "ask"); TARGETS = ("entity", "place", "time", "number")     # what a form of the language does in a question, and what it stands for or asks for
@@ -161,7 +162,7 @@ def record(r):                                       # -> what is wrong with a r
         if "p" in r and not (num(r["p"]) and 0.5 <= r["p"] <= 1.0): return "a declared reliability lies between 0.5 (weighs nothing) and 1 (certain)"
         if "reference" in r and r["reference"] is not True: return "reference is true or is not written"
         if "measure" in r and r["measure"] not in MEASURES: return f"measure is one of: {', '.join(MEASURES)}"
-        if "exact" in r and not (r.get("measure") == "ways" and isinstance(r["exact"], list) and all(text(w, 80) for w in r["exact"])): return "exact is a list of the ways read exactly, for a witness measured by its ways"
+        if "exact" in r and not (r.get("measure") == "ways" and isinstance(r["exact"], list) and all(text(w, 80) for w in r["exact"]) and len(set(r["exact"])) == len(r["exact"])): return "exact is a list of the ways read exactly, each once, for a witness measured by its ways"
         return None if text(r.get("how", "-")) else "how is a line of text"
     if t == "claim":
         bad = only(r, ("thing", "concept", "value", "key", "witness", "stage"), ("said", "sign", "way", "p", "evidence", "valid"))
@@ -175,7 +176,7 @@ def record(r):                                       # -> what is wrong with a r
         if not isinstance(r.get("said", ""), str) or len(r.get("said", "")) > 4000: return "said is the text of the source"
         if type(r.get("sign", 1)) is not int or r.get("sign", 1) not in (1, -1): return "sign is 1 (it is so) or -1 (it is not so)"
         if "way" in r and not text(r["way"], 80): return "a way is a short line of text"
-        if "p" in r and not (num(r["p"]) and 0.0 < r["p"] <= 1.0): return "p lies above 0, up to 1"
+        if "p" in r and not (num(r["p"]) and LEAST <= r["p"] <= 1.0): return f"p lies between {LEAST} and 1"
         return None
     if t == "form":
         bad = only(r, ("lang", "surface", "readings"))
@@ -253,15 +254,18 @@ def check(e):                                        # -> what is wrong with an 
     return record(e["record"]) if "record" in e else None
 def digest(e):                                       # what an event says, in 8 bytes: the same event poured again is known by it
     return hashlib.blake2b(json.dumps([e["op"], e.get("target"), e["origin"], e.get("record")], ensure_ascii=False, sort_keys=True).encode("utf-8"), digest_size=8).digest()
+def same(e, d):                                      # is e the event of the digest d? An event that breaks the template of today may be one a store took under an older one
+    try: return d is not None and digest(e) == bytes(d)
+    except (KeyError, TypeError, AttributeError, ValueError): return False
 class Bad(Exception): pass
-def read(path):                                      # a file of events -> (line number, event); a line that breaks the template stops the reading
+def read(path, known=None):                          # a file of events -> (line number, event); a line that breaks the template stops the reading. known(e): the store holds this very event already - it is read as it is
     with open(path, encoding="utf-8") as f:
         for n, l in enumerate(f, 1):
             if not l.strip(): continue
             try: e = json.loads(l)
             except ValueError as x: raise Bad(f"{path}, line {n}: not JSON ({x})")
             why = check(e)
-            if why: raise Bad(f"{path}, line {n}: {why}\n  {l.strip()[:300]}")
+            if why and not (known and known(e)): raise Bad(f"{path}, line {n}: {why}\n  {l.strip()[:300]}")
             yield n, e
 def event(id, source, record=None, op="assert", target=None, **origin):      # one line of a file of events, as the tools of the teacher write it
     e = {"id": id, "op": op}
@@ -314,7 +318,8 @@ def selftest():
     assert ok({**c, "p": True}) and ok({**c, "sign": True}) and ok({**c, "sign": 1.0}) and ok({**c, "sign": -1}) is None and ok({"type": "witness", "witness": "b", "of": "b", "p": True}) and fm(surface="a!") and fm(surface="a1") and fm(surface="a_b")      # true is no number; a form is letters
     assert ok({**c, "value": {"range": ["9007199254740993", "9007199254740992"]}}) and ok({**c, "value": {"range": ["9007199254740992", "9007199254740993"]}}) is None and ok({**c, "value": {"range": ["1.5", "1.50"]}}) is None      # large numbers are compared exactly
     assert ok({"type": "witness", "witness": OWN[0], "of": "x", "p": 1}) and ok({**c, "witness": OWN[0]}) is None      # the model's own witness is declared by no event, and says claims
-    a = json.loads(event("a", "t", c, doc="7")); b = json.loads(event("a", "t", dict(reversed(list(c.items()))), doc="7")); assert check(a) is None and digest(a) == digest(b) and digest(a) != digest(json.loads(event("a", "t", {**c, "key": "Рим."}, doc="7")))
+    assert ok({"type": "witness", "witness": "b", "of": "b", "measure": "ways", "exact": ["x", "x"]}) and ok({**c, "p": LEAST}) is None and ok({**c, "p": LEAST / 2}) and ok({**c, "p": 1e-310})      # a way is exact once; a reliability the measure has no use for
+    a = json.loads(event("a", "t", c, doc="7")); assert same(a, digest(a)) and not same(a, None) and not same({"id": "a"}, digest(a)); b = json.loads(event("a", "t", dict(reversed(list(c.items()))), doc="7")); assert check(a) is None and digest(a) == digest(b) and digest(a) != digest(json.loads(event("a", "t", {**c, "key": "Рим."}, doc="7")))
     print("typed: the template holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: selftest()

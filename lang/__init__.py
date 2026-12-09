@@ -11,7 +11,7 @@
 #   say(question, kind, key) -> sentence | None      the answer as a sentence
 #   first_form(forms, title words) -> form    the form a word is said in (the nominative), of the forms that were read
 #   fold(text) -> text                        the spellings the measure of answers does not tell apart
-#   SIZES, SIZE                               the words of size after a number ("тис", "млн") and their short forms
+#   SIZES                                     the words of size after a number ("тис", "млн", "мільйонів") and what each multiplies by
 #   MARK                                      the name of the mark concept in the typed template (kb/typed.py)
 #   T                                         the words a tool of the core prints for a person
 #   ASK                                       questions a tool of the core asks to warm the model up

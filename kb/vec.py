@@ -15,11 +15,13 @@ from common import WORD, L
 import disk
 A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
+def whole(d):                                        # the two tables of the word vectors are read as a pair, or not at all: asked by everyone who reads either (here, kb/near.py)
+    left = [f for f in ("wv.f32.old", "ng.f32.old") if os.path.lexists(d + "/" + f)]      # the second names of the pair that was there, while a new pair is put in place (kb/vec.c): the two tables may be of two runs
+    if os.path.lexists(d + "/ng.f32.new") and not os.path.lexists(d + "/wv.f32.new"): left.append("ng.f32.new")      # the new words took their place and the new pieces did not: so a first pair, with no old one beside, is stopped
+    if left: sys.exit(f"{d}: the word vectors are being put in place, or were stopped there (kb/vec.c): {', '.join(left)} left beside them, wv.f32 and ng.f32 may be of two runs and are not read. Run: build/vec {d} mend - it makes the pair whole, or says the vectors must be learned again")
 class Vec:
     def __init__(s, d):
-        left = [f for f in ("wv.f32.old", "ng.f32.old") if os.path.lexists(d + "/" + f)]      # the second names of the pair that was there, while a new pair is put in place (kb/vec.c): the two tables may be of two runs
-        if left: sys.exit(f"{d}: the word vectors are being put in place, or were stopped there (kb/vec.c): {', '.join(left)} left beside them, wv.f32 and ng.f32 may be of two runs and are not read. Run: build/vec {d} mend - it puts the whole pair back, or says the vectors must be learned again")
-        s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
+        whole(d); s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
         s.wv = disk.mm(d + "/wv.f32", np.float32).reshape(s.V, -1); s.D = s.wv.shape[1]
         s.ng = disk.mm(d + "/ng.f32", np.float32).reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
         f = d + "/vecmeta.npz"; s.meta = dict(np.load(f)) if os.path.exists(f) else None

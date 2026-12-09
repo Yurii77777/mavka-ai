@@ -93,7 +93,9 @@ if __name__ == "__main__":
     d, cmd = (sys.argv[1:3] + ["", ""])[:2]; rest = sys.argv[3:]; ok = cmd == "build" and (not rest or len(rest) == 1 and rest[0].isascii() and rest[0].isdigit()) or cmd == "of" and bool(rest)      # one argument too many is refused
     none = [f for f in (("vocab.tsv", "wv.f32") if cmd == "build" else ("near.sqlite",)) if not os.path.isfile(d + "/" + f)]
     if not ok or none: sys.exit("usage: near.py data/kb build [TOP] | data/kb of WORD ..." + (f"\n  no file {d}/{none[0]}" if ok else ""))
-    if cmd == "build": build(d, int(rest[0]) if rest else TOP)
+    if cmd == "build":
+        import vec
+        vec.whole(d); build(d, int(rest[0]) if rest else TOP)      # the table of the words is read here beside its pair: not while a new pair is put in place, or was stopped there
     elif cmd == "of":
         nr = Near(d)
         for w in sys.argv[3:]:
