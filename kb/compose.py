@@ -75,10 +75,9 @@ def names(kb):
 def name_at(kb, low, i, memo):                       # the name that begins at the word i -> (its end, [(thing, share)], how often it is said); or None
     if i in memo: return memo[i]                     # the longest run people use as a name; a run in quotation marks is one name, whole or not at all
     out = None; nm = names(kb); j = memo.get("quoted", {}).get(i)
-    if nm is not None:
-        for n in ([j - i] if j else range(min(8, len(low) - i), 0, -1)):
-            rows = nm.execute("select art, n from name where name = ? order by n desc", (" ".join(low[i:i + n]),)).fetchall(); tot = sum(r[1] for r in rows)
-            if tot >= (1 if j else 5): out = (i + n, [(a, k / tot) for a, k in rows[:POOL]], tot); break
+    for n in ([j - i] if j else range(min(8, len(low) - i), 0, -1)):
+        rows = nm.execute("select art, n from name where name = ? order by n desc", (" ".join(low[i:i + n]),)).fetchall(); tot = sum(r[1] for r in rows)
+        if tot >= (1 if j else 5): out = (i + n, [(a, k / tot) for a, k in rows[:POOL]], tot); break
     if out is None and j:                            # a quoted name in a form the book of names has not met: the things whose title is made of the same words
         from kb import stems
         idx, tst, npass = kb.titleindex(); st = set(stems(" ".join(low[i:j]))); A = set.intersection(*[set(idx.get(x, ())) for x in st]) if st else set()

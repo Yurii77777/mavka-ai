@@ -36,7 +36,7 @@
 #        python3 -I kb/exp.py data/kb data/tok.json why "Хто зняв фільм «Титанік»?"   the answer, its path and what experience says about every link
 #        python3 -I kb/exp.py data/kb data/tok.json refit                            fit the reader again on everything that was told with a right answer
 #        python3 -I kb/exp.py data/kb data/tok.json stages
-import sys, os, re, time, sqlite3, subprocess, tempfile
+import sys, os, re, time, sqlite3, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("LIVE", "1")
 from kb import KB
@@ -100,10 +100,9 @@ class Exp:
         if len(rows) < 100:                          # too little to fit a reader on: the reader of the school is used
             if os.path.exists(out): os.remove(out)
             print(f"  the reader: {len(rows)} told questions are too few, the reader of the school is used"); return
-        with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False, encoding="utf-8") as f: f.write("".join(f"{q}\t{r}\n" for q, r in rows))
         env = dict(os.environ, LIVE="1")             # the reader learns in the mode it answers in: with the living graph
-        r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "reader_train.py"), s.d, s.tokp, f.name, "out=reader-exp.npz"], env=env, capture_output=True, text=True)
-        os.remove(f.name); print(f"  the reader: fitted again on {len(rows)} told questions; " + (r.stdout.strip().split("\n")[-1] if r.returncode == 0 else "FAILED: " + r.stderr[-300:]))
+        r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "reader_train.py"), s.d, s.tokp, "fed", "out=reader-exp.npz"], env=env, capture_output=True, text=True)
+        print(f"  the reader: fitted again on {len(rows)} told questions; " + (r.stdout.strip().split("\n")[-1] if r.returncode == 0 else "FAILED: " + r.stderr[-300:]))
     def why(s, q):
         kb = s.kb; kb._paths = []; kb._best = None; r = kb.answer(q); p = kb._best
         print(q); print(f"  answer: {r['key'] if r else None} ({r['level'] if r else 'none'})")

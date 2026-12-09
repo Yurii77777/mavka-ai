@@ -26,6 +26,12 @@ import sys, os, sqlite3, time, mmap
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 CACHE = 8192                                         # KiB of pages a connection keeps for itself; the rest is the system's file cache, shared by every model on the machine
+def world(d, new=False):                             # the file of the store of the world (kb/world.py): the file `world` of a store names it, from the folder of the store; new: a store that is being made gets one
+    p = d + "/world"
+    if not os.path.exists(p):
+        if not new: sys.exit(f"{d}: a store without the store of the world (kb/world.py): pour its events into a new folder with kb/pour.py")
+        open(p, "w").write("w.sqlite")
+    return os.path.join(d, open(p).read().strip())
 def ro(path, cache=CACHE):                           # a store is read, never written, by the model: one connection, a small cache of its own. The file is NOT mapped: a mapped
     c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, check_same_thread=True); c.execute(f"pragma cache_size=-{cache}"); return c   # page drags its neighbours from the disk with it (results/disk.txt)
 def mm(path, dtype):                                 # an array of the store, read in place at places far from each other: the system must not read ahead around every one of them,

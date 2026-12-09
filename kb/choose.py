@@ -25,7 +25,7 @@
 # The file: data/kb/choice.npz. With no file, or CHOICE=0, the model answers as before: the graph when the path scores
 # 0.8 or more, else the reader.
 #
-# usage: python3 -I kb/choose.py signs data/kb data/tok.json out.tsv FILE [FILE ...]   the signs and the answers of both sides, a line a question
+# usage: python3 -I kb/choose.py signs data/kb data/tok.json out.tsv stage=NAME ...   the signs and the answers of both sides, a line a question of the lessons of these stages (poured: kb/pour.py)
 #        python3 -I kb/choose.py fit data/kb signs.tsv                  fits the two regressions on the lines, checks them on parts held out, writes choice.npz
 #        python3 -I kb/choose.py check data/kb signs.tsv                the written choice against other lines: an exam
 #        python3 kb/choose.py                                           checks the mathematics
@@ -65,15 +65,16 @@ class Choice:
         return r
 def load(d):
     f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
-# the lines of signs: file, question, key, thing, [graph: answer, right, 3 signs], [reader: answer, right, 3 signs], the model as it is: answer, right, level
-def signs(d, tokp, out, files):
+# the lines of signs: stage, question, key, question, [graph: answer, right, 3 signs], [reader: answer, right, 3 signs], the model as it is: answer, right, level
+def signs(d, tokp, out, stages):
     os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
     from kb import KB
     import mark
     kb = KB(d, tokp)
     with open(out, "w", encoding="utf-8") as o:
-        for f in files:
-            for q, key, thing, _ in mark.traced(f):
+        for f in stages:
+            for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
+                thing = None
                 G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); now = (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")
                 side = lambda S, n: [S[0]["key"], int(mark.right(S[0]["key"], key))] + [f"{x:.6f}" for x in S[1]] if S else [""] * (2 + n)
                 o.write("\t".join(str(x) for x in [f, q, key, thing or q] + side(G, len(GN)) + side(R, len(RN)) + list(now)) + "\n")
@@ -119,7 +120,7 @@ def check():
     print("choose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check()
-    elif sys.argv[1] == "signs": signs(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:])
+    elif sys.argv[1] == "signs": signs(sys.argv[2], sys.argv[3], sys.argv[4], [x[6:] for x in sys.argv[5:] if x.startswith("stage=")])
     elif sys.argv[1] == "fit":
         d = sys.argv[2]; L = lines(sys.argv[3]); D = [None] * len(L)
         for k in range(5):                           # every lesson is judged by regressions that did not see the lessons about its thing

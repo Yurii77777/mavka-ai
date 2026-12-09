@@ -81,7 +81,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB
 from common import stems
-import belief as B
+import belief as B, disk
 from typed import IS
 FACT = 0.95                                          # a bond believed at least so much is said as a fact; below it is a doubt
 ROUNDS = 20; STILL = 0.005                           # the copies are measured in rounds, until no share moves by more than STILL
@@ -375,7 +375,7 @@ def explain(g, src, concept=None):                   # who said what about a thi
         out.append((c_, vals))
     return out
 class Names:
-    def __init__(s, d): w = d + "/world"; s.c = sqlite3.connect(os.path.join(d, open(w).read().strip()) if os.path.exists(w) else d + "/links/names.sqlite"); s.m = {}      # the book of names: in the store of the world when the pointer names one
+    def __init__(s, d): s.c = sqlite3.connect(disk.world(d)); s.m = {}      # the book of names: in the store of the world
     def meant(s, words):                             # the things people mean by these words, with how many times
         w = re.sub(r"\s+", " ", words).strip().lower()
         if w not in s.m:

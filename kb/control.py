@@ -8,11 +8,13 @@
 # usage: python3 -I kb/control.py data/kb [out.txt]             the fingerprint
 #        python3 -I kb/control.py data/kb data/kb2 [PART ...]   the parts that differ (all, or the ones named)
 import sys, os, hashlib, sqlite3
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import disk
 FILES = ("tok.u16", "pass.u32", "links/off.i64", "links/dst.i32", "links/cnt.u8")
-TABLES = (("kb.sqlite", "art", "select id, title, p0, np from art"), ("kb.sqlite", "concept", "select name, shape, n, told from concept"),
+TABLES = (("world", "art", "select id, title, p0, np from art"), ("kb.sqlite", "concept", "select name, shape, n, told from concept"),
           ("kb.sqlite", "cword", "select concept, stem, w from cword"), ("kb.sqlite", "wshape", "select stem, year, num, name_, word from wshape"),
-          ("kb.sqlite", "qshape", "select word, shape, p from qshape"), ("kb.sqlite", "words of the search", "select term, doc, cnt from temp.fv"),
-          ("links/names.sqlite", "name", "select name, art, n from name"), ("links/names.sqlite", "sname", "select key, art, n from sname"),
+          ("kb.sqlite", "qshape", "select word, shape, p from qshape"), ("world", "words of the search", "select term, doc, cnt from temp.fv"),
+          ("world", "name", "select name, art, n from name"), ("world", "sname", "select key, art, n from sname"),
           ("graph.sqlite", "say STAGE", "select stage, src, concept, obj, key, val, who, sign, p, way from say"),
           ("graph.sqlite", "edge", "select src, concept, dst, key, val, n, who, fact, p from edge"),
           ("graph.sqlite", "source", "select who, origin, p, right, total, q from source"), ("graph.sqlite", "origin", "select name, a, checked from origin"),
@@ -34,9 +36,9 @@ def fingerprint(d):
         with open(p, "rb") as fh:
             for b in iter(lambda: fh.read(1 << 24), b""): h.update(b)
         out.append((f, os.path.getsize(p), h.hexdigest()[:16]))
-    w = d + "/world"; w = os.path.join(d, open(w).read().strip()) if os.path.exists(w) else None      # the store of the world (kb/world.py), when the pointer names one: the things, the search and the names are there
+    w = disk.world(d)                                # the store of the world (kb/world.py): the things, the search and the names are there
     for db, name, sql in TABLES:
-        p = w if w and name in ("art", "words of the search", "name", "sname") else d + "/" + db
+        p = w if db == "world" else d + "/" + db
         if not os.path.exists(p): out.append((name, 0, "-")); continue
         c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         if "temp.fv" in sql: c.execute("create virtual table temp.fv using fts5vocab(main, f, row)")

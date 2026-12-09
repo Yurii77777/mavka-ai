@@ -12,33 +12,6 @@ E = lambda id, rec=None, op="assert", target=None: typed.event(id, "test", rec, 
 def pour(*files, ok=True):
     r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, *files], capture_output=True, text=True)
     print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert (r.returncode == 0) == ok, r.returncode
-    if WORLD: r0 = subprocess.run([py, "-I", HERE + "/pour.py", D0, TOK, *files], capture_output=True, text=True); assert (r0.returncode == 0) == ok, (r0.returncode, r0.stderr); same()
-WORLD = bool(os.environ.get("WORLD"))                # WORLD=1: the store of the world takes every pour first (the pointer `world`), and after every pour it must say what the books say
-D0 = S + "/before"                                   # the twin: the same files poured with no pointer, by the books of before
-if WORLD: os.makedirs(D); open(D + "/world", "w").write("w.sqlite")
-def derived(d):                                      # what a pour makes beside the records: the files of the texts, the links, the log of testimonies and what is concluded from it
-    import sqlite3, hashlib
-    out = {f: hashlib.sha1(open(d + "/" + f, "rb").read()).hexdigest() for f in ("tok.u16", "pass.u32", "sort.u8", "links/off.i64", "links/dst.i32", "links/cnt.u8") if os.path.exists(d + "/" + f)}
-    g = sqlite3.connect(d + "/graph.sqlite"); k = sqlite3.connect(d + "/kb.sqlite")
-    for t in ("say", "proof", "told", "dialog", "composition", "source", "exact", "edge", "many", "feel"):
-        try: out["graph." + t] = sorted(map(repr, g.execute(f"select * from {t}")))
-        except sqlite3.OperationalError: pass
-    out["concept"] = sorted(map(repr, k.execute("select * from concept"))); return out
-def same():
-    import sqlite3
-    if not os.path.exists(D + "/w.sqlite"): return
-    o = sqlite3.connect(D0 + "/kb.sqlite"); nm = sqlite3.connect(D0 + "/links/names.sqlite"); w = sqlite3.connect(D + "/w.sqlite"); j = sqlite3.connect(D0 + "/journal.sqlite")
-    a, b = derived(D0), derived(D); assert a == b, [k for k in set(a) | set(b) if a.get(k) != b.get(k)]
-    for c, q in ((o, "select id, sid, title, label, p0, np from art order by id"), (nm, "select name, art, n from name order by 1, 2"), (nm, "select key, art, n from sname order by 1, 2"), (o, "select surface, use, target, gender, number from form"),
-                 (o, "select art, kinds, gender, number from referent order by art"), (o, "select words, emit, coalesce(kinds, ''), cls from construction order by eid")):
-        a = c.execute(q).fetchall(); b = w.execute(q).fetchall(); assert a == b, (q, a, b)
-    assert j.execute("select n, id, op, type, state from event order by n").fetchall() == w.execute("select n, id, op, type, live from event order by n").fetchall()
-    o.execute("create virtual table temp.fv using fts5vocab(main, f, row)"); w.execute("create virtual table temp.fv using fts5vocab(main, f, row)"); terms = [t for t, in o.execute("select term from temp.fv")]
-    assert terms == [t for t, in w.execute("select term from temp.fv")]
-    for t in terms:
-        q = "select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2, 1"; assert o.execute(q, (f'"{t}"',)).fetchall() == w.execute(q, (f'"{t}"',)).fetchall(), t
-    SAME.append(len(terms))
-SAME = []
 T = lambda i: f"t:{i}"
 SORT = lambda w: ("y" if 3 <= len(w) <= 4 else "n") if w.isdigit() else "-" if len(w) < 3 else "N" if w[0].isupper() else "w"      # the sorts of the words of a trial text; who writes a real text says them (kb/typed.py)
 TX = lambda i, pars: {"type": "text", "thing": T(i), "passages": pars, "sorts": [["".join(SORT(w) for w in re.findall(r"\w+", x)) for x in p] for p in pars]}
@@ -93,19 +66,18 @@ pour(write("c", [E("z1", {"type": "thing", "thing": T(9), "title": "Нове"}),
 print("5. refused: a taken name with other words"); pour(write("d", [E("t1", {"type": "thing", "thing": T(1), "title": "Інше"})]), ok=False)
 print("6. refused: a thing others lead to is taken back"); pour(write("e", [E("t2w", None, "withdraw", "t2")]), ok=False)
 import sqlite3, numpy as np
-c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); nm = sqlite3.connect(D + ("/w.sqlite" if WORLD else "/links/names.sqlite")); j = sqlite3.connect(D + ("/w.sqlite" if WORLD else "/journal.sqlite"))      # the names and the journal: the store of the world itself when the pointer names one
-cf = sqlite3.connect(D + "/w.sqlite") if WORLD else c      # the search of words: in the store of the world when the pointer names one
+c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); w = sqlite3.connect(D + "/w.sqlite")      # the store of the world: the names, the journal and the search of words are there
 print("art", c.execute("select * from art").fetchall())
-print("search «поет»", cf.execute("select rowid from f where f match 'поет'").fetchall(), "«народився»", cf.execute("select rowid from f where f match 'народився'").fetchall(), "«книга»", cf.execute("select rowid from f where f match 'title:книга'").fetchall())
+print("search «поет»", w.execute("select rowid from f where f match 'поет'").fetchall(), "«народився»", w.execute("select rowid from f where f match 'народився'").fetchall(), "«книга»", w.execute("select rowid from f where f match 'title:книга'").fetchall())
 print("pass", np.fromfile(D + "/pass.u32", np.uint32).reshape(-1, 2).tolist())
-print("name", nm.execute("select * from name order by 1, 2").fetchall(), "sname", nm.execute("select * from sname order by 1, 2").fetchall())
+print("name", w.execute("select * from name order by 1, 2").fetchall(), "sname", w.execute("select * from sname order by 1, 2").fetchall())
 print("links", np.fromfile(D + "/links/off.i64", np.int64).tolist(), np.fromfile(D + "/links/dst.i32", np.int32).tolist(), np.fromfile(D + "/links/cnt.u8", np.uint8).tolist())
 print("say", g.execute("select src, concept, obj, key, who, stage, sign, p, way, eid from say order by eid").fetchall())
 print("edge", g.execute("select * from edge").fetchall())
 print("source", g.execute("select who, origin, p, right, total, mode from source").fetchall(), "told", g.execute("select * from told").fetchall())
-print("journal", j.execute("select n, id, op, type, target, live, thing from event" if WORLD else "select n, id, op, type, target, state, by, thing, stage from event").fetchall()); print(j.execute("select * from batch").fetchall())
-assert c.execute("select count(*) from art").fetchone()[0] == 3 and not j.execute("select 1 from event where id in ('z1', 'z2', 't2w')").fetchone()
-assert nm.execute("select name, art, n from name order by 1, 2").fetchall() == [("кобзар", 2, 4), ("шевченко", 0, 7)]                # names: replaced counts, a name nobody uses left the book
+print("journal", w.execute("select n, id, op, type, target, live, thing from event").fetchall()); print(w.execute("select * from batch").fetchall())
+assert c.execute("select count(*) from art").fetchone()[0] == 3 and not w.execute("select 1 from event where id in ('z1', 'z2', 't2w')").fetchone()
+assert w.execute("select name, art, n from name order by 1, 2").fetchall() == [("кобзар", 2, 4), ("шевченко", 0, 7)]                # names: replaced counts, a name nobody uses left the book
 assert np.fromfile(D + "/links/off.i64", np.int64).tolist() == [0, 0, 0, 1] and np.fromfile(D + "/links/dst.i32", np.int32).tolist() == [0]   # links: the withdrawn ones are gone
 assert [r[0] for r in g.execute("select key from say where who = 'card' and concept = 'дата народження'")] == ["1815"]                  # a claim replaced
 assert not g.execute("select 1 from say where concept = 'автор'").fetchone() and not g.execute("select 1 from told").fetchone()          # a claim and a lesson withdrawn
@@ -154,17 +126,15 @@ pour(write("t12", [E("z12k2", CN(["автор"]))]), ok=False); pour(write("u12"
 pour(write("w12", [E("z12n3", CP("Де народився автор «Кобзаря»?", T(1)))]), ok=False)
 pour(write("x12", [E("z12k1b", CN(["автор", "місце народження"]), "replace", "z12k1"), E("z12n1w", None, "withdraw", "z12n1")]))
 assert c2.execute("select emit from construction where words = 'автора *' order by emit").fetchall() == [('["автор", "місце народження"]',), ("[]",)] and not g.execute("select 1 from composition").fetchone()
-if WORLD:
-    print("13. a pour stopped between the store of the world and the books, then given again")
-    f = write("y13", [E("t13", {"type": "thing", "thing": T(13), "title": "Канів", "label": "Канів"}), E("x13", TX(13, [["Канів — місто над Дніпром."]])), E("n13", {"type": "names", "thing": T(13), "names": {"канів": 3}})])
-    r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="between")); assert r.returncode == 9
-    import sqlite3; w = sqlite3.connect(D + "/w.sqlite"); o = sqlite3.connect(D + "/kb.sqlite")
-    assert w.execute("select 1 from thing where sid = ?", (T(13),)).fetchone() and not o.execute("select 1 from art where sid = ?", (T(13),)).fetchone(); w.close(); o.close()
-    print("   stopped: the store of the world holds the pour whole, the books hold none of it"); pour(f)
-    print("14. a pour stopped after its books were written and before what depends on them was made, then given again")
-    f = write("y14", [E("t14", {"type": "thing", "thing": T(14), "title": "Дніпро", "label": "Дніпро"}), E("x14", TX(14, [["Дніпро — річка."]])), E("l14", {"type": "links", "thing": T(14), "to": {T(13): 2, T(3): 1}}),
-                      E("l13", {"type": "links", "thing": T(13), "to": {T(14): 1}}), E("k14", {"type": "claim", "thing": T(13), "concept": "місце народження", "value": {"thing": T(14)}, "key": "Дніпро", "witness": "card", "stage": "school"}), E("x13w", None, "withdraw", "x13")])
-    r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="written")); assert r.returncode == 9, (r.returncode, r.stderr)
-    pour(f)
-if WORLD: print(f"the store of the world said what the books say after each of {len(SAME)} pours (the things, the names and their keys, the forms, the referents, the constructions, the journal, the search of every word: {max(SAME)} words at the most), and beside the records the two loaders made the same files of texts and links, the same log of testimonies and the same conclusions")
+print("13. a pour stopped between the store of the world and the books, then given again")
+f = write("y13", [E("t13", {"type": "thing", "thing": T(13), "title": "Канів", "label": "Канів"}), E("x13", TX(13, [["Канів — місто над Дніпром."]])), E("n13", {"type": "names", "thing": T(13), "names": {"канів": 3}})])
+r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="between")); assert r.returncode == 9
+o = sqlite3.connect(D + "/kb.sqlite")
+assert w.execute("select 1 from thing where sid = ?", (T(13),)).fetchone() and not o.execute("select 1 from art where sid = ?", (T(13),)).fetchone(); o.close()
+print("   stopped: the store of the world holds the pour whole, the books hold none of it"); pour(f)
+print("14. a pour stopped after its books were written and before what depends on them was made, then given again")
+f = write("y14", [E("t14", {"type": "thing", "thing": T(14), "title": "Дніпро", "label": "Дніпро"}), E("x14", TX(14, [["Дніпро — річка."]])), E("l14", {"type": "links", "thing": T(14), "to": {T(13): 2, T(3): 1}}),
+                  E("l13", {"type": "links", "thing": T(13), "to": {T(14): 1}}), E("k14", {"type": "claim", "thing": T(13), "concept": "місце народження", "value": {"thing": T(14)}, "key": "Дніпро", "witness": "card", "stage": "school"}), E("x13w", None, "withdraw", "x13")])
+r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="written")); assert r.returncode == 9, (r.returncode, r.stderr)
+pour(f)
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

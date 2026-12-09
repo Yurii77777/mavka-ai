@@ -1,10 +1,10 @@
 # reader_train.py - teach the reader: from questions with their right answers.
-# The questions come as lessons: a stage that was poured (the teacher cuts the school's questions from the encyclopedia,
-# teacher/wiki_reader.py), or a file "question, tab, key" (kb/exp.py refit writes one from everything it was told).
+# The questions come as lessons that were poured (kb/pour.py): the questions of a stage, or of every stage that was fed
+# to experience (kb/exp.py). No file of questions is read here: a lesson enters the store as a typed event.
 # For every question the store gives up to 40 candidate facts with 14 signs each (kb.py answer). The reader is one
 # weight per sign and per kind of question, fitted so that the right candidate gets the highest score.
 # usage: python3 -I kb/reader_train.py data/kb data/tok.json stage=reader               the reader of the school -> reader.npz
-#        python3 -I kb/reader_train.py data/kb data/tok.json lessons.tsv out=reader-exp.npz   from a file of questions; where to save
+#        python3 -I kb/reader_train.py data/kb data/tok.json fed out=reader-exp.npz     from every question told in the stages that were fed; where to save
 import sys, os, re, random, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -15,14 +15,13 @@ os.environ["NOREADER"] = "1"
 d, tokp = sys.argv[1:3]
 kb = KB(d, tokp); t0 = time.time()
 qs = {"year": [], "name": [], "any": [], "place": [], "num": []}
-LESSONS = next((x for x in sys.argv[3:] if x.endswith(".tsv")), None)
-if LESSONS:                                           # lessons written by a teacher: question, tab, the string a right answer holds
-    for l in open(LESSONS, encoding="utf-8"):
-        if l.strip(): q, g = l.rstrip("\n").split("\t"); qs[kb.kind2(q)].append((q, g))
+FED = "fed" in sys.argv[3:]
+if FED:                                               # every question told with its right answer in the stages that were fed to experience, each once
+    for q, g in kb.graph().execute("select q, min(right) from told where right is not null and stage in (select stage from fed) group by q order by min(rowid)"): qs[kb.kind2(q)].append((q, g))
 STAGES = [x[6:] for x in sys.argv[3:] if x.startswith("stage=")]
 for st in STAGES:                                     # lessons that were poured (kb/pour.py): the questions of a stage with their keys
     for q, g in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (st,)): qs[kb.kind2(q)].append((q, g))
-if not LESSONS and not STAGES: sys.exit("usage: reader_train.py data/kb data/tok.json stage=NAME ... | lessons.tsv [out=reader-exp.npz]")
+if not FED and not STAGES: sys.exit("usage: reader_train.py data/kb data/tok.json stage=NAME ... | fed [out=reader-exp.npz]")
 data = {}; allF = []
 for kind, lst in qs.items():
     rows = []; miss = 0

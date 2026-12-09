@@ -2,7 +2,7 @@
 # more often than the keys the store has now? In shadow: nothing of the store is written, no answer of the model changes.
 #
 # The question: a name stands in a question in any case ("автора «Божественної комедії»", "батько Тараса Шевченка").
-# The book of names (links/names.sqlite) holds every name as it is written in the nominative, and the same names by
+# The book of names (in the store of the world, kb/world.py) holds every name as it is written in the nominative, and the same names by
 # the crude keys of today (lang/uk: six letters). Three ways to look a span of words up, on the same spans, the same
 # rule of choosing (the longest span that names something; of its things, the ones meant most often):
 #   exact          the span as it stands
@@ -17,7 +17,7 @@
 # usage: python3 -I teacher/names_shadow.py data/kb [show]
 import sys, os, re, glob, time, sqlite3, itertools, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
-import mark, compositions
+import mark, compositions, disk
 from common import stems
 import pymorphy3
 CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); W = re.compile(r"[\w'’ʼ-]+"); MOST = 4; TOP = 8; COMBOS = 24
@@ -74,7 +74,7 @@ def gold(d):                                         # the questions that say wh
         out += [(t["q"], art(t["anchor"]), "nested") for t in compositions.read(f) if t.get("anchor")]
     seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))]
 if __name__ == "__main__":
-    d = sys.argv[1]; w = os.path.join(d, "world"); N = sqlite3.connect("file:" + (os.path.join(d, open(w).read().strip()) if os.path.exists(w) else d + "/links/names.sqlite") + "?mode=ro", uri=True)      # the book of names: in the store of the world when the pointer names one; D = Dict(); G = gold(d); show = "show" in sys.argv
+    d = sys.argv[1]; N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); G = gold(d); show = "show" in sys.argv      # the book of names: in the store of the world
     print(f"{len(G)} questions that say which thing they name: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(x[2] for x in G).items()))
     R = {}
     for arm in ("exact", "keys", "dict", "both"):
