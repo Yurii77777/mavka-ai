@@ -65,7 +65,7 @@ class Choice:
         return r
 def load(d):
     f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
-# the lines of signs: stage, question, key, question, [graph: answer, right, 3 signs], [reader: answer, right, 3 signs], the model as it is: answer, right, level
+# the lines of signs: stage, question, key, key again (what the parts are divided by), [graph: answer, right, 3 signs], [reader: answer, right, 3 signs], the model as it is: answer, right, level
 def signs(d, tokp, out, stages):
     os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
     from kb import KB
@@ -74,10 +74,9 @@ def signs(d, tokp, out, stages):
     with open(out, "w", encoding="utf-8") as o:
         for f in stages:
             for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
-                thing = None
                 G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); now = (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")
                 side = lambda S, n: [S[0]["key"], int(mark.right(S[0]["key"], key))] + [f"{x:.6f}" for x in S[1]] if S else [""] * (2 + n)
-                o.write("\t".join(str(x) for x in [f, q, key, thing or q] + side(G, len(GN)) + side(R, len(RN)) + list(now)) + "\n")
+                o.write("\t".join(str(x) for x in [f, q, key, key] + side(G, len(GN)) + side(R, len(RN)) + list(now)) + "\n")
 def lines(path):
     out = []
     for l in open(path, encoding="utf-8"):
@@ -106,7 +105,7 @@ def report(name, L, D):                              # the lines and the decisio
         if m.sum(): print(f"      said at {lo:.2f} - {min(hi, 1.0):.2f}: {int(m.sum()):4d} answers, right {Y[m].mean():.3f}, promised {P[m].mean():.3f}")
     sure0 = [x for x in L if x["now"][2] == "sure"]; sure1 = [d for d in D if d[1] >= FACT]      # by the probability alone; the model says a fact by the level of the side (kb/kb.py)
     print(f"  said as a fact: as the model is {len(sure0)}, wrong {sum(not x['now'][1] for x in sure0)}; by the choice {len(sure1)}, wrong {sum(not d[0] for d in sure1)}")
-def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons about one thing stay in one part
+def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons with one right answer stay in one part: a question said in other words is never judged by a regression that saw it
 def tell(m, names): mu, sd, w, b = m; return f"intercept {b:+.3f}; " + "; ".join(f"{n} {x:+.3f} (mean {u:.3f}, deviation {s_:.3f})" for n, x, u, s_ in zip(names, w, mu, sd))
 GN, RN = ("the score of the path", "its lead", "the belief in the bond"), ("the confidence", "its lead", "log(1 + articles)")
 def check():
@@ -123,7 +122,7 @@ if __name__ == "__main__":
     elif sys.argv[1] == "signs": signs(sys.argv[2], sys.argv[3], sys.argv[4], [x[6:] for x in sys.argv[5:] if x.startswith("stage=")])
     elif sys.argv[1] == "fit":
         d = sys.argv[2]; L = lines(sys.argv[3]); D = [None] * len(L)
-        for k in range(5):                           # every lesson is judged by regressions that did not see the lessons about its thing
+        for k in range(5):                           # every lesson is judged by regressions that did not see the lessons with its right answer
             mg, mr = models([x for x in L if part(x["thing"]) != k])
             for i, x in enumerate(L):
                 if part(x["thing"]) == k: D[i] = decide(mg, mr, x)

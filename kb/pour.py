@@ -205,7 +205,7 @@ class Store:
             except world.Refused as x: raise Bad(f"the store of the world refuses: {x}")
             b = W.c.execute("select max(n) from batch").fetchone()[0]
             if os.environ.get("POUR_DIES") == "between": os._exit(9)      # the trial of a pour stopped here (kb/pour_test.py)
-        s.all_ids(); s.na = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1; s.left = set()
+        s.all_ids(); s.na = c.execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]; s.left = set()
         s.ntok, s.np = sizes(); s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
         s.say = []; s.proof = []; s.told = []; s.touched = set(); s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.unfit = False; s.uncomposed = False; s.vec = s.vectors()
         kinds = dict(c.execute("select name, shape from concept"))

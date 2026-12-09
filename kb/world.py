@@ -90,7 +90,7 @@ class World:
         c = s.c; t = r["type"]
         if t == "thing":
             if c.execute("select 1 from thing where sid = ?", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» is there already")
-            was = s.kept.pop(r["thing"], None); num = was[0] if was else (c.execute("select max(num) from thing").fetchone()[0] or -1) + 1 if s.na is None else s.na      # a thing under a new title keeps its number
+            was = s.kept.pop(r["thing"], None); num = was[0] if was else c.execute("select coalesce(max(num), -1) + 1 from thing").fetchone()[0] if s.na is None else s.na      # a thing under a new title keeps its number
             if not was: s.na = num + 1
             c.execute("insert into thing values (?,?,?,?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n, num) + s.span(r["thing"]))
             if not was or stems(was[1]) != stems(r["title"]): s.retitle(r["thing"], r["title"])
@@ -191,7 +191,7 @@ class World:
         q = ("select 'claim', ev from claim where thing not in (select sid from thing)", "select 'value', ev from claim where obj is not null and obj not in (select sid from thing)", "select 'passage', ev from passage where thing not in (select sid from thing)",
              "select 'alias', ev from alias where thing not in (select sid from thing)", "select 'link', ev from link where src not in (select sid from thing) or dst not in (select sid from thing)",
              "select 'proof', claim from proof where not exists (select 1 from passage where passage.thing = proof.thing and passage.ord = proof.ord)", "select 'proof of no claim', claim from proof where claim not in (select ev from claim)",
-             "select 'search', rowid from f where rowid not in (select id from passage)" if False else "select 'row of a dead event', claim.ev from claim join event on event.n = claim.ev where event.live = 0")
+             "select 'row of a dead event', claim.ev from claim join event on event.n = claim.ev where event.live = 0")
         return [r for x in q for r in s.c.execute(x + " limit 5")]
     def logical(s):                                  # all that the store says, with no number of its own in it: two stores that say the same give the same lines
         c = s.c; out = []

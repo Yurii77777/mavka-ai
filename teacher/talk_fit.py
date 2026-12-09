@@ -48,7 +48,9 @@ def fit(L, prior=1.0):                               # the lessons -> {"b": .., 
     return {"b": float(w[-1]), "w": {m: float(w[i]) for m, i in at.items()}, "lessons": len(L), "right": int(y.sum())}
 if __name__ == "__main__":
     import disk, world
-    R = utter.Reader(); D = [{"dialog": t["talk"], "turns": t["turns"]} for t in world.World(disk.world(sys.argv[1])).talks(sys.argv[2:])]; L = lessons(R, D); print(f"{len(D)} dialogs: {len(L)} readings that add a fact, right {sum(y for _, y, _ in L)}, wrong {sum(not y for _, y, _ in L)}")
+    R = utter.Reader(); D = [{"dialog": t["talk"], "turns": t["turns"]} for t in world.World(disk.world(sys.argv[1])).talks(sys.argv[2:])]
+    if not D: sys.exit(f"{sys.argv[1]}: no talk of the stages {', '.join(sys.argv[2:])} was poured: the weights are not written")
+    L = lessons(R, D); print(f"{len(D)} dialogs: {len(L)} readings that add a fact, right {sum(y for _, y, _ in L)}, wrong {sum(not y for _, y, _ in L)}")
     S = None; K = 5
     for k in range(K):                               # each part judged by weights that did not see it
         part = [d for i, d in enumerate(D) if i % K == k]; seen = {d["dialog"] for d in part}; w = fit([x for x in L if x[2] not in seen]); s = X.score(part, R, w); S = s if S is None else X.add(S, s)

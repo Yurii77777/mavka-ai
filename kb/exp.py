@@ -45,7 +45,7 @@ import mark
 from typed import IS
 class Exp:
     def __init__(s, d, tokp):
-        G.opened(d).close(); s.kb = KB(d, tokp); s.g = s.kb.graph(); s.d = d; s.tokp = tokp; s.eid = None; s.T = s.kb.name
+        s.g = G.opened(d); s.kb = KB(d, tokp);      # experience writes into the graph: its own connection; the model reads through its own s.d = d; s.tokp = tokp; s.eid = None; s.T = s.kb.name
     def keyof(s, b, key): return s.kb.label(b) if b is not None else key
     def hit(s, key, right): return mark.right(key, right)        # the one measure of the project (kb/mark.py)
     def link(s, kind, a, b, sign, q, stage):         # a line for a shared link: one question speaks once for a link, or changes its mind
