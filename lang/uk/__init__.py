@@ -35,6 +35,15 @@ def ask_kind(q):
 def ask_class(q):                                    # "Яка найдовша річка ..." asks for a river: the noun after the question word
     m = re.match(r"(?i)^\s*як(?:а|ий|е|і)\s+(?:най\w+\s+)?(\w+)", q)
     return m.group(1) if m and not re.search(r"(ий|ій|ша|ще|ші|на|не|ні|ва|ве)$", m.group(1)) else None
+# ---- the form a word is said in: a title begins with its head word in the nominative
+def first_form(forms, tw):                           # forms: {a form that was read: how often}; tw: {the first word of a title with the same key: in how many titles}
+    low = {w.lower(): (c, w) for w, c in tw.items()}
+    seen = [(low[f.lower()][0], forms[f], f) for f in forms if f.lower() in low]
+    if seen and len(forms) > 1: return max(seen)[2]     # a card gives one form only, often not the nominative: then the titles decide
+    if tw and max(tw.values()) >= 3:
+        top = max(tw.values()); w = min((x for x in tw if tw[x] * 4 >= top), key=lambda x: (len(x), -tw[x]))    # of the common ones, the shortest: the nominative
+        return w if next(iter(forms))[0].isupper() else w.lower()
+    return max(forms, key=lambda f: (forms[f], -len(f)))
 # ---- an answer as a sentence
 def say(q, kind, k):
     t = q.strip().rstrip("?").strip(); cap = lambda x: x[:1].upper() + x[1:]

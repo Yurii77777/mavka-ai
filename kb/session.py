@@ -117,7 +117,7 @@ class Alone:                                         # a question answered with 
 class Session:
     def __init__(s, kb, rule=None, concepts=None, reader=None, weights=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
         import choose, own, talk                     # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
-        s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (teacher/utter.py): read(text) -> readings, say(concept, value, way) -> words;
+        s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (lang/uk/utter.py): read(text) -> readings, say(concept, value, way) -> words;
         s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, me=getattr(reader, "me", "me"), w=weights)          # weights: the fitted weights of its marks (teacher/talk_fit.py). The core knows no word of the language: the reader is given to it
         s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f = os.path.join(kb.d, "session.npz"); s.w = None; s.fact = None; s.pask = 0.0; k = os.path.join(kb.d, "kinds.json"); s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
         # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)

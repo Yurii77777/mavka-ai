@@ -415,14 +415,8 @@ class KB:
     def titlewords(s):                                  # stem -> {first word of a title: in how many titles}: a table on the disk (kb/disk.py)
         if not hasattr(s, "_tw"): s.titleindex(); s._tw = disk.First(s._tc)
         return s._tw
-    def lemma(s, forms):                                # a title begins with its head word in the nominative
-        tw = s.titlewords().get(stem(next(iter(forms))), {}); low = {w.lower(): (c, w) for w, c in tw.items()}
-        seen = [(low[f.lower()][0], forms[f], f) for f in forms if f.lower() in low]
-        if seen and len(forms) > 1: return max(seen)[2]     # a card gives one form only, often not the nominative: then the titles decide
-        if tw and max(tw.values()) >= 3:
-            top = max(tw.values()); w = min((x for x in tw if tw[x] * 4 >= top), key=lambda x: (len(x), -tw[x]))    # of the common ones, the shortest: the nominative
-            return w if next(iter(forms))[0].isupper() else w.lower()
-        return max(forms, key=lambda f: (forms[f], -len(f)))
+    def lemma(s, forms):                                # the form of a word an answer is said in: the language chooses it (lang/), from the forms that were read and the first words of the titles with the same key
+        return L.first_form(forms, s.titlewords().get(stem(next(iter(forms))), {}))
     def say(s, q, r):                                  # the answer as a sentence: the language makes it (lang/)
         return L.say(q, r["kind"], r["key"] if r["kind"] in ("year", "num") or r.get("bond") else s.lemma(r["forms"]))
 if __name__ == "__main__":

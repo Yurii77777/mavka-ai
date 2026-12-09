@@ -1,6 +1,6 @@
 # talk_fit.py - which readings of a user's words say a fact that holds: learned from dialogs the teacher marked.
 #
-# The reader (teacher/utter.py) gives every reading the cases allow, each with marks of how it was said: the verb, its
+# The reader (lang/uk/utter.py) gives every reading the cases allow, each with marks of how it was said: the verb, its
 # tense and aspect, a denial, a verb under another verb, a conjunction, the words left over, which case the thing stood
 # in. Which of them to believe is not declared: P(the reading says a fact that holds | its marks) is a logistic
 # regression over the marks, fitted here.
@@ -16,6 +16,7 @@
 import sys, os, json, collections
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
 import talk_exam as X, utter
 def lessons(R, D):                                   # dialogs -> [(the marks of a reading, is it right)]
     out = []

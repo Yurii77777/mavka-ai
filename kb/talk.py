@@ -1,6 +1,6 @@
 # talk.py - what a user said, read by the teacher's reader, becomes facts of the talk; a question is answered from them.
 #
-# The reader (teacher/utter.py) knows the language and gives a reading without one: a concept, a mention of the thing
+# The reader (lang/uk/utter.py) knows the language and gives a reading without one: a concept, a mention of the thing
 # it is said of, a value. This part knows no word. It finds which thing of the talk a mention means, keeps the fact
 # as typed events (kb/own.py), and answers a question by what holds there.
 #

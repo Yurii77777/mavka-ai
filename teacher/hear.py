@@ -1,12 +1,13 @@
 # hear.py - a talk with the model as a user has it: every line is said to it, and what it does is shown.
 # A fact of the user's own is kept for that user (kb/own.py), a question about it is answered from the talk, any
-# other question goes to the store. The reader of the words (teacher/utter.py) and the weights of its marks
+# other question goes to the store. The reader of the words (lang/uk/utter.py) and the weights of its marks
 # (teacher/talk_fit.py, data/kb/talk.json) are given to the core here: the core itself knows no word.
 #
 # usage: python3 -I teacher/hear.py data/kb data/tok.json "Оля дала Ірі ключ." "Іра поклала його в шухляду." "Де ключ?"
 #        python3 -I teacher/hear.py data/kb data/tok.json            lines from the keyboard, an empty line ends
 import sys, os, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
 import own, session, utter, talk_exam
 from kb import KB
 def hub(d, tokp):

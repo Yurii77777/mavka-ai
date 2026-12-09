@@ -9,6 +9,7 @@
 #   ask_kind(question) -> "year" | "num" | "place" | "name" | None       what a question asks for, by its words
 #   ask_class(question) -> word | None        the noun a question asks an instance of ("яка річка ...")
 #   say(question, kind, key) -> sentence | None      the answer as a sentence
+#   first_form(forms, title words) -> form    the form a word is said in (the nominative), of the forms that were read
 #   fold(text) -> text                        the spellings the measure of answers does not tell apart
 #   SIZES, SIZE                               the words of size after a number ("тис", "млн") and their short forms
 #   MARK                                      the name of the mark concept in the typed template (kb/typed.py)

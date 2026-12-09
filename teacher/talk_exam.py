@@ -1,6 +1,6 @@
 # talk_exam.py - the examination of the facts of a talk said in words (docs/talk.md): dialogs in, right / declined / wrong out.
 #
-# Every turn of a dialog is given to the reader (teacher/utter.py) and to the talk (kb/talk.py), as a user would say it.
+# Every turn of a dialog is given to the reader (lang/uk/utter.py) and to the talk (kb/talk.py), as a user would say it.
 #   a statement   right - all that holds in the talk is what the examiner wrote; declined - the model said it did not
 #                 read it (or asked back) and kept nothing; wrong - anything else
 #   a question    right - the answer has the key ("?": the model says it does not know; "??": it asks back);
@@ -13,6 +13,7 @@
 # usage: python3 -I teacher/talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      show: the turns that are not right; w: the fitted weights (data/kb/talk.json when it is there)
 import sys, os, json, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
 import mark, own, talk, utter
 CONCEPTS = [{"type": "concept", "concept": "місце", "kind": "name", "changes": True}, {"type": "concept", "concept": "ім'я", "kind": "name"}, {"type": "concept", "concept": "вік", "kind": "num", "changes": True}]   # what the teacher declares for a talk (docs/talk.md)
 WEIGHTS = os.path.join(HERE, "..", "data", "kb", "talk.json")
