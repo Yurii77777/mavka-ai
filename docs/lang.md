@@ -8,11 +8,11 @@ of the answer in its own code. `lang/guard.py` looks at every string of the core
 
 | layer | where | what it holds | what it must not hold |
 |---|---|---|---|
-| the language | `lang/<name>/`, `data/vesum/` | how words are cut, keyed, inflected; which case answers which question; what a verb governs; how an answer is said | anything about the world; weights fitted on answers; lists of words written from examples of an examination |
+| the language | `lang/<name>/` | how words are cut, keyed, inflected; which case answers which question; what a verb governs; how an answer is said | anything about the world; weights fitted on answers; lists of words written from examples of an examination |
 | knowledge | `data/kb/` (the typed store) | things, claims with witnesses, texts, links | a rule of a language |
 | a talk | `kb/own.py`, in memory, a user's own | what one user said | anything of another user or of the world's store |
 
-Beside the language stands the **interpreter** of a user's words (`teacher/utter.py`, `teacher/meanings.jsonl`):
+In the pack lives the **interpreter** of a user's words (`lang/uk/utter.py`, `lang/uk/meanings.jsonl`):
 it uses the grammar, and it is not grammar. That a verb of naming says a name, that "рік" after a number says an
 age, how a place is said back - these are choices of what this reader looks for, and they are kept with it.
 
@@ -21,19 +21,19 @@ age, how a place is said back - these are choices of what this reader looks for,
 1. A rule people learn by heart, written as a constant: `lang/uk/grammar.jsonl` (the questions of the cases with
    their prepositions, the adverbs of place, the words that deny, the conjunctions that hang one sentence on
    another, the numerals, the parenthetic phrases).
-2. A dictionary that says it: VESUM (`data/vesum/`, `teacher/vesum.py`): the forms of a word, their cases, which
-   cases a verb and a preposition govern. A verb the dictionary does not mark is **unknown**, not intransitive.
+2. A dictionary that says it: VESUM: the forms of a word, their cases, which cases a verb and a preposition
+   govern. The table of verbs, made from it, is `lang/uk/government.json`. A verb the dictionary does not mark is **unknown**, not intransitive.
 3. Never: the texts of the store (how people write is not the norm), a list of verbs written from examples.
 
 ## What a pack answers (`lang/__init__.py`)
 
 | asked | answer | who asks |
 |---|---|---|
-| `sentences(paragraph)` | the sentences | the teacher that cuts a text (`teacher/wiki_text.py`) |
 | `stem(word)` | the key a word is looked up by | every index: `kb/pour.py`, `kb/kb.py`, `kb/spread.py`, `kb/compose.py` (through `kb/common.py`, which keeps the keys cut) |
 | `STOP` | the words of a question that name nothing | `kb/kb.py` |
 | `ask_kind(q)`, `ask_class(q)` | what a question asks for | `kb/kb.py` (`kind2`, `qtype`) |
 | `say(q, kind, key)` | the answer as a sentence | `kb/kb.py` (`say`) |
+| `first_form(forms, title words)` | the nominative, of the forms that were read | `kb/kb.py` (`lemma`) |
 | `fold(text)`, `SIZES`, `SIZE` | spellings the measure does not tell apart; the words of size after a number | `kb/mark.py` |
 | `MARK` | the name of the mark concept | `kb/typed.py` (`IS`) |
 | `T` | the words a tool prints for a person | the tools of `kb/` run by hand |
@@ -49,9 +49,9 @@ prepositions), the kinds of a question and the sentence of an answer by patterns
 index of the 11 GB store holds their keys and the models were fitted on them. They go when the store is built again
 with keys of the dictionary, and that is a later step, measured first on names alone.
 
-`kb/think.py`, an old tool that cut a question by patterns of Ukrainian words written by hand, was moved out of
-the core to `old/think.py`: the stack (`kb/compose.py`) does its work now. It is kept and not used. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the table `referent`) still
-lie in `kb.sqlite` beside knowledge: they are typed records of the teacher, and moving them changes the store.
+`kb/think.py`, an old tool that cut a question by patterns of Ukrainian words written by hand, was removed:
+the stack (`kb/compose.py`) does its work now. The forms of pronouns (98 rows of the table `form`) and the agreement of a thing (the table `referent`) lie
+in the store of the world (`kb/world.py`) and in `kb.sqlite`: they are typed records of the teacher.
 
 ## The order of the work (after the consultation of 2026-12-08)
 

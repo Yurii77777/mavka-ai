@@ -8,7 +8,7 @@
 #   - the kinds of a question and the sentence of an answer by patterns of words.
 # None of it is school grammar, and none of it is to be taken for it. It stays until the store is built again with
 # keys of the dictionary (docs/lang.md, the order of the work). The grammar proper is beside it: grammar.jsonl (the
-# questions of the cases and other constants), and the dictionary VESUM (data/vesum, teacher/vesum.py).
+# questions of the cases and other constants), and government.json (what a verb governs, from the dictionary VESUM).
 import re
 STEMS = "uk-legacy-1"                                # the way of the keys: a store built with it is read with it
 MARK = "це"
