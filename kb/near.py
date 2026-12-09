@@ -75,10 +75,12 @@ def build(d, top=TOP):
     S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-9; names = list(ids); print(f"  {len(names)} stems of the {len(ws)} most read words  [{time.time()-t0:.0f}s]", flush=True)
     f = d + "/near.sqlite"; tmp = f + ".new"
     if os.path.exists(tmp): os.remove(tmp)
+    if len(names) < 2: sys.exit(f"near: {len(names)} stems: a stem needs another to be its neighbour")
+    k = min(K, len(names) - 1)                           # a small store has fewer stems than neighbours to keep
     c = sqlite3.connect(tmp); c.execute("create table near(a text, b text, sim real)"); n = 0; B = max(100, 200_000_000 // len(names))      # a block of the table of cosines stays under a gigabyte
     for p in range(0, len(names), B):
         C = S[p:p + B] @ S.T; C[np.arange(len(C)), np.arange(p, p + len(C))] = -1.0          # a stem is not its own neighbour
-        top = np.argpartition(-C, K, axis=1)[:, :K]; out = []
+        top = np.argpartition(-C, k, axis=1)[:, :k]; out = []
         for i in range(len(C)):
             for j in sorted(top[i], key=lambda j: -C[i, j]):
                 if C[i, j] >= FLOOR: out.append((names[p + i], names[j], round(float(C[i, j]), 3)))

@@ -140,5 +140,27 @@ print("14. a pour stopped after its books were written and before what depends o
 f = write("y14", [E("t14", {"type": "thing", "thing": T(14), "title": "Дніпро", "label": "Дніпро"}), E("x14", TX(14, [["Дніпро — річка."]])), E("l14", {"type": "links", "thing": T(14), "to": {T(13): 2, T(3): 1}}),
                   E("l13", {"type": "links", "thing": T(13), "to": {T(14): 1}}), E("k14", {"type": "claim", "thing": T(13), "concept": "місце народження", "value": {"thing": T(14)}, "key": "Дніпро", "witness": "card", "stage": "school"}), E("x13w", None, "withdraw", "x13")])
 r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="written")); assert r.returncode == 9, (r.returncode, r.stderr)
-pour(f)
+open(D + "/pvc.i8", "wb").close()                      # as if the store had passages found by meaning: they were not moved with the texts of the stopped pour, and it is not finished over them
+r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True); assert r.returncode != 0 and "pvc.i8" in r.stdout + r.stderr and w.execute("select state from batch order by n desc limit 1").fetchone() == (1,), (r.returncode, r.stdout[-300:], r.stderr[-300:])
+os.remove(D + "/pvc.i8"); pour(f)
+print("15. what names a thing holds it; what was taken back above in the batch stands in no way; a lesson is replaced under its question; a record of another language is refused")
+A = lambda i: c.execute("select id from art where sid = ?", (T(i),)).fetchone()
+pour(write("a15", [E("t20", {"type": "thing", "thing": T(20), "title": "Київ", "label": "Київ"}), E("t21", {"type": "thing", "thing": T(21), "title": "Черкаси", "label": "Черкаси"}), E("l20", {"type": "links", "thing": T(20), "to": {T(21): 2}}),
+                  E("k20", {"type": "claim", "thing": T(20), "concept": "місце народження", "value": {"thing": T(21)}, "key": "Черкаси", "witness": "card", "stage": "school"}), E("d20", DG("d20", T(21))),
+                  E("n20", {**CP("Де народився автор?", T(21)), "anchor": T(21)}), E("s20", {"type": "lesson", "question": "Де Київ?", "key": "Дніпр", "stage": "exp:t"})]))
+for n, evs in (("b15", ["k20", "l20", "n20"]), ("c15", ["k20", "l20", "d20"]), ("d15", ["k20", "d20", "n20"])):      # a dialog, a nested question, a link still name the thing: each is left once, and the thing is not taken back
+    pour(write(n, [E(x + n, None, "withdraw", x) for x in evs + ["t21"]]), ok=False)
+assert A(21) and not w.execute("select 1 from event where id like '%15'").fetchone()
+pour(write("e15", [E(x + "w", None, "withdraw", x) for x in ("k20", "l20", "d20", "n20", "t21")])); assert not A(21) and A(20) and np.fromfile(D + "/links/dst.i32", np.int32).tolist().count(A(20)[0] + 1) == 0
+pour(write("f15", [E("s20b", {"type": "lesson", "question": "Де Київ?", "key": "Дніпро", "stage": "exp:t"}, "replace", "s20"), E("z12jw", None, "withdraw", "z12j"), E("z12j2", {"type": "construction", "lang": "uk", "match": ["автора", "*"], "emit": [], "is": ["person"], "class": "автор"})]))
+assert g.execute("select right from told where q = 'Де Київ?'").fetchall() == [("Дніпро",)] and c2.execute("select count(*) from construction where words = 'автора *' and emit = '[]'").fetchone() == (1,)
+pour(write("g15", [E("f15en", {**FM("f"), "lang": "en", "surface": "her"})]), ok=False)
+print("16. a lesson with a line of experience is taken back in a pour stopped after its books were written: the bond that stood on the line is judged anew when the pour is finished")
+import graph
+a = A(20)[0]; n = w.execute("select n from event where id = 's20b'").fetchone()[0]; g.execute("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", (a, "автор", "x", "X", "x", "experience", "exp:t", 1, None, None, n)); g.commit()
+G = graph.opened(D); graph.bonds(G, [a]); G.commit(); G.close(); assert g.execute("select 1 from edge where src = ? and concept = 'автор'", (a,)).fetchone()
+f = write("a16", [E("s20w", None, "withdraw", "s20b")])
+r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="written")); assert r.returncode == 9, (r.returncode, r.stderr)
+assert not g.execute("select 1 from say where eid = ?", (n,)).fetchone() and g.execute("select 1 from edge where src = ? and concept = 'автор'", (a,)).fetchone()
+pour(f); assert not g.execute("select 1 from edge where src = ? and concept = 'автор'", (a,)).fetchone()
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

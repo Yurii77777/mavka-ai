@@ -19,7 +19,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 os.environ.setdefault("LIVE", "1")
-HERE = os.path.dirname(os.path.abspath(__file__)); T = lambda *p: os.path.join(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), *p)
+T = lambda *p: os.path.join(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), *p)
 SINGLE = ("kb/questions20.tsv", "kb/questions19.tsv", "kb/questions18.tsv", "kb/calib.tsv")      # the notebooks of the comparison, by their names in the folder NOTEBOOKS
 DIALOGS = ("teacher/dialogs-exam6.tsv", "teacher/dialogs-dev.tsv"); NESTED = ("teacher/compose-spent7.tsv", "teacher/compose-dev.tsv")
 def canon(x):                                        # anything an answer holds -> plain lists, texts and whole numbers; a fraction as its bits

@@ -9,13 +9,15 @@
 import sys, os, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
 if __name__ == "__main__":
+    a = sys.argv[1:]; none = [f for f in a[1 if a[:1] == ["diff"] else 2:] if not os.path.isfile(f)]
+    if not ((a[:1] == ["diff"] and len(a) == 3) or (a[:1] == ["dump"] and len(a) >= 3)) or none: sys.exit("usage: hear_same.py dump OUT FILE [FILE ...] | diff A B" + (f"\n  no file {none[0]}" if none else ""))
     if sys.argv[1] == "diff":
         A, B = (open(f, encoding="utf-8").read().splitlines() for f in sys.argv[2:4]); bad = [i for i in range(max(len(A), len(B))) if (A[i] if i < len(A) else None) != (B[i] if i < len(B) else None)]
         for i in bad[:3]: print(f"  the first that differ, record {i}:\n    {(A[i] if i < len(A) else '')[:300]}\n    {(B[i] if i < len(B) else '')[:300]}")
         print(f"{len(A)} and {len(B)} records, differing {len(bad)}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
     import talk_exam as X, utter
-    R = utter.Reader(); w = json.load(open(X.WEIGHTS, encoding="utf-8")); n = 0
+    R = utter.Reader(); w = json.load(open(X.WEIGHTS, encoding="utf-8")) if os.path.exists(X.WEIGHTS) else None; n = 0      # with no fitted weights no reading is believed, as in the examination
     with open(sys.argv[2], "w", encoding="utf-8") as o:
         for f in sys.argv[3:]:
             for l in open(f, encoding="utf-8"):

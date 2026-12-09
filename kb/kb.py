@@ -309,7 +309,7 @@ class KB:
     # What an answer says about itself, for the turn after it (kb/session.py): "thing" - the thing it is about, "concept" and
     # "dst" - the bond and the thing the bond leads to, when the graph answered. What is not known is None.
     def answer(s, q, sure=0.6, raw=False, floor=None, given=None):    # floor: the least score of a path of the graph that is said; None - the floor of the model (FLOOR, 0.8)
-        if floor is None and not raw and given is None and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers, and its probability is the level
+        if floor is None and not raw and given is None and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers; its probability goes with the answer ("p"), the level stays the side's own
             if not hasattr(s, "_choice"): import choose; s._choice = choose.load(s.d)
             if s._choice is not None: return s._choice.pick(s, q)
         terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
@@ -393,6 +393,7 @@ class KB:
             F = np.hstack([F, np.array([[float(V.place(V.text(best[k][2])) @ qv) if qv is not None else 0.0, float(V.word(shown[k])[0] @ tx) if tx is not None else 0.0] for k in keys])])
         if raw: return keys, F, shown
         R = s.reader()
+        if R is not None and len(R["mu"]) != F.shape[1]: raise ValueError(f"the reader was fitted on {len(R['mu'])} signs and the store gives {F.shape[1]}: the vectors were on at the fit and are off now, or the other way (NOVEC, NOVECSIGN); fit the reader again, or NOREADER=1")
         if R is not None:                                   # the learned reader: a few dozen numbers weigh the signs of every candidate
             z = ((F - R["mu"]) / R["sd"]) @ R["w"][kind]; pr = np.exp(z - z.max()); pr /= pr.sum(); o = np.argsort(-pr)
             rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]; next_ = float(pr[o[1]]) if len(o) > 1 else 0.0

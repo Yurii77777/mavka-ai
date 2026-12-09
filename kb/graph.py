@@ -80,7 +80,6 @@ import sys, os, re, time, sqlite3, collections
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB
-from common import stems
 import belief as B, disk
 from typed import IS
 FACT = 0.95                                          # a bond believed at least so much is said as a fact; below it is a doubt
@@ -382,13 +381,6 @@ class Names:
             if len(s.m) > 400000: s.m.clear()
             s.m[w] = s.c.execute("select art, n from name where name = ? order by art", (w,)).fetchall()
         return s.m[w]
-    def thing(s, src, val, key):                     # the thing a value names: the one that most people mean by the name -> (the thing, 0), or (None, 0)
-        for w in dict.fromkeys((key, val)):
-            rows = s.meant(w)
-            if not rows: continue
-            tot = sum(n for _, n in rows); n, a = max((n, a) for a, n in rows)
-            if a != src and n >= 0.5 * tot and tot >= 3: return a, 0
-        return None, 0
 def weigh(g, who, quiet=True):                       # a source is checked against the reference: where both speak of one concept of one thing, do they say the same?
     row = g.execute("select origin from source where who = ?", (who,)).fetchone(); r = ref(g) or ("", "")
     if not row: sys.exit(f"there is no witness «{who}»")

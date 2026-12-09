@@ -54,10 +54,6 @@ def score(D, R, w=None, show=False):                 # dialogs -> the counts of 
             if r["did"] == "answer": S["sure"][(bool(r.get("sure", True)), v == "right")] += 1
             if show and v != "right": print(f"  {d['dialog']}: {t['say']}\n    {v}: the model {json.dumps({k: x for k, x in r.items() if k != 'values'}, ensure_ascii=False)[:200]}\n    state {json.dumps(now, ensure_ascii=False)[:240]}\n    wants {json.dumps(t.get('state') if t['kind'] == 'tell' else t['key'], ensure_ascii=False)[:240]}")
     return S
-def add(A, B):                                       # the counts of two parts together
-    for k in ("all", "tell", "ask", "fact", "sure"): A[k] += B[k]
-    for g, c in B["tag"].items(): A["tag"][g] += c
-    A["whole"] += B["whole"]; A["dialogs"] += B["dialogs"]; return A
 def report(name, S, tags=True):
     line = lambda c: f"right {c['right']:4d}  declined {c['declined']:4d}  wrong {c['wrong']:4d}  of {sum(c.values()):4d}  ({c['right'] / max(1, sum(c.values())):.2f} right)"; F = S["fact"]; U = S["sure"]
     print(f"{name}: {S['dialogs']} dialogs, {sum(S['all'].values())} turns\n  all turns        {line(S['all'])}\n  statements       {line(S['tell'])}\n  questions        {line(S['ask'])}")
@@ -65,7 +61,9 @@ def report(name, S, tags=True):
     print(f"  answers said as sure: {U[(True, True)] + U[(True, False)]}, wrong of them {U[(True, False)]}; said as not sure: {U[(False, True)] + U[(False, False)]}, wrong of them {U[(False, False)]}; whole dialogs right: {S['whole']} of {S['dialogs']}")
     for g in sorted(S["tag"]) if tags else (): print(f"  {g:16s} {line(S['tag'][g])}")
 if __name__ == "__main__":
+    if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1]): sys.exit("usage: talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      FILE: a notebook of dialogs, a dialog a line")
     f = sys.argv[1]; arg = lambda k, d: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + "=")), d); wf = arg("w", WEIGHTS)
     D = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; D = D[int(arg("from", 0)):int(arg("to", len(D)))]; w = json.load(open(wf, encoding="utf-8")) if os.path.exists(wf) else None
+    if not D: sys.exit(f"{f}: no dialog")
     if w is None: print("no fitted weights: no reading of the reader is believed")
     report(f, score(D, utter.Reader(), w, "show" in sys.argv))

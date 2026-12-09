@@ -32,11 +32,12 @@
 import sys, os, re, json, time, array, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import Tok, PIECE, WORD, language
+from common import Tok, PIECE, WORD, L, language
 import typed
 import disk, world
 from typed import IS, Bad
 DEAD = 0xFFFFFFFF                                    # the article of a passage that was taken back
+LANG = L.__name__.split(".")[-1]                     # the language of the pack this store is built and read with
 CODE = {ch: i + 1 for i, ch in enumerate(typed.SORTS)}   # the sort of a word as a byte of sort.u8; 0 - the token does not begin a word
 class Store:
     def __init__(s, d, tokp):
@@ -83,8 +84,10 @@ class Store:
         def passes(t):                               # how many passages the text of a thing has
             if t in texts: return texts[t]
             a = s.art(t); return s.c.execute("select np from art where id = ?", (a,)).fetchone()[0] if a is not None else 0
+        name = lambda n_: (s.W.c.execute("select id from event where n = ?", (n_,)).fetchone() or (None,))[0]      # the name of an event by its number, as the books keep it
+        def still(db, q, a): return any(name(x) not in ended for x, in db.execute(q, a))      # do the books hold a row that no event of this batch has taken back? q gives the numbers of the events of the rows
         def stood(t):                                # the claims that are alive and stand on the text of a thing
-            a = s.art(t); name = lambda n_: s.W.c.execute("select id from event where n = ?", (n_,)).fetchone()[0]; had = [name(n_) for n_, in s.g.execute("select distinct eid from proof where art = ?", (a,))] if a is not None else []
+            a = s.art(t); had = [name(n_) for n_, in s.g.execute("select distinct eid from proof where art = ?", (a,))] if a is not None else []
             return [i for i in had + sorted(cited.get(t, ())) if i not in ended]
         for path in files:
             for n, e in typed.read(path):
@@ -95,6 +98,7 @@ class Store:
                     old += 1; continue                # poured already: it changes nothing
                 if e["id"] in new or e["id"] in ended: raise bad(f"the name «{e['id']}» stands twice in this batch")
                 todo += 1; r = e.get("record"); t = r["type"] if r else None; tg = None
+                if r and r.get("lang", LANG) != LANG: raise bad(f"a record of the language «{r['lang']}»: this store is of the language «{LANG}», and its books keep no language beside a record")
                 if e["op"] != "assert":
                     tg = alive(e["target"])
                     if not tg: raise bad(f"the target «{e['target']}» is not an event that is alive")
@@ -103,7 +107,7 @@ class Store:
                     if tg[0] == "thing" and not r:
                         a = s.art(tg[1]); left = s.W.about(tg[1]) if a is not None else []
                         if [i for i in left if i not in ended] or any(v[1] == tg[1] and v[0] != "thing" for k, v in new.items() if k not in ended): raise bad(f"the thing «{tg[1]}» still has knowledge about it: take that back first")
-                        if a is not None and (s.g.execute("select 1 from say where obj = ? limit 1", ("#%d" % a,)).fetchone() or s.pointed(a)): raise bad(f"other things lead to the thing «{tg[1]}»: take those claims and links back first")
+                        if a is not None and still(s.g, "select distinct eid from say where obj = ?", ("#%d" % a,)): raise bad(f"other things lead to the thing «{tg[1]}»: take those claims back first")      # the links to it, and what else names it, are refused by the store of the world, which sees the batch whole
                         gone.add(tg[1])
                     if tg[0] in ("concept", "witness"): raise bad(f"a {tg[0]} is not replaced or taken back: the log of testimonies stands on it")
                     if tg[0] == "text":
@@ -150,22 +154,22 @@ class Store:
                         if (m == "lines") != ("p" in r): raise bad(f"the witness «{r['witness']}» " + ("is measured line by line: the claim carries its p" if m == "lines" else "is not measured line by line: the claim carries no p"))
                         if m == "ways" and "way" not in r: raise bad(f"the witness «{r['witness']}» is measured by its ways: the claim names its way")
                 if t == "form":                      # a form of the language is said once; another saying of it replaces the first
-                    k = (r["lang"], r["surface"]); was = s.c.execute("select e from (select eid e from form where surface = ?) limit 1", (r["surface"],)).fetchone()
-                    if k in forms or (was and e["op"] == "assert"): raise bad(f"the form «{r['surface']}» is said already: replace it")
+                    k = (r["lang"], r["surface"])
+                    if k in forms or (e["op"] == "assert" and still(s.c, "select distinct eid from form where surface = ?", (r["surface"],))): raise bad(f"the form «{r['surface']}» is said already: replace it")
                     forms.add(k)
                 if t == "referent":
                     a = s.art(r["thing"])
-                    if r["thing"] in refs or (e["op"] == "assert" and a is not None and s.c.execute("select 1 from referent where art = ?", (a,)).fetchone()): raise bad(f"how «{r['thing']}» is pointed at is said already: replace it")
+                    if r["thing"] in refs or (e["op"] == "assert" and a is not None and still(s.c, "select eid from referent where art = ?", (a,))): raise bad(f"how «{r['thing']}» is pointed at is said already: replace it")
                     refs.add(r["thing"])
                 if t == "construction":              # a run of words is said once; its bonds are concepts of the textbook
                     k = (r["lang"], " ".join(r["match"]), json.dumps(r["emit"], ensure_ascii=False))      # a run may be said twice when it means two things: with a bond, and as a noun of a class
-                    if k in runs or (e["op"] == "assert" and any(x not in ended for x, in s.c.execute("select eid from construction where lang = ? and words = ? and emit = ?", k))): raise bad(f"the construction «{k[1]}» with these bonds is said already: replace it")
+                    if k in runs or (e["op"] == "assert" and still(s.c, "select eid from construction where lang = ? and words = ? and emit = ?", k)): raise bad(f"the construction «{k[1]}» with these bonds is said already: replace it")
                     runs.add(k)
                     for f in r["emit"]:
                         if f not in kinds: raise bad(f"there is no concept «{f}»")
                 if t == "composition":
                     k = (r["q"], r["stage"])
-                    if k in nests or (e["op"] == "assert" and s.g.execute("select 1 from composition where q = ? and stage = ?", k).fetchone()): raise bad("the stage has this question already")
+                    if k in nests or (e["op"] == "assert" and still(s.g, "select eid from composition where q = ? and stage = ?", k)): raise bad("the stage has this question already")
                     nests.add(k)
                     for x in [r["anchor"]] + [y["thing"] for y in r["steps"] if "thing" in y] if "anchor" in r else []:
                         if not known(x): raise bad(f"there is no thing «{x}»")
@@ -173,14 +177,14 @@ class Store:
                         if y["concept"] not in kinds: raise bad(f"there is no concept «{y['concept']}»")
                 if t == "dialog":
                     k = (r["dialog"], r["stage"])
-                    if k in talks or (e["op"] == "assert" and s.g.execute("select 1 from dialog where dialog = ? and stage = ?", k).fetchone()): raise bad("the stage has this dialog already")
+                    if k in talks or (e["op"] == "assert" and still(s.g, "select distinct eid from dialog where dialog = ? and stage = ?", k)): raise bad("the stage has this dialog already")
                     talks.add(k)
                     for x in r["turns"]:
                         if x.get("subject") is not None and not known(x["subject"]): raise bad(f"there is no thing «{x['subject']}»")
                         if x.get("concept") is not None and x["concept"] not in kinds: raise bad(f"there is no concept «{x['concept']}»")
                 if t == "lesson":
                     k = (r["question"], r["stage"])
-                    if k in asked or s.g.execute("select 1 from told where q = ? and stage = ?", k).fetchone(): raise bad("the stage has this question already")
+                    if k in asked or still(s.g, "select eid from told where q = ? and stage = ?", k): raise bad("the stage has this question already")      # the lesson this one replaces, or one taken back above, does not stand in its way
                     asked.add(k)
                 new[e["id"]] = (t, r.get("thing"))
         return todo, old
@@ -215,7 +219,7 @@ class Store:
             if os.environ.get("POUR_DIES") == "between": os._exit(9)      # the trial of a pour stopped here (kb/pour_test.py)
         s.all_ids(); s.left = set()
         s.ntok, s.np = sizes(); s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
-        s.say = []; s.proof = []; s.told = []; s.touched = set(); s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.unfit = False; s.uncomposed = False; s.vec = s.vectors()
+        s.say = []; s.proof = []; s.told = []; s.touched = set(); s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.every = False; s.unfit = False; s.uncomposed = False; s.vec = s.vectors()
         kinds = dict(c.execute("select name, shape from concept"))
         for path in files:
             for _, e in typed.read(path):
@@ -311,14 +315,14 @@ class Store:
     def again(s, left, t0):                          # a pour stopped after its books were written and before what depends on them was made: all of that is made anew, from what the store of the world says
         b, n0 = left[0], left[1]; W = s.W.c; d = s.d; print(f"the pour {b} was stopped after its books were written: what depends on them is made anew", flush=True)
         s.all_ids(); types = {t for t, in W.execute("select distinct type from event where n > ?1 or n in (select target from event where n > ?1)", (n0,))}
+        if s.vectors() and "text" in types: raise Bad(f"the pour {b} was stopped after its books were written, and the passages found by meaning were not moved with its texts; they cannot be moved now. Take pvc.i8 out of the store, give the files again, then build the passages found by meaning again (kb/vec.py)")
         P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r+").reshape(-1, 2) if os.path.getsize(d + "/pass.u32") else None
         if P is not None:                            # a passage that is in the files and not in the store of the world was taken back
             there = np.zeros(len(P), bool); there[[i - 1 for i, in W.execute("select id from passage")]] = True; P[~there, 1] = DEAD; P.flush(); del P
         s.relink = {s.ids[x] for x, in W.execute("select thing from event where type = 'links' and thing is not null and (n > ?1 or n in (select target from event where n > ?1))", (n0,)) if x in s.ids}
         s.left = {x for x, in W.execute("select thing from event where type = 'thing' and n in (select target from event where n > ?)", (n0,))}
         s.touched = {a for a, in s.g.execute("select distinct src from say where eid > ?", (n0,))} | {s.ids[x] for x, in W.execute("select thing from event where type = 'claim' and n in (select target from event where n > ?)", (n0,)) if x in s.ids}
-        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = "lesson" in types; s.unfit = bool(types & {"form", "referent", "dialog"}); s.uncomposed = bool(types & {"construction", "composition"})
-        if s.vectors(): print("  the passages found by meaning were not moved: build them again (kb/vec.py)")
+        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = s.every = "lesson" in types; s.unfit = bool(types & {"form", "referent", "dialog"}); s.uncomposed = bool(types & {"construction", "composition"})
         s.finish(t0); W.execute("update batch set state = 2 where n = ?", (b,))
     def ended_things(s):                             # a thing whose event was taken back and not replaced is no thing any more
         gone = [s.ids[x] for x in s.left if x in s.ids and not s.W.c.execute("select 1 from thing where sid = ?", (x,)).fetchone()]
@@ -332,27 +336,25 @@ class Store:
         # What is counted once from the titles is counted again when it is asked next (kb/disk.py). The count of passages
         # of an article stands in that table too, and a text poured or taken back changes it: before, such a pour left
         # the old count in the index, and the count weighs in the choice of a namesake.
-        for f in (("titleindex.pkl", "titlefirst.pkl") + disk.TITLES if s.retitle else ("tnp.i32",) if s.added or s.dead else ()):
+        for f in (disk.TITLES if s.retitle else ("tnp.i32",) if s.added or s.dead else ()):
             if os.path.exists(d + "/" + f): os.remove(d + "/" + f)
         if s.dead:
             P = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r+").reshape(-1, 2); P[s.dead, 1] = DEAD; P.flush(); del P
         if s.vec and (s.dead or s.fresh):
             import vec
             vec.move(d, s.fresh, s.dead); print(f"  the passages found by meaning: {len(s.fresh)} added, {len(s.dead)} taken out")
-        N = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1; have = os.path.exists(d + "/links/off.i64")
+        N = c.execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]; have = os.path.exists(d + "/links/off.i64")
         if s.relink or (have and os.path.getsize(d + "/links/off.i64") // 8 != N + 1): s.links(N); print(f"  the links between things: those of {len(s.relink)} things written anew  [{time.time()-t0:.0f} s]", flush=True)
         if s.touched or s.graphed:
             s.g.commit(); every = s.G.settle(s.g, s.touched); n, k = s.g.execute("select count(*), sum(fact) from edge where concept != ?", (IS,)).fetchone()
             print(f"  the graph: the bonds of {'every thing' if every else str(len(s.touched)) + ' things'} judged anew; {n} bonds, {k} of them facts  [{time.time()-t0:.0f} s]", flush=True)
         if s.untold:                                 # a lesson was taken back, and its lines with it: the bonds that experience spoke of are judged anew
-            s.g.commit(); s.G.verdicts(s.g); s.G.bonds(s.g, s.touched | {a for a, in s.g.execute("select distinct src from say where who = 'experience' and sign < 0")})
+            s.g.commit(); s.G.verdicts(s.g); s.G.bonds(s.g, None if s.every else s.touched | {a for a, in s.g.execute("select distinct src from say where who = 'experience' and sign < 0")})      # every: the lines of the lesson are gone from the log and with them the things they spoke of (again): every bond is judged
             print("  a lesson was taken back: fit the reader again (kb/exp.py refit)")
         if s.uncomposed and os.path.exists(d + "/compose.npz"):     # the constructions or the nested questions changed: what was fitted on them (kb/compose.py) is no more
             os.remove(d + "/compose.npz"); print("  the reading of nested questions was fitted on what has changed: fit it again (kb/compose.py fit)")
         if s.unfit and os.path.exists(d + "/session.npz"):     # the forms, the referents or the dialogs changed: what was fitted on them (kb/session.py) is no more
             os.remove(d + "/session.npz"); print("  the working state was fitted on what has changed: fit it again (kb/session.py fit)")
-    def pointed(s, a):                               # does a link of another thing lead to this one?
-        f = s.d + "/links/dst.i32"; return os.path.exists(f) and bool((np.memmap(f, dtype=np.int32, mode="r") == a).any())
     def links(s, N):                                 # the links of a thing are what its events that are alive say, added; the rows of the others stay
         d = s.d + "/links/"; have = os.path.exists(d + "off.i64")
         off = np.fromfile(d + "off.i64", np.int64) if have else np.zeros(1, np.int64); dst = np.fromfile(d + "dst.i32", np.int32) if have else np.zeros(0, np.int32); cnt = np.fromfile(d + "cnt.u8", np.uint8) if have else np.zeros(0, np.uint8)

@@ -18,6 +18,7 @@
 #   no word           no word of the question leads to the concept
 #   other path        the path was built, and a path to another concept or of another thing scored more
 #   under the floor   the path was the best one, under the floor of the graph (0.8): the reader answered
+#   reader chosen     the path was the best one, and the choice (kb/choose.py) held the reader likelier right: no floor is asked there
 #   said wrong        the graph said this very bond, and the answer is wrong by the key: the key and the bond disagree
 #   reached           the graph said this very bond, and the answer is right
 # Beside the station, the end is told for every question: is the answer right (the reader, or another bond, may say a
@@ -34,7 +35,7 @@ os.environ.setdefault("LIVE", "1")
 from exam import Exam
 import mark
 KNOW = ("no article", "not in the source", "not read", "bond weak", "other value")
-ASK = ("name not read", "thing cut", "thing not tried", "no word", "other path", "under the floor", "said wrong", "reached")
+ASK = ("name not read", "thing cut", "thing not tried", "no word", "other path", "under the floor", "reader chosen", "said wrong", "reached")
 class Cover(Exam):
     def art(s, thing): r = s.kb.t.execute("select id, p0, np from art where title = ?", (thing,)).fetchone(); return r
     def text(s, p0, n): return " ".join(x for p in range(p0, p0 + n) for x in s.kb.sents(p))
@@ -60,7 +61,7 @@ class Cover(Exam):
         if not mine: return "no word", ""
         w = max(mine, key=lambda p: p["v"]); top = max(paths, key=lambda p: p["v"])
         if top is not w: return "other path", f"{s.title(top['thing'])} --{top['concept']}--> ({top['v']:.2f}) over ({w['v']:.2f})"
-        if way != "graph": return "under the floor", f"the path scored {w['v']:.2f}"
+        if way != "graph": return s.passed(w)
         return ("reached" if mark.right(ans, key) else "said wrong"), ""
     def one(s, q, key, thing, f):                     # -> (station, note, the answer, right, level, way, what the graph says of the pair, is that right)
         ans, level, way, name, paths, tried = s.ask(q); ok = mark.right(ans, key); r = s.art(thing)

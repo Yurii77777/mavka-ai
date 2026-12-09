@@ -21,15 +21,19 @@ import mark
 from common import stems, L
 from world import World
 MOST = 8; W = re.compile(r"[\w'’ʼ-]+"); STOP = set(stems(L.STOP))
+def notebooks(nb, *pat):                             # the notebooks of a folder by a pattern; a folder that is not there, or holds none, stops the measure
+    fs = sorted(glob.glob(os.path.join(nb, *pat)))
+    return fs or sys.exit(f"no notebook {os.path.join(*pat)} in the folder {nb}")
+def traced(f):                                       # a notebook of questions with their labels; one of another shape, or broken, is left out and named
+    try: return mark.traced(f)
+    except (Exception, SystemExit) as e: print(f"  left out: {(str(e) or type(e).__name__).splitlines()[0]}", file=sys.stderr); return []
 def gold(d):                                         # the questions of the teacher that say their thing and their concept -> [(question, key, thing, concept)]
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []
-    for f in sorted(glob.glob(os.path.join(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), "kb", "*.tsv"))):
-        try: T = mark.traced(f)
-        except (Exception, SystemExit): continue
-        for q, key, th, co in T:
+    for f in notebooks(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), "kb", "*.tsv"):
+        for q, key, th, co in traced(f):
             r = c.execute("select sid from art where title = ?", (th,)).fetchone() if th else None
             if r: out.append((q, key, r[0], co))
-    return out
+    return out or sys.exit("no question of the notebooks names a thing of the store")
 def named(Wd, q):                                    # the things a question names, by the exact name: the longest span that names something
     ws = W.findall(q); quoted = {w for m in re.findall(r"«([^»]+)»", q) for w in W.findall(m)}
     for n in range(min(4, len(ws)), 0, -1):
@@ -42,7 +46,7 @@ def named(Wd, q):                                    # the things a question nam
     return []
 if __name__ == "__main__":
     if sys.argv[1] == "sids":
-        open(sys.argv[2], "w").write("".join(x + "\n" for x in sorted({g[2] for g in gold("data/kb")}))); sys.exit()
+        S = sorted({g[2] for g in gold("data/kb")}); open(sys.argv[2], "w").write("".join(x + "\n" for x in S)); sys.exit()      # the questions are read first: no empty file is written
     from vec import Vec
     Wd = World(sys.argv[1]); c = Wd.c; V = Vec(sys.argv[2]); t0 = time.time()
     P = c.execute("select id, thing, ord, body from passage order by id").fetchall(); text = {p[0]: " ".join(json.loads(zlib.decompress(p[3]))) for p in P}; ids = np.array([p[0] for p in P]); of = collections.defaultdict(list)
@@ -50,6 +54,7 @@ if __name__ == "__main__":
     M = np.stack([V.place(V.text(text[i])) for i in ids]).astype(np.float32); size = {i: len(text[i].encode("utf-8")) for i in text}
     print(f"{len(P)} passages of {len(of)} things, {sum(size.values()) / 1e6:.1f} MB of text; their vectors made in {time.time() - t0:.0f} s (the plain way: the weighted words of the passage)")
     G = [g for g in gold(sys.argv[2]) if g[2] in of]; R = collections.defaultdict(list); claims = 0; reach = 0
+    if not G: sys.exit("no question names a thing of the subset: nothing is measured")
     for q, key, thing, concept in G:
         terms = [t for t in dict.fromkeys(stems(q)) if t not in STOP]
         lex = [r[0] for r in c.execute("select rowid from f where f match ? order by rank limit 200", (" OR ".join(terms),))] if terms else []

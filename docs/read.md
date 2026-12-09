@@ -62,7 +62,7 @@
 |---|---|
 | Долити прочитане | `python3 -I kb/pour.py data/kb data/tok.json data/events/ukwiki/read.jsonl` |
 | Вимкнути прочитані зв'язки | `python3 -I kb/graph.py data/kb data/tok.json off read` (назад: `on read`) |
-| Відкликати етап | `teacher/withdraw.py data/kb ЕТАП файл.jsonl`, далі `kb/pour.py` |
+| Відкликати етап | `python3 -I teacher/withdraw.py data/kb ЕТАП файл.jsonl`, далі `kb/pour.py` |
 
 Вивчення шаблонів (75 с) і читання всіх статей (2,5 хв) робив парсер.
 

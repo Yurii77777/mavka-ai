@@ -19,6 +19,7 @@
 #   other concept  the right bond was a path, and a path to another concept of the same thing won
 #   other thing    the right bond was a path, and a path of another thing won
 #   under the floor  the right path was the best one, but under the floor of the graph (0.8): the reader answered
+#   reader chosen  the right path was the best one, and the choice (kb/choose.py) held the reader likelier right: no floor is asked there
 #   said wrong     the right path won and the answer is still wrong by the key (the name of the thing is written another way)
 # When the graph did not answer, the reader did; for a wrong answer it is also told whether the right word was among the
 # 40 candidates of the reader ("the reader had it") or not.
@@ -36,14 +37,14 @@ os.environ.setdefault("LIVE", "1")
 from kb import KB
 import mark
 from typed import IS
-STAGES = ("no name", "name in part", "no bond", "thing cut", "thing not tried", "bond weak", "other value", "no word", "other concept", "other thing", "under the floor", "said wrong")
+STAGES = ("no name", "name in part", "no bond", "thing cut", "thing not tried", "bond weak", "other value", "no word", "other concept", "other thing", "under the floor", "reader chosen", "said wrong")
 class Exam:
     def __init__(s, d, tokp): s.kb = KB(d, tokp); s.g = s.kb.graph()
     def title(s, a): return s.kb.label(a)
     def said(s, b, key): return s.title(b) if b is not None else key      # what a bond says as an answer: the thing it leads to, or its value
     def ask(s, q):                                    # the question answered as a user is answered -> (the answer, level, way, the name read, the paths, the things tried)
         kb = s.kb; kb._paths = []; kb._best = None; kb._name = None; kb._tried = []; t0 = time.perf_counter(); r = kb.answer(q); s.ms = (time.perf_counter() - t0) * 1000
-        way = "graph" if r and r.get("bond") else "reader" if r else "nothing"
+        way = "graph" if r and r.get("bond") else "reader" if r else "nothing"; s.sides = r.get("sides") if r else None      # the two sides, when the choice answered
         return (r["key"] if r else ""), (r["level"] if r else "none"), way, kb._name, list(kb._paths), list(kb._tried)
     def had(s, q, key):                               # was a right word among the candidates of the reader?
         c = s.kb.answer(q, raw=True); return bool(c) and any(mark.right(c[2][k], key) for k in c[0])
@@ -58,6 +59,9 @@ class Exam:
         if way != "graph":                            # the reader answered, or nobody: was the right word among its candidates?
             note += ("; " if note else "") + ("the reader had it" if s.had(q, key) else "the reader did not have it")
         return ans, ok, level, way, stage, note, ms
+    def passed(s, w):                                 # the right path was the best one and the reader answered: by the floor, or by the choice -> (stage, note)
+        if not getattr(s, "sides", None): return "under the floor", f"the path scored {w['v']:.2f}"
+        g, r = s.sides["graph"], s.sides["reader"]; return "reader chosen", f"the path scored {w['v']:.2f}; right by the choice: the graph {g[1] if g else 0.0:.2f}, the reader {r[1] if r else 0.0:.2f}"
     def lost(s, key, name, paths, tried, way):        # the first stage that lost the right bond -> (stage, note)
         if not name and not tried: return "no name", ""
         span, every, kept = name or ("", [], []); kept_ = {a for a, _ in kept}; total = sum(k for _, k in every) or 1; gold = []
@@ -80,7 +84,7 @@ class Exam:
                 if not mark.right(s.said(t[0], t[1]), key): return "other value", f"{s.title(a)} --{f}--> {s.said(t[0], t[1])} ({t[2]:.3f}) over {s.said(b, k)} ({p:.3f})"
             a, f, b, k, p = strong[0]; return "no word", f"{s.title(a)} --{f}--> {s.said(b, k)}"
         w = max(won, key=lambda p: p["v"]); top = max(paths, key=lambda p: p["v"])        # of the paths that score alike the first stays, as in kb.learned
-        if top is w: return ("under the floor", f"the path scored {w['v']:.2f}") if way != "graph" else ("said wrong", "")
+        if top is w: return s.passed(w) if way != "graph" else ("said wrong", "")
         if top["thing"] == w["thing"]: return "other concept", f"{top['concept']} ({top['v']:.2f}) over {w['concept']} ({w['v']:.2f})"
         return "other thing", f"{s.title(top['thing'])} --{top['concept']}--> ({top['v']:.2f}) over {s.title(w['thing'])} --{w['concept']}--> ({w['v']:.2f})"
 def table(rows, name):                               # rows: (file, q, key, answer, right, level, way, stage, note, ms)

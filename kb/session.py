@@ -72,7 +72,7 @@ from typed import IS
 os.environ.setdefault("LIVE", "1")
 Frame = collections.namedtuple("Frame", "subject concept answer level firm p time", defaults=(1.0, None)); DEPTH = 3      # p: how sure the reading was that left the frame       # firm: 1 - the answer is a thing the bond led to; 0.5 - a thing read from the word of the answer
 FACT = 0.9
-KINDS = ("alone", "thing", "answer", "concept", "answer+concept", "thing+concept"); RANK = {"sure": 1.0, "doubt": 0.5, "none": 0.0}
+RANK = {"sure": 1.0, "doubt": 0.5, "none": 0.0}
 SIGNS = ("alone", "alone: a name was read", "alone: the score of the path", "alone: a form points back", "thing", "answer", "concept", "answer+concept", "thing+concept",
          "the score of the path", "the forms agree", "the forms disagree", "a form points back", "a name was read", "the frame is sure",
          "turns further back", "the thing is held less firmly", "the new thing is only a title",
@@ -234,7 +234,7 @@ class Hub:                                           # many users, one model: a 
         if s.err: raise s.err
     def run(s, make, session):
         try: kb = make(); first = session(kb)
-        except Exception as e: s.err = e; s.ready.set(); return
+        except BaseException as e: s.err = e; s.ready.set(); return      # SystemExit too (a store that cannot be opened says so by it): the one who waits must be told
         s.ready.set()
         while True:
             job = s.q.get()
@@ -256,7 +256,7 @@ class Hub:                                           # many users, one model: a 
                 else: drop(user); was = 0; S = None
                 s.held += size(S) - was
                 while s.held > s.room and len(s.users) > 1: drop(next(iter(s.users)))                     # the talk that was just spoken in is the last to go
-            except Exception as e: done["e"] = e
+            except BaseException as e: done["e"] = e
             done["ok"].set()
     def call(s, user, what, arg=None):
         done = {"ok": threading.Event()}; s.q.put((user, what, arg, done)); done["ok"].wait()
@@ -313,10 +313,12 @@ def notebook(kb, path):                              # a notebook of dialogs (kb
 def sort(t):                                         # what a turn leans on, as the teacher marked it
     fs, fc = t["from"]
     if t["key"] == "?": return "asks back"
+    if fs is None or fc is None: return "not said"   # a turn poured with no "from" (the template lets it): it is counted, and teaches no reading (meant())
     if fs == "current": return "alone" if fc == "current" else "concept"
     return ("thing" if fs[1] == "subject" else "answer") + ("" if fc == "current" else "+concept")
-def examples(kb, D):                                 # the dialogs, walked with the frames the teacher marked -> the lessons of the conditional logit: (signs, the reading meant, the dialog)
-    E = []; lost = 0; S = Session(kb, rule="none")
+def examples(kb, D, K=None):                         # the dialogs, walked with the frames the teacher marked -> the lessons of the conditional logit: (signs, the reading meant, the dialog)
+    E = []; lost = 0; S = Session(kb, rule="none")   # K: the table of kinds (kinds()), when it is not yet written
+    if K is not None: S.kinds = K
     for di, d in enumerate(D):
         S.frames = []
         for i, t in enumerate(d):
@@ -352,6 +354,7 @@ def check():
     assert meant(T(1, "жанр", [0, "subject"], "current"), R) == 1 and meant(T(2, "жанр", [0, "answer"], "current"), R) == 2 and meant(T(3, "автор", "current", [0, "concept"]), R) == 3
     assert meant(T(2, "автор", [0, "answer"], [0, "concept"]), R) == 4 and meant(T(3, "жанр", "current", "current"), R) == 0 and meant(T(9, "жанр", [0, "subject"], "current"), R) is None
     assert meant(T(1, "жанр", [0, "subject"], "current", "?"), R) is None and meant(T(1, "жанр", [0, "subject"], "current", "?"), R + [rd("ask back", None, None)]) == 6 and meant(T(3, "жанр", "current", [0, "concept"]), R) is None and meant(T(7, "жанр", [0, "subject"], "current"), R) == 5
+    assert sort(T(1, "x", None, None)) == "not said" and sort(T(1, "x", "current", [0, "concept"])) == "concept"         # a turn with no "from" is sorted, not an error
     class Fake:                                      # many users at once: each sees their own talk, in their own order, and the model is touched by one thread
         def __init__(s, kb): s.kb = kb; s.frames = []
         def ask(s, q): s.kb["threads"].add(threading.get_ident()); time.sleep(0.0005 * (hash(q) % 3)); s.frames = s.frames + [q]; return list(s.frames)
@@ -363,6 +366,8 @@ def check():
     T = [threading.Thread(target=user, args=(u,)) for u in range(16)]; [t.start() for t in T]; [t.join() for t in T]
     assert all(got[u][i] == [f"{u}/{k}" for k in range(i + 1)] for u in range(16) for i in range(20)) and len(kb["threads"]) == 1 and threading.get_ident() not in kb["threads"]
     st = H.state(3); H.forget(3); assert H.state(3) == [] and H.restore(3, st) is None and H.ask(3, "x")[-2:] == ["3/19", "x"]
+    try: Hub(lambda: sys.exit("no store")); assert False
+    except SystemExit: pass                                                                                          # a model that cannot be made does not leave the caller waiting
     for u in range(100, 160): H.ask(u, "q")
     assert len(H.users) == 50 and 0 not in H.users and 159 in H.users; H.close()                                     # the oldest talks are forgotten when there are too many
     import own, typed
@@ -397,13 +402,13 @@ if __name__ == "__main__":
     import mark
     cmd = sys.argv[1]
     if cmd == "fit":
-        kb = KB(*sys.argv[2:4]); f = os.path.join(kb.d, "session.npz")
-        if os.path.exists(f): os.remove(f)
-        with open(os.path.join(kb.d, "kinds.json"), "w", encoding="utf-8") as o: json.dump(kinds(kb), o, ensure_ascii=False)
+        kb = KB(*sys.argv[2:4]); f = os.path.join(kb.d, "session.npz"); K = json.loads(json.dumps(kinds(kb), ensure_ascii=False)); kb._kinds = K      # nothing is deleted or written till all is fitted: the table of kinds is held here (kb/compose.py reads kb._kinds)
         import choose
-        D = poured(kb, "dialog-fit") + poured(kb, "dialog-dev"); E3, lost = examples(kb, D); E = [(X, y) for X, y, _ in E3]; w = fit(E); hit = sum(int(np.argmax(probs(w, X))) == y for X, y in E)
+        D = poured(kb, "dialog-fit") + poured(kb, "dialog-dev"); E3, lost = examples(kb, D, K); E = [(X, y) for X, y, _ in E3]
+        if len({di % 5 for _, _, di in E3}) < 2: sys.exit(f"the stages dialog-fit and dialog-dev gave {len(D)} dialogs and {len(E)} lessons, in fewer than two parts: nothing to fit, session.npz and kinds.json are left as they are")
+        w = fit(E); hit = sum(int(np.argmax(probs(w, X))) == y for X, y in E)
         print(f"the dialogs: {len(D)}, turns {sum(len(d) for d in D)}; lessons {len(E)}; no frame could give the reading meant: {lost}")
-        P = 0; W0 = []; S = Session(kb, rule="none"); S.memo = {}; memo = {}
+        P = 0; W0 = []; S = Session(kb, rule="none"); S.kinds = K; S.memo = {}; memo = {}
         for k in range(5):                           # every dialog judged, and walked with its own answers, by weights fitted on the other four parts
             wk = fit([(X, y) for X, y, di in E3 if di % 5 != k]); P += sum(int(np.argmax(probs(wk, X))) == y for X, y, di in E3 if di % 5 == k)
             S.w = wk; W0 += walk(kb, [d for di, d in enumerate(D) if di % 5 == k], S, memo=memo)
@@ -413,11 +418,13 @@ if __name__ == "__main__":
         print("  walked with its own answers, right by what the turn leans on: " + "; ".join(f"{k} {br[k]}/{bs[k]}" for k in sorted(bs)))
         for n, x in zip(SIGNS, w): print(f"    {x:+.3f}  {n}")
         L = [(x[1]["fx"], x[0]) for x in W0 if x[1] and x[1].get("level") == "sure" and x[1].get("reading") != "alone"]      # facts read through the state, the model's own frames
+        if not L: sys.exit("no fact was read through the state: nothing to fit the belief in such a fact on; session.npz and kinds.json are left as they are")
+        m = choose.fit([a for a, _ in L], [float(y) for _, y in L]); kept = [y for a, y in L if choose.prob(m, a) >= FACT]
+        for b in (0.5, 0.6, 0.7, 0.8, 0.9): k = [y for a, y in L if choose.prob(m, a) >= b]; print(f"    P >= {b}: {len(k)} facts, wrong {sum(not y for y in k)}")
+        with open(os.path.join(kb.d, "kinds.json"), "w", encoding="utf-8") as o: json.dump(K, o, ensure_ascii=False)
         with open(os.path.join(kb.d, "session-facts.tsv"), "w", encoding="utf-8") as o:
             for x in W0:
                 if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
-        m = choose.fit([a for a, _ in L], [float(y) for _, y in L]); kept = [y for a, y in L if choose.prob(m, a) >= FACT]
-        for b in (0.5, 0.6, 0.7, 0.8, 0.9): k = [y for a, y in L if choose.prob(m, a) >= b]; print(f"    P >= {b}: {len(k)} facts, wrong {sum(not y for y in k)}")
         np.savez(f, w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3]); ab = [x for x in W0 if x[1] and x[1].get("clarify")]
         print(f"  walked with its own answers by the other four parts: turns {len(W0)}, right {sum(x[0] for x in W0)}; asked back {len(ab)}, rightly {sum(x[0] for x in ab)}, of {sum(x[2]['key'] == '?' for x in W0)}")
         print(f"    facts read through the state {len(L)}, wrong of them {sum(not y for _, y in L)}; said as a fact when the reading is sure too (P >= {FACT}): {len(kept)}, wrong of them {sum(not y for y in kept)}"); print(f"  written: {f}")

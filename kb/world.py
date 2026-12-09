@@ -1,7 +1,8 @@
 # world.py - the store of the world: one update changes every way of finding a record, or none. The loader (kb/pour.py)
 # gives it the typed events (kb/typed.py) first; the model (kb/kb.py) reads its records from it.
 #
-# Everything that can change is ONE SQLite database, and a batch of typed events is ONE transaction.
+# Everything of it that can change is ONE SQLite database, and a batch of typed events is ONE transaction. The books of
+# the model (kb.sqlite, graph.sqlite and the files of kb/pour.py) are written after it, apart: not in that transaction.
 #
 #   a record     one saying of one source: an event. It has an address for ever (its id), its origin (source, document,
 #                revision, place, tool), and it OWNS every row it brought: a thing, a claim, the passages of a text, the
@@ -50,6 +51,10 @@ create view art as select num id, sid, title, label, p0, np from thing; create v
 create virtual table f using fts5(title, body, content='', contentless_delete=1, tokenize="unicode61 remove_diacritics 0");      -- a passage is found by the words of its thing's title too; its rowid is the number of the passage in the whole store, from 1
 """
 class Refused(Exception): pass
+def named(t, r):                                     # the things a record of the language or of a lesson names: how a thing is pointed at, the subjects of a dialog, the anchor and the steps of a nested question
+    if t == "referent": return [r["thing"]]
+    if t == "dialog": return [x["subject"] for x in r["turns"] if x.get("subject") is not None]
+    return [r["anchor"]] + [y["thing"] for y in r["steps"] if "thing" in y] if t == "composition" and "anchor" in r else []
 class World:
     def __init__(s, path, write=False):
         new = not os.path.exists(path); s.c = sqlite3.connect(path if write else f"file:{path}?mode=ro", uri=not write, isolation_level=None); s.crash = None
@@ -61,7 +66,7 @@ class World:
     def apply(s, events, pour=None):                 # pour: (files, how many events, tokens, passages) of the loader - written down with the events, in the same transaction                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
         c = s.c; c.execute("begin immediate")
         try:
-            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.kept = {}; first = None
+            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.left = set(); s.kept = {}; first = None
             for e in events:
                 why = typed.check(e)
                 if why: raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")
@@ -105,6 +110,7 @@ class World:
             if r["concept"] != typed.IS and not k: raise Refused(f"there is no concept «{r['concept']}»")
             held = (v.get("text") if r["concept"] == typed.IS else typed.held(v, k[0]))
             if held is None: raise Refused(f"the concept «{r['concept']}» does not take such a value")
+            if not c.execute("select 1 from witness where name = ?", (r["witness"],)).fetchone(): raise Refused(f"there is no witness «{r['witness']}»")
             c.execute("insert into claim values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (n, r["thing"], r["concept"], obj, held, json.dumps(v, ensure_ascii=False, sort_keys=True), r["key"], r.get("said"), r.get("sign", 1), r["witness"], r["stage"], r.get("way"), r.get("p"), (r.get("valid") or {}).get("from"), (r.get("valid") or {}).get("to")))
             c.executemany("insert into proof values (?,?,?)", [(n, x["thing"], x["passage"]) for x in r.get("evidence", ())])
             s.said.add(r["concept"]); things.add(r["thing"]); things.add(obj) if obj else None; texts.update((x["thing"], x["passage"]) for x in r.get("evidence", ()))
@@ -118,7 +124,7 @@ class World:
             c.execute("update thing set p0 = ?, np = ? where sid = ?", s.span(r["thing"]) + (r["thing"],)); things.add(r["thing"])
         elif t == "names": c.executemany("insert into alias values (?,?,?,?,?)", [(n, r["thing"], k, v, " ".join(stems(k)) or None) for k, v in r["names"].items()]); things.add(r["thing"])
         elif t == "links": c.executemany("insert into link values (?,?,?,?)", [(n, r["thing"], k, v) for k, v in r["to"].items()]); things.add(r["thing"]); things.update(r["to"])
-        else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True))); s.read(n, t, r); things.add(r["thing"]) if t == "referent" else None      # kept and owned; not indexed in the pilot
+        else: c.execute("insert into other values (?,?,?)", (n, t, json.dumps(r, ensure_ascii=False, sort_keys=True))); s.read(n, t, r); things.update(named(t, r))      # kept and owned; not indexed in the pilot
     def span(s, sid): lo, k = s.c.execute("select min(id), count(*) from passage where thing = ?", (sid,)).fetchone(); return (lo - 1 if k else 0, k)      # the first passage of a thing in the whole store, and how many it has
     def read(s, n, t, r):                            # a form, a referent, a construction: in the columns the model reads
         c = s.c; j = lambda x, k, by: by.join(x.get("agree", {}).get(k, ()))
@@ -133,7 +139,7 @@ class World:
         c = s.c; t = c.execute("select type from event where n = ?", (n,)).fetchone()[0]
         if t == "thing": sid, num, title = c.execute("select sid, num, title from thing where ev = ?", (n,)).fetchone(); s.kept[sid] = (num, title); c.execute("delete from thing where ev = ?", (n,)); things.add(sid)
         elif t == "concept": s.said.add(c.execute("select name from concept where ev = ?", (n,)).fetchone()[0]); c.execute("delete from concept where ev = ?", (n,))
-        elif t == "witness": c.execute("delete from witness where ev = ?", (n,))
+        elif t == "witness": s.left.add(c.execute("select name from witness where ev = ?", (n,)).fetchone()[0]); c.execute("delete from witness where ev = ?", (n,))
         elif t == "claim": c.execute("delete from claim where ev = ?", (n,)); c.execute("delete from proof where claim = ?", (n,))
         elif t == "text":
             had = c.execute("select id, thing, ord from passage where ev = ?", (n,)).fetchall()
@@ -146,12 +152,17 @@ class World:
             c.execute("delete from other where ev = ?", (n,))
             if t in ("form", "referent", "construction"): c.execute({"form": "delete from form where eid = ?", "referent": "delete from refer where ev = ?", "construction": "delete from construction where eid = ?"}[t], (n,))
     def whole(s, things, texts):                     # of what the batch touched: does anything point at a thing or a passage that is not there?
-        c = s.c
+        c = s.c; gone = set()
         for sid in things:
             if c.execute("select 1 from thing where sid = ?", (sid,)).fetchone(): continue
+            gone.add(sid)
             for what, sql in (("a claim on it", "select 1 from claim where thing = ? limit 1"), ("a claim with it as the value", "select 1 from claim where obj = ? limit 1"), ("a text of it", "select 1 from passage where thing = ? limit 1"),
-                              ("names of it", "select 1 from alias where thing = ? limit 1"), ("links from it", "select 1 from link where src = ? limit 1"), ("links to it", "select 1 from link where dst = ? limit 1")):
+                              ("names of it", "select 1 from alias where thing = ? limit 1"), ("links from it", "select 1 from link where src = ? limit 1"), ("links to it", "select 1 from link where dst = ? limit 1"), ("a saying of how it is pointed at", "select 1 from refer where thing = ? limit 1")):
                 if c.execute(sql, (sid,)).fetchone(): raise Refused(f"there is no thing «{sid}», and there is {what}")
+        for n, t, body in c.execute("select ev, type, body from other where type in ('dialog', 'composition')") if gone else ():      # the dialogs and the nested questions are few and name their things inside: they are read whole, once, when a thing has gone
+            for sid in gone.intersection(named(t, json.loads(body))): raise Refused(f"there is no thing «{sid}», and a {t} names it («{s.origin(n)[0]}»)")
+        for k in s.left:                             # the witnesses the batch took back
+            if not c.execute("select 1 from witness where name = ?", (k,)).fetchone() and c.execute("select 1 from claim where witness = ? limit 1", (k,)).fetchone(): raise Refused(f"claims are said by the witness «{k}», and it is not there")
         for th, o in texts:
             if c.execute("select 1 from proof where thing = ? and ord = ? limit 1", (th, o)).fetchone() and not c.execute("select 1 from passage where thing = ? and ord = ?", (th, o)).fetchone(): raise Refused(f"a claim stands on the passage {o} of «{th}», and it is not there")
         for k in s.said - {typed.IS}:                 # the concepts the batch said claims of, or took back
@@ -180,7 +191,7 @@ class World:
         q = ("select 'claim', ev from claim where thing not in (select sid from thing)", "select 'value', ev from claim where obj is not null and obj not in (select sid from thing)", "select 'passage', ev from passage where thing not in (select sid from thing)",
              "select 'alias', ev from alias where thing not in (select sid from thing)", "select 'link', ev from link where src not in (select sid from thing) or dst not in (select sid from thing)",
              "select 'proof', claim from proof where not exists (select 1 from passage where passage.thing = proof.thing and passage.ord = proof.ord)", "select 'proof of no claim', claim from proof where claim not in (select ev from claim)",
-             "select 'row of a dead event', claim.ev from claim join event on event.n = claim.ev where event.live = 0")
+             "select 'row of a dead event', claim.ev from claim join event on event.n = claim.ev where event.live = 0", "select 'referent', ev from refer where thing not in (select sid from thing)", "select 'witness', ev from claim where witness not in (select name from witness)")
         return [r for x in q for r in s.c.execute(x + " limit 5")]
     def logical(s):                                  # all that the store says, with no number of its own in it: two stores that say the same give the same lines
         c = s.c; out = []
@@ -195,13 +206,18 @@ def selftest():
     import tempfile
     d = tempfile.mkdtemp(); W = World(d + "/w.sqlite", write=True); o = {"source": "t", "doc": "7"}; ev = lambda i, r=None, op="assert", target=None: {"id": i, "op": op, "origin": o, **({"target": target} if target else {}), **({"record": r} if r else {})}
     th = lambda t, title: {"type": "thing", "thing": t, "title": title}; cl = lambda t, c, v, w="book": {"type": "claim", "thing": t, "concept": c, "value": v, "key": "k", "witness": w, "stage": "s"}
+    wt = lambda n: ev("w:" + n, {"type": "witness", "witness": n, "of": n}); RF = lambda t: {"type": "referent", "thing": t, "lang": "uk", "kinds": ["place"]}; DG = lambda t: {"type": "dialog", "stage": "s", "dialog": "d", "turns": [{"q": "Де?", "key": "Рим", "subject": t}]}
+    assert W.apply([wt("book"), wt("card")])["taken"] == 2
     assert W.apply([ev("c", {"type": "concept", "concept": "столиця", "kind": "name"}), ev("a", th("t:1", "Італія")), ev("b", th("t:2", "Рим")), ev("1", cl("t:1", "столиця", {"thing": "t:2"})), ev("2", cl("t:1", "столиця", {"thing": "t:2"}, "card")),
                     ev("n", {"type": "names", "thing": "t:2", "names": {"рим": 3}}), ev("x", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на Тибрі."]], "sorts": [["NwwP"]]})]) == {"taken": 7, "known": 0}
     assert W.by_name("рим") == [("t:2", 3)] and len(W.claims("t:1", "столиця")) == 2 and len(W.pointing("t:2")) == 2 and W.search("Тибр") == [("t:2", 0)] and W.origin(W.claims("t:1")[0][0]) == ("1", o) and W.dangling() == []
     L = W.logical()
-    for bad in ([ev("d", cl("t:1", "столиця", {"thing": "t:9"}))], [ev("e", th("t:3", "Мілан")), ev("a", th("t:1", "Інша"))], [ev("w", op="withdraw", target="b")], [ev("w", op="withdraw", target="zz")], [ev("f", cl("t:1", "площа", {"number": "1"}))]):
+    for bad in ([ev("d", cl("t:1", "столиця", {"thing": "t:9"}))], [ev("e", th("t:3", "Мілан")), ev("a", th("t:1", "Інша"))], [ev("w", op="withdraw", target="b")], [ev("w", op="withdraw", target="zz")], [ev("f", cl("t:1", "площа", {"number": "1"}))],
+                [ev("g", cl("t:1", "столиця", {"text": "x"}, "nobody"))], [ev("w", op="withdraw", target="w:card")], [ev("r", RF("t:9"))], [ev("q", DG("t:9"))], [ev("e", th("t:3", "Мілан")), ev("r", RF("t:3")), ev("w", op="withdraw", target="e")],
+                [ev("e", th("t:3", "Мілан")), ev("q", DG("t:3")), ev("w", op="withdraw", target="e")], [ev("e", th("t:3", "Мілан")), ev("q", {"type": "composition", "stage": "s", "q": "Де?", "reading": "flat", "key": "Рим", "anchor": "t:1", "steps": [{"concept": "столиця", "thing": "t:3"}]}), ev("w", op="withdraw", target="e")]):
         try: W.apply(bad); assert False, bad
-        except Refused: assert W.logical() == L   # a thing that is pointed at is not taken back; a batch is kept whole or not at all
+        except Refused: assert W.logical() == L   # a thing that is pointed at or named is not taken back, a claim has its witness, nothing is said of a thing that is not there; a batch is kept whole or not at all
+    assert W.apply([ev("e", th("t:3", "Мілан")), ev("r", RF("t:3")), ev("q", DG("t:3")), ev("rw", op="withdraw", target="r"), ev("qw", op="withdraw", target="q"), ev("ew", op="withdraw", target="e")])["taken"] == 6 and W.logical() == L and W.dangling() == []      # what names a thing is taken back first, in the same batch: then the thing goes
     assert W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 1, "known": 0} and [r[3] for r in W.claims("t:1")] == ["card"] and W.apply([ev("w1", op="withdraw", target="1")]) == {"taken": 0, "known": 1}      # the other witness stays; a retry
     assert W.apply([ev("x2", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на семи пагорбах."]], "sorts": [["Nwwww"]]}, "replace", "x")])["taken"] == 1 and W.search("Тибр") == [] and W.search("пагорб") == [("t:2", 0)] and W.dangling() == []
     V = lambda f, t: {"from": f, **({"to": t} if t else {})}; H = lambda i, who, f, t=None: ev(i, {**cl("t:1", "голова", {"text": who}), "valid": V(f, t)})      # a period of validity: who held a place, and when

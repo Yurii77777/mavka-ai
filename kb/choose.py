@@ -14,8 +14,8 @@
 # posterior, one point, no search. A lesson where a side has no answer teaches that side nothing.
 #
 # The choice: the answer of the side that is likelier right. Its probability goes with the answer ("p"). The level of
-# the answer stays the side's own. Measured on 587 fresh questions (results/route.txt): no answer of either side comes
-# near 0.95 by this probability, so it cannot yet say what is a fact.
+# the answer stays the side's own. Measured on 587 fresh questions (results/route.txt): of the 19 answers it promised
+# 0.95 or more, 16 were right, so it cannot yet say what is a fact.
 # The reader is slow, so the graph answers first and alone when asking the reader is not worth it. From where on that is,
 # the lessons say ("first"): of all the bars t, "the graph alone when its probability is t or more", the one that leaves
 # the most right answers on the lessons, each judged by the other parts; of equal bars the lowest, the cheapest. The
@@ -44,7 +44,7 @@ def prob(m, x):                                      # a fitted side and the sig
     mu, sd, w, b = m; return float(1.0 / (1.0 + math.exp(-(b + ((np.asarray(x, float) - mu) / sd) @ w))))
 def most(m, lo, hi):                                 # the most a side can give when every sign lies between lo and hi: a linear form is greatest at a corner
     mu, sd, w, b = m; x = np.where(w > 0, hi, lo); return prob(m, x)
-RLO, RHI = np.array([0.0, 0.0, math.log(3)]), np.array([1.0, 1.0, math.log(11)])     # the range of the reader's signs: a share, a lead, 2 to 10 articles (the vote counts ten at most)
+RLO, RHI = np.array([0.0, 0.0, math.log(2)]), np.array([1.0, 1.0, math.log(11)])     # the range of the reader's signs: a share, a lead, 1 to 10 articles (a word seen in one article is still answered, at the level "none"; the vote counts ten at most)
 def said(p): return ("#", p["bond"][0]) if p.get("bond") and p["bond"][0] is not None else ("=", p["key"])
 def graph_side(kb, q, given=None):                   # the answer of the graph, whatever its path scored -> (answer, signs) or None; given: the working state (kb/session.py)
     r = kb.answer(q, floor=-1.0, given=given)
@@ -73,10 +73,13 @@ def signs(d, tokp, stages):                          # the lessons of these stag
     for f in stages:
         for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
             G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); side = lambda S: (S[0]["key"], int(mark.right(S[0]["key"], key)), [float(x) for x in S[1]]) if S else None
-            out.append({"file": f, "q": q, "key": key, "thing": key, "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})      # thing: what the parts are divided by - the right answer
+            out.append({"file": f, "q": q, "key": key, "thing": "|".join(sorted(key.split("|"))), "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})      # thing: what the parts are divided by - the right answer, its words in one order ("a|b" and "b|a" are one answer)
     if not out: sys.exit(f"{d}: no lesson of the stages {', '.join(stages)} was poured")
     return out
-def models(L): g = [x["g"] for x in L if x["g"]]; r = [x["r"] for x in L if x["r"]]; return fit([x[2] for x in g], [x[1] for x in g]), fit([x[2] for x in r], [x[1] for x in r])
+def models(L):
+    g = [x["g"] for x in L if x["g"]]; r = [x["r"] for x in L if x["r"]]
+    if not g or not r: sys.exit(f"too few lessons: of {len(L)} the graph answered {len(g)} and the reader {len(r)}, a side has nothing to be fitted on; nothing is written")
+    return fit([x[2] for x in g], [x[1] for x in g]), fit([x[2] for x in r], [x[1] for x in r])
 def decide(mg, mr, x, first=2.0):                    # a line -> (right, probability, the graph alone, P of the graph, the graph right) of the chosen side
     pg = prob(mg, x["g"][2]) if x["g"] else 0.0; pr = prob(mr, x["r"][2]) if x["r"] else 0.0; gr = x["g"][1] if x["g"] else 0
     if not x["g"] and not x["r"]: return 0, 0.0, False, pg, gr
@@ -123,7 +126,7 @@ if __name__ == "__main__":
             m = models([x for x in L if part(x["thing"]) != k])
             for i, x in enumerate(L):
                 if part(x["thing"]) == k: D2[i] = decide(m[0], m[1], x, first)
-        report("the lessons, each judged by the other four parts, the graph first", L, D2)
+        report("the lessons, each judged by the other four parts, the graph first (the bar was chosen on these same answers: not a fresh measure of it)", L, D2)
         print("  the graph:  " + tell(mg, GN)); print("  the reader: " + tell(mr, RN)); print(f"  the most the reader can give: {most(mr, RLO, RHI):.3f}")
         np.savez(os.path.join(d, "choice.npz"), gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3], first=first); print(f"  written: {os.path.join(d, 'choice.npz')}")
     elif sys.argv[1] == "check":

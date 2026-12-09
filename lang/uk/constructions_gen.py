@@ -584,7 +584,8 @@ for i, (s, w, b) in enumerate(L):
     if s != cur: out.append(f"# --- {s} ---"); cur = s
     out.append(f"{w}\t{b}" + (f"\t{KIND[w]}" if b == "-" and w in KIND else ""))
 head = ["# constructions.tsv - the runs of words of Ukrainian that open a nested construction. Written by the teacher; general knowledge of the language.",
-        "# Two columns, split by a tab: the run (small letters, no punctuation, one * for a name or another construction); the bond, or \"bond > bond\" (the first is applied to the thing in the * first).",
+        "# Columns, split by a tab: the run (small letters, no punctuation, one * for a name or another construction); the bond, or \"bond > bond\" (the first is applied to the thing in the * first), or \"-\" for a run with no bond;",
+        "# a run with no bond may have a third column, \"kind:word\": the kind of the thing and the dictionary form of the class noun.",
         "# Not here on purpose: inverse bonds (\"країни столицею якої є *\"); bonds whose value is a number or a year; runs that only chain two constructions (\"батька автора *\");",
         "# bare \"країна *\", \"область *\", \"район *\", \"регіон *\", \"басейн *\", \"мова *\", \"жінка *\", \"творець *\", \"батьківщина *\", \"центр *\", \"глава *\" - they read two ways."]
 open(OUT, "w", encoding="utf-8").write("\n".join(head + out) + "\n")

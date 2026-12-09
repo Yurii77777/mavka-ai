@@ -76,7 +76,7 @@ def build(d):
         else: sm = np.zeros((q - p, D), dtype=np.float32)
         tmp[p:q] = unit(unit(sm) + LAM * tv[art[p:q]])
         if p % 2000000 == 0: print(f"  {p} passages  [{time.time()-t0:.0f}s]", flush=True)
-    rs = np.random.RandomState(1); sm = np.asarray(tmp[np.sort(rs.choice(n, 300000, replace=False))]); mu = sm.mean(0); x = sm - mu
+    rs = np.random.RandomState(1); sm = np.asarray(tmp[np.sort(rs.choice(n, min(n, 300000), replace=False))]); mu = sm.mean(0); x = sm - mu
     pc = np.linalg.svd(x[:100000], full_matrices=False)[2][0]; x = unit(x - np.outer(x @ pc, pc)); scale = 127 / (4 * x.std())
     np.savez(d + "/vecmeta.npz", mu=mu, pc=pc, scale=np.float32(scale))
     out = np.memmap(d + "/pv.i8", dtype=np.int8, mode="w+", shape=(n, D))
@@ -86,7 +86,9 @@ def build(d):
     print(f"passage vectors: {n} passages, {D} numbers each, pv.i8 {n*D/1e9:.2f} GB, {time.time()-t0:.0f} s")
 
 def index(d):
-    t0 = time.time(); v = Vec(d); n = len(v.pv); rs = np.random.RandomState(2); sm = np.asarray(v.pv[np.sort(rs.choice(n, 400000, replace=False))]).astype(np.float32)
+    t0 = time.time(); v = Vec(d); n = len(v.pv); rs = np.random.RandomState(2)
+    if n < NC: sys.exit(f"index: {n} passages are fewer than the {NC} cells")
+    sm = np.asarray(v.pv[np.sort(rs.choice(n, min(n, 400000), replace=False))]).astype(np.float32)
     cen = sm[rs.choice(len(sm), NC, replace=False)].copy()
     for it in range(10):                                # k-means on a sample: a centre is the mean of the passages nearest to it
         own = np.concatenate([np.argmax(sm[i:i + 50000] @ unit(cen).T, axis=1) for i in range(0, len(sm), 50000)])
@@ -110,8 +112,9 @@ def move(d, fresh, dead):                               # fresh: [(passage, thin
         keep = ~np.isin(crow, np.asarray(dead, dtype=np.int32)); own = np.repeat(np.arange(len(cen)), np.diff(start))[keep]
         crow = crow[keep]; pvc = pvc[keep]; start[1:] = np.cumsum(np.bincount(own, minlength=len(cen)))
     if len(fresh):
-        own = np.argmax(rows.astype(np.float32) @ cen.T, axis=1); o = np.argsort(own, kind="stable"); at = start[own[o] + 1]      # a new row stands at the end of its cell
-        crow = np.insert(crow, at, np.array([fresh[i][0] for i in o], dtype=np.int32)); pvc = np.insert(pvc, at, rows[o], axis=0); start[1:] += np.cumsum(np.bincount(own, minlength=len(cen)))
+        own = np.argmax(rows.astype(np.float32) @ cen.T, axis=1); o = np.argsort(own, kind="stable"); gone = set(dead)
+        o = o[np.array([fresh[i][0] not in gone for i in o], dtype=bool)]; at = start[own[o] + 1]      # a new row stands at the end of its cell; one added and taken back at once stands in none
+        crow = np.insert(crow, at, np.array([fresh[i][0] for i in o], dtype=np.int32)); pvc = np.insert(pvc, at, rows[o], axis=0); start[1:] += np.cumsum(np.bincount(own[o], minlength=len(cen)))
     for name, x in (("crow.i32", crow), ("pvc.i8", pvc), ("cstart.i64", start)): x.tofile(d + "/" + name + ".new")
     for name in ("crow.i32", "pvc.i8", "cstart.i64"): os.replace(d + "/" + name + ".new", d + "/" + name)
     if os.path.exists(d + "/pv.i8"):                    # the same vectors in the order of the passages: the index is made of them

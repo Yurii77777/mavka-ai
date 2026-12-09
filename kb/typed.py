@@ -115,7 +115,7 @@ def held(v, kind):                                   # how the store keeps a val
 def text(x, most=400): return isinstance(x, str) and bool(x.strip()) and len(x) <= most and "\n" not in x and "\t" not in x
 def counts(x): return isinstance(x, dict) and bool(x) and all(text(k) and isinstance(v, int) and not isinstance(v, bool) and v > 0 for k, v in x.items())
 def agree(a):                                        # {"gender": ["f"], "number": ["sg"]}: the readings that may be; a missing one is not known
-    return isinstance(a, dict) and all(k in ("gender", "number") for k in a) and all(isinstance(v, list) and v and len(set(v)) == len(v) and all(x in (GENDERS if k == "gender" else NUMBERS) for x in v) for k, v in a.items())
+    return isinstance(a, dict) and all(k in ("gender", "number") for k in a) and all(isinstance(v, list) and v and all(x in (GENDERS if k == "gender" else NUMBERS) for x in v) and len(set(v)) == len(v) for k, v in a.items())      # what it holds is looked at before it is counted: a list in the place of a word is refused, not raised on
 def origin(o, i):                                    # where a slot of the turn i is from: the question itself, a slot of an earlier turn, or not known
     return o is None or o == "current" or (isinstance(o, list) and len(o) == 2 and isinstance(o[0], int) and not isinstance(o[0], bool) and 0 <= o[0] < i and o[1] in SLOTS)
 def only(r, must, may=()):                           # the record has the keys it must have and no key it may not
@@ -178,7 +178,7 @@ def record(r):                                       # -> what is wrong with a r
         if bad: return bad
         if not text(r["thing"], 200) or not text(r["lang"], 8): return "a referent is a thing, in a language"
         k = r.get("kinds", [])
-        if not isinstance(k, list) or len(set(k)) != len(k) or not all(x in REFKINDS for x in k): return f"kinds are of: {', '.join(REFKINDS)}"
+        if not isinstance(k, list) or not all(x in REFKINDS for x in k) or len(set(k)) != len(k): return f"kinds are of: {', '.join(REFKINDS)}"
         if not agree(r.get("agree", {})) or not (k or r.get("agree")): return f"a referent says what the thing is, or how it is pointed at: gender ({', '.join(GENDERS)}), number ({', '.join(NUMBERS)})"
         return None
     if t == "dialog":
@@ -201,7 +201,7 @@ def record(r):                                       # -> what is wrong with a r
         bad = only(r, ("lang", "match", "emit"), ("is", "class"))
         if bad: return bad
         m = r["match"]; e = r["emit"]; k = r.get("is", [])
-        if not isinstance(k, list) or len(set(k)) != len(k) or not all(x in REFKINDS for x in k) or ("is" in r and not k): return f"is: what the thing in the place is, of: {', '.join(REFKINDS)}"
+        if not isinstance(k, list) or not all(x in REFKINDS for x in k) or len(set(k)) != len(k) or ("is" in r and not k): return f"is: what the thing in the place is, of: {', '.join(REFKINDS)}"
         if "class" in r and (not text(r["class"], 60) or r["class"] != r["class"].lower() or r["emit"]): return "class: the noun of the class in its dictionary form, small letters; only where the run has no bond"
         if not text(r["lang"], 8) or not isinstance(m, list) or m.count(SLOT) != 1 or len(m) < 2 or len(m) > 12 or not all(x == SLOT or (text(x, 60) and x == x.lower() and re.fullmatch(r"[\w'-]+", x)) for x in m):
             return f"match is a list of words in small letters with one «{SLOT}» for the thing"
@@ -295,6 +295,7 @@ def selftest():
     cp = lambda **k: ok({"type": "composition", "stage": "s", "q": "Хто батько автора «Кобзаря»?", "reading": "chain", "key": "Шевченк", "anchor": "t:3", "steps": [{"concept": "автор", "thing": "t:1"}, {"concept": "батько"}], **k})
     assert cp() is None and cp(reading="flat") and cp(reading="flat", steps=[{"concept": "автор"}]) is None and cp(steps=[{"concept": "автор"}, {"concept": "батько"}]) and cp(key="1..") and cp(reading="deep")
     assert ok({"type": "composition", "stage": "s", "q": "Скільки?", "reading": "unsupported", "key": "3"}) is None and cp(reading="unsupported")
+    assert rf(kinds=[[]]) and rf(kinds=[{}]) and rf(agree={"gender": [[]]}) and cn(**{"is": [["work"]]}) and fm(readings=[{"use": "ask", "target": "place", "agree": {"number": [{}]}}])      # a list or an object in the place of a word is refused as any other fault
     a = json.loads(event("a", "t", c, doc="7")); b = json.loads(event("a", "t", dict(reversed(list(c.items()))), doc="7")); assert check(a) is None and digest(a) == digest(b) and digest(a) != digest(json.loads(event("a", "t", {**c, "key": "Рим."}, doc="7")))
     print("typed: the template holds")
 if __name__ == "__main__":

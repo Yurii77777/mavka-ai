@@ -17,7 +17,7 @@
 # usage: python3 -I teacher/names_shadow.py data/kb NOTEBOOKS [show]      NOTEBOOKS: the folder of the notebooks of questions, kept outside the project
 import sys, os, re, glob, time, sqlite3, itertools, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
-import mark, disk
+import mark, disk, read_shadow
 from common import stems
 import pymorphy3
 CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); W = re.compile(r"[\w'’ʼ-]+"); MOST = 4; TOP = 8; COMBOS = 24
@@ -66,14 +66,13 @@ def find(N, D, q, arm, cost):                        # the things the question n
     return []
 def gold(d, nb):                                         # the questions that say which thing they name -> [(question, thing, where it is from)]
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []; art = lambda t: (c.execute("select id from art where title = ?", (t,)).fetchone() or [None])[0]
-    for f in sorted(glob.glob(os.path.join(nb, "kb", "*.tsv"))):
-        try: T = mark.traced(f)
-        except (Exception, SystemExit): continue      # a file of another shape
-        out += [(q, art(th), "one bond") for q, _, th, _ in T if th]
+    for f in read_shadow.notebooks(nb, "kb", "*.tsv"):
+        out += [(q, art(th), "one bond") for q, _, th, _ in read_shadow.traced(f) if th]      # a file of another shape is left out and named
     for f in sorted(glob.glob(os.path.join(nb, "teacher", "compose-*.tsv"))):
         out += [(t["q"], art(t["anchor"]), "nested") for t in mark.nested(f) if t.get("anchor")]
-    seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))]
+    seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))] or sys.exit(f"no question of the notebooks in {nb} names a thing of the store")
 if __name__ == "__main__":
+    if len(sys.argv) < 3: sys.exit("usage: names_shadow.py data/kb NOTEBOOKS [show]")
     d = sys.argv[1]; N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); G = gold(d, sys.argv[2]); show = "show" in sys.argv      # the book of names: in the store of the world
     print(f"{len(G)} questions that say which thing they name: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(x[2] for x in G).items()))
     R = {}
@@ -81,6 +80,7 @@ if __name__ == "__main__":
         cost = [0]; t0 = time.time(); R[arm] = [find(N, D, q, arm, cost) for q, _, _ in G]; dt = time.time() - t0
         for part in ("all", "one bond", "nested"):
             S = [(r, a) for r, (q, a, w) in zip(R[arm], G) if part in ("all", w)]; n = len(S)
+            if not n: continue                       # no question of this kind in the notebooks: no line
             top = sum(r[:1] == [a] for r, a in S); in8 = sum(a in r[:TOP] for r, a in S); none = sum(not r for r, a in S); wrong = sum(bool(r) and r[0] != a for r, a in S)
             print(f"  {'exact' if arm == 'exact' else 'exact + ' + arm:13s} {part:9s} the thing first {top:4d} ({top / n:.3f})   among {TOP} {in8:4d} ({in8 / n:.3f})   another thing first {wrong:4d}   nothing found {none:4d}   of {n}" + (f"   lookups a question {cost[0] / len(G):.1f}, {1000 * dt / len(G):.2f} ms" if part == "all" else ""))
     print(f"  the dictionary: of {D.asked} words asked, {D.unknown} are not in it")

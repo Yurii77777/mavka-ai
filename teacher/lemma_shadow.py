@@ -32,8 +32,8 @@ if __name__ == "__main__":
     ways["both"] = lambda t: ["s" + x for x in ways["keys of today"](t)] + ["d" + x for x in ways["dictionary"](t)]
     for k, (name, f) in enumerate(ways.items()):
         m.execute(f"create virtual table f{k} using fts5(body, content='')"); m.executemany(f"insert into f{k}(rowid, body) values (?,?)", ((i, " ".join(key(x) for x in f(text[i]))) for i in text))
-    print(f"{len(P)} passages of {len(of)} things indexed three ways in {time.time() - t0:.0f} s; of {D.asked} words of the passages the dictionary does not know {D.unknown} ({D.unknown / D.asked:.3f})", flush=True)
-    G = [g for g in read_shadow.gold(sys.argv[2]) if g[2] in of]; n = len(G); R = {name: [] for name in ways}; stop = {name: {key(x) for x in f(" ".join(L.STOP))} for name, f in ways.items()}; D.asked = D.unknown = 0
+    print(f"{len(P)} passages of {len(of)} things indexed three ways in {time.time() - t0:.0f} s; of {D.asked} words of the passages the dictionary does not know {D.unknown} ({D.unknown / max(1, D.asked):.3f})", flush=True)
+    G = [g for g in read_shadow.gold(sys.argv[2]) if g[2] in of]; n = len(G) or sys.exit("no question names a thing of the subset: nothing is measured"); R = {name: [] for name in ways}; stop = {name: {key(x) for x in f(" ".join(L.STOP))} for name, f in ways.items()}; D.asked = D.unknown = 0
     for q, k_, thing, concept in G:
         for k, (name, f) in enumerate(ways.items()):
             terms = [t for t in dict.fromkeys(key(x) for x in f(q)) if t not in stop[name]]

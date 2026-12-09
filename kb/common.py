@@ -24,10 +24,6 @@ class Tok:
         r = [s.ids[x] for x in w]
         if len(s.cache) < 3_000_000: s.cache[p] = r
         return r
-    def encode(s, text):
-        out = []
-        for p in PIECE.findall(text): out += s.piece(p)
-        return out
     def decode(s, toks): return "".join(s.vocab[t] for t in toks)
 
 # The key a word is looked up by is the language's to say (lang/: stem). The keys cut are kept here to be cut once.

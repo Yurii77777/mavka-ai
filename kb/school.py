@@ -61,6 +61,8 @@ if __name__ == "__main__":
     d, tokp = sys.argv[1:3]; CAP = next((int(x) for x in sys.argv[3:] if x.isdigit()), 3000); stages = [x for x in sys.argv[3:] if not x.isdigit()]; t0 = time.time()
     kb = KB(d, tokp); c = sqlite3.connect(d + "/kb.sqlite"); g = G.opened(d); r = G.ref(g); SH = dict(c.execute("select name, shape from concept order by rowid"))      # the school writes what it learned into the store: its own connection
     if not r: sys.exit("there is no reference witness: nothing to learn the words from")
+    none = [st for st in stages if not g.execute("select 1 from told where stage = ? and right is not null limit 1", (st,)).fetchone()]
+    if none: sys.exit(f"no lesson with a key of the stage {', '.join(none)} was poured: nothing is written")      # a stage named wrongly must not empty the table of the question words
     has = {}; byc = {}
     for a, c_, k in g.execute("select src, concept, key from say where who = ? and sign > 0 order by rowid", (r[0],)):
         if c_ in SH and c_ not in has.get(a, ()): has.setdefault(a, {})[c_] = kstems(k, SH[c_]); byc.setdefault(c_, []).append(a)
@@ -72,9 +74,11 @@ if __name__ == "__main__":
     qs = {}
     for st in stages:                                # what the words of a question ask for
         for q, key in g.execute("select q, right from told where stage = ? and right is not null order by rowid", (st,)):
-            w = WORD.findall(q.lower())[0]; way = key.split("|")[0]; sh = "num" if mark.kind(way) == "range" else shape(way); qs.setdefault(w, {}); qs[w][sh] = qs[w].get(sh, 0) + 1
-    c.executescript("drop table if exists cword; drop table if exists wshape; drop table if exists qshape; create table cword(concept text, stem text, w real);"
-                    "create table wshape(stem text primary key, year real, num real, name_ real, word real); create table qshape(word text, shape text, p real);")
+            w = next(iter(WORD.findall(q.lower())), None); way = key.split("|")[0]; sh = "num" if mark.kind(way) == "range" else shape(way)
+            if w is not None: qs.setdefault(w, {}); qs[w][sh] = qs[w].get(sh, 0) + 1      # a question of signs alone ("?") has no word that asks
+    c.execute("begin")                               # the old tables go and the new ones come in one transaction: a run that stops in the middle leaves the store as it was
+    for x in ("drop table if exists cword", "drop table if exists wshape", "drop table if exists qshape", "create table cword(concept text, stem text, w real)",
+              "create table wshape(stem text primary key, year real, num real, name_ real, word real)", "create table qshape(word text, shape text, p real)"): c.execute(x)
     c.executemany("update concept set n = ?, told = ? where name = ?", [(len(byc.get(c_, ())), said[c_] / max(1, tried[c_]), c_) for c_ in SH])
     c.executemany("insert into cword values (?,?,?)", cw)
     c.executemany("insert into wshape values (?,?,?,?,?)", [(x, v[0] / v[4], v[1] / v[4], v[2] / v[4], v[3] / v[4]) for x, v in ws.items() if v[4] > 0])

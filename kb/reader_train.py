@@ -4,9 +4,11 @@
 # For every question the store gives up to 40 candidate facts with 14 signs each, and two more from the vectors when
 # the store has them: 16 (kb.py answer). The reader is one weight per sign and per kind of question, fitted so that the
 # right candidate gets the highest score.
+# The signs are brought to mean 0 and deviation 1 over all the questions, also where a reader is judged on a part it did not
+# learn from: that part shares the mean and the deviation, so the measure and the bar "sure" taken from it flatter a little.
 # usage: python3 -I kb/reader_train.py data/kb data/tok.json stage=reader               the reader of the school -> reader.npz
 #        python3 -I kb/reader_train.py data/kb data/tok.json fed out=reader-exp.npz     from every question told in the stages that were fed; where to save
-import sys, os, re, random, time
+import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import stem
@@ -34,6 +36,7 @@ for kind, lst in qs.items():
         if y is None: miss += 1; continue
         rows.append((F, y)); allF.append(F)
     data[kind] = rows; print(f"  {kind}: {len(rows)} questions have the right fact among the candidates, {miss} do not  [{time.time()-t0:.0f}s]", flush=True)
+if not allF: sys.exit("no question of " + (", ".join(STAGES + ["the stages that were fed"] * FED)) + " has the right fact among the candidates: nothing to fit, no weights are written")
 A = np.concatenate(allF); mu = A.mean(0); sd = A.std(0) + 1e-6; W = {}
 def fit(rows, steps=300, lr=0.05):
     w = np.zeros(len(mu)); m = np.zeros_like(w); v = np.zeros_like(w)
@@ -45,7 +48,7 @@ def fit(rows, steps=300, lr=0.05):
     return w
 confs = []
 for kind, rows in data.items():
-    if len(rows) < 15: print(f"  {kind}: too few questions, the hand formula stays"); continue
+    if len(rows) < 15: continue                      # too few questions to fit a kind on: what it gets instead is said below
     # how sure the reader may be is measured on questions it did not learn from: five parts, each read by a reader fitted on the other four,
     # so every question is such a question once and the measure does not hang on one lucky cut
     hand = sum(y == 0 for F, y in rows); ok = 0
@@ -56,7 +59,9 @@ for kind, rows in data.items():
     print(f"  {kind}: on {len(rows)} questions, each read by a reader that did not learn from it: hand formula {hand} right, learned reader {ok} right")
     W[kind] = fit(rows)
 for k in ("year", "num", "name", "place", "any"):
-    W.setdefault(k, W.get({"num": "year", "place": "name"}.get(k, "any"), np.zeros(len(mu))))
+    if k in W: continue
+    o = {"num": "year", "place": "name"}.get(k, "any"); lent = o in W; W[k] = W.get(o, np.zeros(len(mu)))
+    print(f"  {k}: too few questions ({len(data[k])}): " + (f"the weights of «{o}» are saved for it" if lent else "weights of zero are saved for it: the order of the hand formula, and every candidate equally likely"))
 confs.sort(reverse=True); sure = 0.99
 for th in (0.9, 0.8, 0.7, 0.6, 0.5, 0.4):
     c = [o for p, o in confs if p >= th]

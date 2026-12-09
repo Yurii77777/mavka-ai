@@ -237,7 +237,7 @@ def parts(T, k=5):
     fam = {}
     for t in T: fam.setdefault(family(t), len(fam))
     return [fam[family(t)] % k for t in T]
-def gold(kb, t, anchor=True, memo=None):             # the teacher's own plan, followed: with the teacher's thing, or with the things the name read gives
+def gold(kb, t, anchor=True):             # the teacher's own plan, followed: with the teacher's thing, or with the things the name read gives
     hops = tuple(f for f, _ in t["steps"]); A = [t["anchor"]]
     if not anchor:
         toks = TOK.findall(t["q"]); low = [w.lower() for w in toks]; m = {}; A = None
@@ -293,13 +293,15 @@ if __name__ == "__main__":
         for k, n in sorted(why.items()): print(f"    {k[0]} bonds: {k[1]:40s} {n}")
     elif cmd == "fit":
         kb = KB(*sys.argv[2:4]); f = os.path.join(kb.d, "compose.npz")
-        if os.path.exists(f): os.remove(f)
         kb._compose = None; T = poured(kb, "composition-fit"); memo = {}; E = []; lost = 0; part = parts(T)
         for t in T:
             flat = memo.setdefault(t["q"], kb.answer(t["q"])); kb.byname(t["q"]); R = readings(kb, t["q"], flat); y = meant(t, R); t["R"] = len(R)
             if y is None: lost += 1; E.append(None)
             else: E.append((np.array([r["x"] for r in R]), y))
-        L = [e for e in E if e and len(e[0]) > 1]; w = session.fit(L); hit = sum(int(np.argmax(session.probs(w, X))) == y for X, y in L)
+        L = [e for e in E if e and len(e[0]) > 1]
+        if len({pk for e, pk in zip(E, part) if e and len(e[0]) > 1}) < 2: sys.exit(f"the stage composition-fit gave {len(T)} lessons, {len(L)} of them with a choice to learn, in fewer than two parts: nothing to fit, compose.npz is left as it is")
+        if os.path.exists(f): os.remove(f)           # only now: the weights that were there go when there is something to fit new ones on
+        w = session.fit(L); hit = sum(int(np.argmax(session.probs(w, X))) == y for X, y in L)
         print(f"the lessons: {len(T)} (chains {sum(t['reading'] == 'chain' for t in T)}); a plan was laid over {sum(t['R'] > 1 for t in T)}; no plan for the chain meant: {lost}; lessons of the choice: {len(L)}")
         W = []; P = 0
         for k in range(5):                           # every lesson answered by weights fitted on the other four parts

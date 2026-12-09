@@ -3,13 +3,16 @@
 # usage: python3 -I kb/senses.py data/kb data/tok.json NOTEBOOK
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+if len(sys.argv) < 4 or not os.path.isfile(sys.argv[3]): sys.exit("usage: senses.py data/kb data/tok.json NOTEBOOK      a line of the notebook: phrase <tab> word <tab> a part of the title that is meant")
+Q = [(i, [x.strip() for x in l.rstrip("\n").split("\t")]) for i, l in enumerate(open(sys.argv[3], encoding="utf-8"), 1) if l.strip() and not l.startswith("#")]
+bad = [i for i, p in Q if len(p) != 3 or not all(p)]      # the notebook is read before the model is opened
+if bad or not Q: sys.exit(f"{sys.argv[3]}: " + (f"line {bad[0]}: three columns are needed (phrase, word, a part of the title)" if bad else "no phrase"))
 from kb import KB
 from spread import Spread
 kb = KB(sys.argv[1], sys.argv[2]); sp = Spread(kb); T = lambda a: kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0]
 n = byfreq = byctx = 0; out = []; none = []
-for l in open(sys.argv[3], encoding="utf-8"):
-    if not l.strip() or l.startswith("#"): continue
-    phrase, word, want = [x.strip() for x in l.rstrip("\n").split("\t")]; r = sp.think(phrase)
+for _, (phrase, word, want) in Q:
+    r = sp.think(phrase)
     ss = next((s for span, k, s in r["senses"] if span == word.lower()), None)
     if not ss or not any(want in T(a).lower() for _, a, _ in ss): none.append((phrase, word, want, [T(a) for _, a, _ in (ss or [])][:4])); continue
     f = max(ss, key=lambda x: x[2]); c = ss[0]; n += 1; fo = want in T(f[1]).lower(); co = want in T(c[1]).lower(); byfreq += fo; byctx += co

@@ -33,8 +33,10 @@ def world(d, new=False):                             # the file of the store of 
     return os.path.join(d, open(p).read().strip())
 def ro(path, cache=CACHE):                           # a store is read, never written, by the model: one connection, a small cache of its own. The file is NOT mapped: a mapped
     c = sqlite3.connect("file:" + path + "?mode=ro", uri=True, check_same_thread=True); c.execute(f"pragma cache_size=-{cache}"); return c   # page drags its neighbours from the disk with it (results/disk.txt)
-def mm(path, dtype):                                 # an array of the store, read in place at places far from each other: the system must not read ahead around every one of them,
+def mm(path, dtype, far=True):                       # an array of the store, read in place at places far from each other: the system must not read ahead around every one of them,
+    if not os.path.getsize(path): return np.zeros(0, dtype)      # an empty file is an empty array: it cannot be mapped
     m = np.memmap(path, dtype=dtype, mode="r")       # or a machine of little memory reads the disk over and over (results/disk.txt)
+    if not far: return m
     if len(m) and hasattr(mmap, "MADV_RANDOM"): m._mmap.madvise(mmap.MADV_RANDOM)
     return m
 class LRU:                                           # the last things asked for, and no more than that
@@ -47,7 +49,7 @@ class LRU:                                           # the last things asked for
         s.d[k] = v; return v
 # ---- the index of titles
 def make_titles(d, stems, stem, WORD):
-    c = sqlite3.connect(d + "/kb.sqlite"); N = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1; post = {}; off = np.zeros(N + 1, np.uint64); nps = np.zeros(N, np.int32); buf = bytearray(); at = 0; ends = {}
+    c = sqlite3.connect(d + "/kb.sqlite"); N = c.execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]; post = {}; nps = np.zeros(N, np.int32); buf = bytearray(); ends = {}
     for a, t, n in c.execute("select id, title, np from art"):       # the same reading, in the same order, as the index in memory was made by
         st = tuple(dict.fromkeys(stems(t))); nps[a] = n; b = "\x00".join(st).encode("utf-8"); ends[a] = (len(buf), len(buf) + len(b)); buf += b
         for x in st: post.setdefault(x, []).append(a)
@@ -99,11 +101,11 @@ class First:                                         # stem -> {the first word o
         return v if v else default
 TITLES = ("title.sqlite", "tstem.off.u64", "tstem.bytes", "tstem.has.u8", "tnp.i32")
 def make_np(d):                                      # the counts of passages alone: a text was poured or taken back, the titles are as they were
-    c = sqlite3.connect(d + "/kb.sqlite"); N = (c.execute("select max(id) from art").fetchone()[0] or -1) + 1; nps = np.zeros(N, np.int32)
+    c = sqlite3.connect(d + "/kb.sqlite"); N = c.execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]; nps = np.zeros(N, np.int32)
     for a, n in c.execute("select id, np from art"): nps[a] = n
     nps.tofile(d + "/tnp.i32.new"); os.replace(d + "/tnp.i32.new", d + "/tnp.i32")
 def titles(d):                                       # -> (the connection, stem -> articles, article -> stems, article -> passages), made when missing
-    if all(os.path.exists(d + "/" + f) for f in TITLES[:-1]) and not os.path.exists(d + "/tnp.i32") and os.path.getsize(d + "/tstem.has.u8") == (sqlite3.connect(d + "/kb.sqlite").execute("select max(id) from art").fetchone()[0] or -1) + 1: make_np(d)
+    if all(os.path.exists(d + "/" + f) for f in TITLES[:-1]) and not os.path.exists(d + "/tnp.i32") and os.path.getsize(d + "/tstem.has.u8") == sqlite3.connect(d + "/kb.sqlite").execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]: make_np(d)
     if not all(os.path.exists(d + "/" + f) for f in TITLES):
         from common import stems, stem, WORD
         make_titles(d, stems, stem, WORD)
@@ -111,7 +113,7 @@ def titles(d):                                       # -> (the connection, stem 
 # ---- the links: how many a thing has, and the same links read backwards
 LINKS = ("w.f64", "in_off.i64", "in_src.i32", "in_cnt.u8")
 def make_links(d):
-    off = np.memmap(d + "/off.i64", dtype=np.int64, mode="r"); cnt = np.memmap(d + "/cnt.u8", dtype=np.uint8, mode="r"); dst = np.memmap(d + "/dst.i32", dtype=np.int32, mode="r"); N = len(off) - 1; W = np.zeros(N); B = 200000
+    off = mm(d + "/off.i64", np.int64, False); cnt = mm(d + "/cnt.u8", np.uint8, False); dst = mm(d + "/dst.i32", np.int32, False); N = len(off) - 1; W = np.zeros(N); B = 200000
     for a in range(0, N, B):                         # the counts of a thing's links, added: whole numbers, so the same in any order of adding
         b = min(N, a + B); o = np.asarray(off[a:b + 1]); x = np.asarray(cnt[o[0]:o[-1]], np.float64); nz = o[1:] > o[:-1]
         if nz.any(): W[a:b][nz] = np.add.reduceat(x, (o[:-1] - o[0])[nz])
@@ -162,6 +164,10 @@ def check():
     os.mkdir(d + "/l"); np.array([0, 2, 2, 3], np.int64).tofile(d + "/l/off.i64"); np.array([1, 2, 0], np.int32).tofile(d + "/l/dst.i32"); np.array([3, 4, 5], np.uint8).tofile(d + "/l/cnt.u8"); links(d + "/l")
     assert np.fromfile(d + "/l/w.f64").tolist() == [7.0, 0.0, 5.0] and np.fromfile(d + "/l/in_off.i64", np.int64).tolist() == [0, 1, 2, 3] and np.fromfile(d + "/l/in_src.i32", np.int32).tolist() == [2, 0, 0] and np.fromfile(d + "/l/in_cnt.u8", np.uint8).tolist() == [5, 3, 4]
     open(d + "/vocab.tsv", "w", encoding="utf-8").write("і\t10\nкіт\t3\nі\t1\n"); W, I, wt = vocab(d, 1e-3); assert len(W) == 3 and W[1] == "кіт" and I.get("і") == 2 and I.get("нема") is None and abs(float(wt[1]) - 1e-3 / (1e-3 + 3 / 14)) < 1e-9
+    os.mkdir(d + "/one"); c = sqlite3.connect(d + "/one/kb.sqlite"); c.execute("create table art(id integer primary key, sid text, title text, label text, p0 integer, np integer)"); c.execute("insert into art values (0, 'a', 'Кобзар', '', 0, 0)"); c.commit(); c.close()
+    make_titles(d + "/one", st, lambda w: w.lower()[:5], __import__("re").compile(r"\w+")); c, idx, tst, npass = titles(d + "/one"); assert idx.get("кобза") == [0] and tst[0] == ("кобза",) and npass[0] == 0      # a store of one thing, the thing 0
+    c.close(); os.remove(d + "/one/tnp.i32"); assert titles(d + "/one")[3][0] == 0 and len(mm(d + "/one/kb.sqlite", np.uint8)); open(d + "/l/none.i32", "wb").close(); assert len(mm(d + "/l/none.i32", np.int32)) == 0      # an empty file is an empty array
+    np.array([0, 0], np.int64).tofile(d + "/l/off.i64"); open(d + "/l/dst.i32", "wb").close(); open(d + "/l/cnt.u8", "wb").close(); links(d + "/l"); assert np.fromfile(d + "/l/w.f64").tolist() == [0.0] and np.fromfile(d + "/l/in_off.i64", np.int64).tolist() == [0, 0]      # a thing with no links
     m = LRU(2); [m.get(k, lambda k: k * 2) for k in (1, 2, 1, 3)]; assert list(m.d) == [1, 3]
     shutil.rmtree(d); print("disk: the files hold")
 if __name__ == "__main__":

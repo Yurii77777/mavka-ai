@@ -4,6 +4,11 @@
 # A table is hashed row by row, the hashes are added: the order of the rows does not count, every value does.
 # A number with a fraction is kept to 9 digits after the point: two computers add in a different order.
 # Two stores built from the same knowledge give the same lines; a line that differs names the part that differs.
+# A part that is in neither store, or that could not be read, does not pass: it is named ABSENT, and the comparison fails.
+# What has no line here, so two stores may differ in it and compare the same: sort.u8; the labels of the things; the
+# tables form, referent, construction (kb.sqlite) and exact, fed, extractor, stageoff, many, proof, dialog, composition
+# (graph.sqlite); the journal of the store of the world past the things, the search and the names; the fitted weights
+# (*.npz, *.json); the files made of the rest (the titles, the vectors and their cells, the neighbours).
 #
 # usage: python3 -I kb/control.py data/kb [out.txt]             the fingerprint
 #        python3 -I kb/control.py data/kb data/kb2 [PART ...]   the parts that differ (all, or the ones named)
@@ -43,7 +48,7 @@ def fingerprint(d):
         c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         if "temp.fv" in sql: c.execute("create virtual table temp.fv using fts5vocab(main, f, row)")
         try: got = rows(c, sql, name.endswith("STAGE"))
-        except sqlite3.OperationalError: out.append((name, 0, "-")); continue
+        except sqlite3.OperationalError as e: out.append((name, 0, "! " + str(e))); continue      # a table that could not be read is said, not passed for an empty one
         for k in sorted(got): out.append((name.replace("STAGE", k) if k else name, got[k][0], "%016x" % got[k][1]))
         if not got: out.append((name, 0, "%016x" % 0))
     return out
@@ -51,9 +56,11 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if len(a) >= 2 and os.path.isdir(a[1]):
         A = {x[0]: x[1:] for x in fingerprint(a[0])}; B = {x[0]: x[1:] for x in fingerprint(a[1])}; bad = 0
-        for k in sorted(set(A) | set(B)):
+        lost = lambda x: x is None or x[1][:1] in ("-", "!")      # the part is not in the store, or could not be read
+        for k in sorted(set(A) | set(B) | set(a[2:])):            # a part that was named and is in neither store is looked at too
             if a[2:] and k not in a[2:]: continue
-            same = A.get(k) == B.get(k); bad += not same; print(f"{'same  ' if same else 'DIFFER'}  {k}: {A.get(k, ('-', '-'))[0]} | {B.get(k, ('-', '-'))[0]}")
+            same = A.get(k) == B.get(k) and not lost(A.get(k)); bad += not same
+            print(f"{'same  ' if same else 'ABSENT' if lost(A.get(k)) and lost(B.get(k)) else 'DIFFER'}  {k}: {A.get(k, ('-', '-'))[0]} | {B.get(k, ('-', '-'))[0]}")
         sys.exit(1 if bad else 0)
     fp = fingerprint(a[0]); text = "".join(f"{k}\t{n}\t{h}\n" for k, n, h in fp)
     if len(a) > 1: open(a[1], "w", encoding="utf-8").write(text)
