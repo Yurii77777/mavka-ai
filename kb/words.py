@@ -6,8 +6,9 @@
 import sys, os, time, json, array
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import WORD
+from common import WORD, tokenizer
 d, tokp = sys.argv[1:3]; MIN = int(sys.argv[3]) if len(sys.argv) > 3 else 5; t0 = time.time()
+tokenizer(d, tokp)                                    # the tokens of the store are read as words by the tokenizer they were written with (tok.sha), or nothing is read and nothing written
 vocab = json.load(open(tokp, encoding="utf-8"))["vocab"]
 tok = np.fromfile(d + "/tok.u16", dtype=np.uint16); PA = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2); P = PA[:, 0].astype(np.int64); live = PA[:, 1] != 0xFFFFFFFF
 n = len(P); ends = np.append(P[1:], len(tok)); ids = {}; out = open(d + "/words.tmp", "wb"); off = np.zeros(n + 1, dtype=np.uint64); tot = 0; find = WORD.findall; get = ids.get

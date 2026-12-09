@@ -68,12 +68,12 @@ def gold(d, nb):                                         # the questions that sa
     if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []; art = lambda t: (c.execute("select id from art where title = ?", (t,)).fetchone() or [None])[0]
     for f in read_shadow.notebooks(nb, "kb", "*.tsv"):
-        out += [(q, art(th), "one bond") for q, _, th, _ in read_shadow.traced(f) if th]      # a file of another shape is left out and named
+        out += [(q, art(th), "one bond") for q, _, th, _ in read_shadow.traced(f) if th]      # a file that is no notebook of questions is left out and named; a broken line stops the measure
     for f in read_shadow.notebooks(nb, "teacher", "compose-*.tsv"):      # no notebook of nested questions stops the measure too: the nested part is not left out in silence
         out += [(t["q"], art(t["anchor"]), "nested") for t in mark.nested(f) if t.get("anchor")]
     seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))] or sys.exit(f"no question of the notebooks in {nb} names a thing of the store")
 if __name__ == "__main__":
-    if len(sys.argv) < 3: sys.exit("usage: names_shadow.py data/kb NOTEBOOKS [show]")
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ["show"]): sys.exit("usage: names_shadow.py data/kb NOTEBOOKS [show]")
     d = sys.argv[1]; G = gold(d, sys.argv[2]); N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); show = "show" in sys.argv      # the questions are read first; the book of names: in the store of the world
     print(f"{len(G)} questions that say which thing they name: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(x[2] for x in G).items()))
     R = {}

@@ -228,6 +228,9 @@ def notebook(kb, path):                              # a notebook of the teacher
     import mark
     art = lambda t: (kb.c.execute("select id from art where title = ?", (t,)).fetchone() or (None,))[0] if t else None
     return [{"q": t["q"], "key": t["key"], "reading": t["kind"], "anchor": art(t["anchor"]), "steps": [(f, art(v)) for f, v in t["steps"]], "hopq": t.get("hopq")} for t in mark.nested(path)]
+def odd(T):                                          # the readings of a notebook that the measure does not know (kb/typed.py names the three it counts)
+    import typed
+    return sorted({t["kind"] for t in T} - set(typed.READINGS))
 def meant(t, R):                                     # the reading the teacher meant, among the readings -> its number; None - no plan was laid for it
     if t["reading"] != "chain": return 0
     hops = tuple(f for f, _ in t["steps"])           # the plan is judged by its build: the named thing, the bonds inside, whether a bond is asked outside
@@ -275,6 +278,7 @@ def check():
     t = {"reading": "chain", "anchor": 1, "steps": [("автор", 2), ("батько", None)]}; R = [{"kind": "flat"}, {"hops": ("автор",), "anchors": [1], "outer": None}, {"hops": ("автор", "батько"), "anchors": [5, 1], "outer": None}, {"hops": ("автор",), "anchors": [1], "outer": "Хто батько"}]
     assert meant(t, R) == 2 and meant(t, R[:2] + R[3:]) == 2 and meant({**t, "anchor": 7}, R) is None and meant({**t, "reading": "flat"}, R) == 0
     assert exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 2}, {"thing": 2, "concept": "батько", "dst": 3}]}) and not exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 8}, {"thing": 8, "concept": "батько", "dst": 3}]})
+    assert odd([{"kind": "chain"}, {"kind": "flat"}, {"kind": "unsupported"}]) == [] and odd([{"kind": "chain"}, {"kind": "chains"}, {"kind": "Flat"}]) == ["Flat", "chains"]      # a reading no line of the exam counts is named
     print("compose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
@@ -315,12 +319,13 @@ if __name__ == "__main__":
             for b in (0.6, 0.7, 0.8, 0.9, 0.95): k = [y for pr, y in C if pr >= b]; print(f"    P >= {b}: {len(k)} chains, not the very chain {sum(not y for y in k)}, the upper bound {upper(sum(not y for y in k), len(k)):.3f}")
             print(f"  the development questions: {len(D)}, right {sum(x[0] for x in V)}; chains finished {len(C)}, right by the very chain {sum(y for _, y in C)}")
             print(f"  the gate of the fact: {n} answers at P >= {FACT}, wrong {bad}, the upper bound {upper(bad, n):.3f}; wanted at least {GATE_N} and no more than {GATE_BAD}: " + ("it holds: such answers are facts" if gate else "it does not hold: a nested answer stays a doubt"))
-        choose.put({f: lambda t: np.savez(t, w=w, gate=gate, **({"fmu": m[0], "fsd": m[1], "fw": m[2], "fb": m[3]} if m else {}))}); print(f"  written: {f}")      # only now, all fitted and the gate checked: the weights that were there stay till then
+        choose.put({f: choose.npz(w=w, gate=gate, **({"fmu": m[0], "fsd": m[1], "fw": m[2], "fb": m[3]} if m else {}))}); print(f"  written: {f}")      # only now, all fitted and the gate checked: the weights that were there stay till then
     elif cmd == "exam":
         if len(sys.argv) < 5: sys.exit("exam: a store, a tokenizer and a notebook are needed, then maybe out=FILE")
         path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); none = [x for x in sys.argv[2:5] if not os.path.exists(x)] + ([os.path.dirname(os.path.abspath(out))] if out and not os.path.isdir(os.path.dirname(os.path.abspath(out))) else [])
         if none: sys.exit(f"exam: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
         if not mark.nested(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")
+        if odd(mark.nested(path)): sys.exit(f"exam: {path} has the reading «{'», «'.join(odd(mark.nested(path)))}»; the measure counts: chain, flat, unsupported. The model is not opened, nothing is written")
         kb = KB(*sys.argv[2:4]); T = notebook(kb, path); M = load(kb)
         if M is None: sys.exit("no compose.npz: fit first")
         W = walk(kb, T, None, {}, live=True); n = len(T); C = [i for i, t in enumerate(T) if t["reading"] == "chain"]; Fl = [i for i, t in enumerate(T) if t["reading"] == "flat"]; U = [i for i, t in enumerate(T) if t["reading"] == "unsupported"]

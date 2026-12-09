@@ -99,9 +99,9 @@ def table(rows, name):                               # rows: (file, q, key, answ
     for st in STAGES:
         if by[(st, True)] + by[(st, False)]: print(f"    {st:16s} {by[(st, True)] + by[(st, False)]:4d}   ({by[(st, True)]} / {by[(st, False)]}; the reader had it: {had[st]})")
 if __name__ == "__main__":
-    d, tokp = (sys.argv[1:3] + ["", ""])[:2]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; out = next((a[4:] for a in sys.argv[3:] if a.startswith("out=")), None)
-    none = [f for f in files if not os.path.isfile(f)]
-    if not files or none or not os.path.isdir(d) or not os.path.isfile(tokp): sys.exit("usage: exam.py data/kb data/tok.json FILE [FILE ...] [out=answers.tsv]" + (f"\n  no file {none[0]}" if none else ""))
+    d, tokp = (sys.argv[1:3] + ["", ""])[:2]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; outs = [a[4:] for a in sys.argv[3:] if a.startswith("out=")]; out = outs[0] if outs else None
+    none = [f for f in files if not os.path.isfile(f)]; room = lambda f: bool(f) and not os.path.isdir(f) and os.access(os.path.dirname(os.path.abspath(f)), os.W_OK)      # a file can be written there
+    if not files or none or len(outs) > 1 or outs and not room(out) or not os.path.isfile(d + "/kb.sqlite") or not os.path.isfile(tokp): sys.exit("usage: exam.py data/kb data/tok.json FILE [FILE ...] [out=answers.tsv]      the store, the tokenizer and the folder of out= must be there" + (f"\n  no file {none[0]}" if none else ""))
     read = {f: mark.read(f) for f in files}; none = [f for f in files if not read[f]]      # the notebooks are read before the model is opened
     if none: sys.exit(f"{none[0]}: no question")
     qs = [(f, q, k) for f in files for q, k in read[f]]; e = Exam(d, tokp); rows = []

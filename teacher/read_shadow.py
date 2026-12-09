@@ -24,9 +24,11 @@ MOST = 8; W = re.compile(r"[\w'’ʼ-]+"); STOP = set(stems(L.STOP))
 def notebooks(nb, *pat):                             # the notebooks of a folder by a pattern; a folder that is not there, or holds none, stops the measure
     fs = sorted(glob.glob(os.path.join(nb, *pat)))
     return fs or sys.exit(f"no notebook {os.path.join(*pat)} in the folder {nb}")
-def traced(f):                                       # a notebook of questions with their labels; one of another shape, or broken, is left out and named
-    try: return mark.traced(f)
-    except (Exception, SystemExit) as e: print(f"  left out: {(str(e) or type(e).__name__).splitlines()[0]}", file=sys.stderr); return []
+def traced(f):                                       # a notebook of questions with their labels (kb/mark.py); a broken line of it, or no line, stops the measure
+    first = next((l for l in open(f, encoding="utf-8") if l.strip()), None)
+    if first is None: sys.exit(f"{f}: no question")
+    if len(first.rstrip("\n").split("\t")) in (2, 4): return mark.traced(f)
+    print(f"  not a notebook of questions (its first line has not two columns or four), left out: {f}", file=sys.stderr); return []      # the folder holds notebooks of other kinds too
 def gold(d):                                         # the questions of the teacher that say their thing and their concept -> [(question, key, thing, concept)]
     if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []
@@ -47,7 +49,7 @@ def named(Wd, q):                                    # the things a question nam
     return []
 if __name__ == "__main__":
     sids = sys.argv[1:2] == ["sids"]
-    if len(sys.argv) != 3 + sids or not sids and not os.path.isfile(sys.argv[1]): sys.exit("usage: read_shadow.py sids data/kb OUT | STORE.sqlite data/kb      the store must be there")
+    if len(sys.argv) != 3 + sids or not sids and not os.path.isfile(sys.argv[1]) or sids and (os.path.isdir(sys.argv[3]) or not os.access(os.path.dirname(os.path.abspath(sys.argv[3])), os.W_OK)): sys.exit("usage: read_shadow.py sids data/kb OUT | STORE.sqlite data/kb      the store, or the folder of OUT, must be there")
     if sids:
         S = sorted({g[2] for g in gold(sys.argv[2])}); out = sys.argv[3]      # the questions are read first: no empty file is written
         with open(out + ".part", "w", encoding="utf-8") as o: o.write("".join(x + "\n" for x in S))

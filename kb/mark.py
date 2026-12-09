@@ -8,7 +8,9 @@
 #                                             "Поланський" and "Поланського"), so it must begin a word of the answer:
 #                                             "Лі" is not inside "Галілей", "Рим" is not inside "Крим".
 #   a number   1685 | 8848 | -12 | 1.5        the answer is this very number: 1685 is not 16850 and not 168, 12 is not -12,
-#                                             1.59 is not 1.5. The fraction is written after a point or a comma.
+#                                             1.59 is not 1.5. The fraction is written after a point or a comma. The sign is
+#                                             "-", the minus of the printers (U+2212) or "+"; in a text it is a sign only where
+#                                             no letter or digit stands before it: "1939-1945" holds 1945, not -1945.
 #   a range    385000..386000                 the answer is a number between the two, the ends count. For what is measured
 #                                             and changes, or is given differently by different books: an area, a population.
 #
@@ -35,9 +37,9 @@ WORD = re.compile(r"[^\W_]+")
 plain = L.fold                                       # the spellings the measure does not tell apart: the language says them
 def words(t): return WORD.findall(plain(t))
 def number(t):                                       # the number an answer says, exactly (a fraction: two large numbers one apart are two numbers), or None
-    m = re.fullmatch(r"\s*([-\u2212])?(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
+    m = re.fullmatch(r"\s*([-+\u2212])?(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
     if not m: return None
-    x = Fraction(re.sub(r"\D", "", m.group(2)) + ("." + m.group(3) if m.group(3) else "")) * (-1 if m.group(1) else 1)
+    x = Fraction(re.sub(r"\D", "", m.group(2)) + ("." + m.group(3) if m.group(3) else "")) * (-1 if m.group(1) in ("-", "\u2212") else 1)
     if m.group(4) is None: return x
     return x * Fraction(SIZE[m.group(4).lower()]) if m.group(4).lower() in SIZE else None
 def dialogs(path):                                   # a notebook of dialogs: turns a line each, dialogs divided by an empty line -> [[turn, ...], ...]
@@ -52,8 +54,8 @@ def dialogs(path):                                   # a notebook of dialogs: tu
         if len(p) != 7 or not p[0] or not p[1]: sys.exit(f"{path}, line {n}: seven columns are needed (question, key, thing, concept, where the thing is from, where the concept is from, the full question); the question and the key are not empty\n  {l}")
         out[-1].append({"q": p[0], "key": p[1], "thing": p[2], "concept": p[3], "from": (p[4] or "here", p[5] or "here"), "full": p[6]})
     return [d for d in out if d]
-NUM = re.compile(r"-?\d+(?:[.,]\d+)?")                # a key that is a number: whole, or with a sign, or with a fraction ("-12", "1.5", "603,7")
-def val(w): return Fraction(w.strip().replace(",", "."))      # the number such a key says, exactly
+NUM = re.compile(r"[-+\u2212]?\d+(?:[.,]\d+)?")       # a key that is a number: whole, or with a sign, or with a fraction ("-12", "\u221212", "+12", "1.5", "603,7")
+def val(w): return Fraction(w.strip().replace(",", ".").replace("\u2212", "-"))      # the number such a key says, exactly
 def kind(way):                                       # a way of being right -> "number", "range", "name", or None when it is broken
     w = way.strip()
     if NUM.fullmatch(w): return "number"
@@ -72,7 +74,7 @@ def right(answer, key):                              # is the answer right by th
         if kd == "name" and held(answer, w): return True
     return False
 def within(text, key):                              # does a text (a sentence, a passage) hold a right answer? a lenient measure: for the search, not for the answer
-    nums = [number(m) for m in re.findall(r"\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s(?:" + "|".join(L.SIZE) + r")\b)?", text)]
+    nums = [number(m) for m in re.findall(r"(?:(?<!\w)[-+\u2212])?\d+(?:[\s\u00a0\u202f]\d{3})*(?:[.,]\d+)?(?:\s(?:" + "|".join(L.SIZE) + r")\b)?", text)]
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
         if kd == "name" and held(text, w): return True
@@ -117,6 +119,8 @@ def check():
     assert within("фільм зняв Роман Поланський", "Поланськ") and not within("півострів Крим", "Рим") and within("близько 1,4 млн мешканців", "1300000..1500000")
     assert not right("9007199254740993", "9007199254740992") and right("9007199254740993", "9007199254740993") and not right("9007199254740994", "9007199254740992..9007199254740993") and within("their 9007199254740993 parts", "9007199254740993") and not within("their 9007199254740993 parts", "9007199254740992")      # large numbers are compared exactly
     assert kind("-12") == kind("1.5") == kind("603,7") == "number" and right("-12", "-12") and right("\u221212", "-12") and not right("12", "-12") and not right("-12", "12") and right("1.5", "1.5") and right("1,50", "1.5") and not right("1.59", "1.5") and not right("1", "1.5") and right("603,7", "603,7") and within("it is 1,5 here", "1.5") and not within("it is 1,59 here", "1.5")      # a key with a sign or a fraction is a number, not a name
+    assert within("it is -12 here", "-12") and not within("it is -12 here", "12") and within("it is \u221212 here", "-12") and within("it is +12 here", "12") and within("in 1939-1945", "1945") and not within("in 1939-1945", "-1945") and within("Ла-5", "5")      # a text keeps the sign of its number; a hyphen after a letter or a digit is no sign
+    assert kind("\u221212") == kind("+12") == "number" and right("-12", "\u221212") and right("12", "+12") and right("+12", "12") and not right("12", "\u221212") and number("+1,5 млн") == 1500000
     import tempfile
     with tempfile.TemporaryDirectory() as d:         # a line of a notebook with a column missing is refused, not filled
         def reads(f, text):

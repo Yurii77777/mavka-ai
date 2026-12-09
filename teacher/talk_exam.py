@@ -19,12 +19,14 @@ CONCEPTS = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.js
 WEIGHTS = os.path.join(HERE, "..", "data", "kb", "talk.json")
 def same(model, gold):                               # is the state of the model the state the examiner wrote? one triple for one
     if len(model) != len(gold): return False
-    left = list(model)
-    for t, c, v in gold:
-        k = next((i for i, (a, b, x) in enumerate(left) if b == c and mark.right(a, t) and mark.right(str(x), str(v))), None)
-        if k is None: return False
-        left.pop(k)
-    return True
+    fit = [[i for i, (a, b, x) in enumerate(model) if b == c and mark.right(a, t) and mark.right(str(x), str(v))] for t, c, v in gold]; of = {}
+    def put(g, seen):                                # give the triple of the examiner a triple of the model; one that is taken moves to another when it can
+        for i in fit[g]:
+            if i in seen: continue
+            seen.add(i)
+            if i not in of or put(of[i], seen): of[i] = g; return True
+        return False
+    return all(put(g, set()) for g in range(len(gold)))      # the most pairs there can be, in whatever order the triples stand
 def change(a, b): return [x for x in b if x not in a], [x for x in a if x not in b]       # what a turn changed: (the triples that came, the triples that went)
 def new(w=None): return talk.Talk(own.Own(CONCEPTS, lambda x: False), me="я", w=w)
 def walk(R, d, w=None):                              # a dialog -> [(the turn, "right" | "declined" | "wrong", what the model did, its state, the fact it added judged by itself)]
@@ -61,7 +63,8 @@ def report(name, S, tags=True):
     print(f"  answers said as sure: {U[(True, True)] + U[(True, False)]}, wrong of them {U[(True, False)]}; said as not sure: {U[(False, True)] + U[(False, False)]}, wrong of them {U[(False, False)]}; whole dialogs right: {S['whole']} of {S['dialogs']}")
     for g in sorted(S["tag"]) if tags else (): print(f"  {g:16s} {line(S['tag'][g])}")
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1]): sys.exit("usage: talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      FILE: a notebook of dialogs, a dialog a line")
+    num = lambda x: x.isascii() and x.isdigit(); odd = [a for a in sys.argv[2:] if a != "show" and not (a[:5] == "from=" and num(a[5:])) and not (a[:3] == "to=" and num(a[3:])) and not (a[:2] == "w=" and a[2:])]
+    if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1]) or odd or len({a.split("=")[0] for a in sys.argv[2:]}) != len(sys.argv[2:]): sys.exit("usage: talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      FILE: a notebook of dialogs, a dialog a line")
     f = sys.argv[1]; arg = lambda k, d: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + "=")), d); wf = arg("w", None)
     if wf and not os.path.isfile(wf): sys.exit(f"no file {wf}: weights that are named must be there")
     D = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; D = D[int(arg("from", 0)):int(arg("to", len(D)))]; wf = wf or WEIGHTS; w = json.load(open(wf, encoding="utf-8")) if os.path.exists(wf) else None

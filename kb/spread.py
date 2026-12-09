@@ -90,6 +90,7 @@ class Spread:
         cand = np.nonzero(hit)[0]; o = cand[np.argsort(-score[cand])][:top]
         return {"sources": src2, "senses": senses, "things": [(int(cols[a]), float(score[a]), int(hit[a])) for a in o]}
 if __name__ == "__main__":
+    if len(sys.argv) < 5 or sys.argv[3] != "think" or not os.path.isfile(sys.argv[1] + "/kb.sqlite") or not os.path.isfile(sys.argv[2]): sys.exit('usage: spread.py data/kb data/tok.json think "QUESTION" ...      the store and the tokenizer must be there')
     from kb import KB
     kb = KB(sys.argv[1], sys.argv[2])
     sp = Spread(kb); T = lambda a: kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0]

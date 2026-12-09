@@ -8,8 +8,8 @@ import sys, os, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kb"))
 from typed import event, check
 import disk, world
-if len(sys.argv) != 4 or not os.path.isdir(sys.argv[1]): sys.exit("usage: withdraw.py data/kb STAGE OUT.jsonl")
-d, stage, out = sys.argv[1:4]; W = world.World(disk.world(d)); odd = W.strange(d); rows = W.staged(stage)      # the journal is the store of the world (kb/world.py), opened to read
+if len(sys.argv) != 4 or not os.path.isdir(sys.argv[1]) or os.path.isdir(sys.argv[3]) or not os.access(os.path.dirname(os.path.abspath(sys.argv[3])), os.W_OK): sys.exit("usage: withdraw.py data/kb STAGE OUT.jsonl      the store and the folder of OUT must be there")
+d, stage, out = sys.argv[1:4]; W = world.World(disk.world(d)); odd = W.strange(d); rows = list(W.staged(stage))      # the journal is the store of the world (kb/world.py), opened to read; the rows are a list: they are counted and walked twice
 if odd: sys.exit(odd)                                # books that number the events otherwise than the world: a withdrawal would take the rows of other events
 if not rows: sys.exit(f"{d}: no living event of the stage {stage}: {out} is not written")
 lines = [event(f"{id}/withdrawn", "teacher", None, "withdraw", id, by="teacher/withdraw.py", ver="1") for num, id in rows]

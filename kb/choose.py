@@ -64,23 +64,48 @@ class Choice:
         return r
 def load(d):
     f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
+def beside(how, f): return os.path.join(os.path.dirname(f), how + os.path.basename(f))
+def mend(files):                                     # what a put() that was killed left beside these files is told apart and resolved; nothing is removed before it is known what it is
+    there = lambda how: [f for f in files if os.path.lexists(beside(how, f))]
+    if there(".new."):                               # a new file never took its place: the set was not whole, so every file goes back to what it was
+        for f in there(".old."): os.replace(beside(".old.", f), f)
+        for f in there(".none."):                    # nothing was there before: a new file that took the place leaves it
+            if os.path.exists(f) and not os.path.lexists(beside(".new.", f)): os.remove(f)
+    for how in (".new.", ".old.", ".none."):         # no new file waits: every one took its place, the set is whole. Either way the second names go now
+        for f in there(how): os.remove(beside(how, f))
 def put(files):                                      # {target: write(path)} -> every file is written whole beside its target, and only then are all put in place, one after another.
-    beside = lambda how: {f: os.path.join(os.path.dirname(f), how + os.path.basename(f)) for f in files}; tmp = beside(".new."); old = beside(".old."); done = []
+    mend(files); tmp, old, none = ({f: beside(how, f) for f in files} for how in (".new.", ".old.", ".none.")); done = []
     try:                                             # A trainer calls it last, when all is fitted and checked: a fit that fails leaves the old files as they were.
         for f, write in files.items(): write(tmp[f])
-        for f in files:                              # The old file stays beside under a second name until every new one is in place: a failure at the second puts the first back
+        for f in files:                              # The old file stays beside under a second name until every new one is in place: a failure at the second puts the first back.
             if os.path.exists(f): os.link(f, old[f])
+            else: open(none[f], "w").close()         # No old file: an empty mark says so, for the put() that comes after a kill (mend)
             os.replace(tmp[f], f); done.append(f)
     except BaseException:
         for f in done: os.replace(old[f], f) if os.path.exists(old[f]) else os.remove(f)
         raise
-    finally:                                         # A process killed in the middle is not mended here: the names .old.* it leaves are the files as they were
-        for t in list(tmp.values()) + list(old.values()):
+    finally:
+        for t in list(tmp.values()) + list(old.values()) + list(none.values()):
             if os.path.exists(t): os.remove(t)
-def thing(key):                                      # what the parts are divided by: the right answer as the measure sees it (kb/mark.py): its ways, each once, in one order;
-    import mark                                      # a number as its value ("001000" is 1000), a range as its two ends, a name in the spelling the measure does not tell apart
-    way = lambda w: str(int(w)) if mark.kind(w) == "number" else "..".join(str(int(x)) for x in w.strip().split("..")) if mark.kind(w) == "range" else " ".join(mark.words(w))
-    return "|".join(sorted({way(w) for w in key.split("|")}))
+def npz(**arrays):                                   # a writer for put(): numpy adds ".npz" to a name that has none, so the file is opened here and its name is the one put() gave
+    def write(t):
+        with open(t, "wb") as o: np.savez(o, **arrays)
+    return write
+def ways(key):                                       # the ways of a key as the measure sees them (kb/mark.py), each once: a number as its value ("001000" is 1000, "1,50" is 1.5),
+    import mark                                      # a range as its two ends, a name in the spelling the measure does not tell apart
+    way = lambda w: str(mark.val(w)) if mark.kind(w) == "number" else "..".join(str(int(x)) for x in w.strip().split("..")) if mark.kind(w) == "range" else " ".join(mark.words(w))
+    return sorted({way(w) for w in key.split("|")})
+def thing(key): return "|".join(ways(key))           # the right answer of one key
+def groups(keys):                                    # what the parts are divided by: keys that share a way accept a common answer and are one thing, and so on along the chain
+    root = {}                                        # ("A" and "Alpha|A", then "Alpha|B"): -> the name of the thing of every key, the ways of its whole chain
+    def find(x):
+        while root.setdefault(x, x) != x: root[x] = root[root[x]]; x = root[x]
+        return x
+    W = [ways(k) for k in keys]; all_ = {}
+    for ws in W:
+        for w in ws: root[find(w)] = find(ws[0])
+    for w in sorted(root): all_.setdefault(find(w), []).append(w)
+    return ["|".join(all_[find(ws[0])]) for ws in W]
 def signs(d, tokp, stages):                          # the lessons of these stages that were poured (kb/pour.py) -> a line a question: both sides with their signs and whether each is right, and the model as it is
     os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
     from kb import KB
@@ -90,7 +115,8 @@ def signs(d, tokp, stages):                          # the lessons of these stag
     for f in stages:
         for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
             G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); side = lambda S: (S[0]["key"], int(mark.right(S[0]["key"], key)), [float(x) for x in S[1]], S[0]["level"]) if S else None
-            out.append({"file": f, "q": q, "key": key, "thing": thing(key), "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})
+            out.append({"file": f, "q": q, "key": key, "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})
+    for x, t in zip(out, groups([x["key"] for x in out])): x["thing"] = t
     return out
 def models(L):
     g = [x["g"] for x in L if x["g"]]; r = [x["r"] for x in L if x["r"]]
@@ -116,7 +142,7 @@ def report(name, L, D):                              # the lines and the decisio
         if m.sum(): print(f"      said at {lo:.2f} - {min(hi, 1.0):.2f}: {int(m.sum()):4d} answers, right {Y[m].mean():.3f}, promised {P[m].mean():.3f}")
     sure0 = [x for x in L if x["now"][2] == "sure"]; sure1 = [d for d in D if d[5] == "sure"]      # as pick says it: by the level of the chosen side, not by its probability
     print(f"  said as a fact: as the model is {len(sure0)}, wrong {sum(not x['now'][1] for x in sure0)}; by the choice {len(sure1)}, wrong {sum(not d[0] for d in sure1)}")
-def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons with one right answer stay in one part: a question said in other words is never judged by a regression that saw it
+def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons with one right answer (groups) stay in one part: a question said in other words is never judged by a regression that saw it
 def tell(m, names): mu, sd, w, b = m; return f"intercept {b:+.3f}; " + "; ".join(f"{n} {x:+.3f} (mean {u:.3f}, deviation {s_:.3f})" for n, x, u, s_ in zip(names, w, mu, sd))
 GN, RN = ("the score of the path", "its lead", "the belief in the bond"), ("the confidence", "its lead", "log(1 + articles)")
 def check():
@@ -129,6 +155,8 @@ def check():
     one = fit(np.ones((50, 3)), np.r_[np.ones(40), np.zeros(10)]); assert abs(prob(one, [1, 1, 1]) - 0.8) < 1e-3                                         # signs that tell nothing give the share of the right answers
     assert thing("Alpha|b") == thing("b | alpha") != thing("beta") and part(thing("Alpha")) == part(thing("alpha"))                                         # two keys the measure takes for one answer go to one part
     assert thing("1000") == thing("001000") == thing(" 1000 | 1000") != thing("100") and thing("5..09") == thing("05..9") and thing("a|a|b") == thing("b|a")     # a number by its value, a way said twice once
+    assert thing("1.5") == thing("1,50") != thing("15") and thing("-12") != thing("12") and thing("1.5|2") == thing("2 | 1,5")                                  # a key with a fraction or a sign is a number too
+    g = groups(["A", "Alpha|A", "Beta", "alpha | b", "B", "1,50", "1.5|7"]); assert g[0] == g[1] == g[3] == g[4] != g[2] and g[5] == g[6] and len(set(g)) == 3    # keys that accept a common answer are one thing, along the chain
     L = {"g": ("a", 1, [1, 1, 1], "doubt"), "r": ("b", 0, [1, 1, 1], "sure")}; hi = (np.zeros(3), np.ones(3), np.zeros(3), 3.0); lo = (np.zeros(3), np.ones(3), np.zeros(3), -3.0)
     assert decide(hi, lo, L)[5] == "doubt" and decide(lo, hi, L)[5] == "sure" and decide(hi, lo, {"g": None, "r": None})[5] == "none"                       # a fact is counted by the level of the side chosen, however likely
     import tempfile
@@ -151,6 +179,13 @@ def check():
         try: put({c: w("3"), b: w("3")}); assert False
         except OSError: assert open(b).read() == "2" and sorted(os.listdir(t)) == ["a.npz", "b.txt"]                                                      # a file that was not there before is not left there
         finally: os.replace = real
+        left = lambda **k: [open(os.path.join(t, name.replace("_", ".")), "w").write(v) for name, v in k.items()]; now = lambda: {x: open(os.path.join(t, x)).read() for x in sorted(os.listdir(t))}
+        left(a_npz="3", _old_a_npz="2", _new_b_txt="3"); mend([a, b]); assert now() == {"a.npz": "2", "b.txt": "2"}                                       # killed after the first of two took its place: the first goes back, the set is the old one
+        left(a_npz="3", b_txt="3", _old_b_txt="2"); mend([a, b]); assert now() == {"a.npz": "3", "b.txt": "3"}                                             # killed while the second names were removed: the set is the new one, whole
+        left(_new_a_npz="4"); mend([a, b]); assert now() == {"a.npz": "3", "b.txt": "3"}                                                                   # killed while it wrote: nothing took a place
+        left(c_txt="1", _none_c_txt="", _new_b_txt="4"); mend([c, b]); assert now() == {"a.npz": "3", "b.txt": "3"}                                        # killed after a file that was not there before took its place: it leaves
+        left(a_npz="5", _old_a_npz="3", _new_b_txt="5"); put({a: w("6"), b: w("6")}); assert now() == {"a.npz": "6", "b.txt": "6"}                         # a put after a kill mends first, and does not fail on the names that were left
+        r = os.path.join(t, "r"); put({r: npz(x=np.arange(3))}); assert sorted(os.listdir(t)) == ["a.npz", "b.txt", "r"] and np.load(r)["x"].tolist() == [0, 1, 2]      # a name with no ".npz" is the name written
     print("choose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check()
@@ -168,7 +203,7 @@ if __name__ == "__main__":
                 if part(x["thing"]) == k: D2[i] = decide(m[0], m[1], x, first)
         report("the lessons, each judged by the other four parts, the graph first (the bar was chosen on these same answers: not a fresh measure of it)", L, D2)
         print("  the graph:  " + tell(mg, GN)); print("  the reader: " + tell(mr, RN)); print(f"  the most the reader can give: {most(mr, RLO, RHI):.3f}")
-        put({os.path.join(d, "choice.npz"): lambda t: np.savez(t, gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3], first=first)}); print(f"  written: {os.path.join(d, 'choice.npz')}")
+        put({os.path.join(d, "choice.npz"): npz(gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3], first=first)}); print(f"  written: {os.path.join(d, 'choice.npz')}")
     elif sys.argv[1] == "check":
         C = Choice(os.path.join(sys.argv[2], "choice.npz")); L = signs(sys.argv[2], sys.argv[3], [x[6:] for x in sys.argv[4:] if x.startswith("stage=")])
         for f in sorted({x["file"] for x in L}) + (["all"] if len({x["file"] for x in L}) > 1 else []):

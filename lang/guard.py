@@ -1,20 +1,26 @@
 # guard.py - does the core hold a word of a language? It must not (lang/__init__.py). Every string of the code of
 # kb/*.py is looked at, to the last line: a plain string, the text inside an f-string or a template string, and the
 # letters written as escapes (\u, \U, \N{...}). An escape in a raw string, or behind a doubled backslash in a plain
-# one, counts too: a pattern reads it as the letter. A check that takes an argument is code of the core, and is looked at.
-# What is NOT guarded. A language is known here by its letters alone, and only the letters of the installed language
-# packs are searched: Cyrillic (lang/uk), the blocks U+0400-U+052F, U+1C80-U+1C8F, U+2DE0-U+2DFF, U+A640-U+A69F. A word
-# of English passes, and so does a word in any other alphabet. The comments are not looked at. The self-tests are
-# examples and are not counted: the body of a selftest() or check() that takes no argument, is called from the
-# "__main__" block of its own file and is named nowhere else - not in the rest of its file, and not as MODULE.check or
-# "from MODULE import check" in another file that is looked at (a module imported under another name is not seen).
-# The files *_test.py are not counted. The C files of kb/ are not read.
+# one, counts too: a pattern reads it as the letter. A bytes literal is read as UTF-8, its \x and octal escapes with it.
+# A check that takes an argument is code of the core, and is looked at.
+# What the guard CANNOT see. It reads the literals of the code, one by one, and runs nothing. So it does not see:
+#   - a letter made when the code runs: chr(), a text joined of parts, bytes decoded from numbers, base64 or another
+#     encoding than UTF-8, a letter cut between two literals, "\xd0\xb0" in a plain string turned to bytes and decoded;
+#   - a word read from a file, the environment or the store (that is where a language pack is to come from);
+#   - a word in other letters: only Cyrillic (lang/uk) is searched, the blocks U+0400-U+052F, U+1C80-U+1C8F,
+#     U+2DE0-U+2DFF, U+A640-U+A69F. A word of English passes, and a transliterated one;
+#   - the comments, the files *_test.py, the C files of kb/, and any file outside kb/*.py;
+#   - the self-tests, which are examples: the body of a selftest() or check() that takes no argument, is called from
+#     the "__main__" block of its own file and is named nowhere else in the files looked at - not in the rest of its
+#     file, and anywhere in another file not as MODULE.check or "from MODULE import check". A self-test reached under
+#     another name (import MODULE as M, getattr, a name from a string) is not seen, and stays exempt.
+# The guard stops a word written into the core by oversight. It does not stop one hidden on purpose.
 #
 # usage: python3 -I lang/guard.py [FILE ...]   exit 1 when a file holds a Cyrillic letter in a string; FILE: these files in place of kb/*.py
 import sys, os, re, glob, io, ast, tokenize, unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__)); LETTERS = re.compile("[\u0400-\u052f\u1c80-\u1c8f\u2de0-\u2dff\ua640-\ua69f]")     # Cyrillic and its extended blocks; another language pack adds its own letters
 ESC = re.compile(r"\\(\\|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|N\{[^}]*\})")      # an escape that stands for a letter; a doubled backslash is read first, what follows it is text
-NAMES = ("selftest", "check")
+NAMES = ("selftest", "check"); OCT = re.compile(rb"\\(?:x([0-9a-fA-F]{2})|([0-7]{1,3}))")      # a byte written as an escape
 TEXT = {getattr(tokenize, n) for n in ("STRING", "FSTRING_MIDDLE", "TSTRING_MIDDLE") if hasattr(tokenize, n)}      # the tokens this Python has: the text between the braces of an f-string or of a template string is a token of its own
 def letter(m):
     x = m.group(1)
@@ -23,12 +29,17 @@ def letter(m):
     except (KeyError, ValueError, OverflowError): return ""
 def held(src):                                       # the code -> the lines of every text that holds a letter, as it is or as an escape
     twice = lambda x: (x, x.replace("\\\\", "\\"))      # the text of the code, and the same as a pattern reads it: a doubled backslash is one
-    return [t.start[0] for t in tokenize.generate_tokens(io.StringIO(src).readline) if t.type in TEXT and any(LETTERS.search(ESC.sub(letter, x)) for x in twice(t.string))]
+    def texts(t):                                    # a token -> the texts it may stand for
+        out = [ESC.sub(letter, x) for x in twice(t.string)]
+        if t.type == tokenize.STRING and "b" in re.match("[A-Za-z]*", t.string).group().lower():      # bytes: what they say as UTF-8, as they are and with the escapes a raw literal or a doubled backslash keeps
+            b = ast.literal_eval(t.string); out += [x.decode("utf-8", "ignore") for x in (b, OCT.sub(lambda m: bytes([int(m.group(1), 16) if m.group(1) else int(m.group(2), 8) & 255]), b.replace(b"\\\\", b"\\")))]
+        return out
+    return [t.start[0] for t in tokenize.generate_tokens(io.StringIO(src).readline) if t.type in TEXT and any(LETTERS.search(x) for x in texts(t))]
 def parts(src):                                      # the code -> (its tree, its "__main__" blocks, every node of the rest)
     tree = ast.parse(src); main = [n for n in tree.body if isinstance(n, ast.If) and ast.unparse(n.test) == "__name__ == '__main__'"]
     return tree, main, [x for n in tree.body if n not in main for x in ast.walk(n)]
-def far(src):                                        # the self-tests of other files that the code of this file names: {(module, name)}
-    rest = parts(src)[2]; out = {(x.value.id, x.attr) for x in rest if isinstance(x, ast.Attribute) and x.attr in NAMES and isinstance(x.value, ast.Name)}
+def far(src):                                        # the self-tests of other files that this file names, its "__main__" block too: {(module, name)}
+    rest = list(ast.walk(parts(src)[0])); out = {(x.value.id, x.attr) for x in rest if isinstance(x, ast.Attribute) and x.attr in NAMES and isinstance(x.value, ast.Name)}
     return out | {(x.module, a.name) for x in rest if isinstance(x, ast.ImportFrom) for a in x.names if a.name in NAMES}
 def tests(src, used=()):                             # the lines of the self-tests: a selftest() or check() of no argument that the "__main__" block of the file calls, and nothing else names (used: the names other files use)
     tree, main, rest = parts(src); used = set(used) | {x.id for x in rest if isinstance(x, ast.Name) and x.id in NAMES}
@@ -37,7 +48,8 @@ def tests(src, used=()):                             # the lines of the self-tes
 def strings(src, used=()):                           # the lines of the code that hold a word of a language
     test = tests(src, used); return sorted({n for n in held(src) if n not in test})
 if __name__ == "__main__":
-    bad = 0; given = sys.argv[1:]; what = "kb/*.py" if not given else ", ".join(given)
+    bad = 0; given = sys.argv[1:]; what = "kb/*.py" if not given else ", ".join(given); none = [f for f in given if not os.path.isfile(f)]
+    if none: sys.exit(f"usage: guard.py [FILE ...]\n  no file {none[0]}")
     src = {f: open(f, encoding="utf-8").read() for f in given or sorted(glob.glob(os.path.join(HERE, "..", "kb", "*.py")))}; named = {x for f in src for x in far(src[f])}
     for f in src:
         n = os.path.basename(f)

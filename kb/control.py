@@ -5,13 +5,23 @@
 # A number with a fraction is kept to 9 digits after the point: two computers add in a different order.
 # Two stores built from the same knowledge give the same lines; a line that differs names the part that differs.
 # A part that is in neither store, or that could not be read, does not pass: it is named ABSENT, and the comparison fails.
-# The verdict of a lesson (told.verdict) is in the line of told: it comes from the lesson as it was poured, so two stores
-# of the same knowledge hold the same. The number of the event (eid) is in the lines of say, feel and told: a store
-# takes a saying back by that number, so two stores that number their events otherwise are not the same.
-# What has no line here, so two stores may differ in it and compare the same: sort.u8; the labels of the things; the
-# tables form, referent, construction (kb.sqlite) and exact, fed, extractor, stageoff, many, proof, dialog, composition
-# (graph.sqlite); the journal of the store of the world past the things, the search and the names; the fitted weights
-# (*.npz, *.json); the files made of the rest (the titles, the vectors and their cells, the neighbours).
+# What has a line:
+#   files       tok.u16, pass.u32, sort.u8 (the texts and the sorts of their words), the three files of the links, and tok.sha (the
+#               tokenizer the texts are cut by; a store made before that record has none: the line is "-", and it does not pass).
+#   the store of the world   art (every column of a thing: its number, name, title, label, where its text lies), the words of the search,
+#               name, sname.
+#   kb.sqlite   art (the same columns, as the books hold them), concept, cword, wshape, qshape, form, referent, construction: every column.
+#   graph.sqlite   say (a line a stage), edge, feel, told, proof, dialog, composition, exact, many, stageoff, fed: every column;
+#               source without `how`, origin without `how` (words about the measuring, the numbers are in), copies, model.
+#               The number of the event (eid) is in every table that has it: a store takes a row back by that number, so two
+#               stores that number their events otherwise are not the same.
+# What has no line, so two stores may differ in it and compare the same:
+#   the journal of the store of the world past the things, the search and the names (event, batch, seq, claim, proof, passage,
+#   alias and link as rows, other, concept, witness, form, refer, construction): what the books made of it has lines above;
+#   extractor (graph.sqlite): a report computed from say, it takes no part in an answer; poured (the mark of the last pour);
+#   lang.json (the keys it names are in the lines of the search and of sname);
+#   the fitted weights (*.npz, kinds.json, talk.json, session-facts.tsv); the files made of the rest (the titles, the vectors
+#   and their cells, the words of the vectors, the neighbours, links/w.f64 and links/in_*).
 #
 # usage: python3 -I kb/control.py data/kb > out.txt             the fingerprint
 #        python3 -I kb/control.py data/kb data/kb2 [PART ...]   the parts that differ (all, or the ones named)
@@ -19,18 +29,21 @@
 import sys, os, hashlib, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import disk
-FILES = ("tok.u16", "pass.u32", "links/off.i64", "links/dst.i32", "links/cnt.u8")
-TABLES = (("world", "art", "select id, title, p0, np from art"), ("kb.sqlite", "concept", "select name, shape, n, told from concept"),
+FILES = ("tok.u16", "pass.u32", "sort.u8", "links/off.i64", "links/dst.i32", "links/cnt.u8", "tok.sha")
+ART = "select id, sid, title, label, p0, np from art"
+TABLES = (("world", "art", ART), ("kb.sqlite", "art of the books", ART), ("kb.sqlite", "concept", "select name, shape, n, told from concept"),
           ("kb.sqlite", "cword", "select concept, stem, w from cword"), ("kb.sqlite", "wshape", "select stem, year, num, name_, word from wshape"),
           ("kb.sqlite", "qshape", "select word, shape, p from qshape"), ("world", "words of the search", "select term, doc, cnt from temp.fv"),
           ("world", "name", "select name, art, n from name"), ("world", "sname", "select key, art, n from sname"),
           ("graph.sqlite", "say STAGE", "select stage, src, concept, obj, key, val, who, sign, p, way, eid from say"),
           ("graph.sqlite", "edge", "select src, concept, dst, key, val, n, who, fact, p from edge"),
-          ("graph.sqlite", "source", "select who, origin, p, right, total, q from source"), ("graph.sqlite", "origin", "select name, a, checked from origin"),
+          ("graph.sqlite", "source", "select who, origin, p, right, total, q, mode from source"), ("graph.sqlite", "origin", "select name, a, checked from origin"),
           ("graph.sqlite", "copies", "select a, b, seen, dep, ab, ba from copies"), ("graph.sqlite", "model", "select name, value from model"),
           ("graph.sqlite", "feel", "select kind, a, b, sign, q, stage, eid from feel"), ("graph.sqlite", "told", "select q, right, stage, verdict, eid from told"),
-          ("graph.sqlite", "proof", "select eid, art, k from proof"), ("graph.sqlite", "dialog", "select eid, stage, dialog, turn, q, key from dialog"),
-          ("graph.sqlite", "composition", "select eid, stage, q, key, reading from composition"), ("kb.sqlite", "form", "select surface, use, target, gender, number, eid from form"),
+          ("graph.sqlite", "proof", "select eid, art, k from proof"), ("graph.sqlite", "dialog", "select eid, stage, dialog, turn, q, key, subject, concept, fsub, fcon, full from dialog"),
+          ("graph.sqlite", "composition", "select eid, stage, q, key, reading, anchor, steps from composition"), ("graph.sqlite", "exact", "select who, way from exact"),
+          ("graph.sqlite", "many", "select concept from many"), ("graph.sqlite", "stageoff", "select name from stageoff"), ("graph.sqlite", "fed", "select * from fed"),
+          ("kb.sqlite", "form", "select surface, use, target, gender, number, eid from form"),
           ("kb.sqlite", "referent", "select art, kinds, gender, number, eid from referent"), ("kb.sqlite", "construction", "select eid, lang, words, emit, kinds, cls from construction"))
 def cell(x): return repr(round(x, 9)) if isinstance(x, float) else repr(x)
 def rows(c, sql, split):                             # -> {part: (how many, the sum of the hashes of the rows)}

@@ -56,8 +56,10 @@ def named(t, r):                                     # the things a record of th
     if t == "dialog": return [x["subject"] for x in r["turns"] if x.get("subject") is not None]
     return [r["anchor"]] + [y["thing"] for y in r["steps"] if "thing" in y] if t == "composition" and "anchor" in r else []
 class World:
-    def __init__(s, path, write=False):
-        new = not os.path.exists(path); s.c = sqlite3.connect(path if write else f"file:{path}?mode=ro", uri=not write, isolation_level=None)
+    def __init__(s, path, write=False, still=False):
+        # still: a short look of the loader before it writes. To read a store kept in a write-ahead log SQLite makes two files beside it. Where no log lies
+        # beside the store, nobody writes it and the file is whole by itself: it is read as it lies (immutable), and no file is made.
+        new = not os.path.exists(path); s.c = sqlite3.connect(path if write else f"file:{path}?mode=ro" + ("&immutable=1" if still and not os.path.exists(path + "-wal") else ""), uri=not write, isolation_level=None)
         if write:
             s.c.execute("pragma journal_mode=wal"); s.c.execute("pragma synchronous=full")
             if new: s.c.executescript("pragma page_size=8192;" + SCHEMA)
@@ -195,34 +197,64 @@ class World:
         return [i for t, x in q.items() if only in (None, t) for i, in s.c.execute(f"select id from event where n in ({x}) order by n", (sid,))]
     def staged(s, stage):                            # the events of a stage that are alive -> [(number, name)]
         return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
-    def strange(s, d):                               # do the books of the store d (kb/pour.py) number the events as this store does? -> None, or what is wrong
+    def strange(s, d):                               # are the books of the store d (kb/pour.py) there, and do they number the events as this store does? -> None, or what is wrong
         # A book keeps, beside a row, the number of the event that owns it, and the row is taken out by that number. Books made by another
-        # journal carry other numbers: a withdrawal would take out the rows of other events. A few rows of every table are looked at
-        # (the first, the last, three between; in a table kept by stages, of every stage, the first 64 stages): is the event of that
-        # number of the right type and, alive, does it say what the row says? Every look is one step in an index: the tables are not read.
+        # journal carry other numbers: a withdrawal would take out the rows of other events. Nothing is written: the books are opened to read.
+        # Three looks, in this order:
+        #   1. the two books are there. A store of the world with events needs kb.sqlite with its table art and graph.sqlite with its table
+        #      source: a book that is gone, empty or without that table is refused, and not made anew.
+        #   2. a sample of rows. Of say, feel, dialog and composition: for each of the first 64 stages (by name), five places between the first
+        #      and the last row of the stage (the first, the last, three at equal steps of the row number; the row at a place or the next one
+        #      after it, so two places may give one row). Of told, proof, form, referent and construction: five such places of the whole table.
+        #      At most 5 * 64 * 4 + 5 * 5 rows; a row with no number of an event is passed over. For a row: the event of that number is of the
+        #      type the table holds (say: a claim, or for a line of experience a lesson too; told, feel: a lesson). Where the event is alive, what
+        #      it says is compared: say - the thing, the concept and the key of the claim, or the stage of the lesson; told, feel - the question
+        #      and the stage; dialog - the stage and the name; composition - the stage and the question. Of proof, form, referent and construction
+        #      the type alone is looked at; of an ended event too. Every look is one step in an index: the tables are not read.
+        #   3. the counts, where no pour was stopped before its books were written: as many concepts and witnesses in the books as here; a claim
+        #      here - a line in say; a lesson here - a row in told; and where every pour is finished, the first and the last number of a thing.
+        # A sample: it finds books of another journal, it does not prove that every row is right.
         W = s.c; said = lambda n, *k: (lambda b: tuple(b.get(x) for x in k))(json.loads((W.execute("select body from other where ev = ?", (n,)).fetchone() or ("{}",))[0]))
         claim = lambda n, *r: W.execute("select thing.num, claim.concept, claim.key from claim join thing on thing.sid = claim.thing where claim.ev = ?", (n,)).fetchone() == r
         def ok(n, want, same=None):                  # an ended event has no rows here to compare with: a stopped pour takes its rows out of the books when it is finished
             e = W.execute("select type, live from event where n = ?", (n,)).fetchone(); return bool(e) and e[0] == want and (not e[1] or same is None or same())
         lesson = lambda r: ok(r[0], "lesson", lambda: said(r[0], "question", "stage") == r[1:])
-        tables = (("graph.sqlite", "say", "eid, src, concept, key, who, stage", True, lambda r: ok(r[0], "lesson", lambda: said(r[0], "stage") == r[5:]) if r[4] == typed.OWN[1] else ok(r[0], "claim", lambda: claim(*r[:4]))),      # a line of experience carries the number of its lesson
+        line = lambda r: ok(r[0], "claim", lambda: claim(*r[:4])) or (r[4] == typed.OWN[1] and ok(r[0], "lesson", lambda: said(r[0], "stage") == r[5:]))      # a line of experience carries the number of its lesson (kb/exp.py), or of the claim that names this witness
+        tables = (("graph.sqlite", "say", "eid, src, concept, key, who, stage", True, line),
                   ("graph.sqlite", "told", "eid, q, stage", False, lesson), ("graph.sqlite", "feel", "eid, q, stage", True, lesson),
                   ("graph.sqlite", "dialog", "eid, stage, dialog", True, lambda r: ok(r[0], "dialog", lambda: said(r[0], "stage", "dialog") == r[1:])), ("graph.sqlite", "composition", "eid, stage, q", True, lambda r: ok(r[0], "composition", lambda: said(r[0], "stage", "q") == r[1:])),
                   ("graph.sqlite", "proof", "eid", False, lambda r: ok(r[0], "claim")), ("kb.sqlite", "form", "eid", False, lambda r: ok(r[0], "form")), ("kb.sqlite", "referent", "eid", False, lambda r: ok(r[0], "referent")), ("kb.sqlite", "construction", "eid", False, lambda r: ok(r[0], "construction")))
-        for book in ("graph.sqlite", "kb.sqlite"):
-            if not os.path.exists(d + "/" + book): continue
-            c = sqlite3.connect(f"file:{d}/{book}?mode=ro", uri=True)
+        some = W.execute("select 1 from event limit 1").fetchone(); B = {}; one = lambda c, q, a=(): c.execute(q, a).fetchone()
+        def book(f, tb):                             # a book opened to read, or None: the file is not there, is empty or is no database, or has no such table
+            if not os.path.exists(d + "/" + f) or not os.path.getsize(d + "/" + f): return None
+            c = sqlite3.connect(f"file:{d}/{f}?mode=ro", uri=True)
             try:
-                for _, tb, cols, staged, right in (t for t in tables if t[0] == book):
-                    if not c.execute("select 1 from sqlite_master where name = ?", (tb,)).fetchone(): continue
-                    parts = [("", ())]
-                    if staged: parts = [("stage = ? and ", st) for st in c.execute(f"with recursive t(s) as (select min(stage) from {tb} union all select (select min(stage) from {tb} where stage > t.s) from t where t.s is not null) select s from t where s is not null limit 64")]
-                    for w, a in parts:
-                        ends = [c.execute(f"select rowid from {tb} where {w}1 order by rowid {o} limit 1", a).fetchone() for o in ("", "desc")]
-                        for at in sorted({ends[0][0] + (ends[1][0] - ends[0][0]) * k // 4 for k in range(5)}) if ends[0] else ():
-                            r = c.execute(f"select {cols} from {tb} where {w}rowid >= ? order by rowid limit 1", a + (at,)).fetchone()
-                            if r[0] is not None and not right(r): return f"{d}: the books number the events otherwise than the store of the world: a row of the table {tb} ({book}) is of the event {r[0]}, and the store of the world has another event under that number, or none. Nothing may be written into such a store: pour its events into a new folder"
-            finally: c.close()
+                if one(c, "select 1 from sqlite_master where name = ?", (tb,)): return c
+            except sqlite3.DatabaseError: pass
+            c.close(); return None
+        try:
+            for f, tb in (("kb.sqlite", "art"), ("graph.sqlite", "source")):
+                B[f] = book(f, tb)
+                if some and not B[f]: return f"{d}: the store of the world holds events, and the book {f} of this store is not there, or is empty. It is not made anew, empty: put it back, or pour the events into a new folder"
+            for f, tb, cols, staged, right in tables:
+                c = B[f]
+                if not c or not one(c, "select 1 from sqlite_master where name = ?", (tb,)): continue
+                parts = [("", ())]
+                if staged: parts = [("stage = ? and ", st) for st in c.execute(f"with recursive t(s) as (select min(stage) from {tb} union all select (select min(stage) from {tb} where stage > t.s) from t where t.s is not null) select s from t where s is not null limit 64")]
+                for w, a in parts:
+                    ends = [one(c, f"select rowid from {tb} where {w}1 order by rowid {o} limit 1", a) for o in ("", "desc")]
+                    for at in sorted({ends[0][0] + (ends[1][0] - ends[0][0]) * k // 4 for k in range(5)}) if ends[0] else ():
+                        r = one(c, f"select {cols} from {tb} where {w}rowid >= ? order by rowid limit 1", a + (at,))
+                        if r[0] is not None and not right(r): return f"{d}: the books number the events otherwise than the store of the world: a row of the table {tb} ({f}) is of the event {r[0]}, and the store of the world has another event under that number, or none. Nothing may be written into such a store: pour its events into a new folder"
+            if some and not one(W, "select 1 from batch where state = 0"):      # a pour stopped before its books were written: the store of the world is ahead of the books by that pour, and the loader finishes it
+                K, G = B["kb.sqlite"], B["graph.sqlite"]; has = lambda c, tb: bool(one(c, "select 1 from sqlite_master where name = ?", (tb,)) and one(c, f"select 1 from {tb} limit 1")); cl = has(W, "claim"); ls = bool(one(W, "select 1 from other where type = 'lesson' limit 1"))
+                pairs = [("concepts", one(W, "select count(*) from concept"), one(K, "select count(*) from concept") if has(K, "concept") else (0,)), ("witnesses", one(W, "select count(*) from witness"), one(G, "select count(*) from source where who not in (?, ?)", typed.OWN)),
+                         ("claims", cl, cl and has(G, "say")), ("lessons", ls, ls and has(G, "told"))]
+                if not one(W, "select 1 from batch where state < 2"): pairs.append(("things", one(W, "select min(num), max(num) from thing"), one(K, "select min(id), max(id) from art")))      # a thing taken back leaves the book when the pour is finished
+                for what, here, there in pairs:
+                    if here != there: return f"{d}: the books do not hold what the store of the world says was written into them: the {what} differ. A book was lost or put in the place of another. Nothing may be written into such a store: pour its events into a new folder"
+        finally:
+            for c in B.values(): c.close() if c else None
         return None
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()

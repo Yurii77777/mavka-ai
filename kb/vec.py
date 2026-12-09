@@ -17,6 +17,7 @@ A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
 class Vec:
     def __init__(s, d):
+        if os.path.exists(d + "/wv.f32.old"): sys.exit(f"{d}: the word vectors were stopped between their two tables (kb/vec.c): wv.f32 is new, ng.f32 is not. Run build/vec again, or put wv.f32.old back as wv.f32")
         s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
         s.wv = disk.mm(d + "/wv.f32", np.float32).reshape(s.V, -1); s.D = s.wv.shape[1]
         s.ng = disk.mm(d + "/ng.f32", np.float32).reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
@@ -66,6 +67,8 @@ class Vec:
         x, _ = s.word(w); c = s._M @ x; o = np.argsort(-c)[:k + 1]
         return [(s.words[i], float(c[i])) for i in o if c[i] >= tau and s.words[i] != w.lower()][:k]
 
+def sums(x, st, ln):                                    # the rows of the words of a block, where every passage starts among them and how long it is -> the sum of each passage; a passage of no word is nothing
+    sm = np.zeros((len(ln), x.shape[1]), x.dtype); full = ln > 0; sm[full] = np.add.reduceat(x, st[full], axis=0); return sm      # only the passages with words cut the rows: an empty one takes no word from the passage before it
 def build(d):
     t0 = time.time(); v = Vec(d); D = v.D; ids = np.memmap(d + "/words.i32", dtype=np.int32, mode="r"); off = np.fromfile(d + "/woff.u64", dtype=np.uint64).astype(np.int64); n = len(off) - 1
     table = np.vstack([unit(np.asarray(v.wv)) * v.wt[:, None], np.zeros((1, D), dtype=np.float32)])      # the last row is the rare word: nothing
@@ -76,9 +79,7 @@ def build(d):
     tmp = np.memmap(d + "/pv.f32", dtype=np.float32, mode="w+", shape=(n, D)); B = 40000
     for p in range(0, n, B):
         q = min(n, p + B); a, b = off[p], off[q]; ln = off[p + 1:q + 1] - off[p:q]
-        if b > a:
-            x = table[np.asarray(ids[a:b])]; sm = np.add.reduceat(x, np.minimum(off[p:q] - a, b - a - 1), axis=0); sm[ln == 0] = 0
-        else: sm = np.zeros((q - p, D), dtype=np.float32)
+        sm = sums(table[np.asarray(ids[a:b])], off[p:q] - a, ln) if b > a else np.zeros((q - p, D), dtype=np.float32)
         tmp[p:q] = unit(unit(sm) + LAM * tv[art[p:q]])
         if p % 2000000 == 0: print(f"  {p} passages  [{time.time()-t0:.0f}s]", flush=True)
     rs = np.random.RandomState(1); sm = np.asarray(tmp[np.sort(rs.choice(n, min(n, 300000), replace=False))]); mu = sm.mean(0); x = sm - mu
@@ -93,7 +94,8 @@ def build(d):
     print(f"passage vectors: {n} passages, {D} numbers each, pv.i8 {n*D/1e9:.2f} GB, {time.time()-t0:.0f} s")
 
 def index(d):
-    t0 = time.time(); v = Vec(d); n = len(v.pv); rs = np.random.RandomState(2)
+    t0 = time.time(); v = Vec(d); n = len(v.pv) if v.pv is not None else 0; rs = np.random.RandomState(2); np_ = os.path.getsize(d + "/pass.u32") // 8
+    if n != np_: sys.exit(f"index: pv.i8 holds the vectors of {n} passages and the store has {np_}: passages were poured or lost since the vectors were built, the index would leave them out. Build the vectors again; nothing is written")
     if n < NC: sys.exit(f"index: {n} passages are fewer than the {NC} cells")
     sm = np.asarray(v.pv[np.sort(rs.choice(n, min(n, 400000), replace=False))]).astype(np.float32)
     cen = sm[rs.choice(len(sm), NC, replace=False)].copy()

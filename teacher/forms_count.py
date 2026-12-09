@@ -26,5 +26,5 @@ def main(world, out):
     flush(); n, m = o.execute("select count(*) from word").fetchone()[0], o.execute("select count(*) from pair").fetchone()[0]; o.close(); os.replace(out + ".part", out)
     print(f"{out}: {k} passages read, {n} forms, {m} pairs of a preposition and a form  [{time.time() - t0:.0f} s]")
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or not os.path.isfile(sys.argv[1]): sys.exit("usage: forms_count.py <the store of the world> <out.sqlite>      the store must be there")
+    if len(sys.argv) != 3 or not os.path.isfile(sys.argv[1]) or os.path.isdir(sys.argv[2]) or not os.access(os.path.dirname(os.path.abspath(sys.argv[2])), os.W_OK): sys.exit("usage: forms_count.py <the store of the world> <out.sqlite>      the store and the folder of the output must be there")
     main(*sys.argv[1:3])

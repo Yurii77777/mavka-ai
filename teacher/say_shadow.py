@@ -30,8 +30,8 @@ def main(d, forms, n=1500):
             said.append(t)
             if len(ex) < 6 and len(said) % 40 == 1: ex.append(t)
             if place:                                # the words after the verb: the preposition, then the place in its case
-                tail = norm(t[len(label):].rstrip(".")).split()[1:]; pr, first, more = tail[0], tail[1], tail[2:]
-                ok = F.execute("select 1 from pair where p in ('в', 'у') and w = ?", (first,)).fetchone() and all(count(x) for x in more); att += bool(ok)
+                tail = norm(t[len(label):].rstrip(".")).split()[1:]; pr, first, more = (tail + ["", ""])[0], (tail + ["", ""])[1], tail[2:]
+                ok = count(first, pr) and all(count(x) for x in more); att += bool(ok)      # after the preposition the sentence has, whichever it is
                 if not ok and len(odd) < 12: odd.append(t)
             if verb:                                 # what the article itself writes
                 mine = norm(t[len(label):]).split()[0]; P = [f for p in S.m.parse(verb) for f in p.lexeme if "past" in f.tag and f.tag.gender]; G = {f.word: f.tag.gender for f in P}

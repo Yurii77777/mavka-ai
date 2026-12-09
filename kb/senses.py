@@ -3,9 +3,9 @@
 # usage: python3 -I kb/senses.py data/kb data/tok.json NOTEBOOK
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-if len(sys.argv) < 4 or not os.path.isfile(sys.argv[3]): sys.exit("usage: senses.py data/kb data/tok.json NOTEBOOK      a line of the notebook: phrase <tab> word <tab> a part of the title that is meant")
+if len(sys.argv) != 4 or not all(os.path.isfile(f) for f in (sys.argv[1] + "/kb.sqlite", sys.argv[2], sys.argv[3])): sys.exit("usage: senses.py data/kb data/tok.json NOTEBOOK      the three must be there; a line of the notebook: phrase <tab> word <tab> a part of the title that is meant")
 Q = [(i, [x.strip() for x in l.rstrip("\n").split("\t")]) for i, l in enumerate(open(sys.argv[3], encoding="utf-8"), 1) if l.strip() and not l.startswith("#")]
-bad = [i for i, p in Q if len(p) != 3 or not all(p)]      # the notebook is read before the model is opened
+bad = [i for i, p in Q if len(p) != 3 or not all(p)]      # the store and the tokenizer are looked for, the notebook is read, before the model is opened
 if bad or not Q: sys.exit(f"{sys.argv[3]}: " + (f"line {bad[0]}: three columns are needed (phrase, word, a part of the title)" if bad else "no phrase"))
 from kb import KB
 from spread import Spread

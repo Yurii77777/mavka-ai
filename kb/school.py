@@ -17,6 +17,7 @@ import mark
 YEARRE = re.compile(r"\b1\d{3}\b|\b20\d{2}\b"); SHAPES = ("year", "num", "name", "word"); NPAR = 4
 def shape(v):                                        # what a value looks like
     v = v.strip()
+    if mark.kind(v) == "number": return "year" if YEARRE.fullmatch(v) else "num"      # a number of the measure (kb/mark.py) is a number with its sign and its fraction: "-12" is no word, "-1999" is no year
     if YEARRE.search(v): return "year"
     if re.match(r"\d", v): return "num"
     return "name" if v[:1].isupper() else "word"
@@ -33,7 +34,7 @@ def read(kb, a):                                     # the sentences of the firs
     p0, np_ = kb.c.execute("select p0, np from art where id = ?", (a,)).fetchone()
     for p in range(p0, p0 + min(np_, NPAR)):
         for x in kb.sents(p): words = WORD.findall(x); yield words, [stem(w) for w in words]
-def words(kb, sample, has, SH, tstems):              # -> the words of every concept, the 15 best of each, how often the text tells the value
+def words(kb, sample, has, SH, tstems):              # -> the words of every concept (the 30 best of each are kept), the 15 best of each to be shown, how often the text tells the value
     tried = dict.fromkeys(SH, 0); said = dict.fromkeys(SH, 0); nsent = dict.fromkeys(SH, 0); near = {c_: {} for c_ in SH}
     for a in sample:
         own = set(tstems[a]); sents = list(read(kb, a))

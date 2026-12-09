@@ -75,25 +75,31 @@ def check():
     print("same: the record holds; the seed is in force")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
-    cmd = sys.argv[1]; seed = next((a[5:] for a in sys.argv if a.startswith("seed=")), "0"); every = next((a[6:] for a in sys.argv if a.startswith("every=")), "1"); av = [x for x in sys.argv[2:] if not x.startswith(("seed=", "every="))]
+    cmd = sys.argv[1]; opt = [a for a in sys.argv[2:] if a.startswith(("seed=", "every="))]; av = [x for x in sys.argv[2:] if x not in opt]
+    seed = next((a[5:] for a in opt if a.startswith("seed=")), "0"); every = next((a[6:] for a in opt if a.startswith("every=")), "1")
     num = lambda x, most: x.isascii() and x.isdigit() and int(x) <= most      # a whole number written in digits
-    if cmd == "diff": ok = len(av) == 2 and all(os.path.isfile(f) for f in av)
+    room = lambda f: not os.path.isdir(f) and os.access(os.path.dirname(os.path.abspath(f)), os.W_OK)      # a file can be written there: its folder is there and lets it
+    reads = {"dump": ("seed=", "every="), "diff": ()}.get(cmd, ("seed=",))
+    if len(opt) != len({a.split("=")[0] for a in opt}) or not all(a.startswith(reads) for a in opt): ok = False      # an option said twice, or one the command does not read
+    elif cmd == "diff": ok = len(av) == 2 and all(os.path.isfile(f) for f in av)
     elif cmd == "seed": ok = not av
-    else: ok = cmd in ("dump", "mem", "step") and len(av) >= (2 if cmd == "mem" else 3) and os.path.isfile(av[0] + "/kb.sqlite") and tokens(av[1]) and (cmd != "mem" or av[2:3] == [] or num(av[2], 1 << 31) and int(av[2]) > 0) and (cmd != "step" or av[2] in tuple("12345"))
-    if not ok or not num(seed, 0xFFFFFFFF) or not num(every, 1 << 31) or int(every) < 1: sys.exit(USAGE)      # every argument is counted, converted and looked for before anything is opened
+    else: ok = cmd in ("dump", "mem", "step") and len(av) in ((2, 3) if cmd == "mem" else (3,)) and os.path.isfile(av[0] + "/kb.sqlite") and tokens(av[1]) and (cmd != "mem" or av[2:3] == [] or num(av[2], 1 << 31) and int(av[2]) > 0) and (cmd != "step" or av[2] in tuple("12345")) and (cmd != "dump" or room(av[2]))
+    if not ok or not num(seed, 0xFFFFFFFF) or not num(every, 1 << 31) or int(every) < 1: sys.exit(USAGE)      # every argument is counted, converted and looked for before anything is opened; one too many is refused
     seed = str(int(seed)); every = int(every)
+    if cmd == "step" and av[2] == "5" and (not os.path.isfile(av[0] + "/pvc.i8") or os.environ.get("NOVEC")): sys.exit(f"same: the store {av[0]} has no vectors (pvc.i8), or NOVEC is set: step 5 measures nothing")
     if cmd != "diff" and not seeded(seed):           # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said
         if os.environ.get("SAME_SEED") == seed: sys.exit(f"same: started again and the seed {seed} is still not in force")
         os.execve(sys.executable, [sys.executable, "-s", "-P"] + sys.argv, {**{k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}, "PYTHONHASHSEED": seed, "SAME_SEED": seed})      # as -I, but for the one variable: no other PYTHON* of the caller comes with it
     if cmd == "seed": print(hash("same")); sys.exit()
     if cmd == "diff":
-        A = open(sys.argv[2], encoding="utf-8").read().splitlines(); B = open(sys.argv[3], encoding="utf-8").read().splitlines(); bad = collections.Counter(); n = collections.Counter(); first = {}
+        A, B = (open(f, encoding="utf-8").read().split("\n") for f in av); bad = collections.Counter(); n = collections.Counter(); first = {}      # the two files that were looked for
+        A, B = (X[:-1] if X[-1] == "" else X for X in (A, B))      # the end of the last line is no line; an empty line more is one
         for i in range(max(len(A), len(B))):
-            a = A[i] if i < len(A) else ""; b = B[i] if i < len(B) else ""; k = (a or b).split("\t")[0]; n[k] += 1
-            if a != b: bad[k] += 1; first.setdefault(k, (a[:230], b[:230]))
+            a = A[i] if i < len(A) else None; b = B[i] if i < len(B) else None; k = (a or b or "").split("\t")[0]; n[k] += 1
+            if a != b: bad[k] += 1; first.setdefault(k, tuple("(no line)" if x is None else x[:230] for x in (a, b)))
         for k in sorted(n): print(f"  {k:14s} {n[k]:6d} records, differing {bad[k]}")
         for k, (a, b) in first.items(): print(f"  the first that differs, {k}:\n    {a}\n    {b}")
-        print(f"{sys.argv[2]} and {sys.argv[3]}: {sum(n.values())} records, differing {sum(bad.values())}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
+        print(f"{av[0]} and {av[1]}: {sum(n.values())} records, differing {sum(bad.values())}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
     NB = notebooks(); SINGLE = [q for _, qs in NB["single"] for q in qs]      # the notebooks are read before the model is opened
     from kb import KB
     import mark, session, compose
@@ -143,7 +149,7 @@ if __name__ == "__main__":
         print(f"  step {k}: {what:42s} before {f0:6.0f} MB, after {footprint():6.0f} MB, the most {footprint(True):6.0f} MB")
     elif cmd == "mem":
         N = int(av[2]) if av[2:] else 300; say = lambda what, t0=None: print(f"  {what:44s} {footprint():7.0f} MB" + (f"   {1000 * (time.time() - t0):6.0f} ms" if t0 else ""), flush=True)
-        say("the model opened"); t = time.time(); r = kb.answer(common.L.ASK["graph"]); say("after the first answer of the graph", t)
+        say("the model opened"); t = time.time(); kb.answer(common.L.ASK["graph"]); say("after the first answer of the graph", t)
         t = time.time(); kb.answer(common.L.ASK["reader"]); say("after the first answer of the reader", t)
         S = session.Session(kb); t = time.time()
         for q in common.L.ASK["talk"]: S.ask(q)

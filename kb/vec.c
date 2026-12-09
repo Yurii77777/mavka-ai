@@ -14,6 +14,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <unistd.h>
 #define NG (1 << 20)
 #define WIN 5
 #define NEG 5
@@ -47,7 +48,7 @@ static void *work(void *arg) {
         for (int k = 0; k <= NEG; k++) {
           int32_t t = k ? neg[rnd(&seed) & (TAB - 1)] : sen[q]; if (k && t == sen[q]) continue;
           float *o = OUT + (size_t)t * D, f = 0; for (int j = 0; j < D; j++) f += h[j] * o[j];
-          float s = f >= 8 ? 1 : f < -8 ? 0 : SIG[(int)((f + 8) * 64)], gr = ((k == 0) - s) * lr;
+          float s = f >= 8 ? 1 : f < -8 ? 0 : SIG[(int)fminf((f + 8) * 64, 1023)], gr = ((k == 0) - s) * lr;
           for (int j = 0; j < D; j++) { e[j] += gr * o[j]; o[j] += gr * h[j]; }
         }
       }
@@ -88,8 +89,8 @@ int main(int argc, char **argv) {
           NW / 1e6, V, (double)gn / V - 1, (rows + V) * D * 4 / 1e9, D, EP, TH);
   t0 = now(); pthread_t th[64]; for (long i = 0; i < TH; i++) pthread_create(&th[i], 0, work, (void *)i); for (int i = 0; i < TH; i++) pthread_join(th[i], 0);
   double dt = now() - t0; float *v = malloc(D * sizeof(float));
-  char wv[1040], ng[1040], wvn[1040], ngn[1040]; int bad = 0;      // both tables are written whole under a second name, every write is checked, and only then do they take their names
-  snprintf(wv, sizeof wv, "%s/wv.f32", d); snprintf(ng, sizeof ng, "%s/ng.f32", d); snprintf(wvn, sizeof wvn, "%s.new", wv); snprintf(ngn, sizeof ngn, "%s.new", ng);
+  char wv[1040], ng[1040], wvn[1040], ngn[1040], wvo[1040]; int bad = 0;      // both tables are written whole under a second name, every write is checked, and only then do they take their names
+  snprintf(wv, sizeof wv, "%s/wv.f32", d); snprintf(ng, sizeof ng, "%s/ng.f32", d); snprintf(wvn, sizeof wvn, "%s.new", wv); snprintf(ngn, sizeof ngn, "%s.new", ng); snprintf(wvo, sizeof wvo, "%s.old", wv);
   f = fopen(wvn, "wb"); if (!f) { perror(wvn); return 1; }
   for (int w = 0; w < V; w++) {
     int ng = goff[w + 1] - goff[w]; memset(v, 0, D * sizeof(float));
@@ -98,7 +99,13 @@ int main(int argc, char **argv) {
   }
   bad |= fclose(f) != 0; f = fopen(ngn, "wb"); if (!f) { perror(ngn); remove(wvn); return 1; }
   bad |= fwrite(IN + (size_t)V * D, sizeof(float), (size_t)NG * D, f) != (size_t)NG * D; bad |= fclose(f) != 0;
-  if (bad || rename(wvn, wv) || rename(ngn, ng)) { perror("vec: the vectors were not written whole"); remove(wvn); remove(ngn); return 1; }
+  // The two are put in place as one. The table of words that was there stays beside as wv.f32.old until the table of pieces is in place too:
+  // when the second cannot be put, the first goes back. A wv.f32.old found here was left by a run killed between the two: it is the table
+  // that goes with the ng.f32 that is there, so it is kept as the one to go back to. While it is there, kb/vec.py refuses to read the tables.
+  int was = access(wv, F_OK) == 0, held = access(wvo, F_OK) == 0 || (was && link(wv, wvo) == 0);
+  if (bad || (was && !held) || rename(wvn, wv)) { perror("vec: the vectors were not written whole, the tables that were there stay"); remove(wvn); remove(ngn); return 1; }
+  if (rename(ngn, ng)) { perror("vec: the table of pieces was not put in place, the table of words goes back"); if (held ? rename(wvo, wv) : remove(wv)) perror(wvo); remove(ngn); return 1; }
+  remove(wvo);
   printf("vec: learned in %.0f s on %d threads, %.0f thousand words a second; wv.f32 %.2f GB, ng.f32 %.2f GB\n", dt, TH, EP * NW / dt / 1e3, (double)V * D * 4 / 1e9, (double)NG * D * 4 / 1e9);
   return 0;
 }

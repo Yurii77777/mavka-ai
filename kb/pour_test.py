@@ -33,7 +33,7 @@ def changed(files, other, at):                       # a pour in this process wh
     typed.read = read
     try: st.pour(files); return None
     except typed.Bad as x: return str(x)
-    finally: typed.read = real; st.c.close(); st.g.close(); st.W.c.close()
+    finally: typed.read = real; st.close()
 print("0. a store of one thing with no links opens; the model's own witness says a claim; a thing that comes and goes in one pour; the three readings of the files are one stream; one pours at a time; what a stopped pour left is told exactly")
 pour(write("a0", [E("t1", TH(1, "Канів"))]), d=D2); assert sorted(os.listdir(D2 + "/links"))[:3] == ["cnt.u8", "dst.i32", "off.i64"] and np.fromfile(D2 + "/links/off.i64", np.int64).tolist() == [0, 0] and ask("Де Канів?", True, D2) is None      # the files of the links are there, empty, and the store answers
 pour(write("b0", [E("w0", {"type": "witness", "witness": typed.OWN[0], "of": "x", "p": 1})]), ok=False, d=D2, why="the model's own")
@@ -220,7 +220,7 @@ r = subprocess.run([py, "-I", HERE + "/pour.py", D3, S + "/tok2.json", f], captu
 os.remove(D3 + "/tok.sha"); pour(f, d=D3); assert here("t3") and os.path.exists(D3 + "/tok.sha")      # a store built before the tokenizer was written down takes the one of its next pour
 f = write("c18", [E("t4", TH(4, "Одеса"))]); pour(f, d=D3, dies="between"); assert "nothing was poured" not in pour(write("d18", [E("t5", TH(5, "Суми"))]), ok=False, d=D3, why="holds the pour 3"); pour(f, d=D3)
 pour(write("e18", [E("t9", TH(1, "Інше"))]), ok=False, d=D3, why="nothing was poured")
-st = P.Store(D3, TOK); [st.pour([write(n, [e])]) for n, e in (("f18", E("t6", TH(6, "Умань"))), ("g18", E("t6w", None, "withdraw", "t6")), ("h18", E("t6n", TH(6, "Умань"))))]; st.c.close(); st.g.close(); st.W.c.close()
+st = P.Store(D3, TOK); [st.pour([write(n, [e])]) for n, e in (("f18", E("t6", TH(6, "Умань"))), ("g18", E("t6w", None, "withdraw", "t6")), ("h18", E("t6n", TH(6, "Умань"))))]; st.close()
 assert one3("kb.sqlite", "select count(*) from art where sid = ?", (T(6),)) == [(1,)]
 print("19. passages found by meaning: a text that comes and goes in one pour has its row among the vectors, of nothing, and the rows stay in step with the passages")
 n = os.path.getsize(D3 + "/pass.u32") // 8; rs = np.random.RandomState(3); open(D3 + "/vocab.tsv", "w", encoding="utf-8").write("рось\t3\nтут\t2\n"); rs.rand(2, 4).astype(np.float32).tofile(D3 + "/wv.f32"); rs.rand(16, 4).astype(np.float32).tofile(D3 + "/ng.f32")
@@ -230,4 +230,56 @@ pour(write("a19", [E("t7", TH(7, "Тінь")), E("x7", TX(7, [["Тінь бул�
 pv = np.fromfile(D3 + "/pv.i8", np.int8).reshape(-1, 4); ps = np.fromfile(D3 + "/pass.u32", np.uint32).reshape(-1, 2)[:, 1].tolist()
 assert len(pv) == len(ps) == n + 4 and [x == 0xFFFFFFFF for x in ps[n:]] == [True, False, True, False] and not pv[n].any() and pv[n + 1].any() and not pv[n + 2].any() and pv[n + 3].any()
 assert sorted(np.fromfile(D3 + "/crow.i32", np.int32).tolist()) == list(range(n)) + [n + 1, n + 3] and len(np.fromfile(D3 + "/pvc.i8", np.int8)) == 4 * (n + 2) and np.fromfile(D3 + "/cstart.i64", np.int64)[-1] == n + 2
-import shutil; shutil.rmtree(S); print("pour: the loader holds")
+import hashlib, shutil
+def tiny(name, more=()):                             # a store of one thing with a text, a claim of the teacher and a lesson -> its folder
+    d = S + "/" + name; pour(write(name, [E("t1", TH(1, "Рим")), E("x1", TX(1, [["Рим тут."]])), E("c1", {"type": "concept", "concept": "назва", "kind": "name"}), CL("k1", 1, "Рим"), E("s1", LS("Де?")), *more]), d=d); return d
+def bk(d, sql, a=(), f="graph.sqlite"): c_ = db(f, d); c_.execute(sql, a); c_.commit(); c_.close()
+def files(d): return {os.path.relpath(os.path.join(r, f), d): hashlib.sha256(open(os.path.join(r, f), "rb").read()).hexdigest() for r, _, fs in os.walk(d) for f in fs}      # every file of a store with its digest
+W1 = lambda *x: [E(i + "w", None, "withdraw", i) for i in x]; CW = lambda id, i, v, w: E(id, {"type": "claim", "thing": T(i), "concept": "назва", "value": {"text": v}, "key": v, "witness": w, "stage": "hand"})
+print("20. a thing that a living lesson speaks of is not taken back: the line of experience about it would be left with no thing; with the lesson taken back above, it goes, and no line of the log is about it")
+d = tiny("s20"); bk(d, "insert into say values (0, 'назва', 'рим', 'Рим', 'рим', 'experience', 'exp:t', 1, null, null, ?)", one("w.sqlite", "select n from event where id = 's1'", (), d)[0])
+pour(write("b20", W1("k1", "x1", "t1")), ok=False, d=d, why="a lesson that is alive speaks of the thing"); assert one("kb.sqlite", "select count(*) from art", (), d) == [(1,)]
+pour(write("c20", W1("s1", "k1", "x1", "t1")), d=d); assert one("kb.sqlite", "select count(*) from art", (), d) == [(0,)] and not one("graph.sqlite", "select 1 from say where src = 0 or obj = '#0'", (), d) and not one("graph.sqlite", "select 1 from edge where src = 0", (), d)
+print("21. a claim said by the model's own witness of experience carries the number of the claim: the guard takes it; under the number of a lesson of another stage it is refused")
+d = tiny("s21", [CW("k2", 1, "Roma", typed.OWN[1])]); f = write("b21", [E("t2", TH(2, "Київ"))]); pour(f, d=d); bk(d, "update say set eid = (select eid from told) where who = 'experience'"); pour(write("c21", [E("t3", TH(3, "Львів"))]), ok=False, d=d, why="otherwise than the store of the world")
+print("22. nothing is written before the guard: a store of the old form (no counter of things, no tokenizer written down) is read by `journal` and refused by a pour with every file as it was, to the byte, and no file made")
+d = tiny("s22"); w2 = db("w.sqlite", d); w2.execute("alter table seq drop column thing"); w2.commit(); w2.close(); os.remove(d + "/tok.sha"); f = write("b22", [E("t2", TH(2, "Київ"))]); was = files(d)
+r = subprocess.run([py, "-I", HERE + "/pour.py", d, TOK, "journal"], capture_output=True, text=True); assert r.returncode == 0 and "batch 1" in r.stdout and files(d) == was, r.stderr
+bk(d, "update told set eid = eid + 100"); was = files(d); pour(f, ok=False, d=d, why="otherwise than the store of the world"); now = files(d); assert now == was, sorted(k for k in set(now) | set(was) if now.get(k) != was.get(k))
+bk(d, "update told set eid = eid - 100"); pour(f, d=d); assert one("w.sqlite", "select thing from seq", (), d) == [(2,)] and os.path.exists(d + "/tok.sha")      # with the books as they were, the look passes: then the counter is added and the pour is taken
+print("23. a book that is gone or empty is not made anew: the store of the world has events, and the pour is refused; so is a graph made anew, empty, by a reader")
+d = tiny("s23"); f = write("b23", [E("t2", TH(2, "Київ"))])
+for name in ("graph.sqlite", "kb.sqlite"):
+    os.rename(d + "/" + name, S + "/away"); pour(f, ok=False, d=d, why="is not there, or is empty"); assert not os.path.exists(d + "/" + name)
+    open(d + "/" + name, "wb").close(); pour(f, ok=False, d=d, why="is not there, or is empty"); assert os.path.getsize(d + "/" + name) == 0; os.remove(d + "/" + name); os.rename(S + "/away", d + "/" + name)
+os.rename(d + "/graph.sqlite", S + "/away"); graph.opened(d).close(); was = files(d); pour(f, ok=False, d=d, why="do not hold what the store of the world says"); assert files(d) == was; os.remove(d + "/graph.sqlite"); os.rename(S + "/away", d + "/graph.sqlite"); pour(f, d=d)
+print("24. the files of the texts agree with the counter of passages of the store of the world: pass.u32 shorter by one whole row is refused, and the next text is not laid at the number of another")
+d = tiny("s24", [E("t2", TH(2, "Київ")), E("x2", TX(2, [["Київ там."]]))]); f = write("b24", [E("t3", TH(3, "Львів")), E("x3", TX(3, [["Львів."]]))]); keep = open(d + "/pass.u32", "rb").read(); os.truncate(d + "/pass.u32", len(keep) - 8)
+pour(f, ok=False, d=d, why="a part of the texts is lost"); assert os.path.getsize(d + "/pass.u32") == len(keep) - 8 and not one("w.sqlite", "select 1 from event where id = 't3'", (), d); open(d + "/pass.u32", "wb").write(keep); pour(f, d=d)
+print("25. the tokenizer is written down when a pour is taken, not before: not by a pour of known events, not by a refused one; a tokenizer whose token 1 is a word makes no store")
+d = tiny("s25"); a = S + "/s25.jsonl"; os.remove(d + "/tok.sha"); pour(a, d=d); assert not os.path.exists(d + "/tok.sha"); pour(write("b25", [E("z", TH(1, "Інше"))]), ok=False, d=d); assert not os.path.exists(d + "/tok.sha")
+pour(write("c25", [E("t2", TH(2, "Київ"))]), d=d); assert os.path.exists(d + "/tok.sha"); tk = json.load(open(TOK, encoding="utf-8")); i = tk["vocab"].index("а"); tk["vocab"][1], tk["vocab"][i] = tk["vocab"][i], tk["vocab"][1]; json.dump(tk, open(S + "/tok3.json", "w", encoding="utf-8"), ensure_ascii=False)
+r = subprocess.run([py, "-I", HERE + "/pour.py", S + "/none", S + "/tok3.json", a], capture_output=True, text=True); assert r.returncode != 0 and "the token 1" in r.stderr and "Traceback" not in r.stderr and not os.path.exists(S + "/none"), r.stderr
+print("26. what was fitted on the kinds of things goes with a changed referent, all of it: the three files of the fit of the working state and the reading of nested questions; a changed form takes the weights of the working state alone")
+d = tiny("s26"); fit = ("session.npz", "kinds.json", "session-facts.tsv", "compose.npz"); mk = lambda: [open(d + "/" + f, "w").close() for f in fit]; there = lambda: [f for f in fit if os.path.exists(d + "/" + f)]
+mk(); pour(write("b26", [E("f1", FRM("там"))]), d=d); assert there() == list(fit[1:]), there()
+mk(); pour(write("c26", [E("r1", {"type": "referent", "thing": T(1), "lang": "uk", "kinds": ["place"]})]), d=d); assert there() == [], there()
+mk(); pour(write("d26", W1("r1")), d=d); assert there() == [], there()
+print("27. the sign is a part of agreement: a witness that affirms what the reference denies is not credited, one that denies it too is; what the reference does not affirm is no true bond for the measure of a verdict")
+d = S + "/s27"; os.mkdir(d); G = graph.opened(d); G.executemany("insert into source(who, origin, mode) values (?,?,?)", [("ref", "card", "reference"), ("lead", "body", "ways"), ("src", "src", None)])
+SAY = lambda a, o, who, sign=1, way=None: (a, "c", o, o, o, who, "s", sign, None, way, None)
+G.executemany("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", [SAY(1, "x", "ref", -1), SAY(2, "y", "ref"), SAY(3, "z", "ref", -1), SAY(1, "x", "lead", 1, "w"), SAY(2, "y", "lead", 1, "w"), SAY(3, "q", "lead", 1, "w"),
+                                                                 SAY(1, "x", "src"), SAY(2, "y", "src"), SAY(3, "z", "src", -1), SAY(1, "x", "experience", -1), SAY(2, "y", "experience", -1)]); G.commit()
+assert graph.ways(G) == {("lead", "w"): (1, 2)}, graph.ways(G)      # of the three lines of the way: one affirms what the reference denies (a miss), one says what it says (a hit), one says another value than the one it denies (nothing is known: not counted)
+graph.weigh(G, "src"); assert G.execute("select right, total from source where who = 'src'").fetchone() == (2, 3) and graph.verdicts(G)[1:] == (1, 1); G.close()
+print("28. the fingerprint (kb/control.py) tells apart two stores that differ in the subject or the carry of a dialog, the anchor or a step of a nested question, a label of the books, the way a witness is measured, the tokenizer written down")
+import control
+f = write("a28", [E("t1", TH(1, "Рим")), E("t2", TH(2, "Київ")), E("c", {"type": "concept", "concept": "c", "kind": "name"}), E("d", {"type": "dialog", "stage": "s", "dialog": "d", "turns": [{"q": "Де?", "key": "Рим", "subject": T(1), "concept": "c", "from": {"subject": "current"}}]}),
+                  E("n", {"type": "composition", "stage": "s", "q": "Де?", "reading": "chain", "key": "Рим", "anchor": T(1), "steps": [{"concept": "c", "thing": T(2)}, {"concept": "c"}]})])
+A, B = S + "/a28", S + "/b28"; pour(f, d=A); pour(f, d=B); fp = lambda d: {x[0]: x[1:] for x in control.fingerprint(d)}; differ = lambda: sorted(k for k in fp(A) if fp(A)[k] != fp(B)[k]); assert differ() == []
+for part, book, sql, back in (("dialog", "graph.sqlite", "update dialog set subject = 1", "update dialog set subject = 0"), ("dialog", "graph.sqlite", "update dialog set fsub = 'null'", "update dialog set fsub = '\"current\"'"), ("composition", "graph.sqlite", "update composition set anchor = 1", "update composition set anchor = 0"),
+                              ("composition", "graph.sqlite", "update composition set steps = replace(steps, '1]', '0]')", "update composition set steps = replace(steps, '0]', '1]')"), ("art of the books", "kb.sqlite", "update art set label = 'x' where id = 0", "update art set label = 'Рим' where id = 0"),
+                              ("source", "graph.sqlite", "update source set mode = 'x' where who = 'teacher'", "update source set mode = 'declared' where who = 'teacher'")):
+    bk(B, sql, f=book); assert differ() == [part], (sql, differ()); bk(B, back, f=book); assert differ() == [], back
+open(B + "/tok.sha", "w").write("0\n"); assert differ() == ["tok.sha"]
+shutil.rmtree(S); print("pour: the loader holds")

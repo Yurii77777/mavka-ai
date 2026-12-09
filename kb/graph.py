@@ -140,11 +140,15 @@ def whose(S):                                        # -> the function kb/belief
         if w not in memo: o = origin(S, w); memo[w] = (o, S.of.get(o, (1.0,))[0])
         return memo[w]
     return source
+# A line l of a witness beside a line c of the reference, of one concept of one thing. The sign is a part of what a line says: the two are compared
+# (MET) where both affirm, or where they speak of one value; they agree (SAME) where they say the same of one value: both affirm it, or both deny it.
+# A witness that affirms what the reference denies is a miss. A value the reference only denies says nothing of another value: such a pair is not counted.
+MET = "(l.sign > 0 and c.sign > 0 or l.obj = c.obj)"; SAME = "(l.obj = c.obj and l.sign = c.sign)"
 def ways(g):                                         # the witnesses measured by their ways: every way against the reference -> {(witness, way): (right, of)}
     r = ref(g); out = {}
     for who, in g.execute("select who from source where mode = 'ways'").fetchall():
         st = {w: (0, 0) for w, in g.execute("select distinct way from say where who = ?", (who,))}
-        if r: st.update({w: (k, n) for w, n, k in g.execute("select l.way, count(*), sum(l.obj = c.obj) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ? group by l.way", (r[0], who))})
+        if r: st.update({w: (k, n) for w, n, k in g.execute(f"select l.way, coalesce(sum({MET}), 0), coalesce(sum({SAME}), 0) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ? group by l.way", (r[0], who))})
         g.executemany("update say set p = ? where who = ? and way is ?", [(B.rate(k, n), who, w) for w, (k, n) in st.items()]); out.update({(who, w): v for w, v in st.items()})
     return out
 def accuracy(g, quiet=True):                         # the reference is measured, and with it how often an origin is right in what it says
@@ -171,10 +175,11 @@ def verdicts(g):                                     # how much a verdict "the a
     # The teacher judges an answer, not a bond. A bond that is true may give an answer judged wrong: the question asked
     # another thing, or the right answer was written in other words. How often? The bonds of the reference are true
     # (table source), so: of its bonds that gave an answer, the share judged wrong is P(wrong verdict | true bond).
+    # A bond of the reference is what it affirms: a value it denies is no true bond.
     # A false bond cannot give the teacher's answer, so P(wrong verdict | false bond) = 1, and the verdict weighs
     # ln(1 / P(wrong verdict | true bond)): it speaks against the bond with the reliability 1 / (1 + that share).
     n, k = g.execute("""select count(*), coalesce(sum(bad), 0) from (select max(sign < 0) bad from say e where who = 'experience' and exists
-                        (select 1 from say c where c.src = e.src and c.concept = e.concept and c.obj = e.obj and c.who = ?) group by src, concept, obj)""", ((ref(g) or ("",))[0],)).fetchone()
+                        (select 1 from say c where c.src = e.src and c.concept = e.concept and c.obj = e.obj and c.who = ? and c.sign > 0) group by src, concept, obj)""", ((ref(g) or ("",))[0],)).fetchone()
     q = 1.0 / (1.0 + B.rate(k, n)); g.execute("update source set q = ?, right = ?, total = ? where who = 'experience'", (q, k, n)); g.commit(); return q, k, n
 def witness(who, way): return who + ":" + way if way else who                 # a witness is a name and a way of saying
 def origin(S, w): return S.get(w.partition(":")[0], (w.partition(":")[0],))[0]      # what a witness is made from, as table source tells it
@@ -233,19 +238,9 @@ def lines(g, scope, args):                           # the log by concepts of th
     if len(ls) > 1: yield cur[1], ls
 def things(g, scope, args, S):                       # ... -> the testimonies about each
     for _, ls in lines(g, scope, args): yield said(S, ls)
-def depend(g, who=None, half=None, quiet=True):      # who copies whom is measured from the log -> the function of the shares
-    # who: only the pairs of this witness, the rest of the table stays (a source was poured). half: only the things of
-    # this parity, and nothing is stored (check() measures on one half and checks on the other).
-    t0 = time.time(); S = sources(g); m = dict(g.execute("select name, value from model"))
-    if who is not None and m:                        # one witness more: its pairs are measured with what is already known
-        share = copied(g, S); obs = collections.defaultdict(collections.Counter); mine = lambda w: w.partition(":")[0] == who
-        for T in things(g, "and src in (select src from say where who = ?)", (who,), S):
-            for pr, k in facing(T, share, S):
-                if mine(pr[0]) or mine(pr[1]): obs[pr][k] += 1
-        g.execute("delete from copies where a = ? or b = ? or a like ? or b like ?", (who, who, who + ":%", who + ":%"))
-        for (a, b), o in obs.items():
-            dep, ab, ba, _ = B.copying(B.watched(o, m["false values"]), m.get("alpha of " + kind(S, a, b), 0.5)); g.execute("insert or replace into copies values (?,?,?,?,?,?)", (a, b, sum(o.values()), dep, ab, ba))
-        g.commit(); return copied(g, S)
+def depend(g, half=None, quiet=True):                # who copies whom is measured from the log, all of it -> the function of the shares
+    # half: only the things of this parity, and nothing is stored (check() measures on one half and checks on the other).
+    t0 = time.time(); S = sources(g)
     plain = collections.defaultdict(collections.Counter); hard = []; scope = "" if half is None else f"and src % 2 = {int(half)}"
     for T in things(g, scope, (), S):                # two testimonies: nobody else to ask, the pair is counted once; more: the others are asked again in every round
         if len(T) == 2:
@@ -385,7 +380,7 @@ class Names:
 def weigh(g, who, quiet=True):                       # a source is checked against the reference: where both speak of one concept of one thing, do they say the same?
     row = g.execute("select origin from source where who = ?", (who,)).fetchone(); r = ref(g) or ("", "")
     if not row: sys.exit(f"there is no witness «{who}»")
-    n, k = g.execute("select count(*), coalesce(sum(s.obj = c.obj), 0) from say s join say c on c.src = s.src and c.concept = s.concept and c.who = ? where s.who = ? and s.sign > 0", (r[0], who)).fetchone()
+    n, k = g.execute(f"select coalesce(sum({MET}), 0), coalesce(sum({SAME}), 0) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ?", (r[0], who)).fetchone()
     measured(g, who, k, n, "measured: the source and the reference say the same of one concept of one thing")
     if row[0] == who:                                # a source of its own origin: a typed file is read exactly, so every miss is the origin's (or the reference's); no surer than its checks allow
         ac = g.execute("select a from origin where name = ?", (r[1],)).fetchone(); a = min(B.rate(k, n) / (ac[0] if ac else 1.0), B.rate(n, n))

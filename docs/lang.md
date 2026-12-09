@@ -2,7 +2,9 @@
 
 The core (`kb/`) knows no word of any language: knowledge and its language are kept apart. What the core needs of a language
 it asks a **language pack**, and holds none of it. `lang/guard.py` fails on a Cyrillic letter (U+0400-052F, 1C80-1C8F,
-2DE0-2DFF, A640-A69F) in a string of `kb/*.py`. Not read: comments, `*_test.py`, C files, a self-test only its own `__main__` names.
+2DE0-2DFF, A640-A69F) in a literal of `kb/*.py`, a bytes literal read as UTF-8 too. It reads literals and runs nothing. Not seen:
+a letter made at run time (`chr()`, joined parts, other encodings), other alphabets, comments, `*_test.py`, C files, a self-test
+only its own `__main__` names (one reached as `import m as x` stays exempt). It stops an oversight, not a word hidden on purpose.
 
 ## The three layers
 

@@ -308,14 +308,27 @@ def poured(kb, stage):                               # the dialogs of a stage, a
     for dg, q, key, a, f, fs, fc, full in kb.graph().execute("select dialog, q, key, subject, concept, fsub, fcon, full from dialog where stage = ? order by dialog, turn", (stage,)):
         D.setdefault(dg, []).append({"q": q, "key": key, "subject": a, "concept": f, "from": (json.loads(fs), json.loads(fc)), "full": full})
     return list(D.values())
-def notebook(kb, path):                              # a notebook of dialogs (kb/mark.py) -> the same turns; the exam is never poured
+def origin(x, i, slots):                             # where a slot of the turn i is from, as a notebook says it ("here", "thing 2", "answer 1", "concept 1") -> as the template says it (kb/typed.py, origin)
+    import typed                                     # None: the measure does not know it - a word that is no slot of these, no number, or a turn that is not before this one
+    if x == "here": return "current"
+    p = x.split(); o = [int(p[1]) - 1, {"thing": "subject"}.get(p[0], p[0])] if len(p) == 2 and p[1].isascii() and p[1].isdigit() else None
+    return o if o and o[1] in slots and typed.origin(o, i) else None
+def turns(path):                                     # a notebook of dialogs (kb/mark.py), read with no model: every origin is one the measure knows, or the reading stops
     import mark
-    one = lambda x: "current" if x == "here" else [int(x.split()[1]) - 1, {"thing": "subject"}.get(x.split()[0], x.split()[0])]; out = []
-    for d in mark.dialogs(path):
+    D = mark.dialogs(path)
+    for d in D:
+        for i, t in enumerate(d):
+            fr = (origin(t["from"][0], i, ("subject", "answer")), origin(t["from"][1], i, ("concept",)))
+            if None in fr: sys.exit(f"{path}: the turn {i + 1} «{t['q']}» says its thing is from «{t['from'][0]}» and its concept from «{t['from'][1]}». A thing is from: here, thing N, answer N; a concept: here, concept N; N a turn before this one, counted from 1. The measure knows no other")
+            t["from"] = fr
+    return D
+def notebook(kb, path):                              # a notebook of dialogs -> the same turns as the poured ones; the exam is never poured
+    out = []
+    for d in turns(path):
         out.append([])
         for t in d:
             r = kb.t.execute("select id from art where title = ?", (t["thing"],)).fetchone() if t["thing"] else None
-            out[-1].append({"q": t["q"], "key": t["key"], "subject": r[0] if r else None, "concept": t["concept"] or None, "from": (one(t["from"][0]), one(t["from"][1])), "full": t["full"] or None})
+            out[-1].append({"q": t["q"], "key": t["key"], "subject": r[0] if r else None, "concept": t["concept"] or None, "from": t["from"], "full": t["full"] or None})
     return out
 def sort(t):                                         # what a turn leans on, as the teacher marked it
     fs, fc = t["from"]
@@ -362,6 +375,16 @@ def check():
     assert meant(T(2, "автор", [0, "answer"], [0, "concept"]), R) == 4 and meant(T(3, "жанр", "current", "current"), R) == 0 and meant(T(9, "жанр", [0, "subject"], "current"), R) is None
     assert meant(T(1, "жанр", [0, "subject"], "current", "?"), R) is None and meant(T(1, "жанр", [0, "subject"], "current", "?"), R + [rd("ask back", None, None)]) == 6 and meant(T(3, "жанр", "current", [0, "concept"]), R) is None and meant(T(7, "жанр", [0, "subject"], "current"), R) == 5
     assert sort(T(1, "x", None, None)) == "not said" and sort(T(1, "x", "current", [0, "concept"])) == "concept"         # a turn with no "from" is sorted, not an error
+    th = ("subject", "answer"); assert origin("here", 0, th) == "current" and origin("thing 1", 1, th) == [0, "subject"] and origin("answer 2", 2, th) == [1, "answer"] and origin("concept 1", 1, ("concept",)) == [0, "concept"]
+    assert all(origin(x, 1, th) is None for x in ("thing", "thing 2", "thing 0", "thing x", "concept 1", "there 1", "thing 1 2", "")) and origin("answer 1", 1, ("concept",)) is None      # an origin the measure does not know is refused, not raised on
+    import tempfile
+    with tempfile.TemporaryDirectory() as t_:
+        def reads(text):
+            open(t_ + "/n.tsv", "w", encoding="utf-8").write(text)
+            try: return turns(t_ + "/n.tsv")
+            except SystemExit: return None
+        assert reads("q\tk\t\t\t\t\t\n")[0][0]["from"] == ("current", "current") and reads("q\tk\t\t\t\t\t\nq\tk\tt\tc\tanswer 1\tconcept 1\t\n")[0][1]["from"] == ([0, "answer"], [0, "concept"])
+        assert reads("q\tk\tt\tc\tthing\t\t\n") is None and reads("q\tk\tt\tc\tthing 1\t\t\n") is None and reads("q\tk\t\t\t\t\t\nq\tk\tt\tc\tconcept 1\t\t\n") is None      # a notebook with such an origin is refused before a model is there
     class Fake:                                      # many users at once: each sees their own talk, in their own order, and the model is touched by one thread
         def __init__(s, kb): s.kb = kb; s.frames = []
         def ask(s, q): s.kb["threads"].add(threading.get_ident()); time.sleep(0.0005 * (hash(q) % 3)); s.frames = s.frames + [q]; return list(s.frames)
@@ -438,7 +461,7 @@ if __name__ == "__main__":
             with open(t, "w", encoding="utf-8") as o:
                 for x in W0:
                     if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
-        choose.put({os.path.join(kb.d, "kinds.json"): tokinds, os.path.join(kb.d, "session-facts.tsv"): tofacts, f: lambda t: np.savez(t, w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])})      # the three files of one fit, put in place together
+        choose.put({os.path.join(kb.d, "kinds.json"): tokinds, os.path.join(kb.d, "session-facts.tsv"): tofacts, f: choose.npz(w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])})      # the three files of one fit, put in place together
         ab = [x for x in W0 if x[1] and x[1].get("clarify")]
         print(f"  walked with its own answers by the other four parts: turns {len(W0)}, right {sum(x[0] for x in W0)}; asked back {len(ab)}, rightly {sum(x[0] for x in ab)}, of {sum(x[2]['key'] == '?' for x in W0)}")
         print(f"    facts read through the state {len(L)}, wrong of them {sum(not y for _, y in L)}; said as a fact when the reading is sure too (P >= {FACT}): {len(kept)}, wrong of them {sum(not y for y in kept)}"); print(f"  written: {f}")
@@ -446,7 +469,7 @@ if __name__ == "__main__":
         if len(sys.argv) < 5: sys.exit("exam: a store, a tokenizer and a notebook are needed, then maybe out=FILE")
         path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); none = [x for x in sys.argv[2:5] if not os.path.exists(x)] + ([os.path.dirname(os.path.abspath(out))] if out and not os.path.isdir(os.path.dirname(os.path.abspath(out))) else [])
         if none: sys.exit(f"exam: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
-        if not mark.dialogs(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")
+        if not turns(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")      # and an origin the measure does not know stops it here
         kb = KB(*sys.argv[2:4]); D = notebook(kb, path); memo = {}
         for d in D:
             for i, t in enumerate(d): t["i"] = i; t["sort"] = sort(t)
@@ -488,8 +511,11 @@ if __name__ == "__main__":
             os.replace(out + ".part", out)            # the report gets its name when it is whole
     elif cmd == "users":                             # many users at once on the living model: every talk must come out as it does alone
         a = sys.argv[2:4]; n = int(sys.argv[5]) if len(sys.argv) > 5 else 12; D = [[t["q"] for t in d] for d in mark.dialogs(sys.argv[4])][:n]
+        if not D: sys.exit(f"users: the first {n} dialogs of {sys.argv[4]} are no dialog at all: there is no user to ask, the model is not opened")
         if len(sys.argv) > 6:                        # nested questions too (kb/mark.py nested()): each user asks two between the turns of their talk, and a turn after leans on what the chain left
-            C = [t["q"] for t in mark.nested(sys.argv[6]) if t["kind"] == "chain"]; D = [d[:1] + [C[2 * u]] + d[1:] + [C[2 * u + 1]] for u, d in enumerate(D)]
+            C = [t["q"] for t in mark.nested(sys.argv[6]) if t["kind"] == "chain"]
+            if len(C) < 2 * len(D): sys.exit(f"users: {sys.argv[6]} holds {len(C)} questions of the reading chain, and {len(D)} users ask two each ({2 * len(D)}): the model is not opened")
+            D = [d[:1] + [C[2 * u]] + d[1:] + [C[2 * u + 1]] for u, d in enumerate(D)]
         kb = KB(*a); one = []; key = lambda r: None if not r else (r.get("key"), "chain" if r.get("hops") is not None else r.get("reading"), (r.get("stopped") or {}).get("says"))
         for d in D:
             S = Session(kb); one.append([key(S.ask(q)) for q in d])

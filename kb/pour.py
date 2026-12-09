@@ -25,8 +25,12 @@
 #
 # A store has a file `world`: one line, the path of the store of the world from the folder of the store. A new store gets it (w.sqlite).
 # It has a file `tok.sha` too: the digest of the tokenizer its texts are cut by; a pour with another tokenizer is refused.
-# The books keep the number of the event beside a row and take the row out by it: books that number the events otherwise
-# than the store of the world (kb/world.py, strange) are refused before anything is written.
+# It is written when the store of the world has taken the first pour, not before: a refused pour records no tokenizer.
+# Before anything is opened to write, the store is looked at, opened to read (check): the books are there and number the
+# events as the store of the world does (kb/world.py, strange), the files of the texts are as long as the store of the
+# world says. A store that fails is refused with every file as it was: no table, no counter, no file is made in it.
+# What a pour that passed the look and is refused later (a bad line of a file) may leave: the tables and the counter of
+# things that an older store did not have, the empty books of a new store. Nothing of the knowledge.
 #
 # What is not undone in place: the tokens of a text taken back stay in tok.u16, unreachable, until the store is built again.
 # What the model learned from the texts (the vectors of words, the near words, the reader) is not learned again by
@@ -45,24 +49,53 @@ DEAD = 0xFFFFFFFF                                    # the article of a passage 
 LANG = L.__name__.split(".")[-1]                     # the language of the pack this store is built and read with
 LINK3 = ("off.i64", "dst.i32", "cnt.u8")              # the links of the things: where the links of a thing begin, where they lead, how many times
 CODE = {ch: i + 1 for i, ch in enumerate(typed.SORTS)}   # the sort of a word as a byte of sort.u8; 0 - the token does not begin a word
+TEXTS = ("tok.u16", "pass.u32", "sort.u8")            # the files of the texts: the tokens, where a passage begins and whose it is, the sort of every word
+FITS = ("session.npz", "kinds.json", "session-facts.tsv")      # the three files of one fit of kb/session.py; kinds.json is read by kb/compose.py too
+def unfinished(wp):                                  # the pour the store of the world took and whose books are not finished -> (its number,), or None; read, not written
+    if not os.path.exists(wp): return None
+    W = world.World(wp, still=True)
+    try: return W.c.execute("select n from batch where state < 2 order by n limit 1").fetchone()
+    finally: W.c.close()
+def journal(d):                                      # what was poured: the store of the world is read; nothing is opened to write
+    W = world.World(disk.world(d), still=True); c = W.c
+    for n, files, ev, at, st in c.execute("select n, files, events, at, state from batch order by n"): print(f"batch {n} ({at}): {ev} events from {files}" + ("" if st == 2 else "  NOT FINISHED: pour its files again"))
+    for t, live, ended in c.execute("select coalesce(type, '-'), sum(live = 1), sum(live = 0) from event where op != 'withdraw' group by 1 order by 1"): print(f"  {t}: {live} alive, {ended} ended")
+    c.close()
 class Store:
-    def __init__(s, d, tokp):
-        s.d = d; s.tokp = tokp; new = not os.path.exists(d + "/kb.sqlite"); os.makedirs(d, exist_ok=True); s.wp = disk.world(d, new)
-        if not new and not os.path.exists(s.wp): sys.exit(f"{d}: its file `world` names the store of the world {s.wp}, and that is not there. The books are numbered by it: it is not made anew, empty. Put it back, or write its path into the file `world`")
-        language(d, write=new); tokenizer(d, tokp, write=new)      # a new store is of the language and of the tokenizer it is built with; an old one is read with its own
-        os.makedirs(d + "/links", exist_ok=True); s.W = world.World(s.wp, write=True); s.c = c = sqlite3.connect(d + "/kb.sqlite")      # the store of the world: the journal of the events, the book of names and the search of words are there, not here
+    def __init__(s, d, tokp): s.d = d; s.tokp = tokp; s.W = None; s.ids = None; s.tk = None; s.whole = {}      # nothing is opened here: pour() looks at the store first (check), then opens it to write (open)
+    def check(s):                                    # may this store be written into? It is opened to read; nothing is written and no file is made. Bad: it may not
+        d = s.d; has = [f for f in ("kb.sqlite", "graph.sqlite") if os.path.exists(d + "/" + f)]; size = lambda f: os.path.getsize(d + "/" + f) if os.path.exists(d + "/" + f) else None
+        s.wp = wp = disk.world(d) if has or os.path.exists(d + "/world") else d + "/w.sqlite"      # a folder with books and no file `world` is no store (kb/disk.py says so)
+        language(d); tokenizer(d, s.tokp, pour=True)
+        if not os.path.exists(wp):
+            if has: raise Bad(f"{d}: its file `world` names the store of the world {wp}, and that is not there. The books are numbered by it: it is not made anew, empty. Put it back, or write its path into the file `world`")
+            return                                   # a new store
+        W = world.World(wp, still=True)
+        try:
+            if "kb.sqlite" in has and size("kb.sqlite"):
+                c = disk.ro(d + "/kb.sqlite"); cols = [r[1] for r in c.execute("pragma table_info(art)")]; c.close()
+                if cols and "sid" not in cols: raise Bad(f"{d}: this store was built before the template (kb/typed.py); pour into a new folder")
+            n = W.c.execute("select passage from seq").fetchone()[0]
+            for f in TEXTS:                          # a file that is gone from a store with passages is a loss, and is not made anew
+                if n and size(f) is None: raise Bad(f"{d}: the store of the world has passages, and the file {f} of their texts is not there. It is not made anew, empty: put it back, or pour the events into a new folder")
+            if not W.c.execute("select 1 from batch where state = 0").fetchone() and size("tok.u16") is not None:      # a pour stopped while it wrote the texts: their files are cut back to their lengths before it (run), not judged here
+                if size("tok.u16") != 2 * (size("sort.u8") or 0): raise Bad(f"{d}: the texts of this store have no sorts of words (kb/typed.py); pour into a new folder")
+                # The store of the world numbers the passages by its counter, and the loader lays a passage at its number: pass.u32 has a row for every number ever given, and the last row begins inside tok.u16
+                if size("pass.u32") != 8 * n or (n and int(np.fromfile(d + "/pass.u32", np.uint32, 1, offset=8 * (n - 1))[0]) >= size("tok.u16") // 2):
+                    raise Bad(f"{d}: the store of the world has given {n} numbers of passages, and pass.u32 holds {(size('pass.u32') or 0) / 8:g} passages, or its last one begins past the end of tok.u16: a part of the texts is lost. The next text would be laid at the number of another: put the files back, or pour the events into a new folder")
+            odd = W.strange(d)                       # books that are gone, or numbered by another journal: a withdrawal would take out the rows of other events
+            if odd: raise Bad(odd)
+        finally: W.c.close()
+    def open(s):                                     # the store is opened to write, after the look; a new one is made here
+        d = s.d; new = not os.path.exists(d + "/kb.sqlite"); os.makedirs(d + "/links", exist_ok=True); disk.world(d, True)
+        language(d, write=new)                       # a new store is of the language it is built with; an old one is read with its own
+        s.W = world.World(s.wp, write=True); s.c = c = sqlite3.connect(d + "/kb.sqlite")      # the store of the world: the journal of the events, the book of names and the search of words are there, not here
         if new: c.executescript("pragma page_size=8192;")
-        elif "sid" not in [r[1] for r in c.execute("pragma table_info(art)")]: sys.exit(f"{d}: this store was built before the template (kb/typed.py); pour into a new folder")
         c.executescript("pragma cache_size=-400000; create table if not exists art(id integer primary key, sid text, title text, label text, p0 integer, np integer);"
                         "create unique index if not exists art_sid on art(sid); create index if not exists art_title on art(title);"
                         "create table if not exists concept(name text primary key, shape text, n integer, told real);")
-        stopped = s.W.c.execute("select 1 from batch where state = 0").fetchone()      # a pour stopped while it wrote the texts: their files are cut back to their lengths before it (pour), not judged here
-        if not stopped and os.path.exists(d + "/tok.u16") and os.path.getsize(d + "/tok.u16") != 2 * (os.path.getsize(d + "/sort.u8") if os.path.exists(d + "/sort.u8") else 0):
-            sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py); pour into a new folder")
-        for f in ("tok.u16", "pass.u32", "sort.u8"):      # a store that has no passage yet gets the files of the texts, empty; a file that is gone from a store with passages is a loss, and is not made anew
-            if os.path.exists(d + "/" + f): continue
-            if s.W.c.execute("select passage from seq").fetchone()[0]: sys.exit(f"{d}: the store of the world has passages, and the file {f} of their texts is not there. It is not made anew, empty: put it back, or pour the events into a new folder")
-            open(d + "/" + f, "wb").close()
+        for f in TEXTS:                              # a store that has no passage yet gets the files of the texts, empty (check has refused a store with passages and no file)
+            if not os.path.exists(d + "/" + f): open(d + "/" + f, "wb").close()
         c.executescript("create table if not exists form(surface text, use text, target text, gender text, number text, eid integer); create index if not exists form_s on form(surface);"
                         "create table if not exists construction(eid integer primary key, lang text, words text, emit text);"
                         "create table if not exists referent(art integer primary key, kinds text, gender text, number text, eid integer);")
@@ -71,16 +104,14 @@ class Store:
             if not any(r[1] == col for r in c.execute("pragma table_info(construction)")): c.execute(f"alter table construction add column {col} text")
         s.G = G; s.g = G.opened(d); s.g.executescript("create table if not exists dialog(eid integer, stage text, dialog text, turn integer, q text, key text, subject integer, concept text, fsub text, fcon text, full text); create index if not exists dialog_stage on dialog(stage);"
                                            "create table if not exists composition(eid integer primary key, stage text, q text, key text, reading text, anchor integer, steps text); create index if not exists composition_stage on composition(stage);")
-        s.ids = None; s.tk = None; s.whole = {}
+    def close(s):
+        for c in (s.c, s.g, s.W.c) if s.W else (): c.close()
+        s.W = None
     def art(s, sid):                                 # the number of a thing in the store, or None
         if s.ids is not None: return s.ids.get(sid)
         r = s.c.execute("select id from art where sid = ?", (sid,)).fetchone(); return r[0] if r else None
     def all_ids(s):
         if s.ids is None: s.ids = dict(s.c.execute("select sid, id from art"))
-    def journal(s):
-        c = s.W.c
-        for n, files, ev, at, st in c.execute("select n, files, events, at, state from batch order by n"): print(f"batch {n} ({at}): {ev} events from {files}" + ("" if st == 2 else "  NOT FINISHED: pour its files again"))
-        for t, live, ended in c.execute("select coalesce(type, '-'), sum(live = 1), sum(live = 0) from event where op != 'withdraw' group by 1 order by 1"): print(f"  {t}: {live} alive, {ended} ended")
     # ---- 1. the check: nothing is written here
     def plan(s, files):
         kinds = dict(s.c.execute("select name, shape from concept")); wit = dict(s.g.execute("select who, mode from source")); heavy = sum(os.path.getsize(f) for f in files) > 50e6
@@ -121,6 +152,7 @@ class Store:
                     a = s.art(tg[1]); left = s.W.about(tg[1]) if a is not None else []
                     if [i for i in left if i not in ended] or any(v[1] == tg[1] and v[0] != "thing" for k, v in new.items() if k not in ended): raise bad(f"the thing «{tg[1]}» still has knowledge about it: take that back first")
                     if a is not None and still(s.g, "select distinct eid from say where obj = ?", ("#%d" % a,)): raise bad(f"other things lead to the thing «{tg[1]}»: take those claims back first")      # the links to it, and what else names it, are refused by the store of the world, which sees the batch whole
+                    if a is not None and still(s.g, "select distinct eid from say where src = ?", (a,)): raise bad(f"a lesson that is alive speaks of the thing «{tg[1]}» (a line of experience, kb/exp.py): take the lesson back first")      # as a dialog that names it holds it: no line of the log is left about a thing that is gone
                     gone.add(tg[1])
                 if tg[0] in ("concept", "witness"): raise bad(f"a {tg[0]} is not replaced or taken back: the log of testimonies stands on it")
                 if tg[0] == "text":
@@ -220,13 +252,12 @@ class Store:
         if w: raise bad(f"these files hold {k} of its events; the next one the store of the world took, «{w[1]}», is not in them")
     def marked(s, b): return [bool(db.execute("select 1 from poured where batch = ?", (b,)).fetchone()) for db in (s.c, s.g)]      # which of the two books hold the pour b: a book takes the mark of a pour in the one transaction that writes the pour into it
     def pour(s, files):                              # one pours at a time, from the check to the last mark: the lock lies beside the store of the world
+        s.check(); os.makedirs(s.d, exist_ok=True)   # the look comes first, before the lock: a store that is refused does not get even the file of the lock
         lock = open(s.wp + ".lock", "w")
         try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError: lock.close(); raise Bad(f"another pour writes into the store of the world {s.wp} now: one pours at a time")
         try:
-            odd = s.W.strange(s.d)                   # books numbered by another journal: a withdrawal would take out the rows of other events
-            if odd: raise Bad(odd)
-            tokenizer(s.d, s.tokp, write=True)       # a store built before the tokenizer was written down takes the one of its first pour
+            if s.W is None: s.open()
             s.run(files)
         finally: fcntl.flock(lock, fcntl.LOCK_UN); lock.close()
     def run(s, files):
@@ -255,9 +286,10 @@ class Store:
             if r["taken"] != todo: raise Bad(f"the store of the world took {r['taken']} events, and {todo} were checked")
             b, n0 = r["batch"], r["first"]           # the pour is known by what the store of the world says it took, in the same transaction
             if os.environ.get("POUR_DIES") == "between": os._exit(9)      # the trial of a pour stopped here (kb/pour_test.py)
+        tokenizer(s.d, s.tokp, write=True)           # the store of the world holds the pour: from here tokens are written, and the store says by which tokenizer. A store that had no such record takes the one of this pour
         s.all_ids(); s.left = set()
         s.ntok, s.np = sizes(); s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
-        s.say = []; s.proof = []; s.told = []; s.touched = set(); s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.every = False; s.unfit = False; s.uncomposed = False; s.vec = s.vectors()
+        s.say = []; s.proof = []; s.told = []; s.touched = set(); s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.every = False; s.unfit = False; s.uncomposed = False; s.rekind = False; s.vec = s.vectors()
         try: k = s.books(b, n0, files)
         except BaseException:                        # a file was changed, or the writing failed: the books keep nothing of the pour, and it is finished by its own files (the texts are cut back then)
             c.rollback(); s.g.rollback(); s.ft.close(); s.fp.close(); s.fs.close(); raise
@@ -294,7 +326,7 @@ class Store:
                     j_ = lambda x, k: "".join(x.get("agree", {}).get(k, ())) if k == "gender" else ",".join(x.get("agree", {}).get(k, ()))
                     c.executemany("insert into form values (?,?,?,?,?,?)", [(r["surface"], x["use"], x["target"], j_(x, "gender"), j_(x, "number"), n) for x in r["readings"]]); s.unfit = True
                 elif t == "referent":
-                    g_ = r.get("agree", {}); c.execute("insert or replace into referent values (?,?,?,?,?)", (a, ",".join(r.get("kinds", ())), "".join(g_.get("gender", ())), ",".join(g_.get("number", ())), n)); s.unfit = True
+                    g_ = r.get("agree", {}); c.execute("insert or replace into referent values (?,?,?,?,?)", (a, ",".join(r.get("kinds", ())), "".join(g_.get("gender", ())), ",".join(g_.get("number", ())), n)); s.unfit = s.rekind = True
                 elif t == "construction": c.execute("insert into construction values (?,?,?,?,?,?)", (n, r["lang"], " ".join(r["match"]), json.dumps(r["emit"], ensure_ascii=False), ",".join(r.get("is", ())), r.get("class"))); s.uncomposed = True
                 elif t == "composition":
                     s.g.execute("insert into composition values (?,?,?,?,?,?,?)", (n, r["stage"], r["q"], r["key"], r["reading"], s.ids.get(r.get("anchor")), json.dumps([[y["concept"], s.ids.get(y.get("thing"))] for y in r.get("steps", ())], ensure_ascii=False))); s.uncomposed = True
@@ -354,7 +386,7 @@ class Store:
         elif t == "claim":
             s.g.execute("delete from say where eid = ?", (tn,)); s.g.execute("delete from proof where eid = ?", (tn,)); s.touched.add(a)
         elif t == "form": s.c.execute("delete from form where eid = ?", (tn,)); s.unfit = True
-        elif t == "referent": s.c.execute("delete from referent where eid = ?", (tn,)); s.unfit = True
+        elif t == "referent": s.c.execute("delete from referent where eid = ?", (tn,)); s.unfit = s.rekind = True
         elif t == "dialog": s.g.execute("delete from dialog where eid = ?", (tn,)); s.unfit = True
         elif t == "construction": s.c.execute("delete from construction where eid = ?", (tn,)); s.uncomposed = True
         elif t == "composition": s.g.execute("delete from composition where eid = ?", (tn,)); s.uncomposed = True
@@ -371,7 +403,7 @@ class Store:
         s.relink = {s.ids[x] for x, in W.execute("select thing from event where type = 'links' and thing is not null and (n > ?1 or n in (select target from event where n > ?1))", (n0,)) if x in s.ids}
         s.left = {x for x, in W.execute("select thing from event where type = 'thing' and n in (select target from event where n > ?)", (n0,))}
         s.touched = {a for a, in s.g.execute("select distinct src from say where eid > ?", (n0,))} | {s.ids[x] for x, in W.execute("select thing from event where type = 'claim' and n in (select target from event where n > ?)", (n0,)) if x in s.ids}
-        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = s.every = "lesson" in types; s.unfit = bool(types & {"form", "referent", "dialog"}); s.uncomposed = bool(types & {"construction", "composition"})
+        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = s.every = "lesson" in types; s.unfit = bool(types & {"form", "referent", "dialog"}); s.rekind = "referent" in types; s.uncomposed = bool(types & {"construction", "composition"})
         s.finish(t0); W.execute("update batch set state = 2 where n = ?", (b,))
     def ended_things(s):                             # a thing whose event was taken back and not replaced is no thing any more
         gone = [s.ids[x] for x in s.left if x in s.ids and not s.W.c.execute("select 1 from thing where sid = ?", (x,)).fetchone()]
@@ -402,10 +434,14 @@ class Store:
         if s.untold:                                 # a lesson was taken back, and its lines with it: the bonds that experience spoke of are judged anew
             s.g.commit(); s.G.verdicts(s.g); s.G.bonds(s.g, None if s.every else s.touched | {a for a, in s.g.execute("select distinct src from say where who = 'experience' and sign < 0")})      # every: the lines of the lesson are gone from the log and with them the things they spoke of (again): every bond is judged
             print("  a lesson was taken back: fit the reader again (kb/exp.py refit)")
-        if s.uncomposed and os.path.exists(d + "/compose.npz"):     # the constructions or the nested questions changed: what was fitted on them (kb/compose.py) is no more
-            os.remove(d + "/compose.npz"); print("  the reading of nested questions was fitted on what has changed: fit it again (kb/compose.py fit)")
-        if s.unfit and os.path.exists(d + "/session.npz"):     # the forms, the referents or the dialogs changed: what was fitted on them (kb/session.py) is no more
-            os.remove(d + "/session.npz"); print("  the working state was fitted on what has changed: fit it again (kb/session.py fit)")
+        # What was fitted on what has changed is no more. The kinds of things (kinds.json) are counted from the referents and written by the fit of the
+        # working state with its two other files; the reading of nested questions reads kinds.json too. So a changed referent takes all four away, a
+        # changed form or dialog the weights of the working state alone, a changed construction or nested question the reading of nested questions alone.
+        if (s.uncomposed or s.rekind) and os.path.exists(d + "/compose.npz"):
+            os.remove(d + "/compose.npz"); print("  the reading of nested questions was fitted on what has changed: fit it again (kb/compose.py fit" + (", after kb/session.py fit)" if s.rekind else ")"))
+        stale = [f for f in (FITS if s.rekind else FITS[:1]) if s.unfit and os.path.exists(d + "/" + f)]
+        for f in stale: os.remove(d + "/" + f)
+        if stale: print("  the working state was fitted on what has changed: fit it again (kb/session.py fit)")
     def mend(s):                                     # the three files of the links are one: a stop while the new ones took the places of the old is finished here, a stop before that is undone
         d = s.d + "/links/"; ready = os.path.exists(d + "new")
         for f in disk.LINKS if ready else ():        # how many links a thing has, and the same links read backwards, are of the old three: they go first, and are made again when they are asked next (kb/disk.py)
@@ -435,10 +471,10 @@ class Store:
         s.mend()
 if __name__ == "__main__":
     if len(sys.argv) < 4: sys.exit("usage: pour.py data/kb data/tok.json FILE.jsonl [FILE.jsonl ...] | journal")
-    st = Store(sys.argv[1], sys.argv[2])
-    if sys.argv[3] == "journal": st.journal()
+    if sys.argv[3] == "journal": journal(sys.argv[1])
     else:
+        st = Store(sys.argv[1], sys.argv[2])
         try: st.pour(sys.argv[3:])
         except Bad as x:
-            left = st.W.c.execute("select n from batch where state < 2 order by n limit 1").fetchone()      # did the store of the world take a pour that is not finished?
+            left = unfinished(st.wp)                 # did the store of the world take a pour that is not finished?
             sys.exit((f"the store of the world holds the pour {left[0]}, and its books are not finished: it is finished by its own files, given again." if left else "nothing was poured.") + f"\n{x}")

@@ -41,9 +41,11 @@ def language(d, write=False):                        # a store is built with the
         its = json.load(open(f, encoding="utf-8"))
         if its != mine: raise SystemExit(f"the store {d} was built with the language {its}, and it is read with {mine}: its indexes hold other keys")
     elif write: json.dump(mine, open(f, "w", encoding="utf-8"))
-def tokenizer(d, tokp, write=False):                 # the texts of a store are the tokens of one tokenizer: data/kb/tok.sha keeps the digest of its vocabulary and merges
+def tokenizer(d, tokp, write=False, pour=False):     # the texts of a store are the tokens of one tokenizer: data/kb/tok.sha keeps the digest of its vocabulary and merges
     f = os.path.join(d, "tok.sha"); m = json.load(open(tokp, encoding="utf-8")); mine = hashlib.sha256(json.dumps([m["vocab"], m["merges"]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+    # pour: the loader asks. It ends every sentence by the token 1 and the model cuts the sentences by it (kb/kb.py): the token 1 is the end of a line, which no sentence holds
+    if (write or pour) and m["vocab"][1:2] != ["\n"]: raise SystemExit(f"{tokp}: the token 1 of this tokenizer is {json.dumps(m['vocab'][1:2], ensure_ascii=False)}, not the end of a line. The loader ends every sentence by the token 1: a word of a text would be read as the end of a sentence")
     if os.path.exists(f):
         its = open(f, encoding="utf-8").read().strip()
         if its != mine: raise SystemExit(f"the store {d} holds the tokens of the tokenizer {its[:12]}, and {tokp} is the tokenizer {mine[:12]}: its texts would be read as other words")
-    elif write: open(f, "w", encoding="utf-8").write(mine + "\n")      # a store built before this record has none, and is read with any tokenizer until its next pour writes one
+    elif write: open(f, "w", encoding="utf-8").write(mine + "\n")      # written by the loader when a pour is taken (kb/pour.py); a store built before this record has none, and is read with any tokenizer until then

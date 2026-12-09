@@ -4,7 +4,7 @@
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
-if len(sys.argv) < 4 or not all(os.path.isfile(f) for f in sys.argv[2:]) or not os.path.isdir(sys.argv[1]): sys.exit("usage: vec_eval.py data/kb data/tok.json NOTEBOOK ...      every name must be there")
+if len(sys.argv) < 4 or not all(os.path.isfile(f) for f in sys.argv[2:]) or not os.path.isfile(sys.argv[1] + "/kb.sqlite"): sys.exit("usage: vec_eval.py data/kb data/tok.json NOTEBOOK ...      every name must be there")
 QS = [(f, mark.read(f)) for f in sys.argv[3:]]; EXACT = bool(os.environ.get("EXACT"))      # a notebook is read before the model is opened: a line that breaks the template stops here
 if not all(qs for _, qs in QS): sys.exit("vec_eval: no question in " + ", ".join(f for f, qs in QS if not qs))
 from kb import KB
