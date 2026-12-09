@@ -11,7 +11,9 @@
 #                 A mark never seen has the weight 0: a verb the lessons do not have is judged by the grammar around it.
 # The weights: data/kb/talk.json.
 #
-# usage: python3 -I teacher/talk_fit.py FILE [FILE ...]            fit on the dialogs of the files, write the weights; and how they do on dialogs
+# The lessons are talks that were poured (teacher/talks.py makes the events, kb/pour.py pours them): no notebook is read here.
+#
+# usage: python3 -I teacher/talk_fit.py STORE STAGE [STAGE ...]    fit on the talks of the stages, write the weights; and how they do on talks
 #                                                                  they did not see (five parts, each judged by weights fitted on the other four)
 import sys, os, json, collections
 import numpy as np
@@ -45,10 +47,11 @@ def fit(L, prior=1.0):                               # the lessons -> {"b": .., 
         if np.abs(step).max() < 1e-9: break
     return {"b": float(w[-1]), "w": {m: float(w[i]) for m, i in at.items()}, "lessons": len(L), "right": int(y.sum())}
 if __name__ == "__main__":
-    R = utter.Reader(); D = [json.loads(l) for f in sys.argv[1:] for l in open(f, encoding="utf-8") if l.strip()]; L = lessons(R, D); print(f"{len(D)} dialogs: {len(L)} readings that add a fact, right {sum(y for _, y, _ in L)}, wrong {sum(not y for _, y, _ in L)}")
+    import disk, world
+    R = utter.Reader(); D = [{"dialog": t["talk"], "turns": t["turns"]} for t in world.World(disk.world(sys.argv[1])).talks(sys.argv[2:])]; L = lessons(R, D); print(f"{len(D)} dialogs: {len(L)} readings that add a fact, right {sum(y for _, y, _ in L)}, wrong {sum(not y for _, y, _ in L)}")
     S = None; K = 5
     for k in range(K):                               # each part judged by weights that did not see it
         part = [d for i, d in enumerate(D) if i % K == k]; seen = {d["dialog"] for d in part}; w = fit([x for x in L if x[2] not in seen]); s = X.score(part, R, w); S = s if S is None else X.add(S, s)
     X.report(f"dialogs not seen by the weights that judge them ({K} parts)", S)
-    w = fit(L); json.dump(w, open(X.WEIGHTS, "w", encoding="utf-8"), ensure_ascii=False, indent=0); top = sorted(w["w"].items(), key=lambda x: x[1])
-    print(f"the weights: {len(w['w'])} marks, the free term {w['b']:.2f} -> {X.WEIGHTS}\n  against a fact: " + ", ".join(f"{m} {v:.1f}" for m, v in top[:16]) + "\n  for a fact:     " + ", ".join(f"{m} {v:.1f}" for m, v in top[-16:][::-1]))
+    w = fit(L); json.dump(w, open(os.path.join(sys.argv[1], "talk.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0); top = sorted(w["w"].items(), key=lambda x: x[1])
+    print(f"the weights: {len(w['w'])} marks, the free term {w['b']:.2f} -> {os.path.join(sys.argv[1], 'talk.json')}\n  against a fact: " + ", ".join(f"{m} {v:.1f}" for m, v in top[:16]) + "\n  for a fact:     " + ", ".join(f"{m} {v:.1f}" for m, v in top[-16:][::-1]))

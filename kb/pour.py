@@ -114,7 +114,7 @@ class Store:
                 if t == "thing":
                     if e["op"] == "assert" and known(r["thing"]): raise bad(f"the thing «{r['thing']}» is known already")
                     things.add(r["thing"]); gone.discard(r["thing"])
-                elif not t in ("concept", "witness", "lesson", "form", "dialog", "construction", "composition") and not known(r["thing"]): raise bad(f"there is no thing «{r['thing']}»")
+                elif not t in ("concept", "witness", "lesson", "form", "dialog", "construction", "composition", "talk") and not known(r["thing"]): raise bad(f"there is no thing «{r['thing']}»")
                 if t == "text" and e["op"] == "assert":
                     a = s.art(r["thing"])
                     if texts.get(r["thing"]) or (a is not None and r["thing"] not in texts and any(i not in ended for i in s.W.about(r["thing"], "text"))): raise bad(f"the thing «{r['thing']}» has a text: replace it")
@@ -177,6 +177,10 @@ class Store:
                     for x in r["turns"]:
                         if x.get("subject") is not None and not known(x["subject"]): raise bad(f"there is no thing «{x['subject']}»")
                         if x.get("concept") is not None and x["concept"] not in kinds: raise bad(f"there is no concept «{x['concept']}»")
+                if t == "talk":                       # a talk is said once in a stage; the store of the world keeps it, the loader makes nothing of it
+                    k = ("talk", r["talk"], r["stage"])
+                    if k in talks or (e["op"] == "assert" and s.W.c.execute("select 1 from other where type = 'talk' and json_extract(body, '$.talk') = ? and json_extract(body, '$.stage') = ?", k[1:]).fetchone()): raise bad("the stage has this talk already")
+                    talks.add(k)
                 if t == "lesson":
                     k = (r["question"], r["stage"])
                     if k in asked or s.g.execute("select 1 from told where q = ? and stage = ?", k).fetchone(): raise bad("the stage has this question already")
@@ -240,6 +244,7 @@ class Store:
                         fr = lambda x, k: json.dumps(x.get("from", {}).get(k))
                         s.g.executemany("insert into dialog values (?,?,?,?,?,?,?,?,?,?,?)", [(n, r["stage"], r["dialog"], i, x["q"], x["key"], s.ids.get(x.get("subject")), x.get("concept"), fr(x, "subject"), fr(x, "concept"), x.get("full")) for i, x in enumerate(r["turns"])]); s.unfit = True
                     elif t == "lesson": s.told.append((r["question"], r.get("key"), r["stage"], n, r.get("verdict")))
+                    elif t == "talk": pass           # kept by the store of the world; who learns from talks reads them there (teacher/talk_fit.py)
                     else: raise Bad(f"the loader does not know the record «{t}»")
         s.flush(); s.ft.close(); s.fp.close(); s.fs.close(); c.commit(); s.g.commit()
         print(f"written: {todo} events, {s.added} passages  [{time.time()-t0:.0f} s]", flush=True)

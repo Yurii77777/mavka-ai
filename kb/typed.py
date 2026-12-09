@@ -70,7 +70,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
 from common import WORD, L
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
-TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition"); MEASURES = ("ways", "lines", "marks")
+TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition", "talk"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
 SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1
 USES = ("argument", "possessor", "reference", "ask"); TARGETS = ("entity", "place", "time", "number")     # what a form of the language does in a question, and what it stands for or asks for
@@ -180,6 +180,18 @@ def record(r):                                       # -> what is wrong with a r
         k = r.get("kinds", [])
         if not isinstance(k, list) or len(set(k)) != len(k) or not all(x in REFKINDS for x in k): return f"kinds are of: {', '.join(REFKINDS)}"
         if not agree(r.get("agree", {})) or not (k or r.get("agree")): return f"a referent says what the thing is, or how it is pointed at: gender ({', '.join(GENDERS)}), number ({', '.join(NUMBERS)})"
+        return None
+    if t == "talk":                                  # a talk in a user's own words, with what holds after every turn: a lesson for the reader of the words (the weights of its marks)
+        bad = only(r, ("stage", "talk", "turns"), ("about",))
+        if bad: return bad
+        if not text(r["stage"], 120) or not text(r["talk"], 200) or not text(r.get("about", "-"), 300): return "a talk has a stage and a name"
+        ts = r["turns"]; fact = lambda f: isinstance(f, list) and len(f) == 3 and all(text(x, 300) for x in f)
+        if not isinstance(ts, list) or not ts: return "a talk has turns"
+        for i, x in enumerate(ts):
+            if not isinstance(x, dict) or only({"type": 0, **x}, ("say", "kind", "state"), ("tags", "key", "by")): return f"turn {i + 1}: a turn has say, kind, state and, when it asks, key and by; tags when the teacher marks it"
+            if not text(x["say"], 1000) or x["kind"] not in ("tell", "ask") or not isinstance(x["state"], list) or not all(fact(f) for f in x["state"]): return f"turn {i + 1}: say is the words; kind is tell or ask; state is the facts that hold after the turn, each [thing, concept, value]"
+            if (x["kind"] == "ask") != ("key" in x) or ("key" in x and not text(x["key"], 300)): return f"turn {i + 1}: a turn that asks has a key, a turn that tells has none"
+            if not isinstance(x.get("tags", []), list) or not all(text(y, 60) for y in x.get("tags", [])) or not isinstance(x.get("by", []), list) or not all(isinstance(y, int) and not isinstance(y, bool) for y in x.get("by", [])): return f"turn {i + 1}: tags are short words; by is the numbers of the turns the answer stands on"
         return None
     if t == "dialog":
         bad = only(r, ("stage", "dialog", "turns"))

@@ -177,8 +177,10 @@ class World:
     def about(s, sid, only=None):                    # the names of the events that are alive and speak of a thing, its own event apart (only: of one type)
         q = {"claim": "select ev from claim where thing = ?", "text": "select distinct ev from passage where thing = ?", "names": "select distinct ev from alias where thing = ?", "links": "select distinct ev from link where src = ?", "referent": "select ev from refer where thing = ?"}
         return [i for t, x in q.items() if only in (None, t) for i, in s.c.execute(f"select id from event where n in ({x}) order by n", (sid,))]
+    def talks(s, stages):                            # the talks of these stages that are alive, in the order they were said
+        return [json.loads(b) for st in stages for b, in s.c.execute("select body from other where type = 'talk' and json_extract(body, '$.stage') = ? and ev in (select n from event where live) order by ev", (st,))]
     def staged(s, stage):                            # the events of a stage that are alive -> [(number, name)]
-        return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
+        return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition', 'talk') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
     def find(s, q, n=40): return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]      # the search of the model (kb/kb.py search): the number of a passage in the whole store and its weight
