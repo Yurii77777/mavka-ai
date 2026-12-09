@@ -36,7 +36,6 @@
 | `dialog` | Розмова з кількох ходів: питання, ключ, і на що спирається кожен хід | `graph.sqlite`, `dialog` |
 | `construction` | Ряд слів мови з одним місцем під річ і зв'язки від тієї речі назовні | `kb.sqlite`, `construction` |
 | `composition` | Вкладене питання з повним ланцюжком: урок і міра для стека | `graph.sqlite`, `composition` |
-| `talk` | Розмова словами користувача зі станом після кожного ходу | сховище світу |
 
 ## Вид слова
 
@@ -150,7 +149,6 @@ python3 -I kb/pour.py data/kb data/tok.json journal
 | `kb/disk.py data/kb` | таблиці, в яких модель шукає: покажчик назв, ваги зв'язків, словник векторів — файли на диску, читаються на місці | сховище; завантажувач знімає застарілі, вони робляться наново при першому зверненні |
 | `kb/choose.py fit data/kb data/tok.json stage=ЕТАП` | хто відповідає, граф чи читач, і коли граф відповідає сам | свіжі питання з ключами (`kb/calib.tsv`) |
 | `kb/compose.py fit data/kb data/tok.json` | яке прочитання вкладеного питання мається на увазі і чи вірити готовому ланцюжку | вкладені питання етапів `composition-fit` і `composition-dev` |
-| `teacher/talk_fit.py data/kb ЕТАП` | ваги читача слів користувача (`talk.json`) | долиті розмови етапу |
 | `kb/session.py fit data/kb data/tok.json` | як питання спирається на попередній хід, коли перепитати, коли відповідь є фактом | діалоги етапів `dialog-fit` і `dialog-dev`; кожну п'яту частину судять ваги з решти чотирьох |
 
 ## Інструменти вчителя
@@ -162,7 +160,6 @@ python3 -I kb/pour.py data/kb data/tok.json journal
 | `teacher/constructions.py` | таблиця конструкцій мови (`teacher/constructions.tsv`, її робить `lang/uk/constructions_gen.py`) | `construction` |
 | `teacher/compositions.py` | зошит вкладених питань (`teacher/compose-*.tsv`) | `composition`; також перевірка зошита |
 | `teacher/dialogs.py` | зошит діалогів (`teacher/dialogs-*.tsv`) | `dialog`; також перевірка зошита |
-| `teacher/talks.py` | зошит розмов (JSONL); поняття розмови — у `teacher/talk-concepts.jsonl` | `talk` |
 | `teacher/claims_tsv.py` | таблиця руками: річ, поняття, значення, + чи − | `witness`, `claim` |
 | `teacher/withdraw.py` | журнал сховища | `withdraw` для цілого етапу |
 

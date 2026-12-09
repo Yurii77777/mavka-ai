@@ -11,10 +11,10 @@
 #                 A mark never seen has the weight 0: a verb the lessons do not have is judged by the grammar around it.
 # The weights: data/kb/talk.json.
 #
-# The lessons are talks that were poured (teacher/talks.py makes the events, kb/pour.py pours them): no notebook is read here.
+# A tool of development: the dialogs are examples the developer marked, not knowledge. They are not poured.
 #
-# usage: python3 -I teacher/talk_fit.py STORE STAGE [STAGE ...]    fit on the talks of the stages, write the weights; and how they do on talks
-#                                                                  they did not see (five parts, each judged by weights fitted on the other four)
+# usage: python3 -I teacher/talk_fit.py STORE FILE [FILE ...]      fit on the dialogs of the files, write STORE/talk.json; and how the weights do on
+#                                                                  dialogs they did not see (five parts, each judged by weights fitted on the other four)
 import sys, os, json, collections
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -47,9 +47,8 @@ def fit(L, prior=1.0):                               # the lessons -> {"b": .., 
         if np.abs(step).max() < 1e-9: break
     return {"b": float(w[-1]), "w": {m: float(w[i]) for m, i in at.items()}, "lessons": len(L), "right": int(y.sum())}
 if __name__ == "__main__":
-    import disk, world
-    R = utter.Reader(); D = [{"dialog": t["talk"], "turns": t["turns"]} for t in world.World(disk.world(sys.argv[1])).talks(sys.argv[2:])]
-    if not D: sys.exit(f"{sys.argv[1]}: no talk of the stages {', '.join(sys.argv[2:])} was poured: the weights are not written")
+    R = utter.Reader(); D = [json.loads(l) for f in sys.argv[2:] for l in open(f, encoding="utf-8") if l.strip()]
+    if not D: sys.exit("no dialog in the files: the weights are not written")
     L = lessons(R, D); print(f"{len(D)} dialogs: {len(L)} readings that add a fact, right {sum(y for _, y, _ in L)}, wrong {sum(not y for _, y, _ in L)}")
     S = None; K = 5
     for k in range(K):                               # each part judged by weights that did not see it

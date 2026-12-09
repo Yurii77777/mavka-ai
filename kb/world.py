@@ -171,10 +171,8 @@ class World:
     def about(s, sid, only=None):                    # the names of the events that are alive and speak of a thing, its own event apart (only: of one type)
         q = {"claim": "select ev from claim where thing = ?", "text": "select distinct ev from passage where thing = ?", "names": "select distinct ev from alias where thing = ?", "links": "select distinct ev from link where src = ?", "referent": "select ev from refer where thing = ?"}
         return [i for t, x in q.items() if only in (None, t) for i, in s.c.execute(f"select id from event where n in ({x}) order by n", (sid,))]
-    def talks(s, stages):                            # the talks of these stages that are alive, in the order they were said
-        return [json.loads(b) for st in stages for b, in s.c.execute("select body from other where type = 'talk' and json_extract(body, '$.stage') = ? and ev in (select n from event where live) order by ev", (st,))]
     def staged(s, stage):                            # the events of a stage that are alive -> [(number, name)]
-        return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition', 'talk') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
+        return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
     def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
