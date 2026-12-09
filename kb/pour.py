@@ -196,7 +196,6 @@ class Store:
                 wit[r["witness"]] = "reference" if r.get("reference") else "declared" if "p" in r else r.get("measure")
             if t == "claim":
                 f = r["concept"]; v = r["value"]
-                if "valid" in r: raise bad("a claim with a period of validity: this store holds no time, such a claim is of the store of kb/world.py")
                 if f != IS and f not in kinds: raise bad(f"there is no concept «{f}»")
                 if r["witness"] not in wit: raise bad(f"there is no witness «{r['witness']}»")
                 if "thing" in v and not known(v["thing"]): raise bad(f"there is no thing «{v['thing']}»")
@@ -333,6 +332,7 @@ class Store:
                     mode = "reference" if r.get("reference") else "declared" if "p" in r else r.get("measure"); s.graphed = True
                     s.g.execute("insert into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", (r["witness"], r["of"], r.get("p"), r.get("how") or ("declared" if "p" in r else "not checked yet"), mode))
                     s.g.executemany("insert or ignore into exact values (?, ?)", [(r["witness"], w) for w in r.get("exact", ())])      # a way said twice (an event of an older template) is one way
+                elif t == "claim" and "valid" in r: pass      # a claim with a period of validity is of the store of the world alone (kb/world.py, held): the graph holds no time, nothing of it is written into the books
                 elif t == "claim":
                     v = r["value"]; o = "#%d" % s.ids[v["thing"]] if "thing" in v else s.G.lit(typed.held(v, kinds.get(r["concept"], "word")))
                     s.proof += [(n, s.ids[x["thing"]], x["passage"]) for x in r.get("evidence", ())]

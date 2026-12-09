@@ -59,7 +59,7 @@
 #            replaced before the claim.
 #            valid: {"from": "1991-12-05", "to": "1994-07-19"} - the period the bond holds for, when the source says it; dates as
 #            exact as they are known; "to": "open" - it still lasts; a bound left out is not known. The day of "to" is the
-#            first day it holds no more. Taken by the store of kb/world.py; the store of today holds no time and refuses it.
+#            first day it holds no more. Kept by the store of kb/world.py alone: the graph holds no time, the loader writes nothing of it into the books.
 #            The concept "це" is a mark: a word by which the thing is told from its namesakes.
 #   lesson   {"type": "lesson", "question": "Хто зняв «Титанік»?", "key": "Кемерон", "stage": "exp:lessons"}
 #            a question and what the teacher takes for the right answer (a key of kb/mark.py); or "verdict": "good" | "bad"

@@ -400,4 +400,9 @@ old = "import sys; sys.path.insert(0, sys.argv[1]); import typed, pour; typed.ch
 r = subprocess.run([py, "-I", "-c", old, HERE, d, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="between")); assert r.returncode == 9 and one("w.sqlite", "select state from batch", (), d) == [(0,)], r.stderr
 pour(f, d=d); assert one("graph.sqlite", "select * from exact", (), d) == [("lead", "x")] and one("w.sqlite", "select state from batch", (), d) == [(2,)]
 pour(f, write("c31", [E("t1", TH(1, NAMES[0]))]), d=d); assert one("kb.sqlite", "select count(*) from art", (), d) == [(1,)]      # known already beside a new event: the store of the world counts it as known
+print("32. a claim with a period of validity is kept by the store of the world alone: nothing of it in the graph; the next pour and its withdrawal pass")
+d = S + "/s32"; pour(write("a32", [E("t1", TH(1, NAMES[0])), E("c1", {"type": "concept", "concept": CITY, "kind": "name"}), WT("w", "text", "body", measure="lines"), EK("k1", 1, CITY, "Рим", "text", p=0.9, valid={"from": "1991-12-05", "to": "1994-07-19"})]), d=d)
+assert one("w.sqlite", "select valid_from, valid_to from claim", (), d) == [("1991-12-05", "1994-07-19")] and one("graph.sqlite", "select count(*) from say", (), d) == [(0,)]
+pour(write("b32", [EK("k2", 1, CITY, "Рим", "text", p=0.9)]), d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(1,)]      # a claim of no period beside it: the look at the store passes, the graph takes this one
+pour(write("c32", [E("k1/w", None, "withdraw", "k1")]), d=d); assert one("w.sqlite", "select count(*), count(valid_from) from claim", (), d) == [(1, 0)] and one("graph.sqlite", "select count(*) from say", (), d) == [(1,)]
 shutil.rmtree(S); print("pour: the loader holds")
