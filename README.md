@@ -234,7 +234,7 @@ python3 -I kb/pour.py data/kb data/tok.json data/events/ukwiki/text-*.jsonl     
 python3 -I kb/kb.py "Коли народився Іван Франко?"
 python3 -I kb/exam.py data/kb data/tok.json kb/questions13.tsv   # іспит: скільки правих і на якому етапі загублено решту (docs/exam.md)
 python3 -I kb/cover.py data/kb data/tok.json kb/lessons5.tsv     # простеження: на якій станції зникає розмічений зв'язок (docs/cover.md)
-python3 -I kb/choose.py fit data/kb signs.tsv                    # вибір «граф чи читач» і певність відповіді (docs/cover.md); без файла choice.npz вимкнено
+python3 -I kb/choose.py fit data/kb data/tok.json stage=ЕТАП      # вибір «граф чи читач» і певність відповіді (docs/cover.md); без файла choice.npz вимкнено
 python3 -I kb/words.py data/kb data/tok.json && build/vec data/kb 100 2 6        # слова і вектори слів
 python3 -I kb/vec.py data/kb build && python3 -I kb/vec.py data/kb index       # вектори абзаців та індекс сусідів
 python3 -I kb/vec_eval.py data/kb data/tok.json kb/questions.tsv               # пошук за словами проти пошуку за змістом

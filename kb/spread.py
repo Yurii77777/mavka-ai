@@ -21,7 +21,7 @@
 #
 #   In the model (kb/kb.py, byname and learned): every name of the question gets its sense in the context of the others; the things
 #   of the other names stand next to the subject, and the bond that is asked chooses between them. On with LIVE=1, off with SPREAD=0.
-#   Checks: kb/senses.py (the sense of a word in context), kb/questions6-8.tsv (an answer to a question with a namesake and a hint).
+#   Checks: kb/senses.py (the sense of a word in context), kb/questions6.tsv, kb/questions7.tsv, kb/questions8.tsv (an answer to a question with a namesake and a hint).
 #
 # usage: python3 -I kb/spread.py data/kb data/tok.json think "Яка річка протікає через Париж?"
 import sys, os, re, math, sqlite3

@@ -60,7 +60,6 @@ class Vec:
         if not hasattr(s, "_M"): s._M = disk.unit_rows(s.d, s.wv, top, unit)      # the common words as unit vectors: a file made once and read in place
         x, _ = s.word(w); c = s._M @ x; o = np.argsort(-c)[:k + 1]
         return [(s.words[i], float(c[i])) for i in o if c[i] >= tau and s.words[i] != w.lower()][:k]
-    def cos(s, a, b): return float(unit(a) @ unit(b))
 
 def build(d):
     t0 = time.time(); v = Vec(d); D = v.D; ids = np.memmap(d + "/words.i32", dtype=np.int32, mode="r"); off = np.fromfile(d + "/woff.u64", dtype=np.uint64).astype(np.int64); n = len(off) - 1

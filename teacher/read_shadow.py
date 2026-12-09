@@ -45,7 +45,7 @@ if __name__ == "__main__":
         open(sys.argv[2], "w").write("".join(x + "\n" for x in sorted({g[2] for g in gold("data/kb")}))); sys.exit()
     from vec import Vec
     Wd = World(sys.argv[1]); c = Wd.c; V = Vec(sys.argv[2]); t0 = time.time()
-    P = c.execute("select id, thing, ord, body from passage order by id").fetchall(); text = {p[0]: " ".join(json.loads(zlib.decompress(p[3]))) for p in P}; at = {p[0]: (p[1], p[2]) for p in P}; ids = np.array([p[0] for p in P]); of = collections.defaultdict(list)
+    P = c.execute("select id, thing, ord, body from passage order by id").fetchall(); text = {p[0]: " ".join(json.loads(zlib.decompress(p[3]))) for p in P}; ids = np.array([p[0] for p in P]); of = collections.defaultdict(list)
     for p in P: of[p[1]].append(p[0])
     M = np.stack([V.place(V.text(text[i])) for i in ids]).astype(np.float32); size = {i: len(text[i].encode("utf-8")) for i in text}
     print(f"{len(P)} passages of {len(of)} things, {sum(size.values()) / 1e6:.1f} MB of text; their vectors made in {time.time() - t0:.0f} s (the plain way: the weighted words of the passage)")

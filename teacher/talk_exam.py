@@ -67,5 +67,5 @@ def report(name, S, tags=True):
 if __name__ == "__main__":
     f = sys.argv[1]; arg = lambda k, d: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + "=")), d); wf = arg("w", WEIGHTS)
     D = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; D = D[int(arg("from", 0)):int(arg("to", len(D)))]; w = json.load(open(wf, encoding="utf-8")) if os.path.exists(wf) else None
-    if w is None: print("no fitted weights: every reading the cases allow is taken as likely")
+    if w is None: print("no fitted weights: no reading of the reader is believed")
     report(f, score(D, utter.Reader(), w, "show" in sys.argv))

@@ -39,7 +39,8 @@ age, how a place is said back - these are choices of what this reader looks for,
 | `T` | the words a tool prints for a person | the tools of `kb/` run by hand |
 
 A store is built with the keys of one pack and read with the same: `data/kb/lang.json` names the pack and the way
-of its keys (`STEMS`), and a store read with another is refused (`kb/common.py`, `language`).
+of its keys (`STEMS`), and a store read with another is refused (`kb/common.py`, `language`). A store with no such
+file is not checked: it is read with any pack. The file is written once, when a new store is made (`kb/pour.py`).
 
 ## Said plainly: what `lang/uk` is today
 

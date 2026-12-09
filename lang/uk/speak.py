@@ -14,7 +14,7 @@
 # words is: adjectives that agree with a noun, then the noun.
 import re, json, os
 import pymorphy3
-VOWELS = "аеєиіїоуюя"; GENDER = {"m": "masc", "f": "femn", "n": "neut"}; CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct")
+VOWELS = "аеєиіїоуюя"; GENDER = {"m": "masc", "f": "femn", "n": "neut"}
 class Speaker:
     def __init__(s, count=None, grammar=None):       # count(word) -> how often the texts of the store write it
         s.m = pymorphy3.MorphAnalyzer(lang="uk"); s.count = count or (lambda w, before=None: 0)      # count(form, before) -> how often the texts write the form (right after the word "before", when given)

@@ -71,6 +71,5 @@ SIZES = {"тис": 1e3, "тисяч": 1e3, "тисячі": 1e3, "млн": 1e6, "
 SIZE = ("тис", "млн", "млрд")
 # ---- the words a tool of the core prints for a person
 T = {"nothing": "нічого не знайдено", "unsure": "(не впевнена)", "article": "стаття", "votes": "голосів від статей", "sure": "впевненість", "others": "інші варіанти", "ms": "мс", "unseen": "(не бачене)",
-     "unknown": "Не знаю.", "guess": "Не впевнена. Схоже, що так:", "quote": "(цитата з енциклопедії)", "confirmed": "(факт підтверджено, спроба %d)", "none found": "(читач нічого не знайшов)",
      "do not know": "(не знаю)", "do not know: %s": "(не знаю: %s)", "ask back": "(перепитую: не розумію, про що мова)", "then is %s": "(«тоді» — це %s; що було в тому році, сховище не знає)"}
 ASK = {"graph": "Де народився Тарас Шевченко?", "reader": "Чому небо блакитне?", "talk": ("Хто написав «Кобзар»?", "А де він помер?", "А скільки там людей живе?"), "nested": "Яка столиця країни, де народився Шопен?"}      # questions a tool of the core asks to warm the model up: one for the graph, one for the reader, a talk, a nested one

@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import mark, read_shadow
 from common import stems, L
 import pymorphy3
-MOST = 8; W = re.compile(r"[\w'’ʼ-]+"); STOP = set(stems(L.STOP))
+MOST = 8; W = re.compile(r"[\w'’ʼ-]+")
 class Dict:
     def __init__(s): s.m = pymorphy3.MorphAnalyzer(lang="uk"); s.c = {}; s.asked = s.unknown = 0
     def word(s, w):                                  # a word -> the lemmas it may be a form of (itself when the dictionary does not know it)

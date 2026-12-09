@@ -36,7 +36,7 @@ import pymorphy3
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOK = re.compile(r"[^\W\d_]+(?:[’'ʼ\-][^\W\d_]+)*|\d+|[^\s\w]")
 CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); GENDERS = {"masc": "m", "femn": "f", "neut": "n"}; CLOSED = ("NPRO", "PREP", "PRCL", "CONJ", "NUMR", "INTJ")
-ME = ("я", "ми"); THEY = ("він", "вона", "воно", "вони"); MINE = ("мій", "наш"); ADV = ("там", "тут", "туди", "сюди"); ASK = ("де", "куди", "як", "скільки", "який")
+ME = ("я", "ми"); THEY = ("він", "вона", "воно", "вони"); MINE = ("мій", "наш"); ASK = ("де", "куди", "як", "скільки", "який")
 PREP = {"із": "з", "зі": "з", "у": "в", "ув": "в"}     # one preposition written in several ways
 words = lambda text: [re.sub("[’ʼ`]", "'", t) for t in TOK.findall(text)]
 def without(text, phrases):                          # the sentence without the phrases that say nothing ("до речі")

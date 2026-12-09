@@ -24,7 +24,7 @@ import sys, os, json, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ME = "own:me"; TAU = 0.5; SURE = 0.9                 # a reading is kept when it is likelier right than wrong; an answer is said as sure when the fact it stands on is at least SURE
 class Talk:
-    def __init__(s, own, me="me", w=None):            # me: how the speaker is called in a state (the teacher's word); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
+    def __init__(s, own, me=ME, w=None):              # me: how the speaker is called in a state (the word of the reader of the language; with none, the id); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
         s.own = own; s.me = me; s.w = w; s.things = {}; s.k = 0; s.n = 0; s.t = 0; s.e = 0; s.last = None; s.focus = None
         # things: id -> {"label", "names", "mods", "agree", "mine", "place": was it a place, "seen": when it was spoken of last}
     def suits(s, M, T):                              # may the pronoun mean the thing? what is not known does not forbid
@@ -46,7 +46,7 @@ class Talk:
     def make(s, M, E):                               # a new thing of the talk for a mention; its event goes to E
         s.n += 1; a = ME if M["how"] == "speaker" else f"own:{s.n}"; label = s.me if a == ME else M["label"]
         s.things[a] = {"label": label, "names": list(M.get("names", [])), "mods": list(M.get("mods", [])), "agree": M.get("agree") or {}, "mine": bool(M.get("mine")), "place": False, "seen": 0, "unread": False}
-        E.append(s.event({"type": "thing", "thing": a, "title": ("my " if M.get("mine") else "") + label, "label": label})); return a
+        E.append(s.event({"type": "thing", "thing": a, "title": (s.me + " " if M.get("mine") else "") + label, "label": label})); return a
     def thing(s, M, E, taken=(), new=True, said=""): # the thing a mention means -> (id, None) | (None, why)
         how, x = s.bind(M, taken)
         if how == "many": return None, {"did": "ask back", "of": [s.things[a]["label"] for a in x], "ids": x}

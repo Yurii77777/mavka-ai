@@ -9,11 +9,11 @@
 #   {"id": "...", "op": "withdraw", "target": "ID", "origin": {...}}           the event ID is taken back
 #   id      the name of the event, its own for ever. The same event poured twice changes nothing; another event under
 #           a name that is taken is refused.
-#   origin  where it comes from: "source" (who speaks: "ukwiki", "a book"), and when they are known "doc" (the page),
+#   origin  where it comes from: "source" (who speaks: "an encyclopedia", "a book"), and when they are known "doc" (the page),
 #           "rev" (its version), "at" (the place in it), "by" (the tool that read it), "ver" (the version of the tool).
 #
 # A record is one of:
-#   thing    {"type": "thing", "thing": "ukwiki:42", "title": "Чорна рада (фільм)", "label": "Чорна рада"}
+#   thing    {"type": "thing", "thing": "book:42", "title": "Чорна рада (фільм)", "label": "Чорна рада"}
 #            a thing the model can speak of. "thing" is its name for ever; the title tells it from its namesakes,
 #            the label is how it is said in an answer.
 #   text     {"type": "text", "thing": T, "passages": [["A sentence.", "One more."], ["The next passage."]],
@@ -25,7 +25,7 @@
 #              w a common word   - nothing that could be an answer
 #   names    {"type": "names", "thing": T, "names": {"кобзар": 12, "тарас шевченко": 340}}
 #            by which words people mean the thing, and how many times; small letters.
-#   links    {"type": "links", "thing": T, "to": {"ukwiki:7": 3}}
+#   links    {"type": "links", "thing": T, "to": {"book:7": 3}}
 #            which things its text points at, and how many times.
 #   concept  {"type": "concept", "concept": "дата народження", "kind": "year"}
 #            a named bond a thing may have. kind: year | num | name | word. "many": true - it holds several values at once.
@@ -41,7 +41,7 @@
 #              "measure": "marks"  it says marks only, and a mark is not judged
 #              (nothing)           measured as a whole against the reference
 #   claim    {"type": "claim", "thing": T, "concept": C, "value": {"thing": T2}, "key": "1856",
-#             "said": "27 серпня 1856", "sign": 1, "witness": W, "way": "{{дн}}", "p": 0.97, "stage": "school",
+#             "said": "27 серпня 1856", "sign": 1, "witness": W, "way": "card", "p": 0.97, "stage": "school",
 #             "evidence": [{"thing": T, "passage": 0}]}
 #            a witness says the bond holds (sign 1) or does not (sign -1). value is one of:
 #              {"thing": T2}                  the thing the bond leads to

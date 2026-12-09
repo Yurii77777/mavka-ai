@@ -31,7 +31,6 @@ def fia(nom):                          # feminine on -ія: партія пар�
 def no(nom):                           # neuter on -о: гирло гирла гирлу гирлом гирлі
     s = nom[:-1]
     return [nom, s + "а", s + "у", s + "ом", s + "і"]
-def core(forms): return [forms[0], forms[1], forms[-1]] if len(forms) == 5 and forms[0][-1] not in "о" else forms   # nominative, genitive, instrumental
 def nounset(bond, forms, generics=(), pick=None):
     each(forms, bond)
     p = pick or [forms[0], forms[1], forms[-1]]
@@ -39,8 +38,8 @@ def nounset(bond, forms, generics=(), pick=None):
         for f in p: add(f + " " + g, bond)
 
 # ---- heads of relative clauses that mean a person ----
-HE = ["той хто", "того хто", "тому хто", "тим хто"]                       # he who ...
-SHE = ["людина яка", "людини яка", "людину яка", "та яка", "тієї яка"]    # the person / she who ...
+HE = ["той хто", "того хто"]                           # he who ...
+SHE = ["людина яка", "людини яка", "тієї яка"]         # the person / she who ...
 def agent(bond, masc, fem=None):       # masc: past masculine or present; fem: past feminine (None - a present form, one for all)
     for h in HE: add(h + " " + masc, bond)
     for h in SHE: add(h + " " + (fem or masc), bond)
@@ -53,8 +52,6 @@ def clause(heads, conns, verbs, bond):  # heads: forms; conns: connectors; verbs
             for v in verbs: add(f"{h} {c} {v}", bond)
 
 
-HE = ["той хто", "того хто"]
-SHE = ["людина яка", "людини яка", "тієї яка"]
 # =================== people ===================
 sec("батько")
 nounset("батько", mh("батько", "батька")); nounset("батько", mh("тато", "тата"))

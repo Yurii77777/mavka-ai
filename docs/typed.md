@@ -148,7 +148,7 @@ python3 -I kb/pour.py data/kb data/tok.json journal
 | `kb/reader_train.py data/kb data/tok.json stage=reader` | читача школи | уроки етапу `reader` |
 | `kb/vec.py`, `build/vec` | вектори слів і уривків | уривки |
 | `kb/disk.py data/kb` | таблиці, в яких модель шукає: покажчик назв, ваги зв'язків, словник векторів — файли на диску, читаються на місці | сховище; завантажувач знімає застарілі, вони робляться наново при першому зверненні |
-| `kb/choose.py fit data/kb signs.tsv` | хто відповідає, граф чи читач, і коли граф відповідає сам | свіжі питання з ключами (`kb/calib.tsv`) |
+| `kb/choose.py fit data/kb data/tok.json stage=ЕТАП` | хто відповідає, граф чи читач, і коли граф відповідає сам | свіжі питання з ключами (`kb/calib.tsv`) |
 | `kb/compose.py fit data/kb data/tok.json` | яке прочитання вкладеного питання мається на увазі і чи вірити готовому ланцюжку | вкладені питання етапів `composition-fit` і `composition-dev` |
 | `teacher/talk_fit.py data/kb ЕТАП` | ваги читача слів користувача (`talk.json`) | долиті розмови етапу |
 | `kb/session.py fit data/kb data/tok.json` | як питання спирається на попередній хід, коли перепитати, коли відповідь є фактом | діалоги етапів `dialog-fit` і `dialog-dev`; кожну п'яту частину судять ваги з решти чотирьох |

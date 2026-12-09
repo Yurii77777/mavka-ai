@@ -130,9 +130,8 @@
 | Що треба | Команда |
 |---|---|
 | Простежити розмічений файл | `python3 -I kb/cover.py data/kb data/tok.json kb/lessons5.tsv out=trace.tsv` |
-| Зібрати ознаки обох сторін | `python3 -I kb/choose.py signs data/kb data/tok.json signs.tsv stage=ЕТАП` (уроки етапу долиті) |
-| Навчити вибір і записати `choice.npz` | `python3 -I kb/choose.py fit data/kb signs.tsv` |
-| Перевірити вибір на інших рядках | `python3 -I kb/choose.py check data/kb signs.tsv` |
+| Навчити вибір і записати `choice.npz` | `python3 -I kb/choose.py fit data/kb data/tok.json stage=ЕТАП` |
+| Перевірити вибір на інших рядках | `python3 -I kb/choose.py check data/kb data/tok.json stage=ЕТАП` |
 | Вимкнути навчений вибір | `CHOICE=0` або прибрати `data/kb/choice.npz` |
 
 ## Що слабке

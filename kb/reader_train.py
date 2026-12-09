@@ -1,8 +1,9 @@
 # reader_train.py - teach the reader: from questions with their right answers.
 # The questions come as lessons that were poured (kb/pour.py): the questions of a stage, or of every stage that was fed
 # to experience (kb/exp.py). No file of questions is read here: a lesson enters the store as a typed event.
-# For every question the store gives up to 40 candidate facts with 14 signs each (kb.py answer). The reader is one
-# weight per sign and per kind of question, fitted so that the right candidate gets the highest score.
+# For every question the store gives up to 40 candidate facts with 14 signs each, and two more from the vectors when
+# the store has them: 16 (kb.py answer). The reader is one weight per sign and per kind of question, fitted so that the
+# right candidate gets the highest score.
 # usage: python3 -I kb/reader_train.py data/kb data/tok.json stage=reader               the reader of the school -> reader.npz
 #        python3 -I kb/reader_train.py data/kb data/tok.json fed out=reader-exp.npz     from every question told in the stages that were fed; where to save
 import sys, os, re, random, time
@@ -33,7 +34,7 @@ for kind, lst in qs.items():
         if y is None: miss += 1; continue
         rows.append((F, y)); allF.append(F)
     data[kind] = rows; print(f"  {kind}: {len(rows)} questions have the right fact among the candidates, {miss} do not  [{time.time()-t0:.0f}s]", flush=True)
-A = np.concatenate(allF); mu = A.mean(0); sd = A.std(0) + 1e-6; W = {}; val = {}
+A = np.concatenate(allF); mu = A.mean(0); sd = A.std(0) + 1e-6; W = {}
 def fit(rows, steps=300, lr=0.05):
     w = np.zeros(len(mu)); m = np.zeros_like(w); v = np.zeros_like(w)
     for it in range(1, steps + 1):

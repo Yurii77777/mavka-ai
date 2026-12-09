@@ -11,7 +11,7 @@
 #   tstem.off.u64, tstem.bytes    article -> the stems of its title, in their order
 #   tnp.i32          article -> how many passages it has
 #   vocab.sqlite     word -> its number among the vectors;  vocab.off.u32, vocab.bytes: number -> word
-#   wt.f32           the weight of every word;  wvn.f32: the common words as unit vectors (kb/vec.py, close)
+#   wt.f32           the weight of every word;  wvn300000.f32: the 300000 most common words as unit vectors (kb/vec.py, close; the number in the name is how many)
 #   links/w.f64      thing -> how many links it has;  links/in_*: the same links read backwards
 #
 # Nothing is rounded, packed lossily or reordered: every file holds exactly what the model computed in memory before,
@@ -20,7 +20,6 @@
 # (made(): the making is the heavy part and belongs to the machine that builds the store).
 #
 # usage: python3 -I kb/disk.py data/kb             makes what is missing
-#        python3 -I kb/disk.py check data/kb       the files against the old pickles and the old computation, value by value
 #        python3 kb/disk.py                        checks the mathematics
 import sys, os, sqlite3, time, mmap
 import numpy as np
@@ -167,17 +166,6 @@ def check():
     shutil.rmtree(d); print("disk: the files hold")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
-    if sys.argv[1] == "check":                       # the files against what the model held in memory: every value
-        import pickle
-        d = sys.argv[2]; c, idx, tst, npass = titles(d); old = pickle.load(open(d + "/titleindex.pkl", "rb")); bad = 0
-        for x, v in old[0].items(): bad += idx.get(x) != list(v)
-        bad += sum(1 for x, in c.execute("select stem from post") if x not in old[0])
-        for a, v in old[1].items(): bad += tst[a] != tuple(v) or npass[a] != old[2][a]
-        print(f"the index of titles: {len(old[0])} stems, {len(old[1])} articles; differing {bad}")
-        from spread import Spread
-        links(d + "/links"); off = np.fromfile(d + "/links/off.i64", np.int64); cnt = np.memmap(d + "/links/cnt.u8", dtype=np.uint8, mode="r"); N = len(off) - 1; W = np.zeros(N); nz = off[1:] > off[:-1]
-        W[nz] = np.add.reduceat(np.asarray(cnt, np.float64), off[:-1][nz]); print(f"the weights of the links: {N} things; differing {int((W != np.fromfile(d + '/links/w.f64')).sum())}")
-        sys.exit(1 if bad else 0)
     d = sys.argv[1]; t = time.time(); titles(d); links(d + "/links")
     if os.path.exists(d + "/vocab.tsv"): vocab(d, 1e-3)
     print(f"{d}: the tables of the model lie on the disk  [{time.time() - t:.0f} s]")

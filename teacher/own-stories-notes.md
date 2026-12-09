@@ -1,6 +1,6 @@
 # Open questions in the talk-store contract
 
-- **Teacher declarations.** The contract adds `changes` to a concept declaration. The current `typed.record` accepts `many` as an optional field and rejects `changes`. The stories use the contract's declaration syntax in the teacher setup. The contract also leaves open how to handle repeated teacher declarations that disagree about a concept.
+- **Teacher declarations.** The contract adds `changes` to a concept declaration. The current `typed.record` accepts both `many` and `changes` as optional fields, and refuses a declaration that has both. The stories use the contract's declaration syntax in the teacher setup. The contract also leaves open how to handle repeated teacher declarations that disagree about a concept.
 - **Competing refusal reasons.** A turn can exceed the journal limit and also contain an invalid event. The contract gives a result for each condition separately and leaves their precedence open.
 - **Targeting a withdrawal.** An accepted withdrawal keeps its id and takes no place in claim order. The contract leaves open whether that event can itself be withdrawn and what effect that would have on its original target.
 - **Replacing a thing under its existing name.** The dependency rule singles out replacements that change the name. The name-occupancy rule leaves implicit whether the target registration is discounted when validating a same-name replacement.

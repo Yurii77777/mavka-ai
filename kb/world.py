@@ -165,12 +165,6 @@ class World:
             v = typed.covers({k: x for k, x in (("from", f), ("to", t)) if x} or None, date)
             if v != "no": out.append((ev, json.loads(value), v))
         return out
-    def who(s, value, concept, date):                # the question turned round: which things had this value at a date -> [(the claim, the thing, "yes" | "part")]. The value: a thing, or the words as the store keeps them
-        out = []
-        for ev, thing, f, t in s.c.execute("select ev, thing, valid_from, valid_to from claim where concept = ? and (obj = ? or held = ?) and sign = 1 order by ev", (concept, value, value)):
-            v = typed.covers({k: x for k, x in (("from", f), ("to", t)) if x} or None, date)
-            if v in ("yes", "part"): out.append((ev, thing, v))
-        return out
     # ---- what the loader (kb/pour.py) asks of the events
     def known(s, id): r = s.c.execute("select n, type, live, digest from event where id = ?", (id,)).fetchone(); return r and (r[0], r[1], bool(r[2]), bytes(r[3]))      # an event by its name -> (its number, its type, is it alive, its digest)
     def subject(s, n): return s.c.execute("select type, thing from event where n = ?", (n,)).fetchone()      # an event by its number -> (its type, the thing it speaks of)
@@ -183,9 +177,6 @@ class World:
         return s.c.execute("select n, id from event where live and (n in (select ev from claim where stage = ?1) or n in (select ev from other where type in ('lesson', 'dialog', 'composition', 'talk') and json_extract(body, '$.stage') = ?1)) order by n", (stage,)).fetchall()
     def pointing(s, thing): return s.c.execute("select ev, thing, concept from claim where obj = ?", (thing,)).fetchall()
     def search(s, words, k=8): return s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ? order by rank limit ?", (" ".join(stems(words)), k)).fetchall()
-    def find(s, q, n=40): return [(r[0] - 1, -r[1]) for r in s.c.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]      # the search of the model (kb/kb.py search): the number of a passage in the whole store and its weight
-    def art(s, num): return s.c.execute("select sid, title, label, p0, np from thing where num = ?", (num,)).fetchone()      # a thing by its number: its name, title, label, its first passage and how many it has
-    def passage(s, thing, ord): r = s.c.execute("select body from passage where thing = ? and ord = ?", (thing, ord)).fetchone(); return r and json.loads(zlib.decompress(r[0]))      # the sentences of a passage
     def origin(s, ev): r = s.c.execute("select id, origin from event where n = ?", (ev,)).fetchone(); return r and (r[0], json.loads(r[1]))
     def dangling(s):                                 # the whole store: every pointer that leads nowhere (the check of a test; a batch checks only what it touched)
         q = ("select 'claim', ev from claim where thing not in (select sid from thing)", "select 'value', ev from claim where obj is not null and obj not in (select sid from thing)", "select 'passage', ev from passage where thing not in (select sid from thing)",
@@ -202,8 +193,6 @@ class World:
         out += [("alias",) + r for r in c.execute("select name, thing, sum(n) from alias group by 1, 2 order by 1, 2")] + [("link",) + r for r in c.execute("select src, dst, sum(n) from link group by 1, 2 order by 1, 2")]
         out += [("other",) + r for r in c.execute("select type, body from other order by 1, 2")]
         return out
-    def found(s, words):                             # what the search finds for each word, as (thing, passage): the index of words must agree with the passages
-        return [(w, sorted(s.c.execute("select passage.thing, passage.ord from f join passage on passage.id = f.rowid where f match ?", (w,)).fetchall())) for w in words]
 def selftest():
     import tempfile
     d = tempfile.mkdtemp(); W = World(d + "/w.sqlite", write=True); o = {"source": "t", "doc": "7"}; ev = lambda i, r=None, op="assert", target=None: {"id": i, "op": op, "origin": o, **({"target": target} if target else {}), **({"record": r} if r else {})}
