@@ -57,13 +57,26 @@ def named(t, r):                                     # the things a record of th
     return [r["anchor"]] + [y["thing"] for y in r["steps"] if "thing" in y] if t == "composition" and "anchor" in r else []
 class World:
     def __init__(s, path, write=False):
-        new = not os.path.exists(path); s.c = sqlite3.connect(path if write else f"file:{path}?mode=ro", uri=not write, isolation_level=None); s.crash = None
+        new = not os.path.exists(path); s.c = sqlite3.connect(path if write else f"file:{path}?mode=ro", uri=not write, isolation_level=None)
         if write:
             s.c.execute("pragma journal_mode=wal"); s.c.execute("pragma synchronous=full")
             if new: s.c.executescript("pragma page_size=8192;" + SCHEMA)
-            elif "thing" not in [r[1] for r in s.c.execute("pragma table_info(seq)")]: s.c.executescript("alter table seq add column thing integer; update seq set thing = (select coalesce(max(num), -1) + 1 from thing);")      # a store made before the numbers of things had a counter of their own
+            elif not s.counted(): s.migrate()
+    def counted(s): return "thing" in [r[1] for r in s.c.execute("pragma table_info(seq)")]
+    def migrate(s):
+        # A store made before the numbers of things had a counter of their own. It gave a new thing the largest live number + 1 and
+        # did not write down the number of a thing that was withdrawn. What can be derived: every number it ever gave is below the
+        # count of the things ever asserted, and below the largest live number + 1 where the numbers have gaps. The counter starts
+        # at the larger of the two. The column and its value come in one transaction.
+        c = s.c; c.execute("begin immediate")
+        try:
+            if not s.counted(): c.execute("alter table seq add column thing integer"); c.execute("update seq set thing = max((select coalesce(max(num), -1) + 1 from thing), (select count(*) from event where type = 'thing' and op = 'assert'))")
+            c.execute("commit")
+        except BaseException:
+            if c.in_transaction: c.execute("rollback")
+            raise
     # ---- one batch, one transaction
-    def apply(s, events, pour=None):                 # pour: (files, how many events, tokens, passages) of the loader - written down with the events, in the same transaction                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
+    def apply(s, events, pour=None):                 # pour: (files, how many events, tokens, passages) of the loader - written down with the events, in the same transaction                            # -> {"taken": how many were new, "known": how many were known already}, and for a pour that took events "batch" (its number) and "first" (the number of the last event before it); Refused: nothing of the batch is kept
         c = s.c; c.execute("begin immediate")
         try:
             batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.left = set(); s.kept = {}; first = None
@@ -85,10 +98,8 @@ class World:
                 taken += 1
             s.whole(things, texts)                   # nothing points at what is not there
             if pour and taken: c.execute("insert into batch values (?,?,?,datetime('now'),?,?,?,0)", (batch, pour[0], pour[1], first - 1, pour[2], pour[3]))
-            if s.crash == "before commit": os._exit(9)
             c.execute("commit")
-            if s.crash == "after commit": os._exit(9)
-            return {"taken": taken, "known": known}
+            return {"taken": taken, "known": known, **({"batch": batch, "first": first - 1} if pour and taken else {})}
         except BaseException:
             if c.in_transaction: c.execute("rollback")
             raise
@@ -110,7 +121,7 @@ class World:
             if r["concept"] != typed.IS and not k: raise Refused(f"there is no concept «{r['concept']}»")
             held = (v.get("text") if r["concept"] == typed.IS else typed.held(v, k[0]))
             if held is None: raise Refused(f"the concept «{r['concept']}» does not take such a value")
-            if not c.execute("select 1 from witness where name = ?", (r["witness"],)).fetchone(): raise Refused(f"there is no witness «{r['witness']}»")
+            if r["witness"] not in typed.OWN and not c.execute("select 1 from witness where name = ?", (r["witness"],)).fetchone(): raise Refused(f"there is no witness «{r['witness']}»")
             c.execute("insert into claim values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (n, r["thing"], r["concept"], obj, held, json.dumps(v, ensure_ascii=False, sort_keys=True), r["key"], r.get("said"), r.get("sign", 1), r["witness"], r["stage"], r.get("way"), r.get("p"), (r.get("valid") or {}).get("from"), (r.get("valid") or {}).get("to")))
             c.executemany("insert into proof values (?,?,?)", [(n, x["thing"], x["passage"]) for x in r.get("evidence", ())])
             s.said.add(r["concept"]); things.add(r["thing"]); things.add(obj) if obj else None; texts.update((x["thing"], x["passage"]) for x in r.get("evidence", ()))
@@ -191,7 +202,7 @@ class World:
         q = ("select 'claim', ev from claim where thing not in (select sid from thing)", "select 'value', ev from claim where obj is not null and obj not in (select sid from thing)", "select 'passage', ev from passage where thing not in (select sid from thing)",
              "select 'alias', ev from alias where thing not in (select sid from thing)", "select 'link', ev from link where src not in (select sid from thing) or dst not in (select sid from thing)",
              "select 'proof', claim from proof where not exists (select 1 from passage where passage.thing = proof.thing and passage.ord = proof.ord)", "select 'proof of no claim', claim from proof where claim not in (select ev from claim)",
-             "select 'row of a dead event', claim.ev from claim join event on event.n = claim.ev where event.live = 0", "select 'referent', ev from refer where thing not in (select sid from thing)", "select 'witness', ev from claim where witness not in (select name from witness)")
+             "select 'row of a dead event', claim.ev from claim join event on event.n = claim.ev where event.live = 0", "select 'referent', ev from refer where thing not in (select sid from thing)", "select 'witness', ev from claim where witness not in (select name from witness) and witness not in (%s)" % ", ".join("'%s'" % x for x in typed.OWN))
         return [r for x in q for r in s.c.execute(x + " limit 5")]
     def logical(s):                                  # all that the store says, with no number of its own in it: two stores that say the same give the same lines
         c = s.c; out = []
@@ -225,5 +236,11 @@ def selftest():
     who = lambda d: [(v["text"], how) for _, v, how in W.at("t:1", "голова", d)]
     assert who("1993") == [("перший", "yes"), ("без дати", "unknown")] and who("1994") == [("перший", "part"), ("другий", "part"), ("без дати", "unknown")] and who("1994-07-19") == [("другий", "yes"), ("без дати", "unknown")] and who("2010-06") == [("третій", "part"), ("без дати", "unknown")]
     assert who("2015") == [("без дати", "unknown")] and who("2024") == [("нинішній", "yes"), ("без дати", "unknown")] and W.apply([ev("h2b", {**cl("t:1", "голова", {"text": "другий"}), "valid": V("1994-07-19", "2005-01-22")}, "replace", "h2")])["taken"] == 1 and [x for x in who("2005-01-22") if x[1] != "unknown"] == []      # a period said anew; a gap is a gap; a claim with no period answers no date
+    assert W.apply([ev("o1", cl("t:1", "столиця", {"text": "own"}, typed.OWN[0]))])["taken"] == 1 and W.dangling() == []      # the model's own witness says a claim with no declaration (kb/graph.py has it by itself)
+    try: W.apply([wt(typed.OWN[0])]); assert False
+    except Refused: pass
+    p = d + "/old.sqlite"; O = World(p, write=True); O.apply([ev("a", th("t:0", "A")), ev("b", th("t:1", "B"))]); O.apply([ev("bw", op="withdraw", target="b")]); O.c.execute("alter table seq drop column thing"); O.c.close()      # a store of the old form: the thing 1 was withdrawn, and its number is written nowhere
+    O = World(p, write=True); O.apply([ev("c", th("t:2", "C"))]); assert O.c.execute("select sid, num from thing order by 2").fetchall() == [("t:0", 0), ("t:2", 2)] and O.c.execute("select thing from seq").fetchone() == (3,)      # the counter starts above every number ever given: 1 is not given again
+    r = O.apply([ev("d", th("t:3", "D"))], pour=("f", 1, 0, 0)); assert r == {"taken": 1, "known": 0, "batch": 4, "first": 4} and O.c.execute("select n, first from batch").fetchall() == [(4, 4)]      # a pour is told its own batch
     print("world: one update changes every way of finding a record, or none")
 if __name__ == "__main__": selftest()

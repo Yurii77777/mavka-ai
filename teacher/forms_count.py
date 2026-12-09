@@ -11,7 +11,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 WORD = re.compile(r"[^\W\d_]+(?:[-'’ʼ][^\W\d_]+)*"); norm = lambda w: w.replace("’", "'").replace("ʼ", "'")
 def main(world, out):
     at = next(json.loads(l)["at"] for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk", "grammar.jsonl"), encoding="utf-8") if '"at"' in l); P = set(at) | {"у"}
-    c = sqlite3.connect(f"file:{world}?mode=ro", uri=True); o = sqlite3.connect(out + ".part"); t0 = time.time()
+    c = sqlite3.connect(f"file:{world}?mode=ro", uri=True); t0 = time.time()
+    if not c.execute("select 1 from passage limit 1").fetchone(): sys.exit(f"{world}: no passage: {out} is not written")      # the forms counted before are not replaced by none
+    o = sqlite3.connect(out + ".part")
     o.executescript("drop table if exists word; drop table if exists pair; create table word(w text primary key, n integer) without rowid; create table pair(p text, w text, n integer, primary key (p, w)) without rowid;")
     W = Counter(); B = Counter(); k = 0
     def flush():
@@ -23,4 +25,6 @@ def main(world, out):
         if k % 500000 == 0: flush(); print(f"  {k} passages  [{time.time() - t0:.0f} s]", flush=True)
     flush(); n, m = o.execute("select count(*) from word").fetchone()[0], o.execute("select count(*) from pair").fetchone()[0]; o.close(); os.replace(out + ".part", out)
     print(f"{out}: {k} passages read, {n} forms, {m} pairs of a preposition and a form  [{time.time() - t0:.0f} s]")
-if __name__ == "__main__": main(*sys.argv[1:3])
+if __name__ == "__main__":
+    if len(sys.argv) != 3 or not os.path.isfile(sys.argv[1]): sys.exit("usage: forms_count.py <the store of the world> <out.sqlite>      the store must be there")
+    main(*sys.argv[1:3])

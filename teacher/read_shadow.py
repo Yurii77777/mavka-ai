@@ -28,6 +28,7 @@ def traced(f):                                       # a notebook of questions w
     try: return mark.traced(f)
     except (Exception, SystemExit) as e: print(f"  left out: {(str(e) or type(e).__name__).splitlines()[0]}", file=sys.stderr); return []
 def gold(d):                                         # the questions of the teacher that say their thing and their concept -> [(question, key, thing, concept)]
+    if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []
     for f in notebooks(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), "kb", "*.tsv"):
         for q, key, th, co in traced(f):
@@ -45,15 +46,17 @@ def named(Wd, q):                                    # the things a question nam
         if best: return [a for a, _ in best[1][:3]]
     return []
 if __name__ == "__main__":
+    if len(sys.argv) != 3 or sys.argv[1] != "sids" and not os.path.isfile(sys.argv[1]): sys.exit("usage: read_shadow.py sids OUT | STORE.sqlite data/kb      the store must be there")
     if sys.argv[1] == "sids":
         S = sorted({g[2] for g in gold("data/kb")}); open(sys.argv[2], "w").write("".join(x + "\n" for x in S)); sys.exit()      # the questions are read first: no empty file is written
     from vec import Vec
-    Wd = World(sys.argv[1]); c = Wd.c; V = Vec(sys.argv[2]); t0 = time.time()
-    P = c.execute("select id, thing, ord, body from passage order by id").fetchall(); text = {p[0]: " ".join(json.loads(zlib.decompress(p[3]))) for p in P}; ids = np.array([p[0] for p in P]); of = collections.defaultdict(list)
+    G = gold(sys.argv[2]); Wd = World(sys.argv[1]); c = Wd.c; P = c.execute("select id, thing, ord, body from passage order by id").fetchall()      # the questions are read before anything is opened
+    if not P: sys.exit(f"{sys.argv[1]}: no passage: nothing is measured")
+    V = Vec(sys.argv[2]); t0 = time.time(); text = {p[0]: " ".join(json.loads(zlib.decompress(p[3]))) for p in P}; ids = np.array([p[0] for p in P]); of = collections.defaultdict(list)
     for p in P: of[p[1]].append(p[0])
     M = np.stack([V.place(V.text(text[i])) for i in ids]).astype(np.float32); size = {i: len(text[i].encode("utf-8")) for i in text}
     print(f"{len(P)} passages of {len(of)} things, {sum(size.values()) / 1e6:.1f} MB of text; their vectors made in {time.time() - t0:.0f} s (the plain way: the weighted words of the passage)")
-    G = [g for g in gold(sys.argv[2]) if g[2] in of]; R = collections.defaultdict(list); claims = 0; reach = 0
+    G = [g for g in G if g[2] in of]; R = collections.defaultdict(list); claims = 0; reach = 0
     if not G: sys.exit("no question names a thing of the subset: nothing is measured")
     for q, key, thing, concept in G:
         terms = [t for t in dict.fromkeys(stems(q)) if t not in STOP]

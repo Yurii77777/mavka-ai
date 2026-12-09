@@ -237,13 +237,10 @@ def parts(T, k=5):
     fam = {}
     for t in T: fam.setdefault(family(t), len(fam))
     return [fam[family(t)] % k for t in T]
-def gold(kb, t, anchor=True):             # the teacher's own plan, followed: with the teacher's thing, or with the things the name read gives
+def gold(kb, t, R=None):                             # the teacher's own plan, followed: with the teacher's thing; or, R the readings of the model, with the things the model itself read the name as
     hops = tuple(f for f, _ in t["steps"]); A = [t["anchor"]]
-    if not anchor:
-        toks = TOK.findall(t["q"]); low = [w.lower() for w in toks]; m = {}; A = None
-        for i in range(len(low)):
-            nm = name_at(kb, low, i, m)
-            if nm and t["anchor"] in [a for a, _ in nm[1]]: A = [t["anchor"]] + [a for a, _ in nm[1] if a != t["anchor"]][:ANCHORS - 1]; break
+    if R is not None:                                # the first plan of the model with the teacher's bonds: its things, in its order. The teacher's thing is not looked at
+        A = next((r["anchors"] for r in R[1:] if r["hops"] == (hops[:-1] if r["outer"] else hops)), None)
         if A is None: return None
     return chain(kb, {"anchors": A, "hops": hops, "share": 1.0, "outer": None})
 def exact(t, r):                                     # is the finished chain the one meant: every thing on it the teacher's
@@ -252,12 +249,12 @@ def exact(t, r):                                     # is the finished chain the
 def upper(bad, n, z=1.645):                          # the upper bound of a share, one-sided 95% (Wilson)
     if not n: return 1.0
     p = bad / n; d = 1 + z * z / n; return (p + z * z / (2 * n) + z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d
-def walk(kb, T, w, memo):                            # the lessons, answered -> [(right, the answer, the lesson, the readings, the reading meant, ms flat, ms in all)]
+def walk(kb, T, w, memo, live=False):                # the lessons, answered -> [(right, the answer, the lesson, ms flat, ms in all)]; w: the weights of the reading (a fit); live: the model as it answers, with what it loads
     import mark
     out = []
     for t in T:
         t0 = time.perf_counter(); flat = memo[t["q"]] if t["q"] in memo else memo.setdefault(t["q"], kb.answer(t["q"])); t1 = time.perf_counter()
-        kb.byname(t["q"]); r = answer(kb, t["q"], w=w, flat=flat) if w is not None else flat; t2 = time.perf_counter()
+        kb.byname(t["q"]); r = answer(kb, t["q"], flat=flat) if live else answer(kb, t["q"], w=w, flat=flat) if w is not None else flat; t2 = time.perf_counter()
         out.append((bool(r) and bool(r.get("key")) and mark.right(r["key"], t["key"]), r, t, (t1 - t0) * 1000, (t2 - t0) * 1000))
     return out
 def check():
@@ -300,7 +297,6 @@ if __name__ == "__main__":
             else: E.append((np.array([r["x"] for r in R]), y))
         L = [e for e in E if e and len(e[0]) > 1]
         if len({pk for e, pk in zip(E, part) if e and len(e[0]) > 1}) < 2: sys.exit(f"the stage composition-fit gave {len(T)} lessons, {len(L)} of them with a choice to learn, in fewer than two parts: nothing to fit, compose.npz is left as it is")
-        if os.path.exists(f): os.remove(f)           # only now: the weights that were there go when there is something to fit new ones on
         w = session.fit(L); hit = sum(int(np.argmax(session.probs(w, X))) == y for X, y in L)
         print(f"the lessons: {len(T)} (chains {sum(t['reading'] == 'chain' for t in T)}); a plan was laid over {sum(t['R'] > 1 for t in T)}; no plan for the chain meant: {lost}; lessons of the choice: {len(L)}")
         W = []; P = 0
@@ -312,7 +308,6 @@ if __name__ == "__main__":
         F = [(x[1]["fx"], x[0] and exact(x[2], x[1])) for x in W if x[1] and x[1].get("reading") == "chain" and x[1].get("key")]
         print(f"  answered by the other four parts: right {sum(x[0] for x in W)}/{len(W)}; flat as it is {sum(bool(memo[t['q']]) and mark.right(memo[t['q']]['key'], t['key']) for t in T)}; chains finished {len(F)}, right by the very chain {sum(y for _, y in F)}")
         m = choose.fit([a for a, _ in F], [float(y) for _, y in F]) if len(F) >= 20 and 0 < sum(y for _, y in F) < len(F) else None
-        np.savez(f, w=w, gate=False, **({"fmu": m[0], "fsd": m[1], "fw": m[2], "fb": m[3]} if m else {})); kb._compose = None
         D = poured(kb, "composition-dev"); gate = False
         if D and m:                                  # the gate: other questions, the model as it will answer; are its facts facts
             V = walk(kb, D, w, {}); C = [(choose.prob(m, x[1]["fx"]), x[0] and exact(x[2], x[1])) for x in V if x[1] and x[1].get("reading") == "chain" and x[1].get("key")]
@@ -320,14 +315,15 @@ if __name__ == "__main__":
             for b in (0.6, 0.7, 0.8, 0.9, 0.95): k = [y for pr, y in C if pr >= b]; print(f"    P >= {b}: {len(k)} chains, not the very chain {sum(not y for y in k)}, the upper bound {upper(sum(not y for y in k), len(k)):.3f}")
             print(f"  the development questions: {len(D)}, right {sum(x[0] for x in V)}; chains finished {len(C)}, right by the very chain {sum(y for _, y in C)}")
             print(f"  the gate of the fact: {n} answers at P >= {FACT}, wrong {bad}, the upper bound {upper(bad, n):.3f}; wanted at least {GATE_N} and no more than {GATE_BAD}: " + ("it holds: such answers are facts" if gate else "it does not hold: a nested answer stays a doubt"))
-            np.savez(f, w=w, gate=gate, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])
-        print(f"  written: {f}")
+        choose.put({f: lambda t: np.savez(t, w=w, gate=gate, **({"fmu": m[0], "fsd": m[1], "fw": m[2], "fb": m[3]} if m else {}))}); print(f"  written: {f}")      # only now, all fitted and the gate checked: the weights that were there stay till then
     elif cmd == "exam":
         kb = KB(*sys.argv[2:4]); path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); T = notebook(kb, path); M = load(kb)
         if M is None: sys.exit("no compose.npz: fit first")
-        W = walk(kb, T, M.w, {}); n = len(T); C = [i for i, t in enumerate(T) if t["reading"] == "chain"]; Fl = [i for i, t in enumerate(T) if t["reading"] == "flat"]; U = [i for i, t in enumerate(T) if t["reading"] == "unsupported"]
+        W = walk(kb, T, None, {}, live=True); n = len(T); C = [i for i, t in enumerate(T) if t["reading"] == "chain"]; Fl = [i for i, t in enumerate(T) if t["reading"] == "flat"]; U = [i for i, t in enumerate(T) if t["reading"] == "unsupported"]
         flat = [bool(kb.answer(t["q"]) or {}) and mark.right((kb.answer(t["q"]) or {}).get("key", ""), t["key"]) for t in T]; fr = [kb.answer(t["q"]) for t in T]
-        gp = {i: gold(kb, T[i], anchor=False) for i in C}; gg = {i: gold(kb, T[i]) for i in C}; ok = lambda r, t: bool(r) and bool(r.get("key")) and mark.right(r["key"], t["key"])
+        gp = {}
+        for i in C: kb.byname(T[i]["q"]); gp[i] = gold(kb, T[i], R=readings(kb, T[i]["q"], fr[i]))
+        gg = {i: gold(kb, T[i]) for i in C}; ok = lambda r, t: bool(r) and bool(r.get("key")) and mark.right(r["key"], t["key"])
         print(f"{path}: {n} questions: chains {len(C)} (two bonds {sum(len(T[i]['steps']) == 2 for i in C)}, three {sum(len(T[i]['steps']) == 3 for i in C)}), flat {len(Fl)}, unsupported {len(U)}")
         line = lambda name, good, I, facts=None: print(f"  {name:46s} right {sum(good[i] for i in I):4d}/{len(I)}" + (f"; said as a fact {len(facts)}, wrong of them {sum(not good[i] for i in facts)}" if facts is not None else ""))
         full = [x[0] for x in W]; sure = lambda rs, I: [i for i in I if rs[i] and rs[i].get("level") == "sure"]; rs = [x[1] for x in W]

@@ -44,4 +44,7 @@ def main(d, forms, n=1500):
         [print("    " + t) for t in ex]
         if odd: print("  never written so in the texts:"); [print("    " + t) for t in odd]
     print(f"\nall: {tot['facts']} facts, said {tot['said']} ({tot['said'] / max(tot['facts'], 1):.3f})")
-if __name__ == "__main__": main(sys.argv[1], sys.argv[2], *map(int, sys.argv[3:4]))
+if __name__ == "__main__":
+    a = sys.argv[1:]; none = [f for f in (a[0] + "/world", a[0] + "/graph.sqlite", a[1]) if not os.path.isfile(f)] if len(a) in (2, 3) else []
+    if len(a) not in (2, 3) or none or not all(x.isdigit() for x in a[2:]): sys.exit("usage: say_shadow.py <store> <forms.sqlite> [facts of a concept=1500]" + (f"\n  no file {none[0]}" if none else ""))
+    main(a[0], a[1], *map(int, a[2:]))

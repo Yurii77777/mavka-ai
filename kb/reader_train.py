@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import stem
 from kb import KB
-import mark
+import mark, choose
 os.environ["NOREADER"] = "1"
 d, tokp = sys.argv[1:3]
 kb = KB(d, tokp); t0 = time.time()
@@ -36,7 +36,9 @@ for kind, lst in qs.items():
         if y is None: miss += 1; continue
         rows.append((F, y)); allF.append(F)
     data[kind] = rows; print(f"  {kind}: {len(rows)} questions have the right fact among the candidates, {miss} do not  [{time.time()-t0:.0f}s]", flush=True)
-if not allF: sys.exit("no question of " + (", ".join(STAGES + ["the stages that were fed"] * FED)) + " has the right fact among the candidates: nothing to fit, no weights are written")
+OUT = next((x[4:] for x in sys.argv[3:] if x.startswith("out=")), "reader.npz"); LEAST = 15      # LEAST: a kind of question is fitted on so many questions or more
+if not any(len(rows) >= LEAST for rows in data.values()):      # one usable question is not a reader: weights of zero must not take the place of fitted ones
+    sys.exit(f"no kind of question of {', '.join(STAGES + ['the stages that were fed'] * FED)} has {LEAST} questions with the right fact among the candidates ({', '.join(f'{k} {len(v)}' for k, v in data.items())}): nothing to fit, {d}/{OUT} is left as it was")
 A = np.concatenate(allF); mu = A.mean(0); sd = A.std(0) + 1e-6; W = {}
 def fit(rows, steps=300, lr=0.05):
     w = np.zeros(len(mu)); m = np.zeros_like(w); v = np.zeros_like(w)
@@ -48,7 +50,7 @@ def fit(rows, steps=300, lr=0.05):
     return w
 confs = []
 for kind, rows in data.items():
-    if len(rows) < 15: continue                      # too few questions to fit a kind on: what it gets instead is said below
+    if len(rows) < LEAST: continue                      # too few questions to fit a kind on: what it gets instead is said below
     # how sure the reader may be is measured on questions it did not learn from: five parts, each read by a reader fitted on the other four,
     # so every question is such a question once and the measure does not hang on one lucky cut
     hand = sum(y == 0 for F, y in rows); ok = 0
@@ -67,5 +69,4 @@ for th in (0.9, 0.8, 0.7, 0.6, 0.5, 0.4):
     c = [o for p, o in confs if p >= th]
     if c: print(f"  confidence >= {th}: {len(c)} answers, {sum(c)} right ({sum(c)/len(c)*100:.0f}%)")
     if c and sum(c) / len(c) >= 0.93: sure = th
-OUT = next((x[4:] for x in sys.argv[3:] if x.startswith("out=")), "reader.npz")
-np.savez(d + "/" + OUT, mu=mu, sd=sd, w=np.array(W, dtype=object), sure=sure); print(f"saved {d}/{OUT}; sure from confidence {sure}")
+choose.put({d + "/" + OUT: lambda t: np.savez(t, mu=mu, sd=sd, w=np.array(W, dtype=object), sure=sure)}); print(f"saved {d}/{OUT}; sure from confidence {sure}")

@@ -32,7 +32,7 @@ SHARE = 1.2         # and gets the link times how near it is, times this: the ne
 # TAU and SHARE were chosen on a notebook of questions said in other words and checked on the notebooks of feedback, not on an exam.
 class Near:
     def __init__(s, d):
-        f = d + "/near.sqlite"; s.c = sqlite3.connect(f) if os.path.exists(f) and os.environ.get("NEAR") != "0" else None; s._of = {}
+        f = d + "/near.sqlite"; s.c = sqlite3.connect(f"file:{f}?mode=ro", uri=True) if os.path.exists(f) and os.environ.get("NEAR") != "0" else None; s._of = {}
     def on(s): return s.c is not None
     def of(s, a, tau=None):                             # the neighbours of a stem: [(stem, how near)], the nearest first
         if s.c is None: return []
@@ -70,12 +70,12 @@ def build(d, top=TOP):
         if not w.isalpha(): continue                    # a number has no neighbours worth lending to
         t = stem(w)
         if t and len(t) >= 3: rows.append((ids.setdefault(t, len(ids)), i))
+    if len(ids) < 2: sys.exit(f"near: {len(ids)} stems in {d}/vocab.tsv: a stem needs another to be its neighbour")
     S = np.zeros((len(ids), M.shape[1]), dtype=np.float32); cnt = np.array(cn, dtype=np.float32)
     r = np.array([a for a, _ in rows]); w = np.array([b for _, b in rows]); np.add.at(S, r, M[w] * cnt[w][:, None])
     S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-9; names = list(ids); print(f"  {len(names)} stems of the {len(ws)} most read words  [{time.time()-t0:.0f}s]", flush=True)
     f = d + "/near.sqlite"; tmp = f + ".new"
     if os.path.exists(tmp): os.remove(tmp)
-    if len(names) < 2: sys.exit(f"near: {len(names)} stems: a stem needs another to be its neighbour")
     k = min(K, len(names) - 1)                           # a small store has fewer stems than neighbours to keep
     c = sqlite3.connect(tmp); c.execute("create table near(a text, b text, sim real)"); n = 0; B = max(100, 200_000_000 // len(names))      # a block of the table of cosines stays under a gigabyte
     for p in range(0, len(names), B):
@@ -85,10 +85,14 @@ def build(d, top=TOP):
             for j in sorted(top[i], key=lambda j: -C[i, j]):
                 if C[i, j] >= FLOOR: out.append((names[p + i], names[j], round(float(C[i, j]), 3)))
         c.executemany("insert into near values (?,?,?)", out); n += len(out)
-    c.execute("create index near_a on near(a)"); c.execute("create index near_b on near(b)"); c.commit(); c.close(); os.replace(tmp, f)
+    c.execute("create index near_a on near(a)"); c.execute("create index near_b on near(b)"); c.commit(); c.close()
+    if not n: os.remove(tmp); sys.exit(f"near: no stem has a neighbour as near as {FLOOR}: the index of before is kept")
+    os.replace(tmp, f)
     print(f"  {n} neighbours kept (the {K} nearest, not farther than {FLOOR}); saved {f}  [{time.time()-t0:.0f}s]")
 if __name__ == "__main__":
-    d, cmd = sys.argv[1:3]
+    d, cmd = (sys.argv[1:3] + ["", ""])[:2]; rest = sys.argv[3:]; ok = cmd == "build" and (not rest or rest[0].isdigit()) or cmd == "of" and bool(rest)
+    none = [f for f in (("vocab.tsv", "wv.f32") if cmd == "build" else ("near.sqlite",)) if not os.path.isfile(d + "/" + f)]
+    if not ok or none: sys.exit("usage: near.py data/kb build [TOP] | data/kb of WORD ..." + (f"\n  no file {d}/{none[0]}" if ok else ""))
     if cmd == "build": build(d, int(sys.argv[3]) if len(sys.argv) > 3 else TOP)
     elif cmd == "of":
         nr = Near(d)

@@ -1,5 +1,6 @@
 # exp.py - experience. The model answers, somebody says "good" or "bad" (and maybe what was right), and the links that led
-# to the answer grow stronger or weaker. Told once, nothing changes; told five times, the model knows it - and can say why.
+# to the answer grow stronger or weaker. A word link moves by a fifth for every different question; a bond gets the
+# testimony of the witness "experience" from the first answer by it that was judged - and the model can say why.
 #
 # An answer of the living graph is a path of links (kb/kb.py, learned):  a word of the question -> a concept -> a bond of a thing.
 # The score of a path is a product of its links, and the graph answers only when the product is high. Two links learn:
@@ -13,19 +14,24 @@
 #                  A word link that holds at its full strength is lent to the neighbours of its word (kb/near.py).
 # And the bond itself learns:
 #   the bond       Камінний хрест --режисер--> Осика. Experience is one more witness in the log of the graph (kb/graph.py,
-#                  who = experience): five times "good" make a testimony for the bond, five times "bad" tear it.
+#                  who = experience): an answer by the bond judged "good" is a testimony for it, one judged "bad" a
+#                  testimony against it, weighed as the graph measures it (kb/graph.py, verdicts). Every lesson that
+#                  judged the bond writes its own line: the bond keeps its support while one such lesson lives.
 #
 # Who is to blame, when the answer was bad:
 #   - the right answer is known and a thing of the question has a bond to it: that path was too weak, so its links get a
 #     line for (every free word of the question for the concept, the first word for the shape); the word link of the
 #     wrong path gets a line against, when its concept is not the right one;
 #   - the right answer is not reachable (or not told): the wrong bond itself gets a line against, and so does its word link.
-# When the answer was good, the links and the bond that gave it get a line for. A bond that is already full gets no more lines.
+# When the answer was good, the links and the bond that gave it get a line for.
 #
 # The reader of the text learns from the same feedback. Most answers are read from the text, not taken from a bond, and
 # there the links are the weights of the reader's signs. Every question that came with its right answer is kept in the
 # log told(q, right, stage); "refit" fits the reader again on all of them and saves it apart (reader-exp.npz), so the
-# reader of the school stays as it was. "feed" ends with a refit.
+# reader of the school stays as it was. "feed" ends with a refit. The reader of experience answers while its file is
+# there (kb/kb.py, reader). With fewer than LEAST questions told there is nothing to fit it on: none is made, and one
+# that was there - fitted on lessons since taken back - is removed, and "refit" says so; the reader of the school answers.
+# A fit that fails leaves the reader that was there, and the command fails.
 #
 # The feedback comes in one way: as events "lesson" of the template (kb/typed.py), poured by kb/pour.py. A lesson is a
 # question with its right answer (or a verdict on the answer the model gives now) and the stage it belongs to.
@@ -43,21 +49,22 @@ from kb import KB
 import graph as G
 import mark
 from typed import IS
+LEAST = 100                                          # the reader of experience is fitted on so many told questions or more
 class Exp:
     def __init__(s, d, tokp):
         s.g = G.opened(d); s.kb = KB(d, tokp); s.d = d; s.tokp = tokp; s.eid = None; s.T = s.kb.name      # experience writes into the graph: its own connection; the model reads through its own
     def keyof(s, b, key): return s.kb.label(b) if b is not None else key
     def hit(s, key, right): return mark.right(key, right)        # the one measure of the project (kb/mark.py)
-    def link(s, kind, a, b, sign, q, stage):         # a line for a shared link: one question speaks once for a link, or changes its mind
+    def link(s, kind, a, b, sign, q, stage):         # a line for a shared link: a lesson speaks once for a link, or changes its mind. Two lessons of one question write a line each; they count as one question (kb/kb.py, felt)
         if a is None or (kind == "ask" and sign < 0): return 0
-        had = s.g.execute("select coalesce(sum(sign), 0) from feel where kind = ? and a = ? and b = ? and q = ?", (kind, a, b, q)).fetchone()[0]
+        had = s.g.execute("select coalesce(sum(sign), 0) from feel where kind = ? and a = ? and b = ? and q = ? and eid is ?", (kind, a, b, q, s.eid)).fetchone()[0]
         if had * sign > 0: return 0
         s.g.execute("insert into feel values (?, ?, ?, ?, ?, ?, ?)", (kind, a, b, sign, q, stage, s.eid)); return 1
     def word(s, t, f, sign, q, stage): return s.link("word", t, f, sign, q, stage)
     def path(s, p, sign, q, stage): return s.word(p["word"], p["concept"], sign, q, stage) + s.link("ask", s.kb._w0, p["shape"], sign, q, stage)
     def bond(s, p, sign, stage):                     # a line of the witness "experience" for a bond of the graph
         a, f, b = p["thing"], p["concept"], p["bond"][0]; o = G.obj(b, p["key"])
-        if s.g.execute("select 1 from say where who = 'experience' and stage = ? and src = ? and concept = ? and obj = ? and sign = ?", (stage, a, f, o, sign)).fetchone(): return 0     # a stage says a thing once
+        if s.g.execute("select 1 from say where who = 'experience' and stage = ? and src = ? and concept = ? and obj = ? and sign = ? and eid is ?", (stage, a, f, o, sign, s.eid)).fetchone(): return 0     # a lesson says a thing once; every lesson that says it owns a line, so the line of one goes with it and the bond keeps the others (the belief counts a witness once: kb/belief.py, pool)
         s.g.execute("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", (a, f, o, p["key"], p["val"], "experience", stage, sign, None, None, s.eid)); s.touched.add(a); return 1
     def tell(s, q, verdict, right, stage, eid):      # one lesson -> (the answer, was it good, how many lines were written)
         kb = s.kb; s.eid = eid; kb._paths = []; kb._best = None; kb._cands = None; r = kb.answer(q); used = kb._best; s.touched = set(); n = 0
@@ -97,9 +104,10 @@ class Exp:
     def refit(s):                                    # the reader learns from the same feedback: fitted again on every question that was told with its right answer
         if os.environ.get("NOREFIT"): return           # several stages are taken back in a row: fit once, after the last
         rows = s.g.execute("select q, min(right) from told where right is not null and stage in (select stage from fed) group by q order by min(rowid)").fetchall(); out = s.d + "/reader-exp.npz"
-        if len(rows) < 100:                          # too little to fit a reader on: the reader of the school is used
-            if os.path.exists(out): os.remove(out)
-            print(f"  the reader: {len(rows)} told questions are too few, the reader of the school is used"); return
+        if len(rows) < LEAST:                        # too little to fit a reader of experience on. One that is there was fitted on lessons that were taken back since: it must not go on answering
+            had = os.path.exists(out)
+            if had: os.remove(out)
+            print(f"  the reader: {len(rows)} told questions are fewer than {LEAST}, no reader of experience is fitted; " + (f"{out}, fitted on lessons since taken back, is REMOVED; " if had else "there was none; ") + "the reader of the school answers"); return
         env = dict(os.environ, LIVE="1")             # the reader learns in the mode it answers in: with the living graph
         r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "reader_train.py"), s.d, s.tokp, "fed", "out=reader-exp.npz"], env=env, capture_output=True, text=True)
         print(f"  the reader: fitted again on {len(rows)} told questions; " + (r.stdout.strip().split("\n")[-1] if r.returncode == 0 else "FAILED: " + r.stderr[-300:]))

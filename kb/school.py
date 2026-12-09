@@ -6,6 +6,9 @@
 #   the question           - what a question word asks for ("коли" -> a year): from the lessons the teacher gave
 # Read: the claims of the reference witness (graph.sqlite, say), the passages, the lessons that were poured (told).
 # Written: concept(n, told), cword(concept, stem, w), wshape, qshape.
+# Nothing is taken away before there is something to put in its place: with no word of a concept found, or a stage with
+# no lessons, the run fails and the tables stay as they were. With no stage named the question words are not learned
+# again: the table qshape stays as it was.
 # usage: python3 -I kb/school.py data/kb data/tok.json [STAGE of lessons ...] [things per concept, default 3000]
 import sys, os, re, math, random, time, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -59,6 +62,7 @@ if __name__ == "__main__":
     from kb import KB
     import graph as G
     d, tokp = sys.argv[1:3]; CAP = next((int(x) for x in sys.argv[3:] if x.isdigit()), 3000); stages = [x for x in sys.argv[3:] if not x.isdigit()]; t0 = time.time()
+    if CAP < 1: sys.exit("the things read per concept must be 1 or more: nothing is written")
     kb = KB(d, tokp); c = sqlite3.connect(d + "/kb.sqlite"); g = G.opened(d); r = G.ref(g); SH = dict(c.execute("select name, shape from concept order by rowid"))      # the school writes what it learned into the store: its own connection
     if not r: sys.exit("there is no reference witness: nothing to learn the words from")
     none = [st for st in stages if not g.execute("select 1 from told where stage = ? and right is not null limit 1", (st,)).fetchone()]
@@ -68,6 +72,7 @@ if __name__ == "__main__":
         if c_ in SH and c_ not in has.get(a, ()): has.setdefault(a, {})[c_] = kstems(k, SH[c_]); byc.setdefault(c_, []).append(a)
     sample = chosen(byc, CAP, random.Random(1)); cw, lex, said, tried = words(kb, sample, has, SH, kb.titleindex()[1])
     print(f"words: read {len(sample)} things, {len(cw)} words of concepts [{time.time()-t0:.0f} s]", flush=True)
+    if not cw: sys.exit("no word of a concept was found: nothing to learn, the tables of the school are left as they were")
     ws = {}
     for c_, x, w in cw:
         v = ws.setdefault(x, [0.0] * 5); v[4] += w; v[SHAPES.index(SH[c_])] += w
@@ -77,8 +82,8 @@ if __name__ == "__main__":
             w = next(iter(WORD.findall(q.lower())), None); way = key.split("|")[0]; sh = "num" if mark.kind(way) == "range" else shape(way)
             if w is not None: qs.setdefault(w, {}); qs[w][sh] = qs[w].get(sh, 0) + 1      # a question of signs alone ("?") has no word that asks
     c.execute("begin")                               # the old tables go and the new ones come in one transaction: a run that stops in the middle leaves the store as it was
-    for x in ("drop table if exists cword", "drop table if exists wshape", "drop table if exists qshape", "create table cword(concept text, stem text, w real)",
-              "create table wshape(stem text primary key, year real, num real, name_ real, word real)", "create table qshape(word text, shape text, p real)"): c.execute(x)
+    for x in ("drop table if exists cword", "drop table if exists wshape", "create table cword(concept text, stem text, w real)", "create table wshape(stem text primary key, year real, num real, name_ real, word real)") + \
+             (("drop table if exists qshape",) if stages else ()) + ("create table if not exists qshape(word text, shape text, p real)",): c.execute(x)      # no stage was named: the question words that were learned stay
     c.executemany("update concept set n = ?, told = ? where name = ?", [(len(byc.get(c_, ())), said[c_] / max(1, tried[c_]), c_) for c_ in SH])
     c.executemany("insert into cword values (?,?,?)", cw)
     c.executemany("insert into wshape values (?,?,?,?,?)", [(x, v[0] / v[4], v[1] / v[4], v[2] / v[4], v[3] / v[4]) for x, v in ws.items() if v[4] > 0])
@@ -88,4 +93,4 @@ if __name__ == "__main__":
     c.commit()
     print("concept: claims of the reference; told in the text; its words")
     for c_ in SH: print(f"  {c_} ({SH[c_]}): {len(byc.get(c_, ()))}; {said[c_]}/{tried[c_]}; {', '.join(lex[c_][:8])}")
-    print(f"question words: {len(qs)} from the lessons of {', '.join(stages) or 'no stage'}; done in {time.time()-t0:.0f} s")
+    print((f"question words: {len(qs)} from the lessons of {', '.join(stages)}" if stages else "question words: no stage was named, the table is left as it was") + f"; done in {time.time()-t0:.0f} s")

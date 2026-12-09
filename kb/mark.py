@@ -26,18 +26,19 @@
 #   right(answer, key)    is the answer right?              within(text, key)    does the text hold a right answer? (for the search)
 #        python3 kb/mark.py FILE [FILE ...]       reads the keys of question files: how many of each kind, which are weak, which are broken
 import re, sys, os
+from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import lang; L = lang.pack()
 SIZE = L.SIZES                                       # the words of size after a number: the language says them (lang/)
 WORD = re.compile(r"[^\W_]+")
 plain = L.fold                                       # the spellings the measure does not tell apart: the language says them
 def words(t): return WORD.findall(plain(t))
-def number(t):                                       # the number an answer says, or None
+def number(t):                                       # the number an answer says, exactly (a fraction: two large numbers one apart are two numbers), or None
     m = re.fullmatch(r"\s*(\d+(?:[\s  ]\d{3})*|\d+)(?:[.,](\d+))?\s*([^\W\d_]+)?\.?\s*", t)
     if not m: return None
-    x = float(re.sub(r"\D", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
+    x = Fraction(re.sub(r"\D", "", m.group(1)) + ("." + m.group(2) if m.group(2) else ""))
     if m.group(3) is None: return x
-    return x * SIZE[m.group(3).lower()] if m.group(3).lower() in SIZE else None
+    return x * Fraction(SIZE[m.group(3).lower()]) if m.group(3).lower() in SIZE else None
 def dialogs(path):                                   # a notebook of dialogs: turns a line each, dialogs divided by an empty line -> [[turn, ...], ...]
     out = [[]]                                       # a turn: {"line", "q", "key", "thing", "concept", "from": (where the thing is from, where the concept is from), "full", "cols"}
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
@@ -62,8 +63,8 @@ def right(answer, key):                              # is the answer right by th
     x = number(answer)
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
-        if kd == "number" and x is not None and x == float(w): return True
-        if kd == "range" and x is not None and float(w.split("..")[0]) <= x <= float(w.split("..")[1]): return True
+        if kd == "number" and x is not None and x == int(w): return True
+        if kd == "range" and x is not None and int(w.split("..")[0]) <= x <= int(w.split("..")[1]): return True
         if kd == "name" and held(answer, w): return True
     return False
 def within(text, key):                              # does a text (a sentence, a passage) hold a right answer? a lenient measure: for the search, not for the answer
@@ -71,8 +72,8 @@ def within(text, key):                              # does a text (a sentence, a
     for way in key.split("|"):
         w = way.strip(); kd = kind(w)
         if kd == "name" and held(text, w): return True
-        if kd == "number" and float(w) in nums: return True
-        if kd == "range" and any(x is not None and float(w.split("..")[0]) <= x <= float(w.split("..")[1]) for x in nums): return True
+        if kd == "number" and int(w) in nums: return True
+        if kd == "range" and any(x is not None and int(w.split("..")[0]) <= x <= int(w.split("..")[1]) for x in nums): return True
     return False
 def weak(key):                                       # a key that chance satisfies too easily: every way of it a name of one or two letters
     ways = [w.strip() for w in key.split("|")]
@@ -104,10 +105,11 @@ def check():
     assert right("1685", "1685") and not right("16850", "1685") and not right("168", "1685") and right("8 849", "8848|8849") and not right("у 1685 році", "1685")
     assert right("385 207", "384000..386000") and not right("385", "384000..386000") and right("385,2 тис", "384000..386000") and right("1,4 млн", "1300000..1500000")
     assert not right("млн", "1300000..1500000") and not right("01.01", "260000..272000") and right("2 505 000", "2500000..2520000") and not right("17 160", "66000..69000")
-    assert number("1 897 491") == 1897491 and number("603,7") == 603.7 and number("Київ") is None and number("12 345 грн") is None and number("") is None
+    assert number("1 897 491") == 1897491 and number("603,7") == Fraction("603.7") and number("Київ") is None and number("12 345 грн") is None and number("") is None
     assert kind("5..3") is None and kind("..") is None and kind("3..5") == "range" and kind("12") == "number" and kind("Київ") == "name" and kind(" ") is None
     assert within("Площа Норвегії становить 385 207 км², населення 5,4 млн осіб.", "384000..386000") and within("народився 1685 року в Айзенаху", "1685") and not within("у 16850 випадках", "1685")
     assert within("фільм зняв Роман Поланський", "Поланськ") and not within("півострів Крим", "Рим") and within("близько 1,4 млн мешканців", "1300000..1500000")
+    assert not right("9007199254740993", "9007199254740992") and right("9007199254740993", "9007199254740993") and not right("9007199254740994", "9007199254740992..9007199254740993") and within("their 9007199254740993 parts", "9007199254740993") and not within("their 9007199254740993 parts", "9007199254740992")      # large numbers are compared exactly
     assert weak("Ма") and weak("Лі|Ма") and not weak("Еко") and not weak("7") and not weak("Ма|Джек")
     print("mark: the measure holds")
 if __name__ == "__main__":

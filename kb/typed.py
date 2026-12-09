@@ -66,24 +66,31 @@
 #
 # usage: python3 kb/typed.py FILE [FILE ...]    is every line an event of the template? how many of each kind
 import sys, os, re, json, hashlib
+from decimal import Decimal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
 from common import WORD, L
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
 TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
+OWN = ("teacher", "experience")                      # the witnesses the model has by itself (kb/graph.py): known to every store, declared by no event
 SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1
 USES = ("argument", "possessor", "reference", "ask"); TARGETS = ("entity", "place", "time", "number")     # what a form of the language does in a question, and what it stands for or asks for
 GENDERS = ("m", "f", "n"); NUMBERS = ("sg", "pl"); REFKINDS = ("person", "place", "work", "body")          # how a thing is pointed at; what a thing is
 READINGS = ("chain", "flat", "unsupported"); SLOT = "*"; DEEP = 3    # how a nested question is read; the place of a construction for a name or another construction; the most bonds in a chain
 SLOTS = ("subject", "answer", "concept")             # what a turn of a dialog leaves for the turns after it
 VALUES = ("thing", "date", "number", "range", "text"); DATE = re.compile(r"-?\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?"); NUMBER = re.compile(r"-?\d+(\.\d+)?")
+def date(x):                                         # is it a date of the template, and a day the calendar has? ("2001-02-31" is none; before the year 1 the calendar is not ours, and February may have 29 days)
+    if not (isinstance(x, str) and DATE.fullmatch(x)): return False
+    p = x.lstrip("-").split("-"); y = int(p[0]); leap = x[0] == "-" or (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0))
+    return len(p) < 3 or int(p[2]) <= (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[int(p[1]) - 1]
+def num(x): return isinstance(x, (int, float)) and not isinstance(x, bool)      # a number of JSON; true and false are not numbers
 def value(v):                                        # is it a value of the template?
     if not isinstance(v, dict) or len(v) != 1 or next(iter(v)) not in VALUES: return False
     k, x = next(iter(v.items()))
-    if k == "date": return isinstance(x, str) and bool(DATE.fullmatch(x))
+    if k == "date": return date(x)
     if k == "number": return isinstance(x, str) and bool(NUMBER.fullmatch(x))
-    if k == "range": return isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) and NUMBER.fullmatch(y) for y in x) and float(x[0]) <= float(x[1])
+    if k == "range": return isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) and NUMBER.fullmatch(y) for y in x) and Decimal(x[0]) <= Decimal(x[1])      # compared as written, to the last digit
     return text(x)
 OPEN = "open"; FAR = 10 ** 9                         # the end of a period that still lasts; further than any date
 def span(d):                                         # a date as exact as it is known -> the days it may be: [the first, the day after the last), as whole numbers that keep the order ("-0044" is 44 BC)
@@ -92,8 +99,8 @@ def span(d):                                         # a date as exact as it is 
     return (lo, lo + 1) if day else (lo, y * 10000 + (m + 1) * 100 + 1) if m else (lo, (y + 1) * 10000 + 101)
 def period(v):                                       # is it a period of validity of the template?
     if not isinstance(v, dict) or not v or any(k not in ("from", "to") for k in v): return False
-    if "from" in v and not (isinstance(v["from"], str) and DATE.fullmatch(v["from"])): return False
-    if "to" in v and not (v["to"] == OPEN or (isinstance(v["to"], str) and DATE.fullmatch(v["to"]))): return False
+    if "from" in v and not date(v["from"]): return False
+    if "to" in v and not (v["to"] == OPEN or date(v["to"])): return False
     return not ("from" in v and v.get("to", OPEN) != OPEN and span(v["to"])[1] <= span(v["from"])[0])
 def covers(valid, date):                             # does a claim hold at a date? "yes" | "part" (it may: a bound is not known, or not as exactly as the date asks) | "no" | "unknown" (no period was said)
     if not valid: return "unknown"
@@ -146,7 +153,8 @@ def record(r):                                       # -> what is wrong with a r
         if bad: return bad
         if not text(r["witness"], 60) or ":" in r["witness"] or not text(r["of"], 60): return "a witness and its origin are short names; a witness has no «:» in it"
         if sum(k in r for k in ("p", "reference", "measure")) > 1: return "a witness is believed in one way: p, reference or measure"
-        if "p" in r and not (isinstance(r["p"], (int, float)) and 0.5 <= r["p"] <= 1.0): return "a declared reliability lies between 0.5 (weighs nothing) and 1 (certain)"
+        if r["witness"] in OWN: return f"the witness «{r['witness']}» is the model's own: every store knows it, and no event declares it"
+        if "p" in r and not (num(r["p"]) and 0.5 <= r["p"] <= 1.0): return "a declared reliability lies between 0.5 (weighs nothing) and 1 (certain)"
         if "reference" in r and r["reference"] is not True: return "reference is true or is not written"
         if "measure" in r and r["measure"] not in MEASURES: return f"measure is one of: {', '.join(MEASURES)}"
         if "exact" in r and not (r.get("measure") == "ways" and isinstance(r["exact"], list) and all(text(w, 80) for w in r["exact"])): return "exact is a list of the ways read exactly, for a witness measured by its ways"
@@ -161,14 +169,14 @@ def record(r):                                       # -> what is wrong with a r
             return "evidence is a list of {\"thing\": T, \"passage\": its number in the text of the thing, from 0}"
         if not text(r["thing"], 200) or not text(r["concept"], 80) or not text(r["key"]) or not text(r["witness"], 60) or not text(r["stage"], 120): return "thing, concept, key, witness and stage are short lines of text"
         if not isinstance(r.get("said", ""), str) or len(r.get("said", "")) > 4000: return "said is the text of the source"
-        if r.get("sign", 1) not in (1, -1): return "sign is 1 (it is so) or -1 (it is not so)"
+        if type(r.get("sign", 1)) is not int or r.get("sign", 1) not in (1, -1): return "sign is 1 (it is so) or -1 (it is not so)"
         if "way" in r and not text(r["way"], 80): return "a way is a short line of text"
-        if "p" in r and not (isinstance(r["p"], (int, float)) and 0.0 < r["p"] <= 1.0): return "p lies above 0, up to 1"
+        if "p" in r and not (num(r["p"]) and 0.0 < r["p"] <= 1.0): return "p lies above 0, up to 1"
         return None
     if t == "form":
         bad = only(r, ("lang", "surface", "readings"))
         if bad: return bad
-        if not text(r["lang"], 8) or not text(r["surface"], 60) or r["surface"] != r["surface"].lower() or len(WORD.findall(r["surface"])) != 1: return "a form is one word in small letters, of a language"
+        if not text(r["lang"], 8) or not text(r["surface"], 60) or r["surface"] != r["surface"].lower() or not r["surface"].isalpha(): return "a form is one word of small letters, of a language"
         rd = r["readings"]
         if not isinstance(rd, list) or not rd or not all(isinstance(x, dict) and only({"type": 0, **x}, ("use", "target"), ("agree",)) is None and x["use"] in USES and x["target"] in TARGETS and agree(x.get("agree", {})) for x in rd):
             return f"a reading has a use ({', '.join(USES)}), a target ({', '.join(TARGETS)}) and, when known, agree: gender ({', '.join(GENDERS)}), number ({', '.join(NUMBERS)})"
@@ -296,6 +304,10 @@ def selftest():
     assert cp() is None and cp(reading="flat") and cp(reading="flat", steps=[{"concept": "автор"}]) is None and cp(steps=[{"concept": "автор"}, {"concept": "батько"}]) and cp(key="1..") and cp(reading="deep")
     assert ok({"type": "composition", "stage": "s", "q": "Скільки?", "reading": "unsupported", "key": "3"}) is None and cp(reading="unsupported")
     assert rf(kinds=[[]]) and rf(kinds=[{}]) and rf(agree={"gender": [[]]}) and cn(**{"is": [["work"]]}) and fm(readings=[{"use": "ask", "target": "place", "agree": {"number": [{}]}}])      # a list or an object in the place of a word is refused as any other fault
+    assert ok({**c, "value": {"date": "2001-02-31"}}) and ok({**c, "value": {"date": "2001-02-29"}}) and ok({**c, "value": {"date": "2000-02-29"}}) is None and ok({**c, "value": {"date": "1900-02-29"}}) and ok({**c, "value": {"date": "2001-04-31"}}) and ok({**c, "valid": {"from": "1991-02-30"}}) and ok({**c, "value": {"date": "-0044-03-15"}}) is None      # a day the calendar has
+    assert ok({**c, "p": True}) and ok({**c, "sign": True}) and ok({**c, "sign": 1.0}) and ok({**c, "sign": -1}) is None and ok({"type": "witness", "witness": "b", "of": "b", "p": True}) and fm(surface="a!") and fm(surface="a1") and fm(surface="a_b")      # true is no number; a form is letters
+    assert ok({**c, "value": {"range": ["9007199254740993", "9007199254740992"]}}) and ok({**c, "value": {"range": ["9007199254740992", "9007199254740993"]}}) is None and ok({**c, "value": {"range": ["1.5", "1.50"]}}) is None      # large numbers are compared exactly
+    assert ok({"type": "witness", "witness": OWN[0], "of": "x", "p": 1}) and ok({**c, "witness": OWN[0]}) is None      # the model's own witness is declared by no event, and says claims
     a = json.loads(event("a", "t", c, doc="7")); b = json.loads(event("a", "t", dict(reversed(list(c.items()))), doc="7")); assert check(a) is None and digest(a) == digest(b) and digest(a) != digest(json.loads(event("a", "t", {**c, "key": "Рим."}, doc="7")))
     print("typed: the template holds")
 if __name__ == "__main__":

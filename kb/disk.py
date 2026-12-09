@@ -15,9 +15,9 @@
 #   links/w.f64      thing -> how many links it has;  links/in_*: the same links read backwards
 #
 # Nothing is rounded, packed lossily or reordered: every file holds exactly what the model computed in memory before,
-# and the model reads it the same way. kb/same.py is the measure: every answer the same, to the last bit.
+# and the model reads it the same way. kb/same.py is the measure: the answers to its notebooks the same, to the last bit.
 # The files are derived: kb/pour.py removes those that a pour made stale, and they are made again when next asked for
-# (made(): the making is the heavy part and belongs to the machine that builds the store).
+# (the making is the heavy part and belongs to the machine that builds the store).
 #
 # usage: python3 -I kb/disk.py data/kb             makes what is missing
 #        python3 kb/disk.py                        checks the mathematics

@@ -5,13 +5,16 @@
 # A number with a fraction is kept to 9 digits after the point: two computers add in a different order.
 # Two stores built from the same knowledge give the same lines; a line that differs names the part that differs.
 # A part that is in neither store, or that could not be read, does not pass: it is named ABSENT, and the comparison fails.
+# The verdict of a lesson (told.verdict) is in the line of told: it comes from the lesson as it was poured, so two stores
+# of the same knowledge hold the same.
 # What has no line here, so two stores may differ in it and compare the same: sort.u8; the labels of the things; the
 # tables form, referent, construction (kb.sqlite) and exact, fed, extractor, stageoff, many, proof, dialog, composition
 # (graph.sqlite); the journal of the store of the world past the things, the search and the names; the fitted weights
 # (*.npz, *.json); the files made of the rest (the titles, the vectors and their cells, the neighbours).
 #
-# usage: python3 -I kb/control.py data/kb [out.txt]             the fingerprint
+# usage: python3 -I kb/control.py data/kb > out.txt             the fingerprint
 #        python3 -I kb/control.py data/kb data/kb2 [PART ...]   the parts that differ (all, or the ones named)
+#        A second name is a store: one that is not there is an error, never the name of a file to write.
 import sys, os, hashlib, sqlite3
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import disk
@@ -24,7 +27,7 @@ TABLES = (("world", "art", "select id, title, p0, np from art"), ("kb.sqlite", "
           ("graph.sqlite", "edge", "select src, concept, dst, key, val, n, who, fact, p from edge"),
           ("graph.sqlite", "source", "select who, origin, p, right, total, q from source"), ("graph.sqlite", "origin", "select name, a, checked from origin"),
           ("graph.sqlite", "copies", "select a, b, seen, dep, ab, ba from copies"), ("graph.sqlite", "model", "select name, value from model"),
-          ("graph.sqlite", "feel", "select kind, a, b, sign, q, stage from feel"), ("graph.sqlite", "told", "select q, right, stage from told"))
+          ("graph.sqlite", "feel", "select kind, a, b, sign, q, stage from feel"), ("graph.sqlite", "told", "select q, right, stage, verdict from told"))
 def cell(x): return repr(round(x, 9)) if isinstance(x, float) else repr(x)
 def rows(c, sql, split):                             # -> {part: (how many, the sum of the hashes of the rows)}
     out = {}
@@ -53,8 +56,9 @@ def fingerprint(d):
         if not got: out.append((name, 0, "%016x" % 0))
     return out
 if __name__ == "__main__":
-    a = sys.argv[1:]
-    if len(a) >= 2 and os.path.isdir(a[1]):
+    a = sys.argv[1:]; none = [d for d in a[:2] if not os.path.isdir(d)]
+    if not a or none: sys.exit("usage: control.py data/kb [data/kb2 [PART ...]]" + (f"\n  no store {none[0]}" if none else ""))
+    if len(a) >= 2:
         A = {x[0]: x[1:] for x in fingerprint(a[0])}; B = {x[0]: x[1:] for x in fingerprint(a[1])}; bad = 0
         lost = lambda x: x is None or x[1][:1] in ("-", "!")      # the part is not in the store, or could not be read
         for k in sorted(set(A) | set(B) | set(a[2:])):            # a part that was named and is in neither store is looked at too
@@ -62,6 +66,4 @@ if __name__ == "__main__":
             same = A.get(k) == B.get(k) and not lost(A.get(k)); bad += not same
             print(f"{'same  ' if same else 'ABSENT' if lost(A.get(k)) and lost(B.get(k)) else 'DIFFER'}  {k}: {A.get(k, ('-', '-'))[0]} | {B.get(k, ('-', '-'))[0]}")
         sys.exit(1 if bad else 0)
-    fp = fingerprint(a[0]); text = "".join(f"{k}\t{n}\t{h}\n" for k, n, h in fp)
-    if len(a) > 1: open(a[1], "w", encoding="utf-8").write(text)
-    sys.stdout.write(text)
+    sys.stdout.write("".join(f"{k}\t{n}\t{h}\n" for k, n, h in fingerprint(a[0])))

@@ -229,7 +229,7 @@ def kinds(kb):                                       # {concept: {kind: the shar
 class Hub:                                           # many users, one model: a thread owns the model, every user has a state of their own
     def __init__(s, make, session=None, most=10000, idle=1800.0, room=32 << 20):    # make() -> the model, called in the thread that will own it; session(model) -> a fresh state
         s.room = room; s.held = 0                    # room: the bytes the facts of all the talks may take together (kb/own.py); over it the talks left alone longest are forgotten
-        s.q = queue.Queue(); s.most = most; s.idle = idle; s.users = collections.OrderedDict(); s.ready = threading.Event(); s.err = None
+        s.q = queue.Queue(); s.most = most; s.idle = idle; s.users = collections.OrderedDict(); s.ready = threading.Event(); s.err = None; s.lock = threading.Lock(); s.closed = False
         s.t = threading.Thread(target=s.run, args=(make, session or Session), daemon=True); s.t.start(); s.ready.wait()
         if s.err: raise s.err
     def run(s, make, session):
@@ -259,7 +259,11 @@ class Hub:                                           # many users, one model: a 
             except BaseException as e: done["e"] = e
             done["ok"].set()
     def call(s, user, what, arg=None):
-        done = {"ok": threading.Event()}; s.q.put((user, what, arg, done)); done["ok"].wait()
+        done = {"ok": threading.Event()}
+        with s.lock:                                 # a job is never put behind the word to stop: nobody would answer it
+            if s.closed: raise RuntimeError("the hub is closed: nothing answers")
+            s.q.put((user, what, arg, done))
+        done["ok"].wait()
         if "e" in done: raise done["e"]
         return done.get("r")
     def ask(s, user, q): return s.call(user, "ask", q)               # the answer to the question of this user, read with the state of this user
@@ -269,7 +273,10 @@ class Hub:                                           # many users, one model: a 
     def state(s, user): return s.call(user, "state")
     def restore(s, user, st): return s.call(user, "restore", st)
     def forget(s, user): return s.call(user, "forget")
-    def close(s): s.q.put(None); s.t.join()
+    def close(s):                                    # the jobs put before are answered, then the thread ends; a call after it fails at once
+        with s.lock:
+            if not s.closed: s.closed = True; s.q.put(None)
+        s.t.join()
 # ---- the dialogs of the teacher: fitting and the exam
 def by_name(kb, word):                               # the thing people mean by a word, when they mean one thing by it more often than all the others (the book of names)
     if not word: return None
@@ -370,6 +377,10 @@ def check():
     except SystemExit: pass                                                                                          # a model that cannot be made does not leave the caller waiting
     for u in range(100, 160): H.ask(u, "q")
     assert len(H.users) == 50 and 0 not in H.users and 159 in H.users; H.close()                                     # the oldest talks are forgotten when there are too many
+    def after():
+        try: H.ask(1, "x"); late.append("answered")
+        except RuntimeError: late.append("refused")
+    late = []; t = threading.Thread(target=after, daemon=True); t.start(); t.join(5); assert late == ["refused"]; H.close()      # a call after the hub was closed fails at once and does not wait for ever; closing twice is nothing
     import own, typed
     class NoKB: c = sqlite3.connect(":memory:"); d = "/nonexistent"
     NoKB.t = NoKB.c; NoKB.c.execute("create table art(sid text)"); NoKB.c.execute("insert into art values ('w:1')")
@@ -421,11 +432,14 @@ if __name__ == "__main__":
         if not L: sys.exit("no fact was read through the state: nothing to fit the belief in such a fact on; session.npz and kinds.json are left as they are")
         m = choose.fit([a for a, _ in L], [float(y) for _, y in L]); kept = [y for a, y in L if choose.prob(m, a) >= FACT]
         for b in (0.5, 0.6, 0.7, 0.8, 0.9): k = [y for a, y in L if choose.prob(m, a) >= b]; print(f"    P >= {b}: {len(k)} facts, wrong {sum(not y for y in k)}")
-        with open(os.path.join(kb.d, "kinds.json"), "w", encoding="utf-8") as o: json.dump(K, o, ensure_ascii=False)
-        with open(os.path.join(kb.d, "session-facts.tsv"), "w", encoding="utf-8") as o:
-            for x in W0:
-                if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
-        np.savez(f, w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3]); ab = [x for x in W0 if x[1] and x[1].get("clarify")]
+        def tokinds(t):
+            with open(t, "w", encoding="utf-8") as o: json.dump(K, o, ensure_ascii=False)
+        def tofacts(t):
+            with open(t, "w", encoding="utf-8") as o:
+                for x in W0:
+                    if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
+        choose.put({os.path.join(kb.d, "kinds.json"): tokinds, os.path.join(kb.d, "session-facts.tsv"): tofacts, f: lambda t: np.savez(t, w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])})      # the three files of one fit, put in place together
+        ab = [x for x in W0 if x[1] and x[1].get("clarify")]
         print(f"  walked with its own answers by the other four parts: turns {len(W0)}, right {sum(x[0] for x in W0)}; asked back {len(ab)}, rightly {sum(x[0] for x in ab)}, of {sum(x[2]['key'] == '?' for x in W0)}")
         print(f"    facts read through the state {len(L)}, wrong of them {sum(not y for _, y in L)}; said as a fact when the reading is sure too (P >= {FACT}): {len(kept)}, wrong of them {sum(not y for y in kept)}"); print(f"  written: {f}")
     elif cmd == "exam":

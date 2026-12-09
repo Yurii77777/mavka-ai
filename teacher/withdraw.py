@@ -6,7 +6,10 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kb"))
 from typed import event
 import disk, world
+if len(sys.argv) != 4 or not os.path.isdir(sys.argv[1]): sys.exit("usage: withdraw.py data/kb STAGE OUT.jsonl")
 d, stage, out = sys.argv[1:4]; n = 0; rows = world.World(disk.world(d)).staged(stage)      # the journal is the store of the world (kb/world.py)
-with open(out, "w", encoding="utf-8") as fo:
+if not rows: sys.exit(f"{d}: no living event of the stage {stage}: {out} is not written")
+with open(out + ".part", "w", encoding="utf-8") as fo:
     for num, id in rows: fo.write(event(f"{id}/withdrawn", "teacher", None, "withdraw", id, by="teacher/withdraw.py", ver="1")); n += 1
+os.replace(out + ".part", out)
 print(f"{out}: {n} events of the stage {stage} are taken back when the file is poured")

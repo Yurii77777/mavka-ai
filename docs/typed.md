@@ -62,9 +62,9 @@
 
 | Запис | Приклад | Що каже |
 |---|---|---|
-| `form` | `{"surface": "її", "readings": [{"use": "possessor", "target": "entity", "agree": {"gender": ["f"], "number": ["sg"]}}]}` | `use`: `argument`, `possessor`, `reference`, `ask`. `target`: `entity`, `place`, `time`, `number`. |
-| `referent` | `{"thing": "ukwiki:732", "kinds": ["person"], "agree": {"gender": ["m"], "number": ["sg"]}}` | `kinds`: `person`, `place`, `work`, `body`. Чого вчитель не знає, того не каже. |
-| `dialog` | `{"stage": "dialog-fit", "dialog": "a/3", "turns": [{"q": …, "key": …, "subject": …, "concept": …, "from": {"subject": [0, "answer"], "concept": "current"}}]}` | `from`: `"current"` (каже саме питання) або `[хід, "subject" \| "answer" \| "concept"]`. Ключ `?` — правильно перепитати. |
+| `form` | `{"lang": "uk", "surface": "її", "readings": [{"use": "possessor", "target": "entity", "agree": {"gender": ["f"], "number": ["sg"]}}]}` | `use`: `argument`, `possessor`, `reference`, `ask`. `target`: `entity`, `place`, `time`, `number`. |
+| `referent` | `{"thing": "ukwiki:732", "lang": "uk", "kinds": ["person"], "agree": {"gender": ["m"], "number": ["sg"]}}` | `kinds`: `person`, `place`, `work`, `body`. Чого вчитель не знає, того не каже. |
+| `dialog` | `{"stage": "dialog-fit", "dialog": "a/3", "turns": [{"q": "Хто написав «Кобзар»?", "key": "Шевченк", "subject": "ukwiki:731", "concept": "автор"}, {"q": "А де він помер?", "key": "Петербург", "subject": "ukwiki:732", "concept": "місце смерті", "from": {"subject": [0, "answer"], "concept": "current"}}]}` | `from`: `"current"` (каже саме питання) або `[хід, "subject" \| "answer" \| "concept"]`. Ключ `?` — правильно перепитати. |
 
 - Форма мови сказана один раз; інше слово про неї — це `replace`.
 - Діалоги не йдуть у досвід (`kb/exp.py`): хибно прочитана форма не свідчить проти зв'язку.
@@ -143,14 +143,14 @@ python3 -I kb/pour.py data/kb data/tok.json journal
 
 | Команда | Що вчить | З чого |
 |---|---|---|
-| `kb/school.py data/kb data/tok.json exp:lessons` | слова понять, вид значення слова, що питає слово питання | твердження еталона, уривки, уроки етапу |
-| `kb/exp.py data/kb data/tok.json feed ЕТАП` | відповідає на уроки етапу, рухає зв'язки й ланки, перенавчає читача | уроки, що долиті |
-| `kb/reader_train.py data/kb data/tok.json stage=reader` | читача школи | уроки етапу `reader` |
+| `python3 -I kb/school.py data/kb data/tok.json exp:lessons` | слова понять, вид значення слова, що питає слово питання | твердження еталона, уривки, уроки етапу |
+| `python3 -I kb/exp.py data/kb data/tok.json feed ЕТАП` | відповідає на уроки етапу, рухає зв'язки й ланки, перенавчає читача | уроки, що долиті |
+| `python3 -I kb/reader_train.py data/kb data/tok.json stage=reader` | читача школи | уроки етапу `reader` |
 | `kb/vec.py`, `build/vec` | вектори слів і уривків | уривки |
-| `kb/disk.py data/kb` | таблиці, в яких модель шукає: покажчик назв, ваги зв'язків, словник векторів — файли на диску, читаються на місці | сховище; завантажувач знімає застарілі, вони робляться наново при першому зверненні |
-| `kb/choose.py fit data/kb data/tok.json stage=ЕТАП` | хто відповідає, граф чи читач, і коли граф відповідає сам | долиті уроки етапу: свіжі питання з ключами |
-| `kb/compose.py fit data/kb data/tok.json` | яке прочитання вкладеного питання мається на увазі і чи вірити готовому ланцюжку | вкладені питання етапів `composition-fit` і `composition-dev` |
-| `kb/session.py fit data/kb data/tok.json` | як питання спирається на попередній хід, коли перепитати, коли відповідь є фактом | діалоги етапів `dialog-fit` і `dialog-dev`; кожну п'яту частину судять ваги з решти чотирьох |
+| `python3 -I kb/disk.py data/kb` | таблиці, в яких модель шукає: покажчик назв, ваги зв'язків, словник векторів — файли на диску, читаються на місці | сховище; завантажувач знімає застарілі, вони робляться наново при першому зверненні |
+| `python3 -I kb/choose.py fit data/kb data/tok.json stage=ЕТАП` | хто відповідає, граф чи читач, і коли граф відповідає сам | долиті уроки етапу: свіжі питання з ключами |
+| `python3 -I kb/compose.py fit data/kb data/tok.json` | яке прочитання вкладеного питання мається на увазі і чи вірити готовому ланцюжку | вкладені питання етапів `composition-fit` і `composition-dev` |
+| `python3 -I kb/session.py fit data/kb data/tok.json` | як питання спирається на попередній хід, коли перепитати, коли відповідь є фактом | діалоги етапів `dialog-fit` і `dialog-dev`; кожну п'яту частину судять ваги з решти чотирьох |
 
 ## Інструменти вчителя
 

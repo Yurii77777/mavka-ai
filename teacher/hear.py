@@ -21,6 +21,7 @@ def words(r):                                        # what the model did -> a l
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
     return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
 if __name__ == "__main__":
+    if len(sys.argv) < 3 or not os.path.isdir(sys.argv[1]) or not os.path.isfile(sys.argv[2]): sys.exit("usage: hear.py data/kb data/tok.json [LINE ...]")
     H = hub(sys.argv[1], sys.argv[2]); L = sys.argv[3:] or iter(input, "")
     for l in L: print(f"> {l}\n  {words(H.hear('me', l))}")
     H.close()

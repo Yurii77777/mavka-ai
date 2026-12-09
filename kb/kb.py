@@ -126,6 +126,8 @@ class KB:
         #              from the text; "тече" learns it from the link it was lent}
         if getattr(s, "_felt", None) is None:
             s._felt = {"word": {}, "ask": {}, "lent": {}, "all": {}, "shape": {}}; g = s.graph()
+            # Two switches, apart. EXP=0 leaves out these links and the reader of experience (reader, below); the lines of the witness "experience" stay in the bonds.
+            # A stage turned off in the graph (kb/graph.py off) takes its lines out of the bonds; its lines of feel are still read here, and the reader stays. With no experience at all: both.
             if g is not None and os.environ.get("EXP") != "0":
                 try: rows = g.execute("select kind, a, b, sum(v) from (select kind, a, b, q, case when sum(sign) > 0 then 1 when sum(sign) < 0 then -1 else 0 end v from feel group by kind, a, b, q) group by kind, a, b").fetchall()
                 except sqlite3.OperationalError: rows = []
@@ -143,7 +145,7 @@ class KB:
         return s._felt
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
         s.names()
-        s._one = False; s._lit = None; s._cands = None; s._name = None; s._named = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
+        s._one = False; s._cands = None; s._name = None; s._named = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
         ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None; near = {}; A = s.assoc(q)
         for n in range(min(4, len(ws)), 0, -1):                                    # a name written as a name: a capital letter past the first word; the longest wins
             for i in range(len(ws) - n + 1):
@@ -163,7 +165,7 @@ class KB:
             ctx = set(stems(q)) - set(stems(span))
             for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = ?", (a, IS)) if key in ctx)
         # where its own words do not tell the things apart, the links to the other names of the question do (near, from the association)
-        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._lit = lit; s._named = named[0] if named else None
+        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._named = named[0] if named else None
         v = sorted(lit.values(), reverse=True); s._one = len(rows) == 1 or (len(v) > 1 and v[0] > v[1])     # the name has one thing, or the context chose it: a bond of a namesake is then an answer about another thing
         if A and A["senses"]:
             # A question may name several things ("Шевченко, який грав за «Мілан»"). Each name gets its sense in the context of the

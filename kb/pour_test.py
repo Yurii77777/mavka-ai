@@ -9,20 +9,57 @@ def write(name, evs):
         for e in evs: f.write(e)
     return f"{S}/{name}.jsonl"
 E = lambda id, rec=None, op="assert", target=None: typed.event(id, "test", rec, op, target, by="tiny_test")
-def pour(*files, ok=True):
-    r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, *files], capture_output=True, text=True)
-    print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert (r.returncode == 0) == ok, r.returncode
+def pour(*files, ok=True, d=None, dies=None, why=None):      # dies: where the pour is stopped (POUR_DIES); why: words the refusal must hold. A refusal is said by the loader: a traceback is a fault
+    r = subprocess.run([py, "-I", HERE + "/pour.py", d or D, TOK, *files], capture_output=True, text=True, env=dict(os.environ, **({"POUR_DIES": dies} if dies else {}))); out = r.stdout + r.stderr
+    print("   " + out.strip().replace("\n", "\n   ")); assert r.returncode == (9 if dies else 0 if ok else 1) and "Traceback" not in out and (not why or why in out), (r.returncode, why)
 T = lambda i: f"t:{i}"
 SORT = lambda w: ("y" if 3 <= len(w) <= 4 else "n") if w.isdigit() else "-" if len(w) < 3 else "N" if w[0].isupper() else "w"      # the sorts of the words of a trial text; who writes a real text says them (kb/typed.py)
 TX = lambda i, pars: {"type": "text", "thing": T(i), "passages": pars, "sorts": [["".join(SORT(w) for w in re.findall(r"\w+", x)) for x in p] for p in pars]}
-def ask(q, live):                                    # what the model answers now: (the key, the level), or None; in a process of its own, as a user asks
+def ask(q, live, d=None):                                    # what the model answers now: (the key, the level), or None; in a process of its own, as a user asks
     code = "import sys, json; sys.path.insert(0, sys.argv[1]); from kb import KB; r = KB(sys.argv[2], sys.argv[3]).answer(sys.argv[4]); print(json.dumps([r['key'], r['level']] if r else None))"
     env = dict(os.environ, NOREADER="1", NOVEC="1"); env.pop("LIVE", None)
     if live: env["LIVE"] = "1"
-    r = subprocess.run([py, "-I", "-c", code, HERE, D, TOK, q], capture_output=True, text=True, env=env); assert r.returncode == 0, r.stderr
+    r = subprocess.run([py, "-I", "-c", code, HERE, d or D, TOK, q], capture_output=True, text=True, env=env); assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])
 from common import stems
 MARK = stems("збірка")[0]
+import sqlite3, fcntl, numpy as np, pour as P
+TH = lambda i, title: {"type": "thing", "thing": T(i), "title": title, "label": title}; LS = lambda q, k="x": {"type": "lesson", "question": q, "key": k, "stage": "exp:t"}; FRM = lambda x: {"type": "form", "lang": "uk", "surface": x, "readings": [{"use": "ask", "target": "place"}]}
+D2 = S + "/two"; db = lambda f, d=D2: sqlite3.connect(d + "/" + f); one = lambda f, q, a=(), d=D2: (lambda c: (c.execute(q, a).fetchall(), c.close())[0])(db(f, d))
+def changed(files, other, at):                       # a pour in this process whose files are another file from their reading number `at` on (1: the check, 2: the store of the world, 3: the books) -> what the loader says
+    st = P.Store(D2, TOK); real = typed.read; k = [0]
+    def read(path): k[0] += 1; return real(other if k[0] >= at else path)
+    typed.read = read
+    try: st.pour(files); return None
+    except typed.Bad as x: return str(x)
+    finally: typed.read = real; st.c.close(); st.g.close(); st.W.c.close()
+print("0. a store of one thing with no links opens; the model's own witness says a claim; a thing that comes and goes in one pour; the three readings of the files are one stream; one pours at a time; what a stopped pour left is told exactly")
+pour(write("a0", [E("t1", TH(1, "Канів"))]), d=D2); assert sorted(os.listdir(D2 + "/links"))[:3] == ["cnt.u8", "dst.i32", "off.i64"] and np.fromfile(D2 + "/links/off.i64", np.int64).tolist() == [0, 0] and ask("Де Канів?", True, D2) is None      # the files of the links are there, empty, and the store answers
+pour(write("b0", [E("w0", {"type": "witness", "witness": typed.OWN[0], "of": "x", "p": 1})]), ok=False, d=D2, why="the model's own")
+pour(write("c0", [E("c0", {"type": "concept", "concept": "річка", "kind": "name"}), E("k0", {"type": "claim", "thing": T(1), "concept": "річка", "value": {"text": "Дніпро"}, "key": "Дніпро", "witness": typed.OWN[0], "stage": "hand"})]), d=D2)
+assert one("graph.sqlite", "select who, fact from edge where concept = 'річка'") == [(typed.OWN[0], 1)]      # the teacher's word, poured as any other, is a fact
+pour(write("d0", [E("t2", TH(2, "Тінь")), E("x2", TX(2, [["Тінь була тут."]])), E("k2", {"type": "claim", "thing": T(2), "concept": "річка", "value": {"text": "Рось"}, "key": "Рось", "witness": typed.OWN[0], "stage": "hand"}), E("k2w", None, "withdraw", "k2"), E("x2w", None, "withdraw", "x2"), E("t2w", None, "withdraw", "t2"),
+                  E("t3", TH(3, "Рось")), E("x3", TX(3, [["Рось — річка."]]))]), d=D2)
+assert one("kb.sqlite", "select id, sid, p0, np from art order by id") == [(0, T(1), 0, 0), (2, T(3), 1, 1)] and np.fromfile(D2 + "/pass.u32", np.uint32).reshape(-1, 2)[:, 1].tolist() == [0xFFFFFFFF, 2] and one("w.sqlite", "select id, thing from passage") == [(2, T(3))] and not one("graph.sqlite", "select 1 from say where key = 'Рось'")      # nothing of the thing that came and went is in the books; its passage keeps its place, of no thing; its number is not given again
+two = write("e0", [E("s1", LS("Де?")), E("s2", LS("Коли?"))]); less = write("e0a", [E("s1", LS("Де?"))]); twice = write("e0b", [E("s1", LS("Де?")), E("s2", LS("Коли?")), E("s2", LS("Коли?"))]); turned = write("e0c", [E("s2", LS("Коли?")), E("s1", LS("Де?"))]); other = write("e0d", [E("s1", LS("Де?")), E("s2", LS("Коли? "))])
+assert "were changed" in changed([two], other, 2) and not one("w.sqlite", "select 1 from event where id in ('s1', 's2')")      # the store of the world was given another stream than the one checked: it keeps nothing
+for f, why in ((less, "is not in them"), (twice, "more than"), (turned, "another order")):      # the books are given another stream than the store of the world took: a missing event, an extra one, another order. The books keep nothing of the pour, and it is not marked written
+    x = changed([two], f, 3) if f == less else changed([f], f, 1); assert x and why in x and "its own files" in x, x
+    assert one("w.sqlite", "select state from batch order by n desc limit 1") == [(0,)] and not one("graph.sqlite", "select 1 from told")
+pour(two, d=D2); assert one("graph.sqlite", "select q from told order by eid") == [("Де?",), ("Коли?",)] and one("w.sqlite", "select count(*) from batch where state < 2") == [(0,)]      # its own files finish it
+lock = open(D2 + "/w.sqlite.lock", "w"); fcntl.flock(lock, fcntl.LOCK_EX); pour(write("f0", [E("t4", TH(4, "Сула"))]), ok=False, d=D2, why="one pours at a time"); lock.close(); assert not one("w.sqlite", "select 1 from event where id = 't4'")
+f = write("g0", [E("t1b", TH(1, "Канів (місто)"), "replace", "t1")]); pour(f, d=D2, dies="between"); pour(f, d=D2); assert one("kb.sqlite", "select title from art where id = 0") == [("Канів (місто)",)]      # a thing under a new title, stopped before its books: the books hold none of it, and it is finished (its name was in the books before)
+f = write("h0", [E("w9", {"type": "witness", "witness": "book", "of": "book", "p": 0.9})]); pour(f, d=D2); w2 = db("w.sqlite"); w2.execute("update batch set state = 0 where n = (select max(n) from batch)"); w2.commit(); w2.close()      # as if a pour of a witness alone had died after both its books were written and before the store of the world was told
+pour(f, d=D2); assert one("w.sqlite", "select count(*) from batch where state < 2") == [(0,)] and one("graph.sqlite", "select count(*) from source where who = 'book'") == [(1,)]      # both books carry its mark: it is known as written, and is finished, not written twice
+f = write("i0", [E("t5", TH(5, "Псел")), E("x5", TX(5, [["Псел — річка."]]))]); pour(f, d=D2, dies="between"); keep = open(D2 + "/tok.u16", "rb").read(); os.truncate(D2 + "/tok.u16", len(keep) - 2)
+pour(f, ok=False, d=D2, why="shorter"); assert os.path.getsize(D2 + "/tok.u16") == len(keep) - 2; open(D2 + "/tok.u16", "wb").write(keep); pour(f, d=D2)      # a file of the texts shorter than before the pour is a loss, and is not padded; with the file as it was the pour is finished
+f = write("j0", [E("l5", {"type": "links", "thing": T(5), "to": {T(1): 2, T(3): 1}})]); pour(f, d=D2, dies="links"); assert os.path.exists(D2 + "/links/new") and os.path.exists(D2 + "/links/dst.i32.new")      # stopped when one of the three files of the links had taken its place
+pour(f, d=D2); assert sorted(os.listdir(D2 + "/links")) == ["cnt.u8", "dst.i32", "off.i64"] and np.fromfile(D2 + "/links/off.i64", np.int64).tolist() == [0, 0, 0, 0, 2] and np.fromfile(D2 + "/links/dst.i32", np.int32).tolist() == [0, 2] and np.fromfile(D2 + "/links/cnt.u8", np.uint8).tolist() == [2, 1]
+open(D2 + "/links/dst.i32.new", "wb").write(b"junk"); pour(write("k0", [E("l1", {"type": "links", "thing": T(1), "to": {T(5): 1}})]), d=D2); assert np.fromfile(D2 + "/links/dst.i32", np.int32).tolist() == [3, 0, 2]      # new files that were not whole are thrown away
+pour(write("l0", [E("fa", FRM("там")), E("fb", FRM("тут"))]), d=D2); pour(write("m0", [E("fa2", FRM("тут"), "replace", "fa")]), ok=False, d=D2, why="said already")      # a form is not replaced by a form that is said already
+pour(write("n0", [E("fa3", FRM("там"), "replace", "fa"), E("s3", LS("Хто?")), E("s3b", LS("Хто?", "y"), "replace", "s3"), E("fbw", None, "withdraw", "fb"), E("fb2", FRM("тут"))]), d=D2)      # a key ended above in the batch is free again
+assert one("kb.sqlite", "select surface, count(*) from form group by 1 order by 1") == [("там", 1), ("тут", 1)] and one("graph.sqlite", "select right from told where q = 'Хто?'") == [("y",)]
+f = write("o0", [E("t6", TH(6, "Ворскла")), E("fc", FRM("де"))]); pour(f, d=D2, dies="half"); pour(f, ok=False, d=D2, why="hold a part of it")      # stopped between the two books: one has its mark, the other has not; the last trial of this store
 a = write("a", [
     E("t1", {"type": "thing", "thing": T(1), "title": "Тарас Шевченко", "label": "Тарас Шевченко"}),
     E("t2", {"type": "thing", "thing": T(2), "title": "Моринці", "label": "Моринці"}),
@@ -65,7 +102,6 @@ print("4. refused: a thing that is not there, and nothing is written")
 pour(write("c", [E("z1", {"type": "thing", "thing": T(9), "title": "Нове"}), E("z2", {"type": "claim", "thing": T(8), "concept": "автор", "value": {"text": "х"}, "key": "х", "witness": "card", "stage": "school"})]), ok=False)
 print("5. refused: a taken name with other words"); pour(write("d", [E("t1", {"type": "thing", "thing": T(1), "title": "Інше"})]), ok=False)
 print("6. refused: a thing others lead to is taken back"); pour(write("e", [E("t2w", None, "withdraw", "t2")]), ok=False)
-import sqlite3, numpy as np
 c = sqlite3.connect(D + "/kb.sqlite"); g = sqlite3.connect(D + "/graph.sqlite"); w = sqlite3.connect(D + "/w.sqlite")      # the store of the world: the names, the journal and the search of words are there
 print("art", c.execute("select * from art").fetchall())
 print("search «поет»", w.execute("select rowid from f where f match 'поет'").fetchall(), "«народився»", w.execute("select rowid from f where f match 'народився'").fetchall(), "«книга»", w.execute("select rowid from f where f match 'title:книга'").fetchall())
@@ -163,4 +199,8 @@ f = write("a16", [E("s20w", None, "withdraw", "s20b")])
 r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True, text=True, env=dict(os.environ, POUR_DIES="written")); assert r.returncode == 9, (r.returncode, r.stderr)
 assert not g.execute("select 1 from say where eid = ?", (n,)).fetchone() and g.execute("select 1 from edge where src = ? and concept = 'автор'", (a,)).fetchone()
 pour(f); assert not g.execute("select 1 from edge where src = ? and concept = 'автор'", (a,)).fetchone()
+print("17. two lessons confirm one bond, each with a line of its own: one lesson is taken back, and the bond stands on the line of the other")
+pour(write("a17", [E("s30", LS("Де Київ тепер?")), E("s31", LS("Де ж Київ?"))])); n30, n31 = (w.execute("select n from event where id = ?", (x,)).fetchone()[0] for x in ("s30", "s31"))
+g.executemany("insert into say values (?,?,?,?,?,?,?,?,?,?,?)", [(a, "автор", "x", "X", "x", "experience", "exp:t", 1, None, None, x) for x in (n30, n31)]); g.commit(); pour(write("b17", [E("s30w", None, "withdraw", "s30")]))
+assert g.execute("select eid from say where who = 'experience' and src = ?", (a,)).fetchall() == [(n31,)] and g.execute("select 1 from edge where src = ? and concept = 'автор'", (a,)).fetchone()
 import shutil; shutil.rmtree(S); print("pour: the loader holds")

@@ -65,25 +65,36 @@ class Choice:
         return r
 def load(d):
     f = os.path.join(d, "choice.npz"); return Choice(f) if os.path.exists(f) and os.environ.get("CHOICE") != "0" else None
+def put(files):                                      # {target: write(path)} -> every file is written whole beside its target, and only then are all put in place, together.
+    tmp = {f: os.path.join(os.path.dirname(f), ".new." + os.path.basename(f)) for f in files}      # A trainer calls it last, when all is fitted and checked: a fit that fails or stops leaves the old files as they were
+    try:
+        for f, write in files.items(): write(tmp[f])
+        for f in files: os.replace(tmp[f], f)
+    finally:
+        for t in tmp.values():
+            if os.path.exists(t): os.remove(t)
+def thing(key):                                      # what the parts are divided by: the right answer as the measure sees it (kb/mark.py, words): its ways in one order, each in the spelling the measure does not tell apart
+    import mark
+    return "|".join(sorted(" ".join(mark.words(w)) for w in key.split("|")))
 def signs(d, tokp, stages):                          # the lessons of these stages that were poured (kb/pour.py) -> a line a question: both sides with their signs and whether each is right, and the model as it is
     os.environ["LIVE"] = "1"; os.environ["CHOICE"] = "0"
     from kb import KB
     import mark
-    kb = KB(d, tokp); out = []
+    kb = KB(d, tokp); out = []; none = [f for f in stages if not kb.graph().execute("select 1 from told where stage = ? and right is not null limit 1", (f,)).fetchone()]
+    if none or not stages: sys.exit(f"{d}: no lesson with a key of the stage {', '.join(none) or '(none was named)'} was poured: nothing is fitted or written")      # one stage named wrongly among several is an error, not a smaller fit
     for f in stages:
         for q, key in kb.graph().execute("select q, right from told where stage = ? and right is not null order by rowid", (f,)).fetchall():
-            G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); side = lambda S: (S[0]["key"], int(mark.right(S[0]["key"], key)), [float(x) for x in S[1]]) if S else None
-            out.append({"file": f, "q": q, "key": key, "thing": "|".join(sorted(key.split("|"))), "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})      # thing: what the parts are divided by - the right answer, its words in one order ("a|b" and "b|a" are one answer)
-    if not out: sys.exit(f"{d}: no lesson of the stages {', '.join(stages)} was poured")
+            G = graph_side(kb, q); R = reader_side(kb, q); r = kb.answer(q); side = lambda S: (S[0]["key"], int(mark.right(S[0]["key"], key)), [float(x) for x in S[1]], S[0]["level"]) if S else None
+            out.append({"file": f, "q": q, "key": key, "thing": thing(key), "g": side(G), "r": side(R), "now": (r["key"], int(mark.right(r["key"], key)), r["level"]) if r else ("", 0, "none")})
     return out
 def models(L):
     g = [x["g"] for x in L if x["g"]]; r = [x["r"] for x in L if x["r"]]
     if not g or not r: sys.exit(f"too few lessons: of {len(L)} the graph answered {len(g)} and the reader {len(r)}, a side has nothing to be fitted on; nothing is written")
     return fit([x[2] for x in g], [x[1] for x in g]), fit([x[2] for x in r], [x[1] for x in r])
-def decide(mg, mr, x, first=2.0):                    # a line -> (right, probability, the graph alone, P of the graph, the graph right) of the chosen side
+def decide(mg, mr, x, first=2.0):                    # a line -> (right, probability, the graph alone, P of the graph, the graph right, the level) of the chosen side: what pick gives
     pg = prob(mg, x["g"][2]) if x["g"] else 0.0; pr = prob(mr, x["r"][2]) if x["r"] else 0.0; gr = x["g"][1] if x["g"] else 0
-    if not x["g"] and not x["r"]: return 0, 0.0, False, pg, gr
-    return (gr, pg, pg >= first, pg, gr) if pg >= pr or pg >= first else (x["r"][1], pr, False, pg, gr)
+    if not x["g"] and not x["r"]: return 0, 0.0, False, pg, gr, "none"
+    return (gr, pg, pg >= first, pg, gr, x["g"][3]) if pg >= pr or pg >= first else (x["r"][1], pr, False, pg, gr, x["r"][3])
 def bar(D):                                          # the decisions of the lessons, made with no bar -> the bar that leaves the most right answers, the lowest of such
     best = (sum(d[0] for d in D), 2.0)
     for t in sorted({d[3] for d in D if d[3] > 0}, reverse=True):
@@ -98,7 +109,7 @@ def report(name, L, D):                              # the lines and the decisio
     for lo, hi in ((0.0, 0.3), (0.3, 0.5), (0.5, 0.7), (0.7, 0.9), (0.9, 0.95), (0.95, 1.01)):
         m = (P >= lo) & (P < hi)
         if m.sum(): print(f"      said at {lo:.2f} - {min(hi, 1.0):.2f}: {int(m.sum()):4d} answers, right {Y[m].mean():.3f}, promised {P[m].mean():.3f}")
-    sure0 = [x for x in L if x["now"][2] == "sure"]; sure1 = [d for d in D if d[1] >= FACT]      # by the probability alone; the model says a fact by the level of the side (kb/kb.py)
+    sure0 = [x for x in L if x["now"][2] == "sure"]; sure1 = [d for d in D if d[5] == "sure"]      # as pick says it: by the level of the chosen side, not by its probability
     print(f"  said as a fact: as the model is {len(sure0)}, wrong {sum(not x['now'][1] for x in sure0)}; by the choice {len(sure1)}, wrong {sum(not d[0] for d in sure1)}")
 def part(thing, k=5): return int(hashlib.sha1(thing.encode()).hexdigest(), 16) % k      # the lessons with one right answer stay in one part: a question said in other words is never judged by a regression that saw it
 def tell(m, names): mu, sd, w, b = m; return f"intercept {b:+.3f}; " + "; ".join(f"{n} {x:+.3f} (mean {u:.3f}, deviation {s_:.3f})" for n, x, u, s_ in zip(names, w, mu, sd))
@@ -111,6 +122,16 @@ def check():
     m3 = fit(X[:300], y[:300]); assert all(g(m3) >= g((m3[0], m3[1], m3[2] + e, m3[3] + d)) - 1e-9 for e, d in ((0.01, 0), (-0.01, 0), (0, 0.01), (0, -0.01)))   # Newton stops at the maximum of the posterior
     assert abs(most(m, np.full(3, -1.0), np.full(3, 1.0)) - max(prob(m, x) for x in np.array(np.meshgrid(*[[-1, 1]] * 3)).T.reshape(-1, 3))) < 1e-12           # the most over a box is at a corner
     one = fit(np.ones((50, 3)), np.r_[np.ones(40), np.zeros(10)]); assert abs(prob(one, [1, 1, 1]) - 0.8) < 1e-3                                         # signs that tell nothing give the share of the right answers
+    assert thing("Alpha|b") == thing("b | alpha") != thing("beta") and part(thing("Alpha")) == part(thing("alpha"))                                         # two keys the measure takes for one answer go to one part
+    L = {"g": ("a", 1, [1, 1, 1], "doubt"), "r": ("b", 0, [1, 1, 1], "sure")}; hi = (np.zeros(3), np.ones(3), np.zeros(3), 3.0); lo = (np.zeros(3), np.ones(3), np.zeros(3), -3.0)
+    assert decide(hi, lo, L)[5] == "doubt" and decide(lo, hi, L)[5] == "sure" and decide(hi, lo, {"g": None, "r": None})[5] == "none"                       # a fact is counted by the level of the side chosen, however likely
+    import tempfile
+    with tempfile.TemporaryDirectory() as t:
+        a, b = os.path.join(t, "a.npz"), os.path.join(t, "b.txt"); w = lambda v: lambda f: open(f, "w").write(v); put({a: w("1"), b: w("1")})
+        def fail(f): raise ValueError("stopped")
+        try: put({a: w("2"), b: fail}); assert False
+        except ValueError: assert open(a).read() == open(b).read() == "1" and sorted(os.listdir(t)) == ["a.npz", "b.txt"]                                 # a fit that fails in the middle leaves every old file, and nothing beside them
+        put({a: w("2"), b: w("2")}); assert open(a).read() == open(b).read() == "2" and sorted(os.listdir(t)) == ["a.npz", "b.txt"]
     print("choose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check()
@@ -128,7 +149,7 @@ if __name__ == "__main__":
                 if part(x["thing"]) == k: D2[i] = decide(m[0], m[1], x, first)
         report("the lessons, each judged by the other four parts, the graph first (the bar was chosen on these same answers: not a fresh measure of it)", L, D2)
         print("  the graph:  " + tell(mg, GN)); print("  the reader: " + tell(mr, RN)); print(f"  the most the reader can give: {most(mr, RLO, RHI):.3f}")
-        np.savez(os.path.join(d, "choice.npz"), gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3], first=first); print(f"  written: {os.path.join(d, 'choice.npz')}")
+        put({os.path.join(d, "choice.npz"): lambda t: np.savez(t, gmu=mg[0], gsd=mg[1], gw=mg[2], gb=mg[3], rmu=mr[0], rsd=mr[1], rw=mr[2], rb=mr[3], first=first)}); print(f"  written: {os.path.join(d, 'choice.npz')}")
     elif sys.argv[1] == "check":
         C = Choice(os.path.join(sys.argv[2], "choice.npz")); L = signs(sys.argv[2], sys.argv[3], [x[6:] for x in sys.argv[4:] if x.startswith("stage=")])
         for f in sorted({x["file"] for x in L}) + (["all"] if len({x["file"] for x in L}) > 1 else []):

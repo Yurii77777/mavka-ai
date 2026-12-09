@@ -62,8 +62,10 @@ def report(name, S, tags=True):
     for g in sorted(S["tag"]) if tags else (): print(f"  {g:16s} {line(S['tag'][g])}")
 if __name__ == "__main__":
     if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1]): sys.exit("usage: talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      FILE: a notebook of dialogs, a dialog a line")
-    f = sys.argv[1]; arg = lambda k, d: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + "=")), d); wf = arg("w", WEIGHTS)
-    D = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; D = D[int(arg("from", 0)):int(arg("to", len(D)))]; w = json.load(open(wf, encoding="utf-8")) if os.path.exists(wf) else None
-    if not D: sys.exit(f"{f}: no dialog")
+    f = sys.argv[1]; arg = lambda k, d: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + "=")), d); wf = arg("w", None)
+    if wf and not os.path.isfile(wf): sys.exit(f"no file {wf}: weights that are named must be there")
+    D = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; D = D[int(arg("from", 0)):int(arg("to", len(D)))]; wf = wf or WEIGHTS; w = json.load(open(wf, encoding="utf-8")) if os.path.exists(wf) else None
+    none = [d.get("dialog") for d in D if not d.get("turns")]
+    if not D or none: sys.exit(f"{f}: " + (f"the dialog {none[0]} has no turn" if none else "no dialog"))
     if w is None: print("no fitted weights: no reading of the reader is believed")
     report(f, score(D, utter.Reader(), w, "show" in sys.argv))

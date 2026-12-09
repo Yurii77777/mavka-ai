@@ -2,7 +2,7 @@
 
 The core (`kb/`) knows no word of any language. Knowledge is one thing, the language it is said in is another, and
 they are kept in different places. What the core needs of a language it asks a **language pack**, and it holds none
-of the answer in its own code. `lang/guard.py` looks at every string of the core and fails when it finds a word.
+of the answer in its own code. `lang/guard.py` looks at every string of the core and fails when it finds a Cyrillic letter.
 
 ## The three layers
 

@@ -15,14 +15,16 @@ if __name__ == "__main__":
         A, B = (open(f, encoding="utf-8").read().splitlines() for f in sys.argv[2:4]); bad = [i for i in range(max(len(A), len(B))) if (A[i] if i < len(A) else None) != (B[i] if i < len(B) else None)]
         for i in bad[:3]: print(f"  the first that differ, record {i}:\n    {(A[i] if i < len(A) else '')[:300]}\n    {(B[i] if i < len(B) else '')[:300]}")
         print(f"{len(A)} and {len(B)} records, differing {len(bad)}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
+    D = [json.loads(l) for f in sys.argv[3:] for l in open(f, encoding="utf-8") if l.strip()]      # the dialogs are read whole before the record is opened: OUT may be one of the files
+    if not D: sys.exit("hear_same: no dialog in " + ", ".join(sys.argv[3:]))
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
     import talk_exam as X, utter
     R = utter.Reader(); w = json.load(open(X.WEIGHTS, encoding="utf-8")) if os.path.exists(X.WEIGHTS) else None; n = 0      # with no fitted weights no reading is believed, as in the examination
-    with open(sys.argv[2], "w", encoding="utf-8") as o:
-        for f in sys.argv[3:]:
-            for l in open(f, encoding="utf-8"):
-                d = json.loads(l); T = X.new(w)
-                for i, t in enumerate(d["turns"]):
-                    cl = R.read(t["say"]); r = T.hear(cl); said = [R.say(r["concept"], x["label"], x["way"]) for x in r["values"]] if r["did"] == "answer" else None
-                    o.write(json.dumps([d["dialog"], i, cl, r, said, T.holds(), T.state(), T.own.state()], ensure_ascii=False, sort_keys=True) + "\n"); n += 1
+    with open(sys.argv[2] + ".part", "w", encoding="utf-8") as o:
+        for d in D:
+            T = X.new(w)
+            for i, t in enumerate(d["turns"]):
+                cl = R.read(t["say"]); r = T.hear(cl); said = [R.say(r["concept"], x["label"], x["way"]) for x in r["values"]] if r["did"] == "answer" else None
+                o.write(json.dumps([d["dialog"], i, cl, r, said, T.holds(), T.state(), T.own.state()], ensure_ascii=False, sort_keys=True) + "\n"); n += 1
+    os.replace(sys.argv[2] + ".part", sys.argv[2])   # the record gets its name when it is whole
     print(f"{sys.argv[2]}: {n} turns")

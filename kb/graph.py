@@ -81,12 +81,13 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kb import KB
 import belief as B, disk
-from typed import IS
+from typed import IS, OWN
 FACT = 0.95                                          # a bond believed at least so much is said as a fact; below it is a doubt
 ROUNDS = 20; STILL = 0.005                           # the copies are measured in rounds, until no share moves by more than STILL
 # The witnesses the model has by itself, certain by their nature. Every other one is declared by an event and measured: see settle().
-DECLARED = (("teacher", "teacher", B.CERTAIN, "declared: the teacher's typed word is an observation, not evidence", "declared"),
-            ("experience", "experience", B.CERTAIN, "declared: the answer by the bond was the teacher's own answer; a verdict against is measured, see verdicts()", "declared"))
+# Their names are the template's (kb/typed.py, OWN): the store of the world takes their claims with no declaration, and no event declares them.
+DECLARED = ((OWN[0], OWN[0], B.CERTAIN, "declared: the teacher's typed word is an observation, not evidence", "declared"),
+            (OWN[1], OWN[1], B.CERTAIN, "declared: the answer by the bond was the teacher's own answer; a verdict against is measured, see verdicts()", "declared"))
 def opened(d):
     g = sqlite3.connect(d + "/graph.sqlite")
     g.executescript("""create table if not exists say(src integer, concept text, obj text, key text, val text, who text, stage text, sign integer, p real, way text, eid integer);

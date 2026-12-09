@@ -2,9 +2,10 @@
 #
 # A change of how the store is kept (kb/kb.py, kb/spread.py, kb/vec.py: what lies in memory, what on the disk) must not
 # change one answer. An exam cannot tell: it accepts stems, other keys and ranges, so two different answers may both
-# be right. Here every question of the spent exams and the lessons is asked through the ways the model is used, and all
-# that comes back is written down whole: the answer, its level, the numbers behind it bit by bit, the things and bonds,
-# the chain of a nested question, the frames of a talk after every turn, the association and the near words.
+# be right. Here the questions of a fixed set of notebooks (NOTEBOOKS/same.txt names them) are asked through the ways
+# the model is used, and all that comes back is written down whole: the answer, its level, the numbers behind it bit by
+# bit, the things and bonds, the chain of a nested question, the frames of a talk after every turn, the association
+# and the near words.
 # Two such records are the same or they are not.
 #
 # usage: python3 -I kb/same.py dump data/kb data/tok.json OUT.tsv [every=N]   writes the record (every N-th question: a quick pass)
@@ -13,15 +14,29 @@
 #          order of a set. That is kept as it is here, and said in results/disk.txt; a record is compared under one seed.
 #        python3 -I kb/same.py diff A.tsv B.tsv                               what differs, by the way of asking
 #        python3 -I kb/same.py mem data/kb data/tok.json [N]                  the memory of one model, step by step, and after N different questions
-#        python3 kb/same.py                                                   checks the record itself
+#        python3 -I kb/same.py                                                checks the record itself
 import sys, os, json, time, subprocess, resource, collections
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 os.environ.setdefault("LIVE", "1")
 T = lambda *p: os.path.join(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), *p)
-SINGLE = ("kb/questions20.tsv", "kb/questions19.tsv", "kb/questions18.tsv", "kb/calib.tsv")      # the notebooks of the comparison, by their names in the folder NOTEBOOKS
-DIALOGS = ("teacher/dialogs-exam6.tsv", "teacher/dialogs-dev.tsv"); NESTED = ("teacher/compose-spent7.tsv", "teacher/compose-dev.tsv")
+USAGE = "usage: same.py dump data/kb data/tok.json OUT.tsv [every=N] [seed=K] | diff A.tsv B.tsv | mem data/kb data/tok.json [N]"
+# The set the comparison is defined on. NOTEBOOKS/same.txt names it: a kind ("single:", "nested:", "dialogs:") and under
+# it its notebooks, in the order of asking. One that is not there, or holds no question, stops the measure.
+def notebooks():                                     # -> {kind: [(name, its rows)]}
+    import mark
+    S = {"single": [], "nested": [], "dialogs": []}; read = {"single": questions, "nested": mark.nested, "dialogs": mark.dialogs}; k = None; p = T("same.txt")
+    if not os.path.isfile(p): sys.exit(f"no file {p}: it names the notebooks of the comparison")
+    for l in (x.strip() for x in open(p, encoding="utf-8")):
+        if not l or l.startswith("#"): continue
+        if l[:-1] in S and l.endswith(":"): k = l[:-1]; continue
+        if k is None or not os.path.isfile(T(l)): sys.exit(f"{p}: " + ("a notebook stands before its kind (single:, nested:, dialogs:)" if k is None else f"no notebook {l}"))
+        S[k].append((l, read[k](T(l))))
+        if not S[k][-1][1]: sys.exit(f"{T(l)}: no question")
+    none = [k for k in S if not S[k]]
+    if none: sys.exit(f"{p}: no notebook of the kind {none[0]}")
+    return S
 def canon(x):                                        # anything an answer holds -> plain lists, texts and whole numbers; a fraction as its bits
     if isinstance(x, (bool, type(None), str)): return x
     if isinstance(x, (int, np.integer)): return int(x)
@@ -48,7 +63,10 @@ def check():
     print("same: the record holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
-    cmd = sys.argv[1]; seed = next((a[5:] for a in sys.argv if a.startswith("seed=")), "0")
+    cmd = sys.argv[1]; seed = next((a[5:] for a in sys.argv if a.startswith("seed=")), "0"); av = [x for x in sys.argv[2:] if not x.startswith(("seed=", "every="))]
+    if cmd == "diff": ok = len(av) == 2 and all(os.path.isfile(f) for f in av)
+    else: ok = cmd in ("dump", "mem", "step") and len(av) >= (2 if cmd == "mem" else 3) and os.path.isdir(av[0]) and os.path.isfile(av[1]) and (cmd != "mem" or av[2:3] == [] or av[2].isdigit() and int(av[2]) > 0)
+    if not ok: sys.exit(USAGE)                       # the arguments are counted and the files looked for before anything is opened
     if cmd in ("dump", "mem", "step") and os.environ.get("PYTHONHASHSEED") != seed:      # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said
         os.execve(sys.executable, [sys.executable, "-s", "-P"] + sys.argv, {**os.environ, "PYTHONHASHSEED": seed})
     if cmd == "diff":
@@ -59,36 +77,37 @@ if __name__ == "__main__":
         for k in sorted(n): print(f"  {k:14s} {n[k]:6d} records, differing {bad[k]}")
         for k, (a, b) in first.items(): print(f"  the first that differs, {k}:\n    {a}\n    {b}")
         print(f"{sys.argv[2]} and {sys.argv[3]}: {sum(n.values())} records, differing {sum(bad.values())}" + (": the same" if not bad else ": NOT the same")); sys.exit(1 if bad else 0)
+    NB = notebooks(); SINGLE = [q for _, qs in NB["single"] for q in qs]      # the notebooks are read before the model is opened
     from kb import KB
     import mark, session, compose
-    kb = KB(*sys.argv[2:4])
+    kb = KB(*av[:2])
     if cmd == "dump":
-        every = next((int(a[6:]) for a in sys.argv[5:] if a.startswith("every=")), 1); t0 = time.time(); n = 0
-        with open(sys.argv[4], "w", encoding="utf-8") as o:
-            W = lambda *a: o.write(line(*a) + "\n")
-            for f in SINGLE:                         # a question alone: the answer, what was read from it, the association, the words near its words
-                for i, q in enumerate(questions(T(f))[::every]):
+        every = max(1, next((int(x[6:]) for x in sys.argv if x.startswith("every=")), 1)); t0 = time.time(); n = 0
+        with open(av[2] + ".part", "w", encoding="utf-8") as o:      # the record gets its name when it is whole
+            W = lambda *x: o.write(line(*x) + "\n")
+            for f, qs in NB["single"]:               # a question alone: the answer, what was read from it, the association, the words near its words
+                for i, q in enumerate(qs[::every]):
                     r = kb.answer(q); name = f"{f}/{i}"; n += 1
                     W("answer", name, {"q": q, "r": r, "named": getattr(kb, "_named", None), "wide": list(getattr(kb, "_wide", ()))[:8], "cands": getattr(kb, "_cands", None), "name": getattr(kb, "_name", None)})
                     W("association", name, kb.assoc(q))
                     if i % 5 == 0:
                         v = kb.vec(); W("near words", name, [(w, v.close(w)) for w in mark.words(q)[:6]] if v else None)
-                        if r: W("said", name, kb.say(q, r) if hasattr(kb, "say") else None)
-            for f in NESTED:                         # a question that may be nested: the answer with its chain or its stop
-                for i, t in enumerate(mark.nested(T(f))[::every]):
+                        if r: W("said", name, kb.say(q, r))
+            for f, ts in NB["nested"]:               # a question that may be nested: the answer with its chain or its stop
+                for i, t in enumerate(ts[::every]):
                     kb.byname(t["q"]); W("nested", f"{f}/{i}", {"q": t["q"], "r": compose.answer(kb, t["q"])}); n += 1
-            for f in DIALOGS:                        # a talk: every turn, and the frames it leaves
-                for i, d in enumerate(mark.dialogs(T(f))[::every]):
+            for f, ds in NB["dialogs"]:              # a talk: every turn, and the frames it leaves
+                for i, d in enumerate(ds[::every]):
                     S = session.Session(kb)
                     for k, t in enumerate(d): W("talk", f"{f}/{i}/{k}", {"q": t["q"], "r": S.ask(t["q"]), "frames": S.state()}); n += 1
-            H = session.Hub(lambda: KB(*sys.argv[2:4])); D = mark.dialogs(T(DIALOGS[0]))[:8 * every:every]     # the same through the hub of many users, dealt out turn by turn
+            H = session.Hub(lambda: KB(*av[:2])); D = NB["dialogs"][0][1][:8 * every:every]     # the same through the hub of many users, dealt out turn by turn
             for k in range(max(len(d) for d in D)):
                 for u, d in enumerate(D):
                     if k < len(d): W("hub", f"{u}/{k}", {"q": d[k]["q"], "r": H.ask(u, d[k]["q"]), "frames": H.state(u)}); n += 1
             H.close()
-        print(f"{sys.argv[4]}: {n} questions asked, {time.time() - t0:.0f} s")
+        os.replace(av[2] + ".part", av[2]); print(f"{av[2]}: {n} questions asked, {time.time() - t0:.0f} s")
     elif cmd == "step":                              # one part of the model alone, in a process of its own: what it costs in memory
-        k = sys.argv[4]; Q = [q for f in SINGLE for q in questions(T(f))][::35][:30]; f0 = footprint()
+        k = av[2]; Q = SINGLE[::35][:30]; f0 = footprint()
         if k == "1":
             for q in Q: kb.search(kb.qterms(q), 60)
         elif k == "2":
@@ -106,13 +125,13 @@ if __name__ == "__main__":
         what = {"1": "30 searches of the texts", "2": "the index of titles, 30 questions", "3": "the links opened", "4": "30 associations (the links already open)", "5": "the vectors, the words near 120 words"}[k]
         print(f"  step {k}: {what:42s} before {f0:6.0f} MB, after {footprint():6.0f} MB, the most {footprint(True):6.0f} MB")
     elif cmd == "mem":
-        N = int(sys.argv[4]) if len(sys.argv) > 4 else 300; say = lambda what, t0=None: print(f"  {what:44s} {footprint():7.0f} MB" + (f"   {1000 * (time.time() - t0):6.0f} ms" if t0 else ""), flush=True)
+        N = int(av[2]) if av[2:] else 300; say = lambda what, t0=None: print(f"  {what:44s} {footprint():7.0f} MB" + (f"   {1000 * (time.time() - t0):6.0f} ms" if t0 else ""), flush=True)
         say("the model opened"); t = time.time(); r = kb.answer(common.L.ASK["graph"]); say("after the first answer of the graph", t)
         t = time.time(); kb.answer(common.L.ASK["reader"]); say("after the first answer of the reader", t)
         S = session.Session(kb); t = time.time()
         for q in common.L.ASK["talk"]: S.ask(q)
         say("after a talk of three turns", t); t = time.time(); compose.answer(kb, common.L.ASK["nested"]); say("after a nested question", t)
-        Q = list(dict.fromkeys([q for f in SINGLE for q in questions(T(f))] + [t["q"] for f in NESTED for t in mark.nested(T(f))] + [t["q"] for f in DIALOGS for d in mark.dialogs(T(f)) for t in d])); Q = Q[::max(1, len(Q) // N)][:N]; ms = []
+        Q = list(dict.fromkeys(SINGLE + [t["q"] for _, ts in NB["nested"] for t in ts] + [t["q"] for _, ds in NB["dialogs"] for d in ds for t in d])); Q = Q[::max(1, len(Q) // N)][:N]; ms = []
         for k, q in enumerate(Q, 1):
             t = time.time(); kb.answer(q); ms.append(1000 * (time.time() - t))
             if k in (10, 100, 300, 1000, 2000, len(Q)): say(f"after {k} different questions")

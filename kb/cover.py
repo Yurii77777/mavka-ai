@@ -81,11 +81,15 @@ def table(rows, name):                               # rows: (file, q, key, thin
     lost = collections.Counter((r[5], r[4]) for r in rows if r[5] != "reached")
     print("  the largest losses by concept: " + "; ".join(f"{st} / {f}: {k}" for (st, f), k in lost.most_common(12)))
 if __name__ == "__main__":
-    d, tokp = sys.argv[1:3]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; out = next((a[4:] for a in sys.argv[3:] if a.startswith("out=")), None)
-    if not files: sys.exit("usage: cover.py data/kb data/tok.json FILE [FILE ...] [out=trace.tsv]")
-    qs = [(f,) + r for f in files for r in mark.traced(f, must=True)]; e = Cover(d, tokp); rows = [r + e.one(*r[1:]) for r in qs]
+    d, tokp = (sys.argv[1:3] + ["", ""])[:2]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; out = next((a[4:] for a in sys.argv[3:] if a.startswith("out=")), None)
+    none = [f for f in files if not os.path.isfile(f)]
+    if not files or none or not os.path.isdir(d) or not os.path.isfile(tokp): sys.exit("usage: cover.py data/kb data/tok.json FILE [FILE ...] [out=trace.tsv]" + (f"\n  no file {none[0]}" if none else ""))
+    read = {f: mark.traced(f, must=True) for f in files}; none = [f for f in files if not read[f]]      # the notebooks are read before the model is opened
+    if none: sys.exit(f"{none[0]}: no question")
+    qs = [(f,) + r for f in files for r in read[f]]; e = Cover(d, tokp); rows = [r + e.one(*r[1:]) for r in qs]
     for f in files: table([r for r in rows if r[0] == f], f)
     if len(files) > 1: table(rows, "all")
     if out:
-        with open(out, "w", encoding="utf-8") as o:
+        with open(out + ".part", "w", encoding="utf-8") as o:
             for r in rows: o.write("\t".join(str(x) for x in r[:11]) + "\n")
+        os.replace(out + ".part", out)                # the report gets its name when it is whole

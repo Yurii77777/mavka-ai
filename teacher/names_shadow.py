@@ -15,7 +15,7 @@
 # question). They were written before this measure and none was looked at to shape it.
 #
 # usage: python3 -I teacher/names_shadow.py data/kb NOTEBOOKS [show]      NOTEBOOKS: the folder of the notebooks of questions, kept outside the project
-import sys, os, re, glob, time, sqlite3, itertools, collections
+import sys, os, re, time, sqlite3, itertools, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
 import mark, disk, read_shadow
 from common import stems
@@ -65,15 +65,16 @@ def find(N, D, q, arm, cost):                        # the things the question n
         if best: return [a for a, _ in sorted(best[1], key=lambda r: -r[1])]
     return []
 def gold(d, nb):                                         # the questions that say which thing they name -> [(question, thing, where it is from)]
+    if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []; art = lambda t: (c.execute("select id from art where title = ?", (t,)).fetchone() or [None])[0]
     for f in read_shadow.notebooks(nb, "kb", "*.tsv"):
         out += [(q, art(th), "one bond") for q, _, th, _ in read_shadow.traced(f) if th]      # a file of another shape is left out and named
-    for f in sorted(glob.glob(os.path.join(nb, "teacher", "compose-*.tsv"))):
+    for f in read_shadow.notebooks(nb, "teacher", "compose-*.tsv"):      # no notebook of nested questions stops the measure too: the nested part is not left out in silence
         out += [(t["q"], art(t["anchor"]), "nested") for t in mark.nested(f) if t.get("anchor")]
     seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))] or sys.exit(f"no question of the notebooks in {nb} names a thing of the store")
 if __name__ == "__main__":
     if len(sys.argv) < 3: sys.exit("usage: names_shadow.py data/kb NOTEBOOKS [show]")
-    d = sys.argv[1]; N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); G = gold(d, sys.argv[2]); show = "show" in sys.argv      # the book of names: in the store of the world
+    d = sys.argv[1]; G = gold(d, sys.argv[2]); N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); show = "show" in sys.argv      # the questions are read first; the book of names: in the store of the world
     print(f"{len(G)} questions that say which thing they name: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(x[2] for x in G).items()))
     R = {}
     for arm in ("exact", "keys", "dict", "both"):

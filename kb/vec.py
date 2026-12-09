@@ -25,7 +25,7 @@ class Vec:
         s.cell = None
         if os.path.exists(d + "/pvc.i8"):
             s.cell = np.fromfile(d + "/cell.f32", dtype=np.float32).reshape(-1, s.D); s.cstart = np.fromfile(d + "/cstart.i64", dtype=np.int64)
-            s.crow = disk.mm(d + "/crow.i32", np.int32); s.pvc = np.memmap(d + "/pvc.i8", dtype=np.int8, mode="r").reshape(-1, s.D)
+            s.crow = disk.mm(d + "/crow.i32", np.int32); s.pvc = disk.mm(d + "/pvc.i8", np.int8, far=False).reshape(-1, s.D)      # an index every passage left is two empty arrays: nothing is found, nothing fails
         lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "libvs.dylib"); s.lib = ctypes.CDLL(lib) if os.path.exists(lib) else None
     def word(s, w):                                     # a unit vector and a weight; a word never seen is built from its pieces
         w = w.lower(); r = s._c.get(w)
@@ -77,7 +77,9 @@ def build(d):
         tmp[p:q] = unit(unit(sm) + LAM * tv[art[p:q]])
         if p % 2000000 == 0: print(f"  {p} passages  [{time.time()-t0:.0f}s]", flush=True)
     rs = np.random.RandomState(1); sm = np.asarray(tmp[np.sort(rs.choice(n, min(n, 300000), replace=False))]); mu = sm.mean(0); x = sm - mu
-    pc = np.linalg.svd(x[:100000], full_matrices=False)[2][0]; x = unit(x - np.outer(x @ pc, pc)); scale = 127 / (4 * x.std())
+    pc = np.linalg.svd(x[:100000], full_matrices=False)[2][0]; x = unit(x - np.outer(x @ pc, pc)); sd = float(x.std())
+    if not sd > 0: os.remove(d + "/pv.f32"); sys.exit(f"build: the {len(sm)} passages of the sample are all one vector, there is no spread to measure them by: nothing is written")
+    scale = 127 / (4 * sd)
     np.savez(d + "/vecmeta.npz", mu=mu, pc=pc, scale=np.float32(scale))
     out = np.memmap(d + "/pv.i8", dtype=np.int8, mode="w+", shape=(n, D))
     for p in range(0, n, 200000):
@@ -96,6 +98,7 @@ def index(d):
     cen = unit(cen).astype(np.float32); own = np.zeros(n, dtype=np.int32)
     for p in range(0, n, 200000): own[p:p + 200000] = np.argmax(np.asarray(v.pv[p:p + 200000]).astype(np.float32) @ cen.T, axis=1)
     live = np.memmap(d + "/pass.u32", dtype=np.uint32, mode="r").reshape(-1, 2)[:n, 1] != DEAD          # a passage that was taken back stands in no cell
+    if not live.any(): sys.exit(f"index: all the {n} passages were taken back, there is nothing to index: nothing is written")
     order = np.argsort(own, kind="stable").astype(np.int32); order = order[live[order]]; start = np.zeros(NC + 1, dtype=np.int64); start[1:] = np.cumsum(np.bincount(own[live], minlength=NC))
     out = np.memmap(d + "/pvc.i8", dtype=np.int8, mode="w+", shape=(len(order), v.D))
     for p in range(0, len(order), 500000): out[p:p + 500000] = v.pv[order[p:p + 500000]]
@@ -103,8 +106,11 @@ def index(d):
     print(f"index: {NC} cells, a cell holds {sz.mean():.0f} passages (the largest {sz.max()}), {time.time()-t0:.0f} s")
 
 def move(d, fresh, dead):                               # fresh: [(passage, thing, its words)], in the order of the passages; dead: the passages taken back
-    v = Vec(d); D = v.D; sc = float(v.meta["scale"]); c = sqlite3.connect(d + "/kb.sqlite"); tv = {}; rows = np.zeros((len(fresh), D), dtype=np.int8)
+    v = Vec(d); D = v.D; sc = float(v.meta["scale"]); c = sqlite3.connect(d + "/kb.sqlite"); tv = {}; rows = np.zeros((len(fresh), D), dtype=np.int8); gone = set(dead)
+    n = os.path.getsize(d + "/pv.i8") // D if os.path.exists(d + "/pv.i8") else None
+    if n is not None and len(fresh) and fresh[0][0] != n: sys.exit(f"pv.i8 holds {n} passages and the first new one is {fresh[0][0]}: build the vectors again")      # said before anything is put in place
     for i, (p, a, body) in enumerate(fresh):            # the place of a new passage, as build makes it: its words and the name of its thing
+        if p in gone: continue                          # added and taken back at once, maybe with its thing: it has no name to look up and stands in no cell; its row stays nothing
         if a not in tv: tv[a] = unit(v.text(c.execute("select label from art where id = ?", (a,)).fetchone()[0]))
         rows[i] = np.clip(np.round(v.place(unit(v.text(body)) + LAM * tv[a]) * sc), -127, 127)
     cen = v.cell; start = v.cstart.copy(); crow = np.array(v.crow); pvc = np.array(v.pvc); del v
@@ -112,15 +118,13 @@ def move(d, fresh, dead):                               # fresh: [(passage, thin
         keep = ~np.isin(crow, np.asarray(dead, dtype=np.int32)); own = np.repeat(np.arange(len(cen)), np.diff(start))[keep]
         crow = crow[keep]; pvc = pvc[keep]; start[1:] = np.cumsum(np.bincount(own, minlength=len(cen)))
     if len(fresh):
-        own = np.argmax(rows.astype(np.float32) @ cen.T, axis=1); o = np.argsort(own, kind="stable"); gone = set(dead)
+        own = np.argmax(rows.astype(np.float32) @ cen.T, axis=1); o = np.argsort(own, kind="stable")
         o = o[np.array([fresh[i][0] not in gone for i in o], dtype=bool)]; at = start[own[o] + 1]      # a new row stands at the end of its cell; one added and taken back at once stands in none
         crow = np.insert(crow, at, np.array([fresh[i][0] for i in o], dtype=np.int32)); pvc = np.insert(pvc, at, rows[o], axis=0); start[1:] += np.cumsum(np.bincount(own[o], minlength=len(cen)))
     for name, x in (("crow.i32", crow), ("pvc.i8", pvc), ("cstart.i64", start)): x.tofile(d + "/" + name + ".new")
     for name in ("crow.i32", "pvc.i8", "cstart.i64"): os.replace(d + "/" + name + ".new", d + "/" + name)
-    if os.path.exists(d + "/pv.i8"):                    # the same vectors in the order of the passages: the index is made of them
-        n = os.path.getsize(d + "/pv.i8") // D
+    if n is not None:                                   # the same vectors in the order of the passages: the index is made of them
         if len(fresh):
-            if fresh[0][0] != n: sys.exit(f"pv.i8 holds {n} passages and the first new one is {fresh[0][0]}: build the vectors again")
             with open(d + "/pv.i8", "ab") as f: rows.tofile(f)
         if len(dead): pv = np.memmap(d + "/pv.i8", dtype=np.int8, mode="r+").reshape(-1, D); pv[[p for p in dead if p < len(pv)]] = 0; pv.flush()
 
