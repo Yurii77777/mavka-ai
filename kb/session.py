@@ -204,14 +204,16 @@ class Session:
             if "r" not in best: best["r"] = s.choice.pick(kb, q, given) if s.choice and not best["concept"] else (best["G"][0] if best["G"] else None)
             r = best["r"]
             concept = best["concept"] or (r or {}).get("concept"); subject = (r or {}).get("thing", best["things"][0])
-        if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))
-        if r is None: return None
+        if r is None:
+            if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))
+            return None
         r = dict(r); r["reading"] = best["kind"]; r["lead"] = lead; r["pr"] = p
         r["fx"] = [p, lead, float(best["x"][N["the score of the path"]]), float(best["x"][N["the frame is sure"]]), float(best["x"][N["turns further back"]]), float(r.get("p", r.get("conf", 0.0))),
                    float(best["x"][N["the kind of the thing has what is asked"]]), float(best["x"][N["the forms agree"]]), float(best.get("fp", 1.0)),
                    s.pask, float(bool(r.get("bond"))), float(best["kind"] == "thing"), float(best["kind"] == "answer"), float(best["kind"] == "concept"), float(best["x"][N["the words name a concept"]]),
                    float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
         if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
+        if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))      # the frame is left after the gate: the next turn leans on what was said, a doubt as a doubt
         return r
 def loose(kb, q):                                    # the things a capital word of the question may name, however rarely: the bond of the frame will choose among them
     out = []; nm = kb.names()
@@ -221,7 +223,7 @@ def loose(kb, q):                                    # the things a capital word
             if ws[i][:1].isupper(): out += [r[0] for r in nm.execute("select art from name where name = ? order by n desc, art limit 5", (" ".join(ws[i:i + n]).lower(),))]
     return out[:10]
 def kinds(kb):                                       # {concept: {kind: the share of things of the kind that have it, against the kind that has it most}}; "-" - a thing of no kind said
-    K = {a: (k or "-").split(",") for a, k in kb.t.execute("select art, kinds from referent order by art")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter)
+    K = {a: (k or "-").split(",") for a, k in kb.t.execute("select art, kinds from referent order by art")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter); tot["-"] += kb.c.execute("select count(*) from art").fetchone()[0] - len(K)      # a thing of no referent row is a thing of no kind said: it is counted where its bonds are counted
     for f, a in kb.graph().execute("select distinct concept, src from edge where p >= 0.5 and concept != ?", (IS,)):
         for k in K.get(a, ("-",)): cnt[f][k] += 1
     out = {}

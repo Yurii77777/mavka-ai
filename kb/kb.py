@@ -374,7 +374,7 @@ class KB:
                 said = not fact or bool(here)                               # does the sentence say what is asked, or does it only name the subject?
                 pos = [i for i, x in enumerate(st) if x in (here or T)]; w = cov * cov * (1 if said else 0.3)
                 for i, (wd, x, so) in enumerate(zip(words, st, sorts)):
-                    if x in qs or x in QSTOP or x in soft or len(wd) < 2 or so not in fits: continue
+                    if x in qs or x in QSTOP or x in soft or (len(wd) < 2 and not wd.isdigit()) or so not in fits: continue      # a word of one letter is no answer; a number of one digit is
                     if kind in ("name", "place"):
                         if s.df(x) > (0.001 if i == 0 else 0.02) * s.np or x in tst: continue      # the first word of a sentence is a name only when it is rare; the subject itself is not the answer
                     elif kind == "any" and s.df(x) > 0.03 * s.np: continue
