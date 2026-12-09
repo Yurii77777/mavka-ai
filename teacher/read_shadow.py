@@ -23,7 +23,7 @@ from world import World
 MOST = 8; W = re.compile(r"[\w'’ʼ-]+"); STOP = set(stems(L.STOP))
 def gold(d):                                         # the questions of the teacher that say their thing and their concept -> [(question, key, thing, concept)]
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []
-    for f in sorted(glob.glob(os.path.join(HERE, "..", "kb", "*.tsv"))):
+    for f in sorted(glob.glob(os.path.join(os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project"), "kb", "*.tsv"))):
         try: T = mark.traced(f)
         except (Exception, SystemExit): continue
         for q, key, th, co in T:

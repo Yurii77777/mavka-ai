@@ -41,7 +41,7 @@ a retry and stops here); the journal has room (the count, and 262144 bytes of th
 The answer to a refused turn: `{"taken": false, "refused": the id of the event, "why": ...}`; for a turn over the
 bound the id is "full". A withdraw is no saying: it is never live, so it is neither replaced nor withdrawn.
 
-Said after the examiner's questions (teacher/own-stories-notes.md):
+Said after the examiner's questions:
 - A replace is judged against the talk without its target: a thing replaced under its own name is not "there
   already".
 - A claim of a talk carries no `evidence`: it stands on what the user said, not on a passage of a text. Refused.

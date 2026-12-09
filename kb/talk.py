@@ -56,7 +56,7 @@ class Talk:
         if c and c["text"].lower() not in s.things[a]["names"]:
             s.things[a]["names"].append(c["text"].lower()); E.append(s.event({"type": "claim", "thing": a, "concept": c["concept"], "value": {"text": c["text"]}, "key": c["text"], "witness": "user", "stage": "talk", "said": said}))
         return a, None
-    def prob(s, A):                                  # how likely the reading says a fact that holds: a logistic regression over its marks (teacher/talk_fit.py)
+    def prob(s, A):                                  # how likely the reading says a fact that holds: a logistic regression over its marks (fitted by a tool kept outside the project)
         if "marks" not in A: return 1.0             # a reading with no marks is typed by a hand that knows (a test, a tool): it is taken
         if s.w is None: return 0.0                   # a reading of a reader, and nothing was fitted to judge it by: it is not believed. Typed events are still taken (Own.tell)
         return 1.0 / (1.0 + math.exp(-(s.w["b"] + sum(s.w["w"].get(m, 0.0) for m in set(A["marks"])))))
