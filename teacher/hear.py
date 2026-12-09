@@ -8,10 +8,10 @@
 import sys, os, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
-import own, session, utter, talk_exam
+import own, session, utter
 from kb import KB
 def hub(d, tokp):
-    R = utter.Reader(); w = json.load(open(os.path.join(d, "talk.json"), encoding="utf-8")) if os.path.exists(os.path.join(d, "talk.json")) else None; C = own.declared(talk_exam.CONCEPTS)
+    R = utter.Reader(); w = json.load(open(os.path.join(d, "talk.json"), encoding="utf-8")) if os.path.exists(os.path.join(d, "talk.json")) else None; C = own.concepts(os.path.join(os.path.dirname(os.path.abspath(__file__)), "talk-concepts.jsonl"))      # the concepts of a talk, as the teacher declares them
     return session.Hub(lambda: KB(d, tokp), lambda kb: session.Session(kb, concepts=C, reader=R, weights=w))
 def words(r):                                        # what the model did -> a line for the one who talks to it
     if r is None: return "Не знаю."
