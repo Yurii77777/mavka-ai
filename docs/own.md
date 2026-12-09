@@ -2,8 +2,8 @@
 
 A user says things no store holds: "Оля дала Ірі ключ. Іра поклала його в шухляду." The model keeps them for that
 user alone and answers from them. This page is the contract of the part that KEEPS them. It knows no language: it
-takes the same typed events as the store (kb/typed.py). Who turns the words of a user into events is another part
-(the reader of the teacher's side), and it is not here yet.
+takes the same typed events as the store (kb/typed.py). Who turns the words of a user into events is another part:
+the reader of the language (`lang/uk/utter.py`, [talk.md](talk.md)).
 
 ## What is kept, and where
 
