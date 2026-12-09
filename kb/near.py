@@ -63,7 +63,7 @@ def build(d, top=TOP):
     for i, l in enumerate(open(d + "/vocab.tsv", encoding="utf-8")):
         if i >= top: break
         w, c = l.rstrip("\n").split("\t"); ws.append(w); cn.append(int(c))
-    V = sum(1 for _ in open(d + "/vocab.tsv", encoding="utf-8")); wv = np.memmap(d + "/wv.f32", dtype=np.float32, mode="r").reshape(V, -1)
+    V = sum(1 for _ in open(d + "/vocab.tsv", encoding="utf-8")); wv = vec.pair(d)[0].reshape(V, -1)
     M = np.asarray(wv[:len(ws)]); M = M / (np.linalg.norm(M, axis=1, keepdims=True) + 1e-9)
     ids = {}; rows = []
     for i, w in enumerate(ws):
@@ -91,11 +91,11 @@ def build(d, top=TOP):
     print(f"  {n} neighbours kept (the {K} nearest, not farther than {FLOOR}); saved {f}  [{time.time()-t0:.0f}s]")
 if __name__ == "__main__":
     d, cmd = (sys.argv[1:3] + ["", ""])[:2]; rest = sys.argv[3:]; ok = cmd == "build" and (not rest or len(rest) == 1 and rest[0].isascii() and rest[0].isdigit()) or cmd == "of" and bool(rest)      # one argument too many is refused
-    none = [f for f in (("vocab.tsv", "wv.f32") if cmd == "build" else ("near.sqlite",)) if not os.path.isfile(d + "/" + f)]
+    none = [f for f in (("vocab.tsv", "wv.f32", "ng.f32") if cmd == "build" else ("near.sqlite",)) if not os.path.isfile(d + "/" + f)]
     if not ok or none: sys.exit("usage: near.py data/kb build [TOP] | data/kb of WORD ..." + (f"\n  no file {d}/{none[0]}" if ok else ""))
     if cmd == "build":
         import vec
-        vec.whole(d); build(d, int(rest[0]) if rest else TOP)      # the table of the words is read here beside its pair: not while a new pair is put in place, or was stopped there
+        build(d, int(rest[0]) if rest else TOP)      # the table of the words is read as one of its pair (kb/vec.py, pair): not while a new pair is put in place, or was stopped there
     elif cmd == "of":
         nr = Near(d)
         for w in sys.argv[3:]:

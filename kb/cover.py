@@ -26,7 +26,9 @@
 # The triples themselves are judged too, with no question: of the labelled (thing, concept) the graph says a value for
 # (the most believed, at a half or more), how many are right by the key - the precision - and of all the labelled
 # pairs that have an article, how many the graph says right - the recall. A pair is counted once, however many
-# questions ask of it.
+# questions ask of it and however their keys are written: the graph says one value of it, and that value is right when
+# the key of any of its questions takes it (the pairs whose keys judge it both ways are counted in the line). The
+# recall is printed also when the graph says a value for none of the pairs: it is 0 then, and there is no precision.
 #
 # usage: python3 -I kb/cover.py data/kb data/tok.json FILE [FILE ...] [out=trace.tsv]
 #        out= writes a line for every question: file, question, key, thing, concept, station, note, answer, right, level, way
@@ -72,9 +74,13 @@ class Cover(Exam):
         return st, note, ans, ok, level, way, says, good
 def table(rows, name):                               # rows: (file, q, key, thing, concept, station, note, answer, right, level, way, says, good)
     n = len(rows); ok = sum(r[8] for r in rows); fact = [r for r in rows if r[9] == "sure"]
-    pairs = list({(r[3], r[4], r[2]): r for r in rows if r[5] != "no article"}.values()); said = [r for r in pairs if r[11]]      # a labelled pair is counted once: two questions of one thing, one concept and one key are one pair
+    pairs = {}                                       # (thing, concept) -> [what the graph says of it, the verdicts of the keys of its questions]: a labelled pair is counted once
+    for r in rows:
+        if r[5] != "no article": pairs.setdefault((r[3], r[4]), [r[11], set()])[1].add(bool(r[12]))
+    said = [v for v in pairs.values() if v[0]]; good = sum(True in v[1] for v in said); both = sum(len(v[1]) > 1 for v in said)
     print(f"{name}: {n} questions; right {ok}, said as a fact {len(fact)}, wrong of them {sum(not r[8] for r in fact)}")
-    if said: print(f"  the triples: of {len(pairs)} labelled pairs with an article the graph says a value for {len(said)}; right {sum(r[12] for r in said)} of them (precision {sum(r[12] for r in said)/len(said):.3f}); recall {sum(r[12] for r in said)/len(pairs):.3f}")
+    if pairs: print(f"  the triples: of {len(pairs)} labelled pairs with an article the graph says a value for {len(said)}; right {good} of them (precision {f'{good / len(said):.3f}' if said else 'none: nothing is said'}); recall {good / len(pairs):.3f}" + (f"; {both} of the right ones are wrong by another key of the same pair" if both else ""))
+    else: print("  the triples: no labelled pair has an article")
     by = collections.Counter(r[5] for r in rows); good = collections.Counter(r[5] for r in rows if r[8]); sure = collections.Counter(r[5] for r in rows if r[9] == "sure" and not r[8])
     for head, stages in (("the way of knowledge: the graph does not hold the bond", KNOW), ("the way of the question: the graph holds the bond", ASK)):
         print(f"  {head}: {sum(by[st] for st in stages)}    (the station: questions; answered right all the same; wrong as a fact)")

@@ -16,8 +16,9 @@
 #
 # The letters "ґ" and "г" are one letter here and the apostrophe is not a letter: a name is written both ways in the
 # store ("Деґа", "Дега"), and the measure must not punish the spelling. Nothing else is forgiven.
-# A number in an answer may be written with spaces and a comma ("2 505 000", "603,7") and with a word of size
-# ("1,4 млн", "603 тис"); an answer that is not a number is not right for a number.
+# A number, in an answer and in a key, may be written with spaces and a comma ("2 505 000", "603,7"); in an answer also
+# with a word of size ("1,4 млн", "603 тис"). An answer that is not a number is not right for a number. A key of several
+# words with digits that is no such number ("9 березня 1814", "2020 123") is a name: its words, in order.
 #
 # A traced file has two more columns: "question <tab> key <tab> thing <tab> concept". The thing is the title of the
 # article the question is about, the concept is the one of the textbook that holds the answer. Such a file is read
@@ -59,8 +60,8 @@ def dialogs(path):                                   # a notebook of dialogs: tu
         if len(p) != 7 or not p[0] or not p[1]: sys.exit(f"{path}, line {n}: seven columns are needed (question, key, thing, concept, where the thing is from, where the concept is from, the full question); the question and the key are not empty\n  {l}")
         out[-1].append({"q": p[0], "key": p[1], "thing": p[2], "concept": p[3], "from": (p[4] or "here", p[5] or "here"), "full": p[6]})
     return [d for d in out if d]
-NUM = re.compile(r"[-+\u2212]?\d+(?:[.,]\d+)?")       # a key that is a number: whole, or with a sign, or with a fraction ("-12", "\u221212", "+12", "1.5", "603,7")
-def val(w): return Fraction(w.strip().replace(",", ".").replace("\u2212", "-"))      # the number such a key says, exactly
+NUM = re.compile(r"[-+\u2212]?(?:" + WHOLE + r")(?:[.,]\d+)?")      # a key that is a number: whole, or with a sign, or with a fraction ("-12", "\u221212", "+12", "1.5", "603,7"), its digits written as WHOLE says ("2 505 000", "17 098 246,5")
+def val(w): return Fraction(re.sub(r"\s", "", w).replace(",", ".").replace("\u2212", "-"))      # the number such a key says, exactly
 def kind(way):                                       # a way of being right -> "number", "range", "name", or None when it is broken
     w = way.strip()
     if NUM.fullmatch(w): return "number"
@@ -111,27 +112,40 @@ def nested(path):                                    # a notebook of nested ques
         st = [tuple((x.split("=", 1) + [None])[:2]) for x in (y.strip() for y in p[4].split(">")) if x]
         out.append({"q": p[0], "key": p[1], "kind": p[2], "anchor": p[3], "steps": [(a.strip(), b.strip() if b else None) for a, b in st], "hopq": [x.strip() for x in p[5].split("|")] if p[5] else None})
     return out
-def manifest(nb, name, read):                        # the set of notebooks a measure is defined on: the file `name` of the folder nb says a kind ("single:") and under it its notebooks, in the order of asking -> {kind: [(notebook, its rows)]}
-    S = {k: [] for k in read}; k = None; p = os.path.join(nb, name)      # read: {kind: the reader of its notebooks}. A notebook that is not there or holds no question, a kind with no notebook, stops the measure
+def listed(nb, name, kinds):                         # the files a measure defined by a manifest reads: the file `name` of the folder nb says a kind ("single:") and under it its notebooks, in the order of asking
+    p = os.path.realpath(os.path.join(nb, name)); out = [(None, name, p)]; k = None      # -> [(kind, the name as written, the file it is: links followed, a path that leaves the folder too)], the manifest itself first
     if not os.path.isfile(p): sys.exit(f"no file {p}: it names the notebooks of the measure")
     for l in (x.strip() for x in open(p, encoding="utf-8")):
         if not l or l.startswith("#"): continue
-        if l[:-1] in S and l.endswith(":"): k = l[:-1]; continue
-        if k is None or not os.path.isfile(os.path.join(nb, l)): sys.exit(f"{p}: " + (f"a notebook stands before its kind ({', '.join(x + ':' for x in S)})" if k is None else f"no notebook {l}"))
-        S[k].append((l, read[k](os.path.join(nb, l))))
-        if not S[k][-1][1]: sys.exit(f"{os.path.join(nb, l)}: no question")
+        if l[:-1] in kinds and l.endswith(":"): k = l[:-1]; continue
+        f = os.path.realpath(os.path.join(nb, l))
+        if k is None or not os.path.isfile(f): sys.exit(f"{p}: " + (f"a notebook stands before its kind ({', '.join(x + ':' for x in kinds)})" if k is None else f"no notebook {l}"))
+        out.append((k, l, f))
+    return out
+def manifest(nb, name, read):                        # the set of notebooks a measure is defined on -> {kind: [(notebook, its rows)]}; read: {kind: the reader of its notebooks}
+    S = {k: [] for k in read}; F = listed(nb, name, read)      # A notebook that is not there or holds no question, a kind with no notebook, stops the measure. The files opened are the ones listed() gives: a tool that writes shows them to apart()
+    for k, l, f in F[1:]:
+        S[k].append((l, read[k](f)))
+        if not S[k][-1][1]: sys.exit(f"{f}: no question")
     none = [k for k in S if not S[k]]
-    if none: sys.exit(f"{p}: no notebook of the kind {none[0]}")
+    if none: sys.exit(f"{F[0][2]}: no notebook of the kind {none[0]}")
     return S
-def apart(out, inputs=(), stores=()):                # the one rule of a tool that writes, asked before anything is opened: the output, and the ".part" it is written through,
-    real = os.path.realpath                          # is no file that is read and no file of a store -> None, or why it is refused
-    same = lambda a, b: real(a) == real(b) or os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
-    stores = list(stores) + [os.path.join(d, open(os.path.join(d, "world")).read().strip()) for d in stores if os.path.isfile(os.path.join(d, "world"))]      # the store of the world a store names is of it, wherever it lies (kb/disk.py, world)
-    for o in (out, out + ".part"):                   # inputs: the files and folders read; a folder is all that lies in it
-        for i in inputs:
-            if same(o, i) or real(o).startswith(real(i) + os.sep): return f"the output {o} is, or lies in, {i}, which is read here"
-        for d in stores:                             # a store: its folder, or its one file of SQLite with what SQLite keeps beside it
-            if real(o).startswith(real(d) + os.sep) or any(same(o, d + x) for x in ("", "-wal", "-shm", "-journal")): return f"the output {o} is a file of the store {d}"
+HERE = os.path.dirname(os.path.abspath(__file__)); CODE = (HERE, os.path.join(HERE, "..", "lang"))      # what every tool reads: the code and the language
+def apart(out, inputs=(), stores=()):                # the one rule of a tool that writes, asked before the output is opened -> None, or why it is refused.
+    # The output, and the ".part" it is written through, is no file that is read, under any of its names, and lies in the folder of none.
+    # inputs: every file the tool opens (its folder is then closed to the output) and every folder (all under it is closed).
+    # stores: the folders of the stores; a store is all under its folder and the store of the world it names, wherever that lies.
+    # The code, the language and the tool that runs are read always. A hard link to a file of a closed folder is that file.
+    real = os.path.realpath; put = lambda p: os.path.join(real(os.path.dirname(os.path.abspath(p))), os.path.basename(p))      # where a name is written: its folder with the links followed
+    read = list(inputs) + list(stores) + [os.path.join(d, open(os.path.join(d, "world")).read().strip()) for d in stores if os.path.isfile(os.path.join(d, "world"))] + list(CODE) + [f for f in sys.argv[:1] if os.path.isfile(f)]
+    ino = lambda p: (os.stat(p).st_dev, os.stat(p).st_ino)
+    for o in (out, out + ".part"):
+        there = ino(o) if os.path.exists(o) else None
+        for i in read:
+            r = real(i)
+            if os.path.isdir(r):
+                if any(w == r or w.startswith(r + os.sep) for w in (real(o), put(o))) or there and any(ino(os.path.join(t, f)) == there for t, _, fs in os.walk(r) for f in fs if os.path.exists(os.path.join(t, f))): return f"the output {o} is, or lies in, the folder {i}, which is read here"
+            elif any(w == r or os.path.dirname(w) == os.path.dirname(r) for w in (real(o), put(o))) or there and os.path.exists(r) and ino(r) == there: return f"the output {o} is, or lies in the folder of, the file {i}, which is read here"
     return None
 def check():
     assert right("Роман Поланський", "Поланськ") and right("Поланського", "Поланськ") and not right("Крим", "Рим") and not right("Галілей", "Лі") and right("Лі Бьон Чхоль", "Лі")
@@ -154,6 +168,8 @@ def check():
     assert within("of 1 234 567 people", "1234567") and within("of 1\u2009234\u202f567 people", "1234567") and not within("of 1 234 567 people", "234") and within("it is 1 234,5 here", "1234.5") and within("6 6 1889 25 5", "1889")      # thousands, with ordinary or thin spaces, are one number
     assert within("in 2020 123 came", "2020") and within("in 2020 123 came", "123") and not within("in 2020 123 came", "2020123") and within("in 20 123 came", "20123") and not within("in 20 123 came", "123")      # the two readings: a first group of four digits is a number of its own, one of two leads its thousands
     assert number("2020 123") is None and not right("2020 123", "2020123") and right("20 123", "20123") and number("1 234 567") == 1234567      # an answer is read by the same rule
+    assert kind("2 505 000") == kind("17 098 246,5") == kind("-1 234") == "number" and right("2505000", "2 505 000") and right("2 505 000", "2 505 000") and not right("2 505 0000", "2 505 000") and not right("2 505", "2 505 000") and right("17098246.5", "17 098 246,5") and within("of 17 098 246,5 there", "17 098 246,5") and not within("of 2 505 0000 there", "2 505 000")      # a key written as thousands is that number, not the beginnings of three words
+    assert kind("2020 123") == kind("9 березня 1814") == kind("12 345 грн") == "name" and right("9 березня 1814 року", "9 березня 1814") and not right("1814", "9 березня 1814")      # digits that are no one number by WHOLE, a date: a name
     import tempfile
     with tempfile.TemporaryDirectory() as d:         # a line of a notebook with a column missing is refused, not filled
         def reads(f, text):
@@ -167,9 +183,15 @@ def check():
             try: return manifest(d, "m.txt", {"single": read})
             except SystemExit: return None
         assert named("# m\nsingle:\nn.tsv\n") == {"single": [("n.tsv", [("q", "k")])]} and named("n.tsv\n") is None and named("single:\n") is None and named("single:\nno.tsv\n") is None and named("single:\nn.tsv\n", "") is None and named("single:\nn.tsv\n", "q\n") is None      # a first row that is damaged stops the reading
-        w = lambda x: open(d + "/" + x, "w").close() or d + "/" + x; n, t, st = w("n.tsv"), w("tok.json"), w("w.sqlite"); os.mkdir(d + "/kb"); open(d + "/kb/world", "w").write("../far.sqlite"); os.symlink(n, d + "/l.tsv"); os.link(n, d + "/h.tsv")
-        assert apart(d + "/out.tsv", [n, t], [d + "/kb", st]) is None and apart(d + "/kb.tsv", [n], [d + "/kb"]) is None and all(apart(d + "/" + o, [n, t], [d + "/kb", st]) for o in ("n.tsv", "tok.json", "l.tsv", "h.tsv", "kb/kb.sqlite", "kb/new/x.tsv", "w.sqlite", "w.sqlite-wal", "w.sqlite-shm", "far.sqlite", "far.sqlite-wal"))      # an input under any of its names, a file of a store that is there or not
-        w("p.part"); assert apart(d + "/p", [d + "/p.part"]) and apart(d + "/sub/out", [d + "/sub"]) and apart(d + "/out", [d + "/sub"]) is None      # the ".part" of the output is written too; a folder that is read is all in it
+        w = lambda x: open(d + "/" + x, "w").close() or d + "/" + x; [os.mkdir(d + "/" + x) for x in ("in", "tok", "kb", "kb/links", "wd", "o", "far")]; n, t, wd = w("in/n.tsv"), w("tok/tok.json"), w("wd/w.sqlite"); w("kb/kb.sqlite"); w("kb/links/a")
+        open(d + "/kb/world", "w").write("../wd/w.sqlite"); os.symlink(n, d + "/o/l.tsv"); os.link(n, d + "/o/h.tsv"); os.symlink(d + "/in", d + "/o/dir"); os.link(d + "/kb/links/a", d + "/o/k"); os.link(wd, d + "/o/w.part")
+        A = lambda o: apart(d + "/" + o, [n, t], [d + "/kb"])
+        assert A("o/out.tsv") is None and A("out.tsv") is None and A("kb.tsv") is None and A("far/x") is None      # a folder where nothing is read
+        assert all(A(o) for o in ("in/n.tsv", "in/new.tsv", "tok/tok.json", "tok/out", "o/l.tsv", "o/h.tsv", "o/dir/new.tsv", "kb/kb.sqlite", "kb/new.tsv", "kb/links/new", "kb/new/x.tsv", "o/k", "wd/w.sqlite", "wd/w.sqlite-wal", "wd/new", "o/w"))      # a file read under any of its names, its folder, all under a store, the folder of its world, a hard link to a file of the store, a ".part" that is one
+        open(d + "/in/m.txt", "w").write("single:\n" + d + "/far/abs.tsv\n../o/up.tsv\n"); [open(d + x, "w").write("q\tk\n") for x in ("/far/abs.tsv", "/o/up.tsv")]; F = [f for _, _, f in listed(d + "/in", "m.txt", {"single": read})]
+        assert F == [os.path.realpath(d + x) for x in ("/in/m.txt", "/far/abs.tsv", "/o/up.tsv")] and manifest(d + "/in", "m.txt", {"single": read})["single"][0] == (d + "/far/abs.tsv", [("q", "k")])
+        assert apart(d + "/far/abs.tsv", F) and apart(d + "/far/x", F) and apart(d + "/o/up.tsv", F) and apart(d + "/o/out.tsv", [d + "/in/m.txt"]) is None      # a notebook a manifest names by an absolute path, or by one that leaves the folder, is read: it and its folder are closed
+        assert apart(os.path.join(HERE, "out.tsv")) and apart(os.path.join(HERE, "..", "lang", "uk", "out.tsv")) and apart(d + "/far/p", [d + "/far/p.part"])      # the code and the language are read always; the ".part" of the output is written too
     assert weak("Ма") and weak("Лі|Ма") and not weak("Еко") and not weak("7") and not weak("Ма|Джек")
     print("mark: the measure holds")
 if __name__ == "__main__":

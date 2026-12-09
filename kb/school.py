@@ -24,11 +24,11 @@ def shape(v):                                        # what a value looks like
     if YEARRE.search(v): return "year"
     if re.match(r"\d", v): return "num"
     return "name" if v[:1].isupper() else "word"
-def kstems(k, sh):                                   # the value as it is looked for in the text: a name as its first stems. A number, and a year that is one, is not cut: it is looked for whole (spot),
-    if sh == "year" and mark.kind(k) == "number": return k.strip()      # by the one measure: the year 1999 is not said by "-1999.5". A year inside other words ("12 March 1856") is looked for as before
-    if sh != "num": return [k] if sh == "year" else stems(k)[:4]
-    v = mark.number(k)                               # as the key the measure reads: written so already ("-12.5"), or a whole number written with spaces or a word of size ("17 098 246"). Any other value is not looked for
-    return k.strip() if mark.kind(k) == "number" else str(v.numerator) if v is not None and v.denominator == 1 else None
+def kstems(k, sh):                                   # the value as it is looked for in the text. The measure (kb/mark.py, kind) says what the key is, here as everywhere:
+    if mark.kind(k) == "number" and sh in ("year", "num"): return k.strip()      # a number ("-12.5", "2 505 000", "17 098 246,5"), of a year or of a count: looked for whole (spot), by the measure: the year 1999 is not said by "-1999.5"
+    if sh != "num": return stems(k)[:4]              # a name: its first stems, in their order. So a date written out ("9 March 1814"), of a concept of years, is a name: found where the text writes the day, the month and the year so
+    v = mark.number(k)                               # a count the measure reads as an answer and not as a key: with a word of size ("603 thousand"). Looked for by its number when that is whole; any other value is not looked for
+    return str(v.numerator) if v is not None and v.denominator == 1 else None
 def find(st, k):
     n = len(k)
     return next((i for i in range(len(st) - n + 1) if st[i:i + n] == k), -1)
@@ -41,20 +41,19 @@ def spot(x, at, st, k):                              # where a sentence (its tex
             a, b = C[j][0], C[j + n - 1][1]
             if mark.within(x[a:b], k) and mark.within(x[C[max(0, j - 1)][0]:C[min(len(C) - 1, j + n)][1]], k): return sum(p < a for p in at), sum(a <= p < b for p in at)
     return None
-def chosen(byc, cap, rnd):                           # the things the school reads: at most cap of every concept
-    s = set()
-    for c_, arts in byc.items(): s.update(rnd.sample(arts, min(cap, len(arts))))
-    return sorted(s)
+def chosen(byc, cap, rnd):                           # the things the school reads: at most cap of every concept -> (all of them, {concept: its own things})
+    own = {c_: set(rnd.sample(arts, min(cap, len(arts)))) for c_, arts in byc.items()}      # a concept is tried on its own things alone: a thing drawn for another concept is read, and not for this one
+    return sorted(set().union(*own.values())), own
 def read(kb, a):                                     # the sentences of the first passages of a thing: (the sentence, where its words start, their stems)
     p0, np_ = kb.c.execute("select p0, np from art where id = ?", (a,)).fetchone()
     for p in range(p0, p0 + min(np_, NPAR)):
         for x in kb.sents(p): ws = list(WORD.finditer(x)); yield x, [m.start() for m in ws], [stem(m.group()) for m in ws]
-def words(kb, sample, has, SH, tstems):              # -> the words of every concept (the 30 best of each are kept), the 15 best of each to be shown, how often the text tells the value
+def words(kb, sample, has, SH, tstems, mine):         # -> the words of every concept (the 30 best of each are kept), the 15 best of each to be shown, how often the text tells the value
     tried = dict.fromkeys(SH, 0); said = dict.fromkeys(SH, 0); nsent = dict.fromkeys(SH, 0); near = {c_: {} for c_ in SH}
     for a in sample:
         own = set(tstems[a]); sents = list(read(kb, a))
         for c_, k in has[a].items():
-            if not k: continue
+            if not k or a not in mine[c_]: continue      # mine: {concept: the things drawn for it}
             tried[c_] += 1; hit = False
             for snt, at, st in sents:
                 w = spot(snt, at, st, k)
@@ -83,10 +82,19 @@ def check():
     S = lambda x, k: spot(x, [m.start() for m in WORD.finditer(x)], [stem(w) for w in WORD.findall(x)], kstems(k, "num"))
     assert S("It was 12.8 degrees there.", "-12.5") is None and S("It was 12.8 degrees there.", "12") is None and S("It was -12 there.", "12") is None      # a number is compared whole: not by the digits before its point, not without its sign
     assert S("It was -12,5 degrees there.", "-12.5") == (2, 2) and S("It was 12.8 and then 12 degrees.", "12") == (6, 1) and S("About 2 505 000 people and 2 dogs.", "2") == (6, 1) and S("About 2 505 000 people.", "2505000") == (1, 3)
-    assert kstems("12 or 13", "num") is None and kstems("839 1", "num") is None and kstems(" 17 098 246", "num") == "17098246" and S("An area of 17 098 246 there.", "17 098 246") == (3, 3) and kstems("1856", "year") == "1856" and spot("Born in 1856 there.", [0, 5, 8, 13], ["born", "in", "1856", "there"], ["1856"]) == (2, 1)      # a year that is a number goes the way of a number; stems are found as before
+    assert kstems("12 or 13", "num") is None and kstems("839 1", "num") is None and kstems(" 17 098 246", "num") == "17 098 246" and S("An area of 17 098 246 there.", "17 098 246") == (3, 3) and S("An area of 17098246 there.", "17 098 246") == (3, 1) and kstems("1856", "year") == "1856" and spot("Born in 1856 there.", [0, 5, 8, 13], ["born", "in", "1856", "there"], ["1856"]) == (2, 1)      # a year that is a number goes the way of a number; stems are found as before
     Y = lambda x, k: spot(x, [m.start() for m in WORD.finditer(x)], [stem(w) for w in WORD.findall(x)], kstems(k, "year"))
     assert S("It has 1 234 567 890 123 parts.", "1234567890123") == (2, 5) and S("In 1 234 567 890 123 parts and 7 more.", "7") == (8, 1)      # a number of any length written with spaces is found whole
-    assert Y("It was -1999.5 there.", "1999") is None and Y("Born in 1999 there.", "1999") == (2, 1) and Y("From 1998 to 1999.", " 1999") == (3, 1) and kstems("12 of 1856", "year") == ["12 of 1856"]      # a year is a number of the measure: not the digits of another number
+    assert Y("It was -1999.5 there.", "1999") is None and Y("Born in 1999 there.", "1999") == (2, 1) and Y("From 1998 to 1999.", " 1999") == (3, 1) and kstems("2 505 000", "year") == "2 505 000"      # a year is a number of the measure: not the digits of another number
+    assert kstems("17 098 246,5", "num") == "17 098 246,5" and S("An area of 17 098 246,5 there.", "17 098 246,5") == (3, 4) and S("An area of 17 098 246 there.", "17 098 246,5") is None and kstems("603 тис", "num") == "603000"      # a count with a fraction, written as thousands, is the number the measure reads
+    D = kstems("9 March 1814", "year"); assert D == stems("9 March 1814") and len(D) == 3 and spot("Born on 9 March 1814 there.", None, [stem(w) for w in WORD.findall("Born on 9 March 1814 there.")], D) == (2, 3) and spot("Born in 1814 there.", None, ["born", "in", "1814", "there"], D) is None      # a date written out is a name: its words, in order
+    import sqlite3
+    class K:                                         # a store of two things, a sentence each
+        np = 10; c = sqlite3.connect(":memory:"); c.execute("create table art(id, p0, np)"); c.executemany("insert into art values (?, 0, 1)", [(1,), (2,)])
+        def sents(s, p): return ["x y"]
+        def df(s, x): return 1
+    byc = {"c": [1, 2], "d": [1], "e": [2]}; has = {1: {"c": ["x"], "d": ["x"]}, 2: {"c": ["x"], "e": ["x"]}}; sample, own = chosen(byc, 1, random.Random(1))
+    assert sample == [1, 2] and all(len(v) == 1 for v in own.values()) and words(K(), sample, has, dict.fromkeys("cde", "name"), {1: [], 2: []}, own)[3] == {"c": 1, "d": 1, "e": 1}      # cap=1: the two other concepts bring both things in, and the concept of both is still tried on one
     assert asked(["a", "b", "a"]) == (["a", "b"], None, False) and asked(["a", "123"]) == (["a"], 123, True) and asked(["123", "a", "cap=5", "123"]) == (["123", "a"], 5, False) and asked([]) == ([], None, False)      # a stage named twice is one; with cap= a word of digits is a stage
     assert asked(["a", "cap=5", "cap=6"]) is None and asked(["cap=x"]) is None and asked(["cap="]) is None and asked(["12", "34"]) == (["12"], 34, True)
     print("school: a number is found whole")
@@ -106,7 +114,7 @@ if __name__ == "__main__":
     has = {}; byc = {}
     for a, c_, k in g.execute("select src, concept, key from say where who = ? and sign > 0 order by rowid", (r[0],)):
         if c_ in SH and c_ not in has.get(a, ()): has.setdefault(a, {})[c_] = kstems(k, SH[c_]); byc.setdefault(c_, []).append(a)
-    sample = chosen(byc, CAP, random.Random(1)); cw, lex, said, tried = words(kb, sample, has, SH, kb.titleindex()[1])
+    sample, own = chosen(byc, CAP, random.Random(1)); cw, lex, said, tried = words(kb, sample, has, SH, kb.titleindex()[1], own)
     print(f"words: read {len(sample)} things, {len(cw)} words of concepts [{time.time()-t0:.0f} s]", flush=True)
     if not cw: sys.exit("no word of a concept was found: nothing to learn, the tables of the school are left as they were")
     ws = {}

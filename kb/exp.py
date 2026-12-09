@@ -1,6 +1,7 @@
 # exp.py - experience. The model answers, somebody says "good" or "bad" (and maybe what was right), and the links that led
 # to the answer grow stronger or weaker. A word link moves by a fifth for every different question; a bond gets the
-# testimony of the witness "experience" from the first answer by it that was judged - and the model can say why.
+# testimony of the witness "experience" from every lesson that judged an answer by it: a line for each lesson and each
+# sign, never two of one lesson with one sign (bond) - and the model can say why.
 #
 # An answer of the living graph is a path of links (kb/kb.py, learned):  a word of the question -> a concept -> a bond of a thing.
 # The score of a path is a product of its links, and the graph answers only when the product is high. Two links learn:
@@ -37,6 +38,12 @@
 # question with its right answer (or a verdict on the answer the model gives now) and the stage it belongs to.
 # "feed" answers the lessons of a stage again until nothing changes (at most 10 times), then fits the reader again.
 # Every line a lesson writes carries the number of its event: a lesson that is withdrawn takes its lines with it.
+# What a feed still owes is written down: a line of the witness moves the bonds of its thing at once, and the measures of
+# the whole store (the reliabilities, the copies, the extractors: kb/graph.py, renew) only when the feed ends. The thing
+# goes into the table owed(src) in the transaction of its lesson, and the table is emptied in the transaction that ends
+# the settlement. A feed that was stopped left its things there: the next feed, of any stage, takes them up with its own
+# and settles all by the one call, so it ends with the tables an unbroken feed ends with. It cannot know which thing had
+# a bond of which concept before the stopped feed, so what was fitted on the kinds is taken away as after a change.
 #
 # usage: python3 -I kb/exp.py data/kb data/tok.json feed STAGE [10]                  answer the lessons of the stage that were poured, and learn from them
 #        python3 -I kb/exp.py data/kb data/tok.json why "Хто зняв фільм «Титанік»?"   the answer, its path and what experience says about every link
@@ -102,8 +109,8 @@ class Exp:
                         if t not in tst[a]: n += s.word(t, f, 1, q, stage)
                 if used and used["concept"] not in fs: n += s.word(used["word"], used["concept"], -1, q, stage)
             elif used: n += s.word(used["word"], used["concept"], -1, q, stage) + s.bond(used, -1, stage)
-        s.moved |= s.touched
-        if s.touched: s.judge()                      # the lines of a lesson and the bonds they move are one transaction: a feed that stops leaves both or neither,
+        s.moved |= s.touched; s.g.executemany("insert or ignore into owed values (?)", [(a,) for a in s.touched])
+        if s.touched: s.judge()                      # the lines of a lesson, the bonds they move and the debt of a settlement are one transaction: a feed that stops leaves all or none,
         s.g.commit()                                 # and the same lesson told again writes what an unbroken feed writes
         if n: kb._felt = None
         return r, good, n
@@ -115,7 +122,8 @@ class Exp:
         if times < 1: sys.exit("the lessons are answered once or more: nothing is fed, nothing is fitted")
         lessons = s.g.execute("select eid, q, right, verdict from told where stage = ? order by rowid", (stage,)).fetchall(); t0 = time.time()
         if not lessons: sys.exit(f"no lesson of the stage «{stage}» was poured")
-        G.keep(s.g)                                  # which thing has a bond of which concept, before any lesson moves one: the fits that stand on it go when it changed (kb/graph.py, renew)
+        s.g.execute("create table if not exists owed(src integer primary key)"); s.moved = {a for a, in s.g.execute("select src from owed")}      # the things a stopped feed left to settle
+        if not s.moved: G.keep(s.g)                  # which thing has a bond of which concept, before any lesson moves one: the fits that stand on it go when it changed (kb/graph.py, renew). After a stopped feed that is not known: nothing is kept, and renew takes it as changed
         for i in range(times):
             ok = wrote = 0
             for eid, q, right, verdict in lessons:
@@ -124,7 +132,7 @@ class Exp:
             print(f"  time {i + 1}: right {ok}/{len(lessons)}, lines written {wrote} [{time.time()-t0:.0f} s]", flush=True)
             if not wrote: break
         if s.moved:                                  # a line of the witness was written: what a pour measures after new testimony is measured again here, by the same call (kb/graph.py, settle) -
-            G.renew(s.d, s.g, s.moved); s.g.commit(); s.moved = set()      # the reliabilities, the copies, the bonds they move, the report of the extractors: a fed store is the store the same log gives when it is settled whole
+            G.renew(s.d, s.g, s.moved); s.g.execute("delete from owed"); s.g.commit(); s.moved = set()      # the reliabilities, the copies, the bonds they move, the report of the extractors: a fed store is the store the same log gives when it is settled whole
             s.q = s.g.execute("select q from source where who = 'experience'").fetchone()[0]
         s.refit()
     def refit(s):                                    # the reader learns from the same feedback: fitted again on every question that was told with its right answer

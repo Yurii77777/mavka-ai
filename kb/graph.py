@@ -11,6 +11,7 @@
 #   model   - what the measuring of the copies found by the way: the prior of dependence, the number of false values.
 #   edge    - the bonds as the model reads them, computed from the log by kb/belief.py: every value of a thing's concept
 #             gets its probability p. A bond is a fact when p >= FACT, otherwise a doubt.
+#   behind  - the mark of a measuring that is not finished: the weights were measured anew and the bonds were not judged by them yet (settle).
 #
 # How a bond is believed (the mathematics is in kb/belief.py, read it first):
 #   - a testimony weighs ln(p / (1 - p)); the weights of the witnesses add, a testimony against subtracts;
@@ -67,6 +68,8 @@
 #
 # The stages. Every claim names its stage; a stage can be left out of the bonds and let back as a whole (off, on).
 # Then all that a pour measures after its books is measured again, and what was fitted on the bonds goes as after a pour (renew).
+# A stage left out is left out of everything that is counted from the log: its lines judge no bond and measure no witness (IN),
+# and the store holds the measures and the bonds of a store that never had the stage.
 # To take a stage back for good, the events of it are withdrawn (teacher/withdraw.py writes the file, kb/pour.py pours it).
 #
 # usage: python3 -I kb/graph.py data/kb data/tok.json settle                measure every witness and judge every bond anew
@@ -112,7 +115,7 @@ def opened(d):
         create table if not exists origin(name text primary key, a real, checked text, how text);
         create table if not exists extractor(who text, concept text, said integer, right integer, found integer, primary key (who, concept));
         create table if not exists stageoff(name text primary key);
-        create table if not exists many(concept text primary key);
+        create table if not exists many(concept text primary key); create table if not exists behind(what text primary key);
         create table if not exists proof(eid integer, art integer, k integer); create index if not exists proof_art on proof(art); create index if not exists proof_eid on proof(eid);""")
     g.executemany("insert or ignore into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", DECLARED); g.commit()
     return g
@@ -154,12 +157,14 @@ def whose(S):                                        # -> the function kb/belief
 # A witness that affirms what the reference denies is a miss. A value the reference only denies says nothing of another value: such a pair is not counted.
 # A concept that holds several values at once (table many): a value says nothing of another value there, so the two are compared where they speak of one value only.
 # The marks of a thing are several at once too: two witnesses that say the same marks agree in every one of them.
+IN = lambda t: f"{t}stage not in (select name from stageoff)"      # a line of the log that counts: its stage is not left out (t: the name of the table in the query, with its point)
+BOTH = f"{IN('l.')} and {IN('c.')}"                  # a line and the line of the reference beside it: both count
 MET = f"(l.sign > 0 and c.sign > 0 and l.concept != '{IS}' and l.concept not in (select concept from many) or l.obj = c.obj)"; SAME = "(l.obj = c.obj and l.sign = c.sign)"
 def ways(g):                                         # the witnesses measured by their ways: every way against the reference -> {(witness, way): (right, of)}
     r = ref(g); out = {}
     for who, in g.execute("select who from source where mode = 'ways'").fetchall():
         st = {w: (0, 0) for w, in g.execute("select distinct way from say where who = ?", (who,))}
-        if r: st.update({w: (k, n) for w, n, k in g.execute(f"select l.way, coalesce(sum({MET}), 0), coalesce(sum({SAME}), 0) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ? group by l.way", (r[0], who))})
+        if r: st.update({w: (k, n) for w, n, k in g.execute(f"select l.way, coalesce(sum({MET}), 0), coalesce(sum({SAME}), 0) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ? and {BOTH} group by l.way", (r[0], who))})
         g.executemany("update say set p = ? where who = ? and way is ?", [(B.rate(k, n), who, w) for w, (k, n) in st.items()]); out.update({(who, w): v for w, v in st.items()})
     return out
 def accuracy(g, quiet=True):                         # the reference is measured, and with it how often an origin is right in what it says
@@ -190,8 +195,8 @@ def verdicts(g):                                     # how much a verdict "the a
     # A bond of the reference is what it affirms: a value it denies is no true bond.
     # A false bond cannot give the teacher's answer, so P(wrong verdict | false bond) = 1, and the verdict weighs
     # ln(1 / P(wrong verdict | true bond)): it speaks against the bond with the reliability 1 / (1 + that share).
-    n, k = g.execute("""select count(*), coalesce(sum(bad), 0) from (select max(sign < 0) bad from say e where who = 'experience' and exists
-                        (select 1 from say c where c.src = e.src and c.concept = e.concept and c.obj = e.obj and c.who = ? and c.sign > 0) group by src, concept, obj)""", ((ref(g) or ("",))[0],)).fetchone()
+    n, k = g.execute(f"""select count(*), coalesce(sum(bad), 0) from (select max(sign < 0) bad from say e where who = 'experience' and {IN('e.')} and exists
+                        (select 1 from say c where c.src = e.src and c.concept = e.concept and c.obj = e.obj and c.who = ? and c.sign > 0 and {IN('c.')}) group by src, concept, obj)""", ((ref(g) or ("",))[0],)).fetchone()
     q = 1.0 / (1.0 + B.rate(k, n)); g.execute("update source set q = ?, right = ?, total = ? where who = 'experience'", (q, k, n)); g.commit(); return q, k, n
 def witness(who, way): return who + ":" + way if way else who                 # a witness is a name and a way of saying
 def sayer(w): return w.partition(":")[0]             # the name of a witness, whatever its way: the reference may name a way too
@@ -394,7 +399,7 @@ class Names:
 def weigh(g, who, quiet=True):                       # a source is checked against the reference: where both speak of one concept of one thing, do they say the same?
     row = g.execute("select origin from source where who = ?", (who,)).fetchone(); r = ref(g) or ("", "")
     if not row: sys.exit(f"there is no witness «{who}»")
-    n, k = g.execute(f"select coalesce(sum({MET}), 0), coalesce(sum({SAME}), 0) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ?", (r[0], who)).fetchone()
+    n, k = g.execute(f"select coalesce(sum({MET}), 0), coalesce(sum({SAME}), 0) from say l join say c on c.src = l.src and c.concept = l.concept and c.who = ? where l.who = ? and {BOTH}", (r[0], who)).fetchone()
     measured(g, who, k, n, "measured: the source and the reference say the same of one concept of one thing")
     if row[0] == who:                                # a source of its own origin: a typed file is read exactly, so every miss is the origin's (or the reference's); no surer than its checks allow
         ac = g.execute("select a from origin where name = ?", (r[1],)).fetchone(); a = min(B.rate(k, n) / (ac[0] if ac else 1.0), B.rate(n, n))
@@ -410,13 +415,17 @@ def settle(g, touched=None, quiet=True):             # after new knowledge: the 
     # Every measure is taken before that is decided, and each before the measures that read it: what a verdict "wrong" weighs (verdicts)
     # is read by the copies (depend) and by the bonds, so it is measured here, before both, and is one of the weights that are compared.
     # What the log gives no more is not kept: the accuracy of every origin is measured anew or is not there, and a witness measured as a whole
-    # that has no line left is a witness nobody checked (its claims were taken back) - as a store poured anew from the same events has it.
-    was = weights(g) if touched is not None and g.execute("select 1 from edge limit 1").fetchone() else None
-    g.execute("delete from origin"); g.execute("update source set p = null, right = null, total = null, how = ? where mode is null and total is not null and who not in (select who from say)", (UNCHECKED,))
+    # that has no line left is a witness nobody checked (its claims were taken back, or their stages are left out) - as a store poured anew from the same events has it.
+    # The measures are written each by its own commit, the bonds after them. A stop between leaves bonds older than the weights, and the next call would find
+    # no measure moved: so a mark is written first and taken away last, and where it stands the bonds of every thing are judged.
+    was = weights(g) if touched is not None and g.execute("select 1 from edge limit 1").fetchone() and not g.execute("select 1 from behind").fetchone() else None
+    g.execute("insert or ignore into behind values ('edge')"); g.commit()
+    g.execute("delete from origin"); g.execute(f"update source set p = null, right = null, total = null, how = ? where mode is null and total is not null and who not in (select who from say where {IN('')})", (UNCHECKED,))
     accuracy(g, quiet)
-    for w, in g.execute("select who from source where mode is null and who in (select distinct who from say)").fetchall(): weigh(g, w, quiet)
+    for w, in g.execute(f"select who from source where mode is null and who in (select distinct who from say where {IN('')})").fetchall(): weigh(g, w, quiet)
     verdicts(g); depend(g, quiet=quiet); every = was is None or weights(g) != was
-    bonds(g, None if every else touched); extractors(g); return every
+    if os.environ.get("POUR_DIES") == "settle": os._exit(9)      # the trial of a stop between the measures and the bonds (kb/pour_test.py)
+    bonds(g, None if every else touched); extractors(g); g.execute("delete from behind"); g.commit(); return every
 def unfit(d, names):                                 # fitted files that stand on what has changed are taken out of the store d -> the names that were there
     gone = []                                        # with each goes what a fit that was stopped left beside it: the next fit would mend the set by putting the old file back (kb/choose.py, mend)
     for f in names:
@@ -472,7 +481,9 @@ if __name__ == "__main__":
             print(f"{who} (origin {origin}): " + ("-" if p is None else "certain" if p >= B.CERTAIN else f"{p:.3f}") + (f", against {q:.3f}" if q is not None else "") + (f", {right} of {total}" if total is not None else "") + f"; {how_}")
     elif cmd in ("off", "on"):
         g = opened(d); srcs = {a for (a,) in g.execute("select distinct src from say where stage = ?", (arg[0],))}
-        if not srcs: sys.exit(f"there is no stage «{arg[0]}»")
+        if not srcs:                                 # no line of the log is of this stage: there is nothing to leave out; a stage that was left out and whose lines were taken back since is let back, or a later pour under its name would be left out unasked
+            if cmd == "on" and g.execute("delete from stageoff where name = ?", (arg[0],)).rowcount: g.commit(); print(f"stage {arg[0]} holds no testimony now: it is left out no more; nothing is judged anew"); sys.exit(0)
+            sys.exit(f"there is no stage «{arg[0]}»")
         keep(g); g.execute("insert or ignore into stageoff values (?)" if cmd == "off" else "delete from stageoff where name = ?", (arg[0],)); g.commit(); every, x = renew(d, g, srcs)
         print(f"stage {arg[0]} is {'left out' if cmd == 'off' else 'back'}: the copies and the extractors are measured anew, the bonds of {'every thing' if every else str(len(srcs)) + ' things'} are judged anew"); gone(x)
     elif cmd == "stages":

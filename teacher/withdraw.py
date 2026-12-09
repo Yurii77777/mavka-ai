@@ -10,7 +10,7 @@ from typed import event, check
 import disk, world, mark
 if len(sys.argv) != 4 or not os.path.isdir(sys.argv[1]) or os.path.isdir(sys.argv[3]) or not os.access(os.path.dirname(os.path.abspath(sys.argv[3])), os.W_OK): sys.exit("usage: withdraw.py data/kb STAGE OUT.jsonl      the store and the folder of OUT must be there")
 if os.path.exists(sys.argv[3]): sys.exit(f"withdraw: {sys.argv[3]} is there already: a file of events is what a store is poured from, and is not written over")
-why = mark.apart(sys.argv[3], [], [sys.argv[1]])       # nor is it, or its .part, a file of the store
+why = mark.apart(sys.argv[3], [], [sys.argv[1]])       # nor is it, or its .part, a file of the store or of the folder of its world: all this tool reads
 if why: sys.exit(f"withdraw: {why}: nothing is written")
 d, stage, out = sys.argv[1:4]; W = world.World(disk.world(d)); odd = W.strange(d); rows = list(W.staged(stage))      # the journal is the store of the world (kb/world.py), opened to read; the rows are a list: they are counted and walked twice
 if odd: sys.exit(odd)                                # books that number the events otherwise than the world: a withdrawal would take the rows of other events

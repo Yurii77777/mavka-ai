@@ -18,7 +18,7 @@
 # What has no line, so two stores may differ in it and compare the same:
 #   the journal of the store of the world past the things, the search and the names (event, batch, seq, claim, proof, passage,
 #   alias and link as rows, other, concept, witness, form, refer, construction): what the books made of it has lines above;
-#   extractor (graph.sqlite): a report computed from say, it takes no part in an answer; poured (the mark of the last pour);
+#   extractor (graph.sqlite): a report computed from say, it takes no part in an answer; poured (the mark of the last pour); behind (the mark of a measuring that was stopped);
 #   lang.json (the keys it names are in the lines of the search and of sname);
 #   the fitted weights (*.npz, kinds.json, talk.json, session-facts.tsv); the files made of the rest (the titles, the vectors
 #   and their cells, the words of the vectors, the neighbours, links/w.f64 and links/in_*).
@@ -45,6 +45,7 @@ TABLES = (("world", "art", ART), ("kb.sqlite", "art of the books", ART), ("kb.sq
           ("graph.sqlite", "many", "select concept from many"), ("graph.sqlite", "stageoff", "select name from stageoff"), ("graph.sqlite", "fed", "select * from fed"),
           ("kb.sqlite", "form", "select surface, use, target, gender, number, eid from form"),
           ("kb.sqlite", "referent", "select art, kinds, gender, number, eid from referent"), ("kb.sqlite", "construction", "select eid, lang, words, emit, kinds, cls from construction"))
+def lost(x): return x is None or str(x[1])[:1] in ("-", "!")      # a line of a fingerprint (how many, a hash) that measured nothing: the part is not in the store, or could not be read
 def cell(x): return repr(round(x, 9)) if isinstance(x, float) else repr(x)
 def rows(c, sql, split):                             # -> {part: (how many, the sum of the hashes of the rows)}
     out = {}
@@ -77,7 +78,6 @@ if __name__ == "__main__":
     if not a or none: sys.exit("usage: control.py data/kb [data/kb2 [PART ...]]" + (f"\n  no store {none[0]}" if none else ""))
     if len(a) >= 2:
         A = {x[0]: x[1:] for x in fingerprint(a[0])}; B = {x[0]: x[1:] for x in fingerprint(a[1])}; bad = 0
-        lost = lambda x: x is None or x[1][:1] in ("-", "!")      # the part is not in the store, or could not be read
         for k in sorted(set(A) | set(B) | set(a[2:])):            # a part that was named and is in neither store is looked at too
             if a[2:] and k not in a[2:]: continue
             same = A.get(k) == B.get(k) and not lost(A.get(k)); bad += not same

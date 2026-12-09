@@ -11,8 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 if __name__ == "__main__":
     a = sys.argv[1:]; none = [f for f in a[1 if a[:1] == ["diff"] else 2:] if not os.path.isfile(f)]
     if not ((a[:1] == ["diff"] and len(a) == 3) or (a[:1] == ["dump"] and len(a) >= 3)) or none or a[0] == "dump" and (os.path.isdir(a[1]) or not os.access(os.path.dirname(os.path.abspath(a[1])), os.W_OK)): sys.exit("usage: hear_same.py dump OUT FILE [FILE ...] | diff A B      the folder of OUT must be there" + (f"\n  no file {none[0]}" if none else ""))
-    if a[0] == "dump":                               # the record is not written over a file of dialogs nor into the store the fitted weights are read from (kb/mark.py, apart)
-        import mark; why = mark.apart(a[1], a[2:], [os.path.join(HERE, "..", "data", "kb")])
+    if a[0] == "dump":                               # the record is not written over a file of dialogs nor the fitted weights, nor into the store they lie in (kb/mark.py, apart; the language is closed there always)
+        import mark, talk_exam; why = mark.apart(a[1], a[2:] + [talk_exam.WEIGHTS], [os.path.dirname(talk_exam.WEIGHTS)])
         if why: sys.exit(f"hear_same: {why}: nothing is written")
     if sys.argv[1] == "diff":
         A, B = (open(f, encoding="utf-8").read().splitlines() for f in sys.argv[2:4]); bad = [i for i in range(max(len(A), len(B))) if (A[i] if i < len(A) else None) != (B[i] if i < len(B) else None)]

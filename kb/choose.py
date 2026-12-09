@@ -78,8 +78,12 @@ def mend(files):                                     # what a put() that was kil
             if os.path.exists(f) and not os.path.lexists(beside(".new.", f)): os.remove(f)
     for how in (".new.", ".old.", ".none."):         # no new file waits: every one took its place, the set is whole. Either way the second names go now
         for f in there(how): os.remove(beside(how, f))
+READER = ("mu sd w sure", ""); FACT = "w fmu fsd fw fb"      # the fitted files of a store, by name: the arrays each must hold, and the arrays it may hold too
+OWN = {"choice.npz": ("gmu gsd gw gb rmu rsd rw rb first", ""), "reader.npz": READER, "reader-exp.npz": READER, "compose.npz": ("w gate", "fmu fsd fw fb"), "session.npz": (FACT, "")}
 def room(f, names):                                  # may a fit put its arrays of these names in the file f -> why not, or None. A file of a store that is no fit of this kind is never replaced:
     if not f.endswith(".npz"): return "the name does not end in .npz"      # the name ends as a fit ends, and what stands there is a fit with the same arrays, or with some of them (a fit with a part that may be missing)
+    must, may = (set(x.split()) for x in OWN.get(os.path.basename(f), ("", " ".join(names))))      # a name of OWN is kept for its fit, there or not yet: the one who reads it asks for those arrays. Any other name is free
+    if not must <= set(names) <= must | may: return f"the name is kept for a fit of other arrays ({', '.join(sorted(must | may))})"
     if not os.path.lexists(f): return None
     try:
         with np.load(f) as z: had = set(z.files)
@@ -220,6 +224,9 @@ def check():
             except SystemExit: return (text is None or open(f).read() == text) and not [x for x in os.listdir(t) if x.startswith(".")]
         assert kept(os.path.join(t, "w.sqlite"), "a book", x=np.arange(3)) and kept(os.path.join(t, "book.npz"), "a book", x=np.arange(3)) and kept(r, None, mu=np.zeros(2)) and kept(os.path.join(t, "none"), None, x=np.arange(3))
         put({r: npz(x=np.arange(2), y=np.arange(2))}); put({r: npz(x=np.arange(4))}); assert np.load(r)["x"].tolist() == [0, 1, 2, 3] and room(os.path.join(t, "new.npz"), ("x",)) is None      # a fit of the same kind, with or without its part that may be missing, is replaced; a new name is free
+        free = lambda name, arrays: room(os.path.join(t, name), arrays.split()) is None; rd = "mu sd w sure"      # a name kept for a fit takes the arrays of that fit alone, also where no file stands yet
+        assert not free("choice.npz", rd) and not free("session.npz", rd) and not free("compose.npz", FACT) and not free("reader.npz", "mu sd w") and not free("reader-exp.npz", OWN["choice.npz"][0])
+        assert free("reader.npz", rd) and free("reader-exp.npz", rd) and free("choice.npz", OWN["choice.npz"][0]) and free("session.npz", FACT) and free("compose.npz", "w gate") and free("compose.npz", FACT + " gate") and free("reader-b.npz", rd)
     print("choose: the mathematics holds")
 if __name__ == "__main__":
     a = sys.argv[1:]; stages = named(a[3:])

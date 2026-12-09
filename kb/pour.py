@@ -362,9 +362,18 @@ class Store:
         title = r["title"]; lab = r.get("label", title); s.retitle = True; num = s.W.c.execute("select num from thing where sid = ?", (r["thing"],)).fetchone()
         if a is None or (num and num[0] != a):
             if num is None: return                   # it came and was taken back in this very pour: it has no number, and nothing of it is written
-            s.c.execute("delete from art where id = ?", (a,))      # said again, it has a new number (kb/world.py, put): its row moves there. Nothing was left about it when it was taken back
+            s.c.execute("delete from art where id = ?", (a,))      # said again, it has a new number (kb/world.py, put): its row moves there. What spoke of it was taken back before it; what names it follows it (follow)
+            if a is not None: s.follow(a, num[0], r["thing"])
             a = num[0]; s.ids[r["thing"]] = a; s.c.execute("insert into art values (?,?,?,?,0,0)", (a, r["thing"], title, lab))
         else: s.c.execute("update art set title = ?, label = ? where id = ?", (title, lab, a))
+    def follow(s, old, new, sid):                    # a thing said again in the pour that took it back: what names it by its old number follows it to the new one, as one pour of the same events writes it
+        # What names a thing and may outlive it: a dialog, a nested question, a link to it. What speaks of the thing itself, and a claim that leads to it, was taken back before it (plan).
+        if s.g.execute("update dialog set subject = ? where subject = ?", (new, old)).rowcount: s.unfit = True
+        for eid, an, st in s.g.execute("select eid, anchor, steps from composition").fetchall():
+            st = json.loads(st)
+            if an != old and all(x != old for _, x in st): continue
+            s.g.execute("update composition set anchor = ?, steps = ? where eid = ?", (new if an == old else an, json.dumps([[f, new if x == old else x] for f, x in st], ensure_ascii=False), eid)); s.uncomposed = True
+        s.relink |= {s.ids[x] for x, in s.W.c.execute("select distinct src from link where dst = ?", (sid,)) if x in s.ids}      # the links that lead to it are written anew, to its new number
     def text(s, a, passages, sorts):                 # the passages of a thing go to the end of the store; the sort of a word lies at its first token. a None: a text that came and was taken back in this very pour: its passages keep their places (the store of the world numbered them) and are of no thing
         if s.tk is None: s.tk = Tok(s.tokp)
         piece = s.tk.piece; whole = s.whole; p0 = s.np
@@ -416,9 +425,11 @@ class Store:
         if P is not None:                            # a passage that is in the files and not in the store of the world was taken back
             there = np.zeros(len(P), bool); there[[i - 1 for i, in W.execute("select id from passage")]] = True; P[~there, 1] = DEAD; P.flush(); del P
         s.relink = {s.ids[x] for x, in W.execute("select thing from event where type = 'links' and thing is not null and (n > ?1 or n in (select target from event where n > ?1))", (n0,)) if x in s.ids}
+        s.relink |= {s.ids[x] for x, in W.execute("select distinct src from link where dst in (select sid from thing where ev > ?)", (n0,)) if x in s.ids}      # the links to a thing said again in this pour (follow)
+        anew = W.execute("select 1 from event where n > ?1 and type = 'thing' and op = 'assert' and thing in (select thing from event where type = 'thing' and n <= ?1 and n in (select target from event where n > ?1)) limit 1", (n0,)).fetchone()      # a thing known before the pour was said again in it: the dialogs and the nested questions that name it were moved to its new number
         s.left = {x for x, in W.execute("select thing from event where type = 'thing' and n in (select target from event where n > ?)", (n0,))}
         s.touched = {a for a, in s.g.execute("select distinct src from say where eid > ?", (n0,))} | {s.ids[x] for x, in W.execute("select thing from event where type = 'claim' and n in (select target from event where n > ?)", (n0,)) if x in s.ids}
-        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = s.every = "lesson" in types; s.rekind = bool(types & {"referent", "claim", "lesson", "concept", "witness"}); s.unfit = s.rekind or bool(types & {"form", "dialog"}); s.uncomposed = bool(types & {"construction", "composition"})
+        s.retitle = True; s.added = 1; s.dead = []; s.fresh = []; s.vec = False; s.graphed = bool(types & {"concept", "witness"}); s.untold = s.every = "lesson" in types; s.rekind = bool(types & {"referent", "claim", "lesson", "concept", "witness"}); s.unfit = s.rekind or bool(anew) or bool(types & {"form", "dialog"}); s.uncomposed = bool(anew) or bool(types & {"construction", "composition"})
         s.finish(t0); W.execute("update batch set state = 2 where n = ?", (b,))      # rekind: the bonds may have been judged before the stop, so what they were before the pour is not known: what may have moved them takes the fit of the kinds away
     def ended_things(s):                             # a thing whose event was taken back and not replaced is no thing any more
         gone = [s.ids[x] for x in s.left if x in s.ids and not s.W.c.execute("select 1 from thing where sid = ?", (x,)).fetchone()]

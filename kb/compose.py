@@ -343,6 +343,8 @@ if __name__ == "__main__":
         if len(sys.argv) < 5: sys.exit("exam: a store, a tokenizer and a notebook are needed, then maybe out=FILE")
         path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); none = [x for x in sys.argv[2:5] if not os.path.exists(x)] + ([os.path.dirname(os.path.abspath(out))] if out and not os.path.isdir(os.path.dirname(os.path.abspath(out))) else [])
         if none: sys.exit(f"exam: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
+        no = mark.apart(out, [sys.argv[3], path], [sys.argv[2]]) if out else None      # the report is not written over the notebook, the tokenizer or a file of the store (kb/mark.py)
+        if no: sys.exit(f"exam: {no}: the model is not opened, nothing is written")
         if not mark.nested(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")
         if odd(mark.nested(path)): sys.exit(f"exam: {path} has the reading «{'», «'.join(odd(mark.nested(path)))}»; the measure counts: chain, flat, unsupported. The model is not opened, nothing is written")
         kb = KB(*sys.argv[2:4]); T = notebook(kb, path); M = load(kb)

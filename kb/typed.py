@@ -30,7 +30,8 @@
 #   concept  {"type": "concept", "concept": "дата народження", "kind": "year"}
 #            a named bond a thing may have. kind: year | num | name | word. "many": true - it holds several values at once.
 #            "changes": true - it holds one value at a time, and a later one takes the place of an earlier one ("місце");
-#            not together with "many". Read by the facts of a talk (kb/own.py, docs/own.md); the store of the world does not take it yet.
+#            not together with "many". Read by the facts of a talk (kb/own.py, docs/own.md). The store of the world (kb/world.py) writes it down with
+#            the concept; the loader (kb/pour.py) refuses such a concept: its store holds no order of sayings.
 #   witness  {"type": "witness", "witness": "card", "of": "card", ...}
 #            who says the claims, and what it is made of ("of": the origin: two witnesses of one origin read one text).
 #            How it is believed is one of:
@@ -73,6 +74,7 @@ from common import WORD, L
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
 TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
+MOST = 2 ** 63 - 1                                   # the largest whole number a store holds (SQLite): a count and the number of a passage end here
 LEAST = 1e-9                                         # the least reliability a claim may carry (p): what is right once in a milliard weighs -20.7 nats, and nothing is measured finer. kb/belief.py takes every p from here up to 1
 OWN = ("teacher", "experience")                      # the witnesses the model has by itself (kb/graph.py): known to every store, declared by no event
 SORTS = "-wNPFyn"                                    # the sorts of a word; in the store a word of the sort SORTS[i] is the byte i + 1
@@ -125,7 +127,7 @@ def held(v, kind):                                   # how the store keeps a val
     if k == "range": return plain(x[0]) + ".." + plain(x[1]) if kind == "num" else None
     return re.sub(r"\s+", " ", x).strip().lower()
 def text(x, most=400): return isinstance(x, str) and bool(x.strip()) and len(x) <= most and "\n" not in x and "\t" not in x
-def counts(x): return isinstance(x, dict) and bool(x) and all(text(k) and isinstance(v, int) and not isinstance(v, bool) and v > 0 for k, v in x.items())
+def counts(x): return isinstance(x, dict) and bool(x) and all(text(k) and isinstance(v, int) and not isinstance(v, bool) and 0 < v <= MOST for k, v in x.items())
 def agree(a):                                        # {"gender": ["f"], "number": ["sg"]}: the readings that may be; a missing one is not known
     return isinstance(a, dict) and all(k in ("gender", "number") for k in a) and all(isinstance(v, list) and v and all(x in (GENDERS if k == "gender" else NUMBERS) for x in v) and len(set(v)) == len(v) for k, v in a.items())      # what it holds is looked at before it is counted: a list in the place of a word is refused, not raised on
 def origin(o, i):                                    # where a slot of the turn i is from: the question itself, a slot of an earlier turn, or not known
@@ -170,7 +172,7 @@ def record(r):                                       # -> what is wrong with a r
         if "valid" in r and not period(r["valid"]): return "valid is {\"from\": a date, \"to\": a date or \"open\"}: one of the two at least, the end not before the beginning"
         if not value(r["value"]): return "a value is one of: {\"thing\": T}, {\"date\": \"1856-08-27\"}, {\"number\": \"1055.5\"}, {\"range\": [\"1914\", \"1918\"]}, {\"text\": \"...\"}"
         ev = r.get("evidence", [{"thing": "-", "passage": 0}])
-        if not isinstance(ev, list) or not ev or not all(isinstance(x, dict) and set(x) == {"thing", "passage"} and text(x["thing"], 200) and isinstance(x["passage"], int) and not isinstance(x["passage"], bool) and x["passage"] >= 0 for x in ev):
+        if not isinstance(ev, list) or not ev or not all(isinstance(x, dict) and set(x) == {"thing", "passage"} and text(x["thing"], 200) and isinstance(x["passage"], int) and not isinstance(x["passage"], bool) and 0 <= x["passage"] <= MOST for x in ev):
             return "evidence is a list of {\"thing\": T, \"passage\": its number in the text of the thing, from 0}"
         if not text(r["thing"], 200) or not text(r["concept"], 80) or not text(r["key"]) or not text(r["witness"], 60) or not text(r["stage"], 120): return "thing, concept, key, witness and stage are short lines of text"
         if not isinstance(r.get("said", ""), str) or len(r.get("said", "")) > 4000: return "said is the text of the source"
@@ -281,6 +283,7 @@ def selftest():
     assert tx([["Рим у 753 році."]], [["N-yw"]]) is None and tx([["Рим у 753 році."]], [["N-y"]]) and tx([["Рим у 753 році."]], [["N-yx"]]) and tx([["Рим.", "Так."]], [["N"]])
     assert ok({"type": "names", "thing": "t:1", "names": {"рим": 3}}) is None and ok({"type": "names", "thing": "t:1", "names": {"Рим": 3}}) and ok({"type": "names", "thing": "t:1", "names": {"рим": 0}})
     assert ok({"type": "links", "thing": "t:1", "to": {"t:2": 1}}) is None and ok({"type": "links", "thing": "t:1", "to": {}})
+    assert ok({"type": "names", "thing": "t:1", "names": {"рим": MOST}}) is None and ok({"type": "names", "thing": "t:1", "names": {"рим": MOST + 1}}) and ok({"type": "links", "thing": "t:1", "to": {"t:2": MOST + 1}})      # a count the store can hold
     assert ok({"type": "concept", "concept": "столиця", "kind": "name"}) is None and ok({"type": "concept", "concept": "столиця", "kind": "date"}) and ok({"type": "concept", "concept": IS, "kind": "word"})
     assert ok({"type": "concept", "concept": "місце", "kind": "name", "changes": True}) is None and ok({"type": "concept", "concept": "місце", "kind": "name", "changes": True, "many": True}) and ok({"type": "concept", "concept": "місце", "kind": "name", "changes": 1})
     assert ok({"type": "witness", "witness": "book", "of": "book"}) is None and ok({"type": "witness", "witness": "a:b", "of": "book"}) and ok({"type": "witness", "witness": "b", "of": "b", "p": 0.2})
@@ -295,7 +298,7 @@ def selftest():
     K = {"from": "1991-12-05", "to": "1994-07-19"}; assert [covers(K, d) for d in ("1990", "1991", "1992", "1993-03", "1994", "1994-07-19", "1994-07-18", "1995")] == ["no", "part", "yes", "yes", "part", "no", "yes", "no"]
     assert covers(None, "1992") == "unknown" and covers({"from": "2019", "to": "open"}, "2030") == "yes" and covers({"from": "2019"}, "2030") == "part" and covers({"to": "1918"}, "1900") == "part" and covers({"to": "1918"}, "1919") == "no" and covers({"from": "-0044", "to": "0014"}, "-0030") == "yes" and covers({"from": "1994", "to": "2005"}, "1994") == "part"
     assert eve(20000301) == 20000229 and eve(19000301) == 19000228 and eve(20000101) == 19991231 and eve(20001301) == 20001231 and eve(20000216) == 20000215 and covers({"from": "2000-02", "to": "open"}, "2000-02-29") == "yes" and covers({"from": "2000-02", "to": "open"}, "2000-02-28") == "part" and covers({"from": "1999", "to": "open"}, "1999-12-31") == "yes" and covers({"to": "2010-02"}, "2010-02-28") == "no" and covers({"to": "2010-02"}, "2010-02-27") == "part"      # the day before a day is found by the calendar: on the last day of February every beginning in February has come
-    assert ok({**c, "evidence": [{"thing": "t:1", "passage": 0}]}) is None and ok({**c, "evidence": []}) and ok({**c, "evidence": [{"thing": "t:1", "passage": -1}]}) and ok({**c, "evidence": [{"thing": "t:1"}]})
+    assert ok({**c, "evidence": [{"thing": "t:1", "passage": 0}]}) is None and ok({**c, "evidence": []}) and ok({**c, "evidence": [{"thing": "t:1", "passage": -1}]}) and ok({**c, "evidence": [{"thing": "t:1"}]}) and ok({**c, "evidence": [{"thing": "t:1", "passage": MOST + 1}]})
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим|Roma", "stage": "exp:1"}) is None and ok({"type": "lesson", "question": "Де?", "key": "1..", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "verdict": "good", "stage": "s"}) is None
     assert ok({"type": "lesson", "question": "Де?", "key": "Рим", "verdict": "bad", "stage": "s"}) and ok({"type": "lesson", "question": "Де?", "stage": "s"})
     assert check({"id": "b", "op": "withdraw", "target": "a", "origin": o}) is None and check({"id": "b", "op": "withdraw", "origin": o}) and check({"id": "b", "op": "withdraw", "target": "a", "origin": o, "record": c})

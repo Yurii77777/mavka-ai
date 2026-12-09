@@ -3,7 +3,7 @@
 # Step 29 is the measure of the incremental loader. After every batch the store poured in batches is compared with a store made
 # by one pour of the same files, so far, into an empty folder: nothing of the first is copied into the second. Compared: the
 # tables of the graph and the things with their numbers, row by row with how many times a row stands (a number to nine places),
-# the fingerprint of the whole store (kb/control.py), and what the model answers. The lessons are fed by kb/exp.py itself; the
+# the fingerprint of the whole store (kb/control.py: every part of either store, each one measured), and what the model answers. The lessons are fed by kb/exp.py itself; the
 # lines it wrote are written down when it wrote them and given to the second store for the lessons that are alive there.
 # usage: python3 -I kb/pour_test.py data/tok.json
 import sys, os, re, json, subprocess, tempfile
@@ -261,10 +261,12 @@ os.rename(d + "/graph.sqlite", S + "/away"); graph.opened(d).close(); was = file
 print("24. the files of the texts agree with the counter of passages of the store of the world: pass.u32 shorter by one whole row is refused, and the next text is not laid at the number of another")
 d = tiny("s24", [E("t2", TH(2, "Київ")), E("x2", TX(2, [["Київ там."]]))]); f = write("b24", [E("t3", TH(3, "Львів")), E("x3", TX(3, [["Львів."]]))]); keep = open(d + "/pass.u32", "rb").read(); os.truncate(d + "/pass.u32", len(keep) - 8)
 pour(f, ok=False, d=d, why="a part of the texts is lost"); assert os.path.getsize(d + "/pass.u32") == len(keep) - 8 and not one("w.sqlite", "select 1 from event where id = 't3'", (), d); open(d + "/pass.u32", "wb").write(keep); pour(f, d=d)
-print("25. the tokenizer is written down when a pour is taken, not before: not by a pour of known events, not by a refused one; a tokenizer whose token 1 is a word makes no store")
+print("25. the tokenizer is written down when a pour is taken, not before: not by a pour of known events, not by a refused one; a tokenizer whose token 1 is a word, or that cannot write every text, makes no store")
 d = tiny("s25"); a = S + "/s25.jsonl"; os.remove(d + "/tok.sha"); pour(a, d=d); assert not os.path.exists(d + "/tok.sha"); pour(write("b25", [E("z", TH(1, "Інше"))]), ok=False, d=d); assert not os.path.exists(d + "/tok.sha")
 pour(write("c25", [E("t2", TH(2, "Київ"))]), d=d); assert os.path.exists(d + "/tok.sha"); tk = json.load(open(TOK, encoding="utf-8")); i = tk["vocab"].index("а"); tk["vocab"][1], tk["vocab"][i] = tk["vocab"][i], tk["vocab"][1]; json.dump(tk, open(S + "/tok3.json", "w", encoding="utf-8"), ensure_ascii=False)
 r = subprocess.run([py, "-I", HERE + "/pour.py", S + "/none", S + "/tok3.json", a], capture_output=True, text=True); assert r.returncode != 0 and "the token 1" in r.stderr and "Traceback" not in r.stderr and not os.path.exists(S + "/none"), r.stderr
+for tk, why in (({"vocab": ["x", "\n"], "merges": []}, "no token"), ({"vocab": ["x", "\n", "�", "a", "b"], "merges": [["a", "b"]]}, "makes a piece")):      # a tokenizer that cannot write every text the template allows is refused before the store of the world takes an event
+    json.dump(tk, open(S + "/tok4.json", "w", encoding="utf-8"), ensure_ascii=False); r = subprocess.run([py, "-I", HERE + "/pour.py", S + "/none", S + "/tok4.json", a], capture_output=True, text=True); assert r.returncode != 0 and why in r.stderr and "Traceback" not in r.stderr and not os.path.exists(S + "/none"), r.stderr
 print("26. what was fitted on the kinds of things goes with a changed referent and with a thing that gets or loses a bond of a concept, all of it: the three files of the fit of the working state and the reading of nested questions; a changed form takes the weights of the working state alone; with a file goes what a stopped fit left beside it")
 d = tiny("s26"); fit = ("session.npz", "kinds.json", "session-facts.tsv", "compose.npz", ".new.session.npz", ".old.kinds.json", ".none.compose.npz"); mk = lambda: [open(d + "/" + f, "w").close() for f in fit]; there = lambda: [f for f in fit if os.path.exists(d + "/" + f)]
 mk(); pour(write("b26", [E("f1", FRM("там"))]), d=d); assert there() == list(fit[1:4] + fit[5:]), there()      # the new weights that waited for their place go with the weights: they were fitted on the old form too
@@ -292,7 +294,7 @@ for part, book, sql, back in (("dialog", "graph.sqlite", "update dialog set subj
 open(B + "/tok.sha", "w").write("0\n"); assert differ() == ["tok.sha"]
 print("29. after every batch a store poured in batches holds what one pour of the same files into an empty folder holds, row by row: the witnesses, the origins, the bonds, the copies, the extractors, the log, the things and their numbers; and it answers the same")
 import collections
-D4 = S + "/inc"; BOOKS = (("graph.sqlite", ("source", "origin", "edge", "model", "copies", "extractor", "say", "proof", "exact", "many", "told", "feel", "stageoff")), ("kb.sqlite", ("art",)), ("w.sqlite", ("thing",)))
+D4 = S + "/inc"; BOOKS = (("graph.sqlite", ("source", "origin", "edge", "model", "copies", "extractor", "say", "proof", "exact", "many", "told", "feel", "stageoff", "dialog", "composition")), ("kb.sqlite", ("art",)), ("w.sqlite", ("thing",)))
 def tables(d):                                       # the tables of a store, each as its rows with how many times each stands; a number to nine places
     out = {}
     for f, ts in BOOKS:
@@ -339,6 +341,8 @@ batches = [write("a29", [E("t1", TH(1, NAMES[0]))]),      # a first pour of one 
     E("lk", {"type": "links", "thing": T(1), "to": {T(2): 1, T(3): 2}}), E("fm", FRM("там")), E("rf", {"type": "referent", "thing": T(2), "lang": "uk", "kinds": ["place"]}), E("cn", {"type": "construction", "lang": "uk", "match": ["столиці", "*"], "emit": [SEAT]}),
     E("dg", {"type": "dialog", "stage": "dialog-fit", "dialog": "d1", "turns": [{"q": QC, "key": "Рим", "subject": T(1), "concept": CITY, "from": {"subject": "current", "concept": "current"}}]}),
     E("cp", {"type": "composition", "stage": "composition-fit", "q": f"Яке місто столиці {NAMES[1]}?", "reading": "chain", "key": "Рим", "anchor": T(2), "steps": [{"concept": SEAT, "thing": T(1)}, {"concept": CITY}]}),      # the links, a form, a referent, a construction, a dialog, a nested question: in the fingerprint
+    E("lk9", {"type": "links", "thing": T(3), "to": {T(9): 1, T(2): 1}}), E("dg9", {"type": "dialog", "stage": "dialog-fit", "dialog": "d9", "turns": [{"q": f"Яке місто {NAMES[8]}?", "key": "Ромни", "subject": T(9), "concept": CITY}]}),
+    E("cp9", {"type": "composition", "stage": "composition-fit", "q": f"Яке місто столиці {NAMES[8]}?", "reading": "chain", "key": "Ромни", "anchor": T(9), "steps": [{"concept": SEAT, "thing": T(9)}, {"concept": CITY}]}),      # a link to a thing, a dialog and a nested question that name it: the thing is taken back and said again in one pour below (h29), and they follow it to its new number
     EK("e1", 1, CITY, "Рим", EXP), EK("e4", 4, CITY, "Суми", EXP, sign=-1), E("sa", LS(QA, "Миколаїв")), E("sb", LS(QB, "Львів")), E("sc", LS(QC, "Рим"))]),
     write("c29", [EK("k4", 4, CITY, "Суми", "card")]),      # the reference affirms a bond that experience spoke against, and no other measure moves: what a verdict "wrong" weighs does
     write("d29", [EK("h6", 6, TONGUE, "третя", typed.OWN[0])]),      # no measure moves: the bonds of one thing are judged. After it the lessons are fed (kb/exp.py): a line against a bond, two lines for
@@ -348,29 +352,40 @@ batches = [write("a29", [E("t1", TH(1, NAMES[0]))]),      # a first pour of one 
     write("g29", [E("n7w", None, "withdraw", "n7"), E("p7w", None, "withdraw", "p7"), E("t7w", None, "withdraw", "t7")]),      # a thing is taken back at the end of a pour ...
     write("h29", [E("t8", TH(8, NAMES[7])), E("t7n", TH(7, NAMES[6])), E("n7n", {"type": "names", "thing": T(7), "names": {NAMES[6].lower(): 2}}), E("p7n", TX(7, [[f"{NAMES[6]} — місто."]])), EK("k7", 7, CITY, "Суми", "card"),      # ... and said again in the next one, after another thing: it takes a new number, as it does where one pour holds both
                   E("t9w", None, "withdraw", "t9"), E("t9n", TH(9, "Йота нова")), E("p9", TX(9, [["Йота нова — місто."]])), EK("k9", 9, CITY, "Ромни", "book")]),      # a thing taken back and said again inside one pour: a new number too, and its row in the books moves
-    write("i29", [E("sbw", None, "withdraw", "sb"), EK("k6", 6, CITY, "Суми", "card"), E("e1w", None, "withdraw", "e1")])]
+    write("i29", [E("sbw", None, "withdraw", "sb"), EK("k6", 6, CITY, "Суми", "card"), E("e1w", None, "withdraw", "e1")]),
+    write("j29", [EK("k9c", 9, CITY, "Ромни", "card")])]      # the reference says what a witness measured as a whole said of one thing: the measure of the witness moves, and with it its bonds of every other thing
 WHAT = ("a thing alone", "the things, the witnesses, the claims, the lessons", "a claim of the reference on a bond that experience denied", "a pour that moves no measure, and the lessons fed", "a lesson with a line against a bond taken back, a claim replaced, a claim taken back; links, a dialog, a nested question taken back, a referent replaced",
-        "every claim of a witness measured as a whole taken back", "a thing taken back", "the thing said again after another one; a thing taken back and said again in one pour", "a lesson with a line for a bond taken back")
+        "every claim of a witness measured as a whole taken back", "a thing taken back", "the thing said again after another one; a thing taken back and said again in one pour", "a lesson with a line for a bond taken back", "a claim of the reference that moves the measure of a witness, in a pour stopped before the bonds were judged")
 L = {}; row = lambda t, w: sorted(r for r in tables(D4)[t] if r[0] == w)
 for k, f in enumerate(batches):
+    if k == 7: pour(f, d=D4, dies="written")      # stopped after its books were written: the links to the thing said again are written anew when the pour is finished
+    if k == 9: pour(f, d=D4, dies="settle")       # stopped when the witnesses were measured and the bonds were not judged yet: a measure moved, and the bonds of the things the pour did not touch are judged too when it is finished
     out = pour(f, d=D4); one_ = S + f"/one{k}"
-    if k == 0: assert one("graph.sqlite", "select count(*) from model", (), D4) == [(3,)] and one("graph.sqlite", "select q from source where who = ?", (EXP,), D4) == [(1 / 1.5,)]      # a store of one thing is measured: it holds what measuring an empty log gives
+    if k == 0: school(D4); assert one("graph.sqlite", "select count(*) from model", (), D4) == [(3,)] and one("graph.sqlite", "select q from source where who = ?", (EXP,), D4) == [(1 / 1.5,)]      # a store of one thing is measured: it holds what measuring an empty log gives
     if k == 1:
         assert [r[3:5] for r in row("source", "card")] == [(2, 2)], row("source", "card")      # the reference is checked by the exact way of another origin (lead), not by an exact way of its own origin (copy)
         assert [r[3:5] for r in row("source", "book")] == [(8, 10)], row("source", "book")      # two values of a concept of several values and two marks, the same as the reference says, are four hits of four, not four of eight; of the six other lines four say what the reference says
         assert [r[1:] for r in row("extractor", "text")] == [(CITY, 2, 2, 4), (YEAR, 1, 1, 1)] and [r[1:] for r in row("extractor", "lead:rule")] == [(CITY, 2, 1, 4)], tables(D4)["extractor"]      # the claim of the reference that names a way is seen; a way that read two values where the card gives one said two, one of them right
     if k == 3:
-        assert "the bonds of 1 things" in out; school(D4); r = subprocess.run([py, "-I", HERE + "/exp.py", D4, TOK, "feed", "exp:t"], capture_output=True, text=True, env=dict(os.environ, NOREADER="1", NOVEC="1")); print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert r.returncode == 0 and "Traceback" not in r.stderr
+        assert "the bonds of 1 things" in out; r = subprocess.run([py, "-I", HERE + "/exp.py", D4, TOK, "feed", "exp:t"], capture_output=True, text=True, env=dict(os.environ, NOREADER="1", NOVEC="1")); print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert r.returncode == 0 and "Traceback" not in r.stderr
         L = written(D4); assert sorted((i, r[7]) for i, ls in L.items() for tb, r in ls if tb == "say") == [("sa", -1), ("sb", 1), ("sc", 1)], L      # the lines of the witness, written by the feed itself
     pour(*batches[:k + 1], d=one_)
-    if k >= 3: school(one_); replay(one_, L)
-    same(WHAT[k], tables(D4), tables(one_)); fa, fb = ({x[0]: x[1:] for x in control.fingerprint(d_)} for d_ in (D4, one_)); odd = sorted(x for x in fa if fa[x] != fb.get(x) and x != "fed"); assert not odd, (WHAT[k], odd); a = asks(D4, QS); assert a == asks(one_, QS), (WHAT[k], a); print("   the same after:", WHAT[k], "| answers:", a)
+    school(one_)                                  # every part of the fingerprint is there to be measured, in both stores: a part that is in one of them only, or that could not be read, is a difference
+    if k >= 3: replay(one_, L)
+    same(WHAT[k], tables(D4), tables(one_)); fa, fb = ({x[0]: x[1:] for x in control.fingerprint(d_)} for d_ in (D4, one_)); odd = sorted(x for x in set(fa) | set(fb) if x != "fed" and (fa.get(x) != fb.get(x) or control.lost(fa.get(x)))); assert not odd, (WHAT[k], [(x, fa.get(x), fb.get(x)) for x in odd]); a = asks(D4, QS); assert a == asks(one_, QS), (WHAT[k], a); print("   the same after:", WHAT[k], "| answers:", a)
 fits = graph.FITS + (".old.kinds.json", ".new.session.npz"); mk = lambda: [open(D4 + "/" + f, "w").close() for f in fits]; there = lambda: [f for f in fits if os.path.exists(D4 + "/" + f)]; whole = tables(D4)
 def stage(cmd, st): r = subprocess.run([py, "-I", HERE + "/graph.py", D4, TOK, cmd, st], capture_output=True, text=True); print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert r.returncode == 0 and "Traceback" not in r.stderr
 print("   a stage left out and let back (kb/graph.py off, on): the store holds what the same log measured all anew holds, and what was fitted on the kinds goes by the rule of a pour")
 mk(); stage("off", "marks"); assert there() == list(fits) and tables(D4)["edge"] != whole["edge"]; stage("on", "marks"); same("the marks let back", tables(D4), whole)      # the marks are no bond of a concept: every fit stays
 stage("off", "atlas"); assert there() == [], there()      # a thing lost its only bond of a concept: all that was fitted on the kinds goes, with what a stopped fit left beside it
-bk(one_, "insert into stageoff values ('atlas')"); G = graph.opened(one_); graph.settle(G); G.close(); same("a stage left out", tables(D4), tables(one_)); stage("on", "atlas"); same("the stage let back", tables(D4), whole)
+bk(one_, "insert into stageoff values ('atlas')"); G = graph.opened(one_); graph.settle(G); G.close(); same("a stage left out", tables(D4), tables(one_))
+evs = [[json.loads(l) for l in open(f, encoding="utf-8")] for f in batches]; out_ = {e["id"] for b in evs for e in b if e.get("record", {}).get("stage") == "atlas"}; never = S + "/never"; MEASURED = ("source", "origin", "edge", "model", "copies", "extractor")
+pour(*[write(f"n29{k}", [json.dumps(e, ensure_ascii=False) + "\n" for e in b if e["id"] not in out_ and e.get("target") not in out_]) for k, b in enumerate(evs)], d=never); school(never); replay(never, L)
+same("a stage left out, and a store that never had it", *({t: tables(d_)[t] for t in MEASURED} for d_ in (D4, never)))      # the testimony of a stage left out measures no witness: every measure and every bond is what a store with no such stage has
+stage("on", "atlas"); same("the stage let back", tables(D4), whole)
+d = tiny("s29"); stage_ = lambda cmd: subprocess.run([py, "-I", HERE + "/graph.py", d, TOK, cmd, "hand"], capture_output=True, text=True); r = stage_("off"); assert r.returncode == 0 and one("graph.sqlite", "select * from stageoff", (), d) == [("hand",)], r.stderr
+pour(write("b29s", W1("k1")), d=d); r = stage_("on"); assert r.returncode == 0 and "left out no more" in r.stdout and not one("graph.sqlite", "select * from stageoff", (), d), r.stderr      # a stage left out whose every claim was taken back since is let back: a later pour under its name is not left out unasked
+r = stage_("on"); assert r.returncode == 1 and "there is no stage" in r.stderr; r = stage_("off"); assert r.returncode == 1 and not one("graph.sqlite", "select * from stageoff", (), d)
 print("30. the words of a command are checked before anything is opened: a command with a word missing, a command nobody knows, a file of events that is not there say how they are used and fail; nothing is made")
 d = S + "/s30"; os.mkdir(d)
 for args in (["off"], ["on"], ["show"], ["why"], ["settle", "x"], ["grow"], []):

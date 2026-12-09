@@ -60,35 +60,56 @@ static void *work(void *arg) {
   done += local; return 0;
 }
 // The two tables are put in place as one. While that is done the pair that was there stands beside under second names, wv.f32.old and
-// ng.f32.old, and kb/vec.py reads no table while either name is there. The names are made pieces first, words last; after the new pair is in
-// place they go words first, pieces last. So, of what a stopped run left:
-//   ng.f32.old alone   no table moved, or both did and the names were going: the pair in place is whole, the name goes;
-//   both names         the run was stopped while it put its pair in place: the old pair goes back whole;
-//   wv.f32.old alone   stopped while the old pair went back, or left by an older build of this tool: the two tables in place may be of
-//                      two runs, and nothing whole is left to go back to. Only a new pair ends it: the vectors are learned again.
-// The new tables are written whole as wv.f32.new and ng.f32.new before either moves; the words move first, and where a run gives up the new
-// pieces are removed first. So ng.f32.new with no wv.f32.new beside it says: the new words took their place and the new pieces did not.
-// kb/vec.py reads no table then either. With an old pair beside (both names) the old pair goes back; with none - a first pair, stopped after
-// one table - the new pieces, whole, take their place too.
+// ng.f32.old, and kb/vec.py reads no table while either name is there. The name of the pieces is made first and taken away last, whoever
+// takes the names away (a run that ends, mend): so what a stopped run or a stopped mend left is told by the names alone, at every step.
+//   both names         a pair was being put in place over the old one, or the old one was going back: the old pair goes back whole.
+//                      The new tables that wait go first; then each table in place that is not the old one is made the old one again
+//                      (a link under a third name, moved over it), and the two names stay till both are; then the words' name goes, then the pieces'.
+//   ng.f32.old alone   no table moved yet, or the new pair is in place and the names were going, or the old pair is back: the pair in place is whole.
+//   wv.f32.old alone   never left by this build: the two tables in place may be of two runs, and nothing whole is left to go back to.
+//                      Only a new pair ends it: the vectors are learned again.
+// The new tables are written whole as wv.f32.new and ng.f32.new before either moves; the words move first. So ng.f32.new with no wv.f32.new
+// beside it says: the new words took their place and the new pieces did not. With both names beside, the old pair goes back. With no name and
+// no ng.f32 in place it is a first pair stopped after one table (a run with no whole pair to keep takes ng.f32 and a lone wv.f32.old away
+// before it moves a table): the new pieces, whole, take their place. With no name and both tables in place it was left by an older build,
+// which took the names away before the new pieces: the pair in place cannot be told from a mixed one. It gets the name wv.f32.old, and that
+// first, so the doubt outlives the pieces: learn again.
+// VEC_DIES=n: the trial of a stop - the run ends, as if killed, before its change number n + 1 of the names.
 static char wv[1040], ng[1040], wvo[1040], ngo[1040], wvn[1040], ngn[1040];
-static int back(void) {                                // the old pair goes back whole: pieces first, words last. A second name of the very table in place is only taken away
-  if (rename(ngo, ng) || rename(wvo, wv)) return 1;
-  remove(wvo); remove(ngo); return 0;
+static void step(void) { static int n; const char *e = getenv("VEC_DIES"); if (e && n++ >= atoi(e)) _exit(9); }
+static int mv(const char *a, const char *b) { step(); return rename(a, b); }
+static int ln(const char *a, const char *b) { step(); return link(a, b); }
+static void rm(const char *a) { if (access(a, F_OK) == 0) { step(); remove(a); } }
+static int has(const char *a) { return access(a, F_OK) == 0; }
+static int same(const char *a, const char *b) { struct stat x, y; return stat(a, &x) == 0 && stat(b, &y) == 0 && x.st_dev == y.st_dev && x.st_ino == y.st_ino; }
+static int again(const char *old, const char *at) {    // the table in place is made the old one again; the second name stays
+  char t[1060]; snprintf(t, sizeof t, "%s.back", at);
+  if (same(old, at)) return 0;
+  rm(t); return ln(old, t) || mv(t, at);
+}
+static int back(void) {                                // both names stand: the old pair goes back whole, and the names go only after it, the pieces' last
+  rm(ngn); rm(wvn);
+  if (again(ngo, ng) || again(wvo, wv)) return 1;
+  rm(wvo); rm(ngo); return 0;
 }
 static int mend(void) {                                // -> 0: the pair in place is whole (or there is none); 1: it may be of two runs; -1: a table could not be moved
-  int hw = access(wvo, F_OK) == 0, hn = access(ngo, F_OK) == 0, half = access(ngn, F_OK) == 0 && access(wvn, F_OK) != 0;
-  if (hw && hn) {                                      // the old pair goes back whole; the new pieces that never took their place go
-    if (back()) return -1;
-    if (half) remove(ngn);
-    return 0;
+  int hw = has(wvo), hn = has(ngo), half = has(ngn) && !has(wvn);
+  if (hw && hn) return back() ? -1 : 0;
+  if (hn) {                                            // the pair in place is whole; new pieces with no new words beside are of no pair, and go before the name
+    if (half) rm(ngn);
+    rm(ngo); return 0;
   }
-  if (half && access(wv, F_OK) == 0) {                 // no old pair to go back to: the new pieces take their place, and the pair is the new one, whole
-    if (rename(ngn, ng)) return -1;
-    remove(wvo); remove(ngo); return 0;
+  if (hw) {                                            // nothing whole to go back to
+    if (half) rm(ngn);
+    return 1;
   }
-  if (half) remove(ngn);                               // the new words are gone again (a run that gave up): the pieces alone are of no pair
-  if (hn) remove(ngo);
-  return hw;
+  if (half && has(wv) && !has(ng)) return mv(ngn, ng) ? -1 : 0;      // a first pair: the new pieces take their place, and the pair is the new one, whole
+  if (half && has(wv)) {                               // left by an older build: the doubt gets its name before the pieces go
+    if (ln(wv, wvo)) return -1;
+    rm(ngn); return 1;
+  }
+  if (half) rm(ngn);                                   // the new words are gone again (a run that gave up): the pieces alone are of no pair
+  return 0;
 }
 int main(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "usage: vec dir [dim] [epochs] [threads] | vec dir mend\n"); return 1; }
@@ -137,17 +158,19 @@ int main(int argc, char **argv) {
   }
   bad |= fclose(f) != 0; f = fopen(ngn, "wb"); if (!f) { perror(ngn); remove(wvn); return 1; }
   bad |= fwrite(IN + (size_t)V * D, sizeof(float), (size_t)NG * D, f) != (size_t)NG * D; bad |= fclose(f) != 0;
-  int m = mend(), was = !m && access(wv, F_OK) == 0 && access(ng, F_OK) == 0;      // what a stopped run left is put right first; was: a whole pair is in place, to go back to
-  if (bad || m < 0 || (was && (link(ng, ngo) || link(wv, wvo)))) {                 // nothing moved yet: a second name made here goes, the tables that were there stay as they were
-    perror("vec: the vectors were not written whole, the tables that were there stay"); if (was) remove(ngo); remove(ngn); remove(wvn); return 1;
+  int m = mend(), was = !m && has(wv) && has(ng);      // what a stopped run left is put right first; was: a whole pair is in place, to go back to
+  if (bad || m < 0 || (was && (ln(ng, ngo) || ln(wv, wvo)))) {                     // nothing moved yet: a second name made here goes, the tables that were there stay as they were
+    perror("vec: the vectors were not written whole, the tables that were there stay"); if (was) rm(ngo); rm(ngn); rm(wvn); return 1;
   }
-  int put = rename(wvn, wv) == 0;
-  if (!put || rename(ngn, ng)) {
+  if (!was) { rm(ng); rm(wvo); }                         // no whole pair to keep: a table with no pair, or of a pair in doubt, goes before a new one comes, the pieces first
+  int put = mv(wvn, wv) == 0;
+  if (!put || mv(ngn, ng)) {
     perror("vec: the new tables were not put in place, the tables that were there go back");
-    if (was ? back() : put && !m && remove(wv)) perror(wvo);
-    remove(ngn); remove(wvn); return 1;
+    if (was) { if (back()) perror(wvo); }
+    else { rm(ngn); rm(wvn); if (put) rm(wv); }          // a first pair: the new pieces go first, then the new words
+    return 1;
   }
-  remove(wvo); remove(ngo);
+  rm(wvo); rm(ngo);
   printf("vec: learned in %.0f s on %d threads, %.0f thousand words a second; wv.f32 %.2f GB, ng.f32 %.2f GB\n", dt, TH, EP * NW / dt / 1e3, (double)V * D * 4 / 1e9, (double)NG * D * 4 / 1e9);
   return 0;
 }

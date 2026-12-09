@@ -5,7 +5,9 @@
 # the store has them: 16 (kb.py answer). The reader is one weight per sign and per kind of question, fitted so that the
 # right candidate gets the highest score. A candidate is right when the measure of the project says so (kb/mark.py);
 # every such candidate of a question is right ("Rome|Roma"): the reader is fitted to give them the most together, and is
-# right when it likes any of them most.
+# right when it likes any of them most. A question with candidates and no right one among them teaches nothing, and
+# is answered all the same: it stays in the measure of how sure the reader may be, as a wrong answer of the confidence
+# the reader has there (a reader fitted without its part, as for every other question).
 # A question is one example, in however many stages it stands; the parts a reader is judged on are cut by the question.
 # Two lessons that teach one question with different keys: every way of both keys is right, and the run says how many such.
 # The signs are brought to mean 0 and deviation 1 over all the questions, also where a reader is judged on a part it did not
@@ -40,15 +42,15 @@ for st in STAGES:                                     # lessons that were poured
 two = [(q, g) for q, g in K.values() if len(g) > 1]
 if two: print(f"  {len(two)} questions are taught with different keys, every way of every key is taken for right: " + "; ".join(f"{q} [{' / '.join(g)}]" for q, g in two[:5]) + (" ..." if len(two) > 5 else ""), flush=True)
 for q, g in K.values(): qs[kb.kind2(q)].append((q, "|".join(dict.fromkeys(w for k in g for w in k.split("|")))))
-data = {}; allF = []
+data = {}; allF = []; lost = {}                        # lost: the questions of a kind with candidates and no right one -> [(the signs, the part)]
 for kind, lst in qs.items():
-    rows = []; miss = 0
+    rows = []; miss = 0; lost[kind] = []
     for q, gold in lst:
         r = kb.answer(q, raw=True)
         if not r: miss += 1; continue
         keys, F, shown = r
         y = np.array([mark.right(shown[k], gold) for k in keys])      # right by the one measure of the project (kb/mark.py), as the answer will be judged: a stem cut alike is not enough. Every candidate it takes is right
-        if not y.any(): miss += 1; continue
+        if not y.any(): miss += 1; lost[kind].append((F, choose.part(choose.one(q)))); continue
         rows.append((F, y, choose.part(choose.one(q)))); allF.append(F)      # the part of a question is its own, wherever its row stands
     data[kind] = rows; print(f"  {kind}: {len(rows)} questions have the right fact among the candidates, {miss} do not  [{time.time()-t0:.0f}s]", flush=True)
 LEAST = 15                                            # a kind of question is fitted on so many questions or more
@@ -68,15 +70,16 @@ for kind, rows in data.items():
     if len(rows) < LEAST: continue                      # too few questions to fit a kind on: what it gets instead is said below
     # how sure the reader may be is measured on questions it did not learn from: five parts, each read by a reader fitted on the other four,
     # so every question is such a question once and the measure does not hang on one lucky cut
-    hand = sum(int(y[0]) for F, y, _ in rows); ok = 0; judged = 0
+    hand = sum(int(y[0]) for F, y, _ in rows); ok = 0; judged = 0; wrong = 0
     for k in range(5):
-        rest = [r for r in rows if r[2] != k]
-        if not rest or len(rest) == len(rows): continue      # a part with no question, or with all of them: nothing to judge there
+        rest = [r for r in rows if r[2] != k]; gone = [F for F, part in lost[kind] if part == k]
+        if not rest or len(rest) == len(rows) and not gone: continue      # a part with no question, or with all of them: nothing to judge there
         w = fit(rest)
+        for F in gone: p, o = liked(F, mu, sd, w); wrong += 1; confs.append((float(p[o[0]]), False))      # no candidate is right: whichever the reader likes most is a wrong answer, as sure as it is
         for F, y, part in rows:
             if part != k: continue
             p, o = liked(F, mu, sd, w); judged += 1; ok += int(y[o[0]]); confs.append((float(p[o[0]]), bool(y[o[0]])))      # the candidate the reader answers with (kb/kb.py, liked): of those liked alike, the same one
-    if judged: print(f"  {kind}: on {judged} questions, each read by a reader that did not learn from it: hand formula {hand} right, learned reader {ok} right")
+    if judged: print(f"  {kind}: on {judged} questions, each read by a reader that did not learn from it: hand formula {hand} right, learned reader {ok} right; {wrong} more have no right fact among the candidates: wrong, whatever is liked most, and counted so in the confidence")
     else: print(f"  {kind}: all its {len(rows)} questions fall into one part: NOT JUDGED. The weights are fitted on them and saved; nothing says how often they are right, and the bar «sure» takes nothing from this kind")
     W[kind] = fit(rows)
 for k in ("year", "num", "name", "place", "any"):

@@ -45,6 +45,11 @@ def tokenizer(d, tokp, write=False, pour=False):     # the texts of a store are 
     f = os.path.join(d, "tok.sha"); m = json.load(open(tokp, encoding="utf-8")); mine = hashlib.sha256(json.dumps([m["vocab"], m["merges"]], ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
     # pour: the loader asks. It ends every sentence by the token 1 and the model cuts the sentences by it (kb/kb.py): the token 1 is the end of a line, which no sentence holds
     if (write or pour) and m["vocab"][1:2] != ["\n"]: raise SystemExit(f"{tokp}: the token 1 of this tokenizer is {json.dumps(m['vocab'][1:2], ensure_ascii=False)}, not the end of a line. The loader ends every sentence by the token 1: a word of a text would be read as the end of a sentence")
+    # It must write every text the template allows, before a store takes one (kb/pour.py writes the tokens after the store of the world took the events): a sign that is
+    # no token becomes the token «�», and every merge makes a piece that is a token. With these two, cutting a word (Tok.piece) ends in tokens whatever the word is.
+    if write or pour:
+        v = set(m["vocab"]); odd = next((x for x in m["merges"] if len(x) != 2 or x[0] + x[1] not in v), None)
+        if "�" not in v or odd is not None: raise SystemExit(f"{tokp}: this tokenizer cannot write every text: " + ("it has no token «�» for a sign that is no token" if "�" not in v else f"its merge {json.dumps(odd, ensure_ascii=False)} makes a piece that is no token"))
     if os.path.exists(f):
         its = open(f, encoding="utf-8").read().strip()
         if its != mine: raise SystemExit(f"the store {d} holds the tokens of the tokenizer {its[:12]}, and {tokp} is the tokenizer {mine[:12]}: its texts would be read as other words")

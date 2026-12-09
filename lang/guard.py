@@ -12,8 +12,9 @@
 #   - the comments, the files *_test.py, the C files of kb/, and any file outside kb/*.py;
 #   - the self-tests, which are examples: the body (not the definition before it: its annotation is looked at) of a selftest() or check() that takes no argument, is called from
 #     the "__main__" block of its own file and is named nowhere else in the files looked at - not in the rest of its
-#     file (the "else" arm of that block is of the rest), and anywhere in another file not as MODULE.check or "from MODULE import check". A self-test reached under
-#     another name (import MODULE as M, getattr, a name from a string) is not seen, and stays exempt.
+#     file (the "else" arm of that block is of the rest), and anywhere in another file not as MODULE.check or "from MODULE import check". A module is
+#     told by the last part of its name: "from kb.sample import check", "from .sample import check" and "kb.sample.check" all name the check of sample.py.
+#     A self-test reached under another name (import MODULE as M, getattr, a name from a string) is not seen, and stays exempt.
 # The guard stops a word written into the core by oversight. It does not stop one hidden on purpose.
 #
 # usage: python3 -I lang/guard.py [FILE ...]   exit 1 when a file holds a Cyrillic letter in a string; FILE: these files in place of kb/*.py
@@ -39,8 +40,9 @@ def parts(src):                                      # the code -> (its tree, ev
     tree = ast.parse(src); main = [n for n in tree.body if isinstance(n, ast.If) and ast.unparse(n.test) == "__name__ == '__main__'"]
     return tree, [x for m in main for b in m.body for x in ast.walk(b)], [x for n in tree.body for b in (n.orelse if n in main else [n]) for x in ast.walk(b)]
 def far(src):                                        # the self-tests of other files that this file names, its "__main__" block too: {(module, name)}
-    rest = list(ast.walk(parts(src)[0])); out = {(x.value.id, x.attr) for x in rest if isinstance(x, ast.Attribute) and x.attr in NAMES and isinstance(x.value, ast.Name)}
-    return out | {(x.module, a.name) for x in rest if isinstance(x, ast.ImportFrom) for a in x.names if a.name in NAMES}
+    rest = list(ast.walk(parts(src)[0])); last = lambda v: v.id if isinstance(v, ast.Name) else v.attr if isinstance(v, ast.Attribute) else None      # the module is the last part of a dotted name: kb.sample.check is the check of sample
+    out = {(last(x.value), x.attr) for x in rest if isinstance(x, ast.Attribute) and x.attr in NAMES and last(x.value)}
+    return out | {((x.module or "").rsplit(".", 1)[-1], a.name) for x in rest if isinstance(x, ast.ImportFrom) for a in x.names if a.name in NAMES}
 def tests(src, used=()):                             # the bodies of the self-tests, each from its first statement to its end [((line, column), (line, column))]: a selftest() or check() of no argument that the "__main__" block of the file calls, and nothing else names (used: the names other files use)
     tree, main, rest = parts(src); used = set(used) | {x.id for x in rest if isinstance(x, ast.Name) and x.id in NAMES}
     called = {c.func.id for c in main if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and not c.args and not c.keywords}

@@ -22,8 +22,9 @@ import mark
 from common import stems, L
 from world import World
 MOST = 8; W = re.compile(r"[\w'’ʼ-]+"); STOP = set(stems(L.STOP))
+KINDS = {"single": mark.traced, "nested": mark.nested}
 def notebooks(nb):                                   # the notebooks of the shadow measures: the file shadow.txt of the folder names them (kb/mark.py, manifest) -> {"single": [(name, [(question, key, thing, concept)])], "nested": [(name, its questions)]}
-    return mark.manifest(nb, "shadow.txt", {"single": mark.traced, "nested": mark.nested})      # a broken line of a notebook, the first one too, stops the measure
+    return mark.manifest(nb, "shadow.txt", KINDS)      # a broken line of a notebook, the first one too, stops the measure
 def gold(d):                                         # the questions of the teacher that say their thing and their concept -> [(question, key, thing, concept)]
     if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []
@@ -46,7 +47,8 @@ if __name__ == "__main__":
     sids = sys.argv[1:2] == ["sids"]
     if len(sys.argv) != 3 + sids or not sids and not os.path.isfile(sys.argv[1]) or sids and (os.path.isdir(sys.argv[3]) or not os.access(os.path.dirname(os.path.abspath(sys.argv[3])), os.W_OK)): sys.exit("usage: read_shadow.py sids data/kb OUT | STORE.sqlite data/kb      the store, or the folder of OUT, must be there")
     if sids:
-        why = mark.apart(sys.argv[3], [os.environ["NOTEBOOKS"]] if os.environ.get("NOTEBOOKS") else [], [sys.argv[2]])      # the list is not written over a notebook or a file of the store
+        nb = os.environ.get("NOTEBOOKS") or sys.exit("NOTEBOOKS=the folder of the notebooks of questions: they are kept outside the project")
+        why = mark.apart(sys.argv[3], [f for _, _, f in mark.listed(nb, "shadow.txt", KINDS)], [sys.argv[2]])      # the list is not written over the manifest, a notebook it names wherever that lies, or a file of the store
         if why: sys.exit(f"read_shadow: {why}: nothing is written")
         S = sorted({g[2] for g in gold(sys.argv[2])}); out = sys.argv[3]      # the questions are read first: no empty file is written
         with open(out + ".part", "w", encoding="utf-8") as o: o.write("".join(x + "\n" for x in S))

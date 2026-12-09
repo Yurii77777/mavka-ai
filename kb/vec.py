@@ -8,22 +8,32 @@
 #   python3 -I kb/vec.py data/kb build      passage vectors pv.i8 from the word vectors
 #   python3 -I kb/vec.py data/kb index      the cells: cell.f32, cstart.i64, crow.i32, pvc.i8
 #   python3 -I kb/vec.py data/kb near слово ...   the nearest words, to look at what was learned
-import sys, os, time, ctypes, sqlite3
+import sys, os, time, ctypes, sqlite3, mmap
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import WORD, L
 import disk
 A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
-def whole(d):                                        # the two tables of the word vectors are read as a pair, or not at all: asked by everyone who reads either (here, kb/near.py)
+def whole(d):                                        # the two tables of the word vectors are read as a pair, or not at all: asked by pair(), before it opens them and after
     left = [f for f in ("wv.f32.old", "ng.f32.old") if os.path.lexists(d + "/" + f)]      # the second names of the pair that was there, while a new pair is put in place (kb/vec.c): the two tables may be of two runs
     if os.path.lexists(d + "/ng.f32.new") and not os.path.lexists(d + "/wv.f32.new"): left.append("ng.f32.new")      # the new words took their place and the new pieces did not: so a first pair, with no old one beside, is stopped
     if left: sys.exit(f"{d}: the word vectors are being put in place, or were stopped there (kb/vec.c): {', '.join(left)} left beside them, wv.f32 and ng.f32 may be of two runs and are not read. Run: build/vec {d} mend - it makes the pair whole, or says the vectors must be learned again")
+def pair(d):                                         # the two tables, opened and then checked -> (the words, the pieces), each as one row of numbers, read in place as kb/disk.py mm reads
+    whole(d); T = []; I = []                         # A check before the opening alone lets a new pair come between the two openings. So: open both, then no second name stands
+    for f in ("wv.f32", "ng.f32"):                   # and each name still names the very file that was opened. Then the two files are the pair in place at that moment, and a pair
+        with open(d + "/" + f, "rb") as o:           # in place with no second name beside it is whole (kb/vec.c)
+            st = os.fstat(o.fileno()); m = np.memmap(o, dtype=np.float32, mode="r") if st.st_size else np.zeros(0, np.float32)
+        if len(m) and hasattr(mmap, "MADV_RANDOM"): m._mmap.madvise(mmap.MADV_RANDOM)
+        T.append(m); I.append((st.st_dev, st.st_ino))
+    whole(d); now = [(st.st_dev, st.st_ino) if st else None for st in (os.stat(d + "/" + f) if os.path.exists(d + "/" + f) else None for f in ("wv.f32", "ng.f32"))]
+    if now != I: sys.exit(f"{d}: the word vectors were put in place anew while they were opened: wv.f32 and ng.f32 as opened may be of two runs and are not read. Start again")
+    return T
 class Vec:
     def __init__(s, d):
-        whole(d); s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
-        s.wv = disk.mm(d + "/wv.f32", np.float32).reshape(s.V, -1); s.D = s.wv.shape[1]
-        s.ng = disk.mm(d + "/ng.f32", np.float32).reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
+        s.d = d; s.words, s.id, s.wt = disk.vocab(d, A); s.V = len(s.words); wv, ng = pair(d)      # number -> word, word -> number, the weight of a word: files read in place (kb/disk.py)
+        s.wv = wv.reshape(s.V, -1); s.D = s.wv.shape[1]
+        s.ng = ng.reshape(-1, s.D); s.NG = len(s.ng); s._c = {}
         f = d + "/vecmeta.npz"; s.meta = dict(np.load(f)) if os.path.exists(f) else None
         s.pv = np.memmap(d + "/pv.i8", dtype=np.int8, mode="r").reshape(-1, s.D) if os.path.exists(d + "/pv.i8") else None
         s.cell = None

@@ -29,7 +29,8 @@ USAGE = "usage: same.py dump data/kb data/tok.json OUT.tsv [every=N] [seed=K] | 
 # it its notebooks, in the order of asking. One that is not there, or holds no question, stops the measure.
 def notebooks():                                     # -> {kind: [(name, its rows)]}
     import mark
-    return mark.manifest(T(), "same.txt", {"single": questions, "nested": mark.nested, "dialogs": mark.dialogs})      # the reader of such a file: kb/mark.py
+    return mark.manifest(T(), "same.txt", KINDS())      # the reader of such a file: kb/mark.py
+def KINDS(): import mark; return {"single": questions, "nested": mark.nested, "dialogs": mark.dialogs}
 def canon(x):                                        # anything an answer holds -> plain lists, texts and whole numbers; a fraction as its bits
     if isinstance(x, (bool, type(None), str)): return x
     if isinstance(x, (int, np.integer)): return int(x)
@@ -76,8 +77,8 @@ if __name__ == "__main__":
     else: ok = cmd in ("dump", "mem", "step") and len(av) in ((2, 3) if cmd == "mem" else (3,)) and os.path.isfile(av[0] + "/kb.sqlite") and tokens(av[1]) and (cmd != "mem" or av[2:3] == [] or num(av[2], 1 << 31) and int(av[2]) > 0) and (cmd != "step" or av[2] in tuple("12345")) and (cmd != "dump" or room(av[2]))
     if not ok or not num(seed, 0xFFFFFFFF) or not num(every, 1 << 31) or int(every) < 1: sys.exit(USAGE)      # every argument is counted, converted and looked for before anything is opened; one too many is refused
     seed = str(int(seed)); every = int(every)
-    if cmd == "dump":                                # the record is not written over the tokenizer, a notebook or a file of the store (kb/mark.py, apart)
-        import mark; why = mark.apart(av[2], [av[1], T()], [av[0]])
+    if cmd == "dump":                                # the record is not written over the tokenizer, the manifest, a notebook it names wherever that lies, or a file of the store (kb/mark.py, apart)
+        import mark; why = mark.apart(av[2], [av[1]] + [f for _, _, f in mark.listed(T(), "same.txt", KINDS())], [av[0]])
         if why: sys.exit(f"same: {why}: nothing is written")
     if cmd == "step" and av[2] == "5" and (not os.path.isfile(av[0] + "/pvc.i8") or os.environ.get("NOVEC")): sys.exit(f"same: the store {av[0]} has no vectors (pvc.i8), or NOVEC is set: step 5 measures nothing")
     if cmd != "diff" and not seeded(seed):           # Python orders its sets by a seed drawn anew at every start; an answer must not hang on it, and a record must be made under a seed that is said

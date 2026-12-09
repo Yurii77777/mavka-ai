@@ -41,7 +41,7 @@ create table form(surface text, use text, target text, gender text, number text,
 create table refer(ev integer primary key, thing text, kinds text, gender text, number text); create index refer_t on refer(thing);
 create table construction(eid integer primary key, lang text, words text, emit text, kinds text, cls text);
 create view referent as select thing.num art, refer.kinds kinds, refer.gender gender, refer.number number, refer.ev eid from refer join thing on thing.sid = refer.thing;      -- the records of the language the model reads at every question, in the columns it reads them by; the whole record stays in `other`
-create index claim_s on claim(thing, concept); create index claim_h on claim(concept, held) where valid_from is not null or valid_to is not null; create index claim_o on claim(obj) where obj is not null;
+create index claim_s on claim(thing, concept); create index claim_o on claim(obj) where obj is not null;
 create unique index passage_a on passage(thing, ord); create index passage_e on passage(ev);
 create index proof_c on proof(claim); create index proof_p on proof(thing, ord);
 create index alias_n on alias(name); create index alias_e on alias(ev); create index alias_t on alias(thing); create index alias_k on alias(key) where key is not null;
@@ -284,6 +284,7 @@ def selftest():
     assert W.apply([wt("book"), wt("card")])["taken"] == 2
     assert W.apply([ev("c", {"type": "concept", "concept": "столиця", "kind": "name"}), ev("a", th("t:1", "Італія")), ev("b", th("t:2", "Рим")), ev("1", cl("t:1", "столиця", {"thing": "t:2"})), ev("2", cl("t:1", "столиця", {"thing": "t:2"}, "card")),
                     ev("n", {"type": "names", "thing": "t:2", "names": {"рим": 3}}), ev("x", {"type": "text", "thing": "t:2", "passages": [["Рим стоїть на Тибрі."]], "sorts": [["NwwP"]]})]) == {"taken": 7, "known": 0}
+    assert W.apply([ev("n9", {"type": "names", "thing": "t:2", "names": {"вічне місто": typed.MOST}}), ev("n9w", op="withdraw", target="n9")])["taken"] == 2      # the largest count of the template is a number the store holds
     assert W.by_name("рим") == [("t:2", 3)] and len(W.claims("t:1", "столиця")) == 2 and len(W.pointing("t:2")) == 2 and W.search("Тибр") == [("t:2", 0)] and W.origin(W.claims("t:1")[0][0]) == ("1", o) and W.dangling() == []
     L = W.logical()
     for bad in ([ev("d", cl("t:1", "столиця", {"thing": "t:9"}))], [ev("e", th("t:3", "Мілан")), ev("a", th("t:1", "Інша"))], [ev("w", op="withdraw", target="b")], [ev("w", op="withdraw", target="zz")], [ev("f", cl("t:1", "площа", {"number": "1"}))],
