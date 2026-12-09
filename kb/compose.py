@@ -43,6 +43,7 @@
 import sys, os, re, json, math, time, collections, statistics
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
 os.environ.setdefault("LIVE", "1")
 POOL = 8                                             # how many things of a name are looked at before the noun of the class chooses ANCHORS of them
 READER = os.environ.get("COMPOSE_READER") == "1"   # when the store lacks the last bond, may the text of the thing found be read for it; off: measured apart before it is trusted
@@ -376,4 +377,4 @@ if __name__ == "__main__":
         kb = KB(*sys.argv[1:3])
         for q in sys.argv[3:]:
             r = answer(kb, q)
-            print(f"? {q}\n  " + ("(не знаю)" if not r else f"(не знаю: {r['stopped']['says']})" if r.get("stopped") else f"{r['key']}   [{r.get('reading', 'flat')}; {r['level']}]" + (f"\n  {r['answer']}" if r.get("reading") == "chain" else "")))
+            print(f"? {q}\n  " + (common.L.T["do not know"] if not r else common.L.T["do not know: %s"] % r['stopped']['says'] if r.get("stopped") else f"{r['key']}   [{r.get('reading', 'flat')}; {r['level']}]" + (f"\n  {r['answer']}" if r.get("reading") == "chain" else "")))

@@ -30,10 +30,10 @@ def read(kb, a):                                     # the sentences of the firs
     p0, np_ = kb.c.execute("select p0, np from art where id = ?", (a,)).fetchone()
     for p in range(p0, p0 + min(np_, NPAR)):
         for x in kb.sents(p): words = WORD.findall(x); yield words, [stem(w) for w in words]
-def words(kb, sample, has, SH, tstems):              # -> the words of every concept, the 15 best of each, how often the text tells the value, the words of the first sentences
-    first = {}; tried = dict.fromkeys(SH, 0); said = dict.fromkeys(SH, 0); nsent = dict.fromkeys(SH, 0); near = {c_: {} for c_ in SH}
+def words(kb, sample, has, SH, tstems):              # -> the words of every concept, the 15 best of each, how often the text tells the value
+    tried = dict.fromkeys(SH, 0); said = dict.fromkeys(SH, 0); nsent = dict.fromkeys(SH, 0); near = {c_: {} for c_ in SH}
     for a in sample:
-        own = set(tstems[a]); sents = list(read(kb, a)); first[a] = set(sents[0][1][:40]) - own if sents else set()
+        own = set(tstems[a]); sents = list(read(kb, a))
         for c_, k in has[a].items():
             if not k: continue
             tried[c_] += 1; hit = False
@@ -54,7 +54,7 @@ def words(kb, sample, has, SH, tstems):              # -> the words of every con
             pmi = math.log((k / nsent[c_]) / (df / kb.np))
             if pmi > 1.0: ws.append((pmi * math.sqrt(k / nsent[c_]), x))
         top = sorted(ws, reverse=True)[:30]; cw += [(c_, x, w) for w, x in top]; lex[c_] = [x for w, x in top[:15]]
-    return cw, lex, said, tried, first
+    return cw, lex, said, tried
 if __name__ == "__main__":
     from kb import KB
     import graph as G
@@ -64,7 +64,7 @@ if __name__ == "__main__":
     has = {}; byc = {}
     for a, c_, k in g.execute("select src, concept, key from say where who = ? and sign > 0 order by rowid", (r[0],)):
         if c_ in SH and c_ not in has.get(a, ()): has.setdefault(a, {})[c_] = kstems(k, SH[c_]); byc.setdefault(c_, []).append(a)
-    sample = chosen(byc, CAP, random.Random(1)); cw, lex, said, tried, _ = words(kb, sample, has, SH, kb.titleindex()[1])
+    sample = chosen(byc, CAP, random.Random(1)); cw, lex, said, tried = words(kb, sample, has, SH, kb.titleindex()[1])
     print(f"words: read {len(sample)} things, {len(cw)} words of concepts [{time.time()-t0:.0f} s]", flush=True)
     ws = {}
     for c_, x, w in cw:

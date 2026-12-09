@@ -12,15 +12,6 @@
 import re
 STEMS = "uk-legacy-1"                                # the way of the keys: a store built with it is read with it
 MARK = "це"
-# ---- sentences: a sentence ends at . ! ? … followed by a space and a capital letter, a digit, a quote or a bracket
-SENT = re.compile(r"(?<=[.!?…])\s+(?=[А-ЯІЇЄҐA-Z«\"(\d])")
-ABBR = re.compile(r"(?:\b[А-ЯІЇЄҐA-Zа-яіїєґ]\.|\b(?:ім|див|напр|тис|млн|млрд|род|бл|нар|пом|проф|акад|вул|обл|св|ст|рр|пор|англ|нім|фр|лат|рос|укр|грец|італ|ісп|пол|гр|др)\.)$")
-def sentences(par):
-    out = []
-    for s in SENT.split(par):
-        if out and (ABBR.search(out[-1]) or len(out[-1]) < 25): out[-1] += " " + s    # do not cut after an abbreviation or an initial
-        else: out.append(s)
-    return out
 # ---- the key of a word: drop the reflexive ending, drop one inflection ending, keep at most 6 letters
 SUF = sorted("ями ами ові еві єві ого ому ими іми ої ою ею єю ій ий их іх ім им ах ях ів їв ев ов ям ам ом ем єм ую юю ая яя еє ла ло ли ти ть в а у і и о е я ю ь й є ї".split(), key=len, reverse=True)
 def stem(w):
@@ -71,4 +62,6 @@ SIZES = {"тис": 1e3, "тисяч": 1e3, "тисячі": 1e3, "млн": 1e6, "
 SIZE = ("тис", "млн", "млрд")
 # ---- the words a tool of the core prints for a person
 T = {"nothing": "нічого не знайдено", "unsure": "(не впевнена)", "article": "стаття", "votes": "голосів від статей", "sure": "впевненість", "others": "інші варіанти", "ms": "мс", "unseen": "(не бачене)",
-     "unknown": "Не знаю.", "guess": "Не впевнена. Схоже, що так:", "quote": "(цитата з енциклопедії)", "confirmed": "(факт підтверджено, спроба %d)", "none found": "(читач нічого не знайшов)"}
+     "unknown": "Не знаю.", "guess": "Не впевнена. Схоже, що так:", "quote": "(цитата з енциклопедії)", "confirmed": "(факт підтверджено, спроба %d)", "none found": "(читач нічого не знайшов)",
+     "do not know": "(не знаю)", "do not know: %s": "(не знаю: %s)", "ask back": "(перепитую: не розумію, про що мова)", "then is %s": "(«тоді» — це %s; що було в тому році, сховище не знає)"}
+ASK = {"graph": "Де народився Тарас Шевченко?", "reader": "Чому небо блакитне?", "talk": ("Хто написав «Кобзар»?", "А де він помер?", "А скільки там людей живе?"), "nested": "Яка столиця країни, де народився Шопен?"}      # questions a tool of the core asks to warm the model up: one for the graph, one for the reader, a talk, a nested one

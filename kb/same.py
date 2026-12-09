@@ -17,6 +17,7 @@
 import sys, os, json, time, subprocess, resource, collections
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
 os.environ.setdefault("LIVE", "1")
 HERE = os.path.dirname(os.path.abspath(__file__)); T = lambda *p: os.path.join(HERE, "..", *p)
 SINGLE = ("kb/questions20.tsv", "kb/questions19.tsv", "kb/questions18.tsv", "kb/calib.tsv")
@@ -107,11 +108,11 @@ if __name__ == "__main__":
         print(f"  step {k}: {what:42s} before {f0:6.0f} MB, after {footprint():6.0f} MB, the most {footprint(True):6.0f} MB")
     elif cmd == "mem":
         N = int(sys.argv[4]) if len(sys.argv) > 4 else 300; say = lambda what, t0=None: print(f"  {what:44s} {footprint():7.0f} MB" + (f"   {1000 * (time.time() - t0):6.0f} ms" if t0 else ""), flush=True)
-        say("the model opened"); t = time.time(); r = kb.answer("Де народився Тарас Шевченко?"); say("after the first answer of the graph", t)
-        t = time.time(); kb.answer("Чому небо блакитне?"); say("after the first answer of the reader", t)
+        say("the model opened"); t = time.time(); r = kb.answer(common.L.ASK["graph"]); say("after the first answer of the graph", t)
+        t = time.time(); kb.answer(common.L.ASK["reader"]); say("after the first answer of the reader", t)
         S = session.Session(kb); t = time.time()
-        for q in ("Хто написав «Кобзар»?", "А де він помер?", "А скільки там людей живе?"): S.ask(q)
-        say("after a talk of three turns", t); t = time.time(); compose.answer(kb, "Яка столиця країни, де народився Шопен?"); say("after a nested question", t)
+        for q in common.L.ASK["talk"]: S.ask(q)
+        say("after a talk of three turns", t); t = time.time(); compose.answer(kb, common.L.ASK["nested"]); say("after a nested question", t)
         Q = list(dict.fromkeys([q for f in SINGLE for q in questions(T(f))] + [t["q"] for f in NESTED for t in compositions.read(T(f))] + [t["q"] for f in DIALOGS for d in mark.dialogs(T(f)) for t in d])); Q = Q[::max(1, len(Q) // N)][:N]; ms = []
         for k, q in enumerate(Q, 1):
             t = time.time(); kb.answer(q); ms.append(1000 * (time.time() - t))

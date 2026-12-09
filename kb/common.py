@@ -1,10 +1,9 @@
-# common.py - what ingest and query must agree on: the tokenizer; and, asked of the language (lang/): the sentence splitter, the keys of words.
+# common.py - what the loader and a question must agree on: the tokenizer; and, asked of the language (lang/): the keys of words.
 import re, json, sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import lang; L = lang.pack()
 PIECE = re.compile(r" ?\w+|[^\w]")
 WORD = re.compile(r"\w+")
-sentences = L.sentences                          # where a paragraph is cut is the language's to say (lang/)
 
 class Tok:
     def __init__(s, path):

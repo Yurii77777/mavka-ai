@@ -1,7 +1,7 @@
 # pour_test.py - the loader is tried on a store of three things: add, pour again, replace, withdraw, the files it must
 # refuse, two witnesses that disagree, a value written in two ways, and what the model answers after knowledge is taken back.
 # usage: python3 -I kb/pour_test.py data/tok.json
-import sys, os, json, subprocess, tempfile
+import sys, os, re, json, subprocess, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); import typed
 TOK = sys.argv[1]; S = tempfile.mkdtemp(); D = S + "/store"; py = sys.executable
 def write(name, evs):
@@ -40,8 +40,8 @@ def same():
     SAME.append(len(terms))
 SAME = []
 T = lambda i: f"t:{i}"
-sys.path.insert(0, HERE + "/../teacher"); import sorts
-TX = lambda i, pars: {"type": "text", "thing": T(i), "passages": pars, "sorts": sorts.passages(pars)}
+SORT = lambda w: ("y" if 3 <= len(w) <= 4 else "n") if w.isdigit() else "-" if len(w) < 3 else "N" if w[0].isupper() else "w"      # the sorts of the words of a trial text; who writes a real text says them (kb/typed.py)
+TX = lambda i, pars: {"type": "text", "thing": T(i), "passages": pars, "sorts": [["".join(SORT(w) for w in re.findall(r"\w+", x)) for x in p] for p in pars]}
 def ask(q, live):                                    # what the model answers now: (the key, the level), or None; in a process of its own, as a user asks
     code = "import sys, json; sys.path.insert(0, sys.argv[1]); from kb import KB; r = KB(sys.argv[2], sys.argv[3]).answer(sys.argv[4]); print(json.dumps([r['key'], r['level']] if r else None))"
     env = dict(os.environ, NOREADER="1", NOVEC="1"); env.pop("LIVE", None)

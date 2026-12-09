@@ -8,9 +8,6 @@
 #    with the uniform prior (Laplace's rule of succession): (right + 1) / (total + 2).
 #    Ten right of ten is 0.917, a thousand of a thousand is 0.999: little checking gives little trust.
 #
-#    A witness that is used in a new setting keeps its old reliability as the prior, and the new checks move it as far as
-#    the data say they should: shrink() finds what the prior is worth (empirical Bayes).
-#
 # 2. How much one testimony weighs: weight(p) = ln(p / (1 - p)), the weight of evidence (I. J. Good), in nats.
 #    A witness right in 90% weighs 2.2, in 99% weighs 4.6, in 50% weighs nothing.
 #
@@ -89,18 +86,6 @@ import math, collections
 CERTAIN = 1.0
 def rate(right, total, prior=(1.0, 1.0)):            # the reliability of a witness right in `right` checks of `total`
     return (right + prior[0]) / (total + prior[0] + prior[1])
-def shrink(checks):                                  # checks: (right, total, expected rate) -> how many checks the expectation is worth
-    # A witness is checked in a new setting a few times, and it is known how reliable it was before. How far do the few new
-    # checks move the old belief? The belief is rate(right, total, prior=(m * expected, m * (1 - expected))), and m is not
-    # chosen: it is the value under which all the witnesses' new checks are most likely together (empirical Bayes, the
-    # beta-binomial likelihood). If the new setting changes nothing, m comes out large and the old beliefs stay.
-    lg = math.lgamma
-    def like(m):
-        t = 0.0
-        for k, n, e in checks:
-            a = m * e; b = m * (1.0 - e); t += lg(a + k) + lg(b + n - k) - lg(a + b + n) - lg(a) - lg(b) + lg(a + b)
-        return t
-    return max((10 ** (i / 10.0) for i in range(-10, 41)), key=like)      # from a tenth of a check to ten thousand checks
 def weight(p):                                       # the weight of evidence of a witness of reliability p, in nats
     if not 0.0 < p < 1.0: raise ValueError(f"a reliability must lie strictly between 0 and 1, got {p}")
     return math.log(p / (1.0 - p))
@@ -191,7 +176,6 @@ def check():
     near = lambda a, b: abs(a - b) < 5e-4
     assert near(rate(10, 10), 0.9167) and near(rate(1000, 1000), 0.9990) and near(rate(0, 0), 0.5)
     assert near(weight(0.5), 0.0) and near(weight(0.9), 2.1972)
-    assert shrink([(9, 10, 0.9)] * 50) > 1000 and shrink([(0, 10, 0.9), (10, 10, 0.9)] * 25) < 1                 # the new checks agree with the old belief; or they do not
     assert near(judge([("a", "card", 0.9, 1)])["a"], 0.9)                                          # one witness: its own reliability
     assert near(judge([("a", "card", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 81 / 82)               # two independent witnesses agree
     assert near(judge([("a", "text", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 0.9)                   # a witness that repeats itself is one witness

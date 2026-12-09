@@ -382,14 +382,12 @@ class Names:
             if len(s.m) > 400000: s.m.clear()
             s.m[w] = s.c.execute("select art, n from name where name = ? order by art", (w,)).fetchall()
         return s.m[w]
-    def thing(s, src, val, key, linked=()):          # -> (the thing, does the article link to it)
+    def thing(s, src, val, key):                     # the thing a value names: the one that most people mean by the name -> (the thing, 0), or (None, 0)
         for w in dict.fromkeys((key, val)):
             rows = s.meant(w)
             if not rows: continue
-            near = [(n, a) for a, n in rows if a in linked and a != src]
-            if near: return max(near)[1], 1                                       # of the things so named, the one the article itself points at
             tot = sum(n for _, n in rows); n, a = max((n, a) for a, n in rows)
-            if a != src and n >= 0.5 * tot and tot >= 3: return a, 0               # or the one that most people mean
+            if a != src and n >= 0.5 * tot and tot >= 3: return a, 0
         return None, 0
 def weigh(g, who, quiet=True):                       # a source is checked against the reference: where both speak of one concept of one thing, do they say the same?
     row = g.execute("select origin from source where who = ?", (who,)).fetchone(); r = ref(g) or ("", "")

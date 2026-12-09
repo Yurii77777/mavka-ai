@@ -67,6 +67,7 @@
 import sys, os, json, time, collections, statistics, sqlite3, threading, queue, copy
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
 from typed import IS
 os.environ.setdefault("LIVE", "1")
 Frame = collections.namedtuple("Frame", "subject concept answer level firm p time", defaults=(1.0, None)); DEPTH = 3      # p: how sure the reading was that left the frame       # firm: 1 - the answer is a thing the bond led to; 0.5 - a thing read from the word of the answer
@@ -492,4 +493,4 @@ if __name__ == "__main__":
         kb = KB(*sys.argv[1:3]); S = Session(kb)
         for q in sys.argv[3:]:
             r = S.ask(q); F = S.frame
-            print(f"? {q}\n  " + ("(перепитую: не розумію, про що мова)" if r and r.get("clarify") else f"(«тоді» — це {r['time']}; що було в тому році, сховище не знає)" if r and r.get("cannot") else "(не знаю)" if not r else f"{r['key']}   [{r['reading']}; {r['level']}]") + (f"\n  about: {kb.name(F.subject) if F.subject is not None else '-'}; asked: {F.concept or '-'}; led to: {kb.name(F.answer) if F.answer is not None else '-'}" if F else ""))
+            print(f"? {q}\n  " + (common.L.T["ask back"] if r and r.get("clarify") else common.L.T["then is %s"] % r['time'] if r and r.get("cannot") else common.L.T["do not know"] if not r else f"{r['key']}   [{r['reading']}; {r['level']}]") + (f"\n  about: {kb.name(F.subject) if F.subject is not None else '-'}; asked: {F.concept or '-'}; led to: {kb.name(F.answer) if F.answer is not None else '-'}" if F else ""))

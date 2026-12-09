@@ -3,7 +3,6 @@
 # is read is said once, where the model is started (the setting MAVKA_LANG; "uk" when nothing is said).
 #
 # What a pack answers (docs/lang.md says it in full):
-#   sentences(paragraph) -> [sentence]        where a paragraph is cut
 #   stem(word) -> key                         the key a word is looked up by in the indexes of a store. A store is built
 #                                             with one pack and read with the same one (STEMS names the way of the keys)
 #   STOP                                      the words of a question that name nothing to look for
@@ -14,6 +13,7 @@
 #   SIZES, SIZE                               the words of size after a number ("тис", "млн") and their short forms
 #   MARK                                      the name of the mark concept in the typed template (kb/typed.py)
 #   T                                         the words a tool of the core prints for a person
+#   ASK                                       questions a tool of the core asks to warm the model up
 #
 # What is NOT here: nothing about the world; no weight fitted on answers; no list of words written from examples of an
 # examination. Grammar comes from the sources that say it (a dictionary, a textbook) or is a rule people learn by heart.
