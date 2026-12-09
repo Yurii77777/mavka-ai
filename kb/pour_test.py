@@ -132,7 +132,10 @@ r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, f], capture_output=True
 o = sqlite3.connect(D + "/kb.sqlite")
 assert w.execute("select 1 from thing where sid = ?", (T(13),)).fetchone() and not o.execute("select 1 from art where sid = ?", (T(13),)).fetchone(); o.close()
 r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, before], capture_output=True, text=True); assert r.returncode != 0 and "its own files" in r.stdout + r.stderr, (r.returncode, r.stdout[-300:], r.stderr[-300:])      # a file of an earlier pour does not finish the stopped one
-print("   stopped: the store of the world holds the pour whole, the books hold none of it; a file of another pour is refused"); pour(f)
+two = write("y13b", [E("x13", TX(13, [["Канів — місто над Дніпром."]])), E("t13", {"type": "thing", "thing": T(13), "title": "Канів", "label": "Канів"}), E("n13", {"type": "names", "thing": T(13), "names": {"канів": 3}})])
+r = subprocess.run([py, "-I", HERE + "/pour.py", D, TOK, two], capture_output=True, text=True); assert r.returncode != 0 and "another order" in r.stdout + r.stderr, (r.returncode, r.stdout[-300:], r.stderr[-300:])      # the same events in another order do not finish it either
+open(D + "/tok.u16", "ab").write(b"\0\0")              # as if it had died in the middle of the texts: the files of the texts are of unequal lengths
+print("   stopped: the store of the world holds the pour whole, the books hold none of it; a file of another pour and its own events in another order are refused"); pour(f)
 print("14. a pour stopped after its books were written and before what depends on them was made, then given again")
 f = write("y14", [E("t14", {"type": "thing", "thing": T(14), "title": "Дніпро", "label": "Дніпро"}), E("x14", TX(14, [["Дніпро — річка."]])), E("l14", {"type": "links", "thing": T(14), "to": {T(13): 2, T(3): 1}}),
                   E("l13", {"type": "links", "thing": T(13), "to": {T(14): 1}}), E("k14", {"type": "claim", "thing": T(13), "concept": "місце народження", "value": {"thing": T(14)}, "key": "Дніпро", "witness": "card", "stage": "school"}), E("x13w", None, "withdraw", "x13")])

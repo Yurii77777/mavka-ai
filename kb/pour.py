@@ -47,7 +47,8 @@ class Store:
         c.executescript("pragma cache_size=-400000; create table if not exists art(id integer primary key, sid text, title text, label text, p0 integer, np integer);"
                         "create unique index if not exists art_sid on art(sid); create index if not exists art_title on art(title);"
                         "create table if not exists concept(name text primary key, shape text, n integer, told real);")
-        if os.path.exists(d + "/tok.u16") and os.path.getsize(d + "/tok.u16") != 2 * (os.path.getsize(d + "/sort.u8") if os.path.exists(d + "/sort.u8") else 0):
+        stopped = s.W.c.execute("select 1 from batch where state = 0").fetchone()      # a pour stopped while it wrote the texts: their files are cut back to their lengths before it (pour), not judged here
+        if not stopped and os.path.exists(d + "/tok.u16") and os.path.getsize(d + "/tok.u16") != 2 * (os.path.getsize(d + "/sort.u8") if os.path.exists(d + "/sort.u8") else 0):
             sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py); pour into a new folder")
         for f in ("tok.u16", "pass.u32", "sort.u8"):
             if not os.path.exists(d + "/" + f): open(d + "/" + f, "wb").close()
@@ -184,6 +185,15 @@ class Store:
                 new[e["id"]] = (t, r.get("thing"))
         return todo, old
     # ---- 2. the writing
+    def own(s, b, n0, files):                        # a stopped pour is finished by its own files only: the same events, in the same order, as the store of the world took them
+        want = [(i, bytes(d)) for i, d in s.W.c.execute("select id, digest from event where n > ? order by n", (n0,))]
+        got = [(e["id"], typed.digest(e)) for f in files for _, e in typed.read(f) if (s.W.known(e["id"]) or (0,))[0] > n0]
+        if got != want: raise Bad(f"the pour {b} was stopped: give its own files again, as they were ({s.W.c.execute('select files from batch where n = ?', (b,)).fetchone()[0]}); these hold {len(got)} of its {len(want)} events" + ("" if len(got) != len(want) else ", in another order or changed"))
+    def partly(s, n0):                               # do the books hold anything of the events after n0? they are written after the store of the world and are not one transaction with it
+        W = s.W.c; c = s.c
+        if s.g.execute("select 1 from say where eid > ?1 union all select 1 from told where eid > ?1 union all select 1 from dialog where eid > ?1 union all select 1 from composition where eid > ?1 limit 1", (n0,)).fetchone(): return True
+        if c.execute("select 1 from form where eid > ?1 union all select 1 from referent where eid > ?1 union all select 1 from construction where eid > ?1 limit 1", (n0,)).fetchone(): return True
+        return any(c.execute("select 1 from art where sid = ?", (x,)).fetchone() for x, in W.execute("select thing from event where n > ? and type = 'thing' and live", (n0,)).fetchall()) or any(c.execute("select 1 from concept where name = ?", (x,)).fetchone() for x, in W.execute("select name from concept where ev > ?", (n0,)).fetchall())
     def pour(s, files):
         t0 = time.time(); todo, old = s.plan(files)
         print(f"checked {todo + old} events: {todo} to pour, {old} poured already  [{time.time()-t0:.0f} s]", flush=True)
@@ -191,12 +201,10 @@ class Store:
         W = s.W; left = W.c.execute("select n, first, tokens, passages, state from batch where state < 2 order by n limit 1").fetchone()      # the store of the world takes the events first, all or none, and writes the pour down with them: the books below are made from what it took
         if left and todo: raise Bad(f"the pour {left[0]} was stopped before its books were made: give its files again first")
         if not left and not todo: return
-        if left and left[4] == 1: return s.again(left, t0)
+        if left and left[4] == 1: s.own(left[0], left[1], files); return s.again(left, t0)
         if left:                                     # stopped before the books were written: what it had put at the end of the files of the texts is cut off, and the books are made now
-            b, n0, nt, npass = left[:4]; need = W.c.execute("select count(*) from event where n > ?", (n0,)).fetchone()[0]
-            got = sum(1 for f in files for _, e in typed.read(f) if (W.known(e["id"]) or (0,))[0] > n0)
-            if got != need: raise Bad(f"the pour {b} was stopped before its books were made: give its own files again ({W.c.execute('select files from batch where n = ?', (b,)).fetchone()[0]}); these hold {got} of its {need} events")
-            if s.g.execute("select 1 from say where eid > ? union all select 1 from told where eid > ? limit 1", (n0, n0)).fetchone(): raise Bad(f"the pour {b} was stopped while its books were being written: they hold a part of it. The store of the world is whole; the books of this store are not to be trusted: pour the events into a new folder")
+            b, n0, nt, npass = left[:4]; s.own(b, n0, files)
+            if s.partly(n0): raise Bad(f"the pour {b} was stopped while its books were being written: they hold a part of it. The store of the world is whole; the books of this store are not to be trusted: pour the events into a new folder")
             print(f"the pour {b} was stopped: its books are made now", flush=True)
             for f, k in (("tok.u16", 2 * nt), ("sort.u8", nt), ("pass.u32", 8 * npass)): os.truncate(s.d + "/" + f, k)
         else:
@@ -205,14 +213,15 @@ class Store:
             except world.Refused as x: raise Bad(f"the store of the world refuses: {x}")
             b = W.c.execute("select max(n) from batch").fetchone()[0]
             if os.environ.get("POUR_DIES") == "between": os._exit(9)      # the trial of a pour stopped here (kb/pour_test.py)
-        s.all_ids(); s.na = c.execute("select coalesce(max(id), -1) + 1 from art").fetchone()[0]; s.left = set()
+        s.all_ids(); s.left = set()
         s.ntok, s.np = sizes(); s.ft = open(s.d + "/tok.u16", "ab"); s.fp = open(s.d + "/pass.u32", "ab"); s.fs = open(s.d + "/sort.u8", "ab")
         s.say = []; s.proof = []; s.told = []; s.touched = set(); s.relink = set(); s.retitle = False; s.fresh = []; s.dead = []; s.added = 0; s.graphed = False; s.untold = False; s.unfit = False; s.uncomposed = False; s.vec = s.vectors()
         kinds = dict(c.execute("select name, shape from concept"))
         for path in files:
             for _, e in typed.read(path):
-                n = W.known(e["id"])[0]
+                n, _, _, dg = W.known(e["id"])
                 if n <= n0: continue                 # known before this pour
+                if dg != typed.digest(e): raise Bad(f"{path}: the event «{e['id']}» is not what the store of the world took: the file was changed while it was poured")
                 r = e.get("record")
                 if e["op"] != "assert": s.flush(); s.undo(W.known(e["target"])[0])
                 if r:
@@ -256,7 +265,7 @@ class Store:
     def thing(s, r, a):                              # a new thing, or a known thing under a new title
         title = r["title"]; lab = r.get("label", title); s.retitle = True
         if a is None:
-            a = s.na; s.na += 1; s.ids[r["thing"]] = a; s.c.execute("insert into art values (?,?,?,?,0,0)", (a, r["thing"], title, lab))
+            a = s.W.c.execute("select num from thing where sid = ?", (r["thing"],)).fetchone()[0]; s.ids[r["thing"]] = a; s.c.execute("insert into art values (?,?,?,?,0,0)", (a, r["thing"], title, lab))
         else: s.c.execute("update art set title = ?, label = ? where id = ?", (title, lab, a))
     def text(s, a, passages, sorts):                 # the passages of a thing go to the end of the store; the sort of a word lies at its first token
         if s.tk is None: s.tk = Tok(s.tokp)

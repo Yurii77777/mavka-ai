@@ -33,7 +33,7 @@ create table proof(claim integer, thing text, ord integer);
 create table alias(ev integer, thing text, name text, n integer, key text);      -- key: the name in the keys of the language (lang/): all its forms are one name
 create table link(ev integer, src text, dst text, n integer);
 create table other(ev integer primary key, type text, body text);
-create table seq(passage integer); insert into seq values (0);
+create table seq(passage integer, thing integer); insert into seq values (0, 0);
 create table batch(n integer primary key, files text, events integer, at text, first integer, tokens integer, passages integer, state integer);      -- a pour of the loader (kb/pour.py): its files, its first event, how long the files of the texts were before it; state 0 - the events are here and the books of the model are not written, 1 - written, 2 - finished
       -- the number of the last passage ever given: a number is not given twice, though the passage is gone (the flat files of the model keep its place)
 create table form(surface text, use text, target text, gender text, number text, eid integer); create index form_e on form(eid);
@@ -56,11 +56,12 @@ class World:
         if write:
             s.c.execute("pragma journal_mode=wal"); s.c.execute("pragma synchronous=full")
             if new: s.c.executescript("pragma page_size=8192;" + SCHEMA)
+            elif "thing" not in [r[1] for r in s.c.execute("pragma table_info(seq)")]: s.c.executescript("alter table seq add column thing integer; update seq set thing = (select coalesce(max(num), -1) + 1 from thing);")      # a store made before the numbers of things had a counter of their own
     # ---- one batch, one transaction
     def apply(s, events, pour=None):                 # pour: (files, how many events, tokens, passages) of the loader - written down with the events, in the same transaction                            # -> {"taken": how many were new, "known": how many were known already}; Refused: nothing of the batch is kept
         c = s.c; c.execute("begin immediate")
         try:
-            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.kept = {}; s.na = None; first = None
+            batch = (c.execute("select max(batch) from event").fetchone()[0] or 0) + 1; taken = known = 0; things = set(); texts = set(); s.said = set(); s.kept = {}; first = None
             for e in events:
                 why = typed.check(e)
                 if why: raise Refused(f"{e.get('id') if isinstance(e, dict) else None}: {why}")
@@ -90,8 +91,7 @@ class World:
         c = s.c; t = r["type"]
         if t == "thing":
             if c.execute("select 1 from thing where sid = ?", (r["thing"],)).fetchone(): raise Refused(f"the thing «{r['thing']}» is there already")
-            was = s.kept.pop(r["thing"], None); num = was[0] if was else c.execute("select coalesce(max(num), -1) + 1 from thing").fetchone()[0] if s.na is None else s.na      # a thing under a new title keeps its number
-            if not was: s.na = num + 1
+            was = s.kept.pop(r["thing"], None); num = was[0] if was else c.execute("update seq set thing = thing + 1 returning thing - 1").fetchone()[0]      # a thing under a new title keeps its number; a new thing takes the next one, and a number is never given twice, whatever was withdrawn
             c.execute("insert into thing values (?,?,?,?,?,?,?)", (r["thing"], r["title"], r.get("label", r["title"]), n, num) + s.span(r["thing"]))
             if not was or stems(was[1]) != stems(r["title"]): s.retitle(r["thing"], r["title"])
         elif t == "concept":
