@@ -19,6 +19,7 @@
 #   other concept  the right bond was a path, and a path to another concept of the same thing won
 #   other thing    the right bond was a path, and a path of another thing won
 #   under the floor  the right path was the best one, but under the floor of the graph (0.8): the reader answered
+#   reader chosen  the right path was the best one, and the choice (kb/choose.py) held the reader likelier right: no floor is asked there
 #   said wrong     the right path won and the answer is still wrong by the key (the name of the thing is written another way)
 # When the graph did not answer, the reader did; for a wrong answer it is also told whether the right word was among the
 # 40 candidates of the reader ("the reader had it") or not.
@@ -36,19 +37,19 @@ os.environ.setdefault("LIVE", "1")
 from kb import KB
 import mark
 from typed import IS
-STAGES = ("no name", "name in part", "no bond", "thing cut", "thing not tried", "bond weak", "other value", "no word", "other concept", "other thing", "under the floor", "said wrong")
+STAGES = ("no name", "name in part", "no bond", "thing cut", "thing not tried", "bond weak", "other value", "no word", "other concept", "other thing", "under the floor", "reader chosen", "said wrong")
 class Exam:
     def __init__(s, d, tokp): s.kb = KB(d, tokp); s.g = s.kb.graph()
     def title(s, a): return s.kb.label(a)
     def said(s, b, key): return s.title(b) if b is not None else key      # what a bond says as an answer: the thing it leads to, or its value
     def ask(s, q):                                    # the question answered as a user is answered -> (the answer, level, way, the name read, the paths, the things tried)
         kb = s.kb; kb._paths = []; kb._best = None; kb._name = None; kb._tried = []; t0 = time.perf_counter(); r = kb.answer(q); s.ms = (time.perf_counter() - t0) * 1000
-        way = "graph" if r and r.get("bond") else "reader" if r else "nothing"
+        way = "graph" if r and r.get("bond") else "reader" if r else "nothing"; s.sides = r.get("sides") if r else None      # the two sides, when the choice answered
         return (r["key"] if r else ""), (r["level"] if r else "none"), way, kb._name, list(kb._paths), list(kb._tried)
     def had(s, q, key):                               # was a right word among the candidates of the reader?
         c = s.kb.answer(q, raw=True); return bool(c) and any(mark.right(c[2][k], key) for k in c[0])
     def one(s, q, key):                               # -> (the answer, right, level, way, stage of the loss, note)
-        kb = s.kb; ans, level, way, name, paths, tried = s.ask(q); ok = mark.right(ans, key)
+        ans, level, way, name, paths, tried = s.ask(q); ok = mark.right(ans, key)
         ms = s.ms
         if ok: return ans, ok, level, way, "", "", ms
         stage, note = s.lost(key, name, paths, tried, way)
@@ -58,6 +59,9 @@ class Exam:
         if way != "graph":                            # the reader answered, or nobody: was the right word among its candidates?
             note += ("; " if note else "") + ("the reader had it" if s.had(q, key) else "the reader did not have it")
         return ans, ok, level, way, stage, note, ms
+    def passed(s, w):                                 # the right path was the best one and the reader answered: by the floor, or by the choice -> (stage, note)
+        if not getattr(s, "sides", None): return "under the floor", f"the path scored {w['v']:.2f}"
+        g, r = s.sides["graph"], s.sides["reader"]; return "reader chosen", f"the path scored {w['v']:.2f}; right by the choice: the graph {g[1] if g else 0.0:.2f}, the reader {r[1] if r else 0.0:.2f}"
     def lost(s, key, name, paths, tried, way):        # the first stage that lost the right bond -> (stage, note)
         if not name and not tried: return "no name", ""
         span, every, kept = name or ("", [], []); kept_ = {a for a, _ in kept}; total = sum(k for _, k in every) or 1; gold = []
@@ -80,7 +84,7 @@ class Exam:
                 if not mark.right(s.said(t[0], t[1]), key): return "other value", f"{s.title(a)} --{f}--> {s.said(t[0], t[1])} ({t[2]:.3f}) over {s.said(b, k)} ({p:.3f})"
             a, f, b, k, p = strong[0]; return "no word", f"{s.title(a)} --{f}--> {s.said(b, k)}"
         w = max(won, key=lambda p: p["v"]); top = max(paths, key=lambda p: p["v"])        # of the paths that score alike the first stays, as in kb.learned
-        if top is w: return ("under the floor", f"the path scored {w['v']:.2f}") if way != "graph" else ("said wrong", "")
+        if top is w: return s.passed(w) if way != "graph" else ("said wrong", "")
         if top["thing"] == w["thing"]: return "other concept", f"{top['concept']} ({top['v']:.2f}) over {w['concept']} ({w['v']:.2f})"
         return "other thing", f"{s.title(top['thing'])} --{top['concept']}--> ({top['v']:.2f}) over {s.title(w['thing'])} --{w['concept']}--> ({w['v']:.2f})"
 def table(rows, name):                               # rows: (file, q, key, answer, right, level, way, stage, note, ms)
@@ -95,12 +99,18 @@ def table(rows, name):                               # rows: (file, q, key, answ
     for st in STAGES:
         if by[(st, True)] + by[(st, False)]: print(f"    {st:16s} {by[(st, True)] + by[(st, False)]:4d}   ({by[(st, True)]} / {by[(st, False)]}; the reader had it: {had[st]})")
 if __name__ == "__main__":
-    d, tokp = sys.argv[1:3]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; out = next((a[4:] for a in sys.argv[3:] if a.startswith("out=")), None)
-    if not files: sys.exit(__doc__ or "usage: exam.py data/kb data/tok.json FILE [FILE ...] [out=answers.tsv]")
-    qs = [(f, q, k) for f in files for q, k in mark.read(f)]; e = Exam(d, tokp); rows = []
+    d, tokp = (sys.argv[1:3] + ["", ""])[:2]; files = [a for a in sys.argv[3:] if not a.startswith("out=")]; outs = [a[4:] for a in sys.argv[3:] if a.startswith("out=")]; out = outs[0] if outs else None
+    none = [f for f in files if not os.path.isfile(f)]; room = lambda f: bool(f) and not os.path.isdir(f) and os.access(os.path.dirname(os.path.abspath(f)), os.W_OK)      # a file can be written there
+    if not files or none or len(outs) > 1 or outs and not room(out) or not os.path.isfile(d + "/kb.sqlite") or not os.path.isfile(tokp): sys.exit("usage: exam.py data/kb data/tok.json FILE [FILE ...] [out=answers.tsv]      the store, the tokenizer and the folder of out= must be there" + (f"\n  no file {none[0]}" if none else ""))
+    why = mark.apart(out, files + [tokp], [d]) if out else None      # the answers are not written over a notebook, the tokenizer or a file of the store
+    if why: sys.exit(f"exam: {why}: nothing is written")
+    read = {f: mark.read(f) for f in files}; none = [f for f in files if not read[f]]      # the notebooks are read before the model is opened
+    if none: sys.exit(f"{none[0]}: no question")
+    qs = [(f, q, k) for f in files for q, k in read[f]]; e = Exam(d, tokp); rows = []
     for f, q, k in qs: rows.append((f, q, k) + e.one(q, k))
     for f in files: table([r for r in rows if r[0] == f], f)
     if len(files) > 1: table(rows, "all")
     if out:
-        with open(out, "w", encoding="utf-8") as o:
+        with open(out + ".part", "w", encoding="utf-8") as o:
             for r in rows: o.write("\t".join(str(x) for x in r[:9]) + f"\t{r[9]:.0f}\n")
+        os.replace(out + ".part", out)                # the report gets its name when it is whole

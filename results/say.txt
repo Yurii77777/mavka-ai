@@ -1,0 +1,47 @@
+A fact said in a sentence: the first step, in shadow (2026-12-08)
+  Nothing here is joined to the model. The model still answers with the bare value.
+
+  What is built
+    lang/uk/speak.py        the grammar of one sentence: a name in a case, a past verb that agrees with the thing, "у"/"в"
+                            (Правопис 2019, § 23). The forms come from the dictionary (pymorphy3, the Ukrainian dictionary).
+                            Where it allows several, the texts of the store choose: the form written most IN THAT PLACE
+                            (after the same preposition). No form is made up: an unknown word, a name whose build is not
+                            sure, a thing whose gender is not known -> no sentence, and the reason.
+    teacher/sayings.jsonl   the teacher's ways to say a fact: 5 concepts (the place and the date of birth and of death,
+                            the capital). A saying is the places of a sentence in their order.
+    teacher/forms_count.py  the forms of words as the 10 457 029 passages of the store write them: 6.4 M forms and the
+                            forms right after a preposition of place (data/teacher/forms.sqlite, 168 MB, not in git).
+                            The search of the store keeps keys, not forms, so they are counted apart.
+    teacher/say_shadow.py   the measure.
+
+  The measure: the facts of the graph, taken by a fixed rule, at most 1500 of a concept
+    concept             facts   said           the place as the texts write it   the verb: same gender / another
+    місце народження    1500    946 (0.631)    926 of 946 (0.979)                481 / 7
+    місце смерті        1218    926 (0.760)    924 of 926 (0.998)                363 / 3
+    дата народження     1500    1431 (0.954)   -                                 632 / 12
+    дата смерті         1500    1435 (0.957)   -                                 479 / 13
+    столиця               46    19 (0.413)     -                                 -
+    all                 5764    4757 (0.825)
+    The verb: where the article of the thing writes the same verb in one gender only, ours is the same in 1955 of 1990
+    (0.982). In the other articles the verb is not written or is written in both genders.
+
+  Why a fact is not said (місце народження, 554 of 1500)
+    360  a word the dictionary does not know (small villages, foreign towns)
+     82  the value is not words alone (the card says "с. Маринівка, Донецька область")
+     57  the gender of the thing is not known
+     25  the name has two readings
+     21  the build of the name is not sure (a noun with another noun after it)
+      9  the dictionary gives several forms and the texts choose none
+
+  What the measure does not prove, said plainly
+    - "The place as the texts write it" is a floor, and partly circular: when the dictionary gave several forms, the texts
+      chose one, so that one is in the texts by its making. It is a clean witness only where the dictionary gave one form.
+    - A first try chose the form by how often it is written anywhere: "помер у Базару", "в Евересту", "у Девону". The
+      genitive is written more often than the locative. Choosing by what stands right after the preposition removed them.
+    - Wrong sentences still pass. Seen by eye: "народився в Лютовиській" (the village Лютовиська is plural; the dictionary
+      read an adjective). How many such: not counted. No person read a sample yet.
+    - A wrong fact is said as fluently as a right one: "1805 народився 1825 року" (the graph holds a fact about the
+      article of a year). The sentence does not check the fact.
+    - "в" is the only preposition: "на Кубі", "на Полтавщині" are not known to the sayings.
+    - Only the past tense, only five concepts, one sentence for one fact. No sentence of two facts, no pronoun, no order
+      of words by what is asked.

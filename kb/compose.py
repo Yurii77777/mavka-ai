@@ -37,12 +37,13 @@
 #
 # usage: python3 -I kb/compose.py fit data/kb data/tok.json                       fits the reading and the belief on the lessons poured
 #        python3 -I kb/compose.py cover data/kb data/tok.json STAGE              the chains of the lessons, followed by the teacher's own plan: what the graph holds
-#        python3 -I kb/compose.py exam data/kb data/tok.json NOTEBOOK [out=F]     an exam (teacher/compositions.py describes the notebook)
+#        python3 -I kb/compose.py exam data/kb data/tok.json NOTEBOOK [out=F]     an exam (kb/mark.py nested() reads the notebook)
 #        python3 -I kb/compose.py data/kb data/tok.json "question" ...           the answers, with the chains
 #        python3 kb/compose.py                                                   checks the mathematics
 import sys, os, re, json, math, time, collections, statistics
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
 os.environ.setdefault("LIVE", "1")
 POOL = 8                                             # how many things of a name are looked at before the noun of the class chooses ANCHORS of them
 READER = os.environ.get("COMPOSE_READER") == "1"   # when the store lacks the last bond, may the text of the thing found be read for it; off: measured apart before it is trusted
@@ -74,10 +75,9 @@ def names(kb):
 def name_at(kb, low, i, memo):                       # the name that begins at the word i -> (its end, [(thing, share)], how often it is said); or None
     if i in memo: return memo[i]                     # the longest run people use as a name; a run in quotation marks is one name, whole or not at all
     out = None; nm = names(kb); j = memo.get("quoted", {}).get(i)
-    if nm is not None:
-        for n in ([j - i] if j else range(min(8, len(low) - i), 0, -1)):
-            rows = nm.execute("select art, n from name where name = ? order by n desc", (" ".join(low[i:i + n]),)).fetchall(); tot = sum(r[1] for r in rows)
-            if tot >= (1 if j else 5): out = (i + n, [(a, k / tot) for a, k in rows[:POOL]], tot); break
+    for n in ([j - i] if j else range(min(8, len(low) - i), 0, -1)):
+        rows = nm.execute("select art, n from name where name = ? order by n desc", (" ".join(low[i:i + n]),)).fetchall(); tot = sum(r[1] for r in rows)
+        if tot >= (1 if j else 5): out = (i + n, [(a, k / tot) for a, k in rows[:POOL]], tot); break
     if out is None and j:                            # a quoted name in a form the book of names has not met: the things whose title is made of the same words
         from kb import stems
         idx, tst, npass = kb.titleindex(); st = set(stems(" ".join(low[i:j]))); A = set.intersection(*[set(idx.get(x, ())) for x in st]) if st else set()
@@ -109,7 +109,8 @@ def plans(kb, q):                                    # -> (the words of the ques
 # ---- the readings of a question and their signs
 def kinds(kb):
     if not hasattr(kb, "_kinds"):
-        f = os.path.join(kb.d, "kinds.json"); kb._kinds = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+        import session, choose
+        f = os.path.join(kb.d, "kinds.json"); choose.whole(*session.FITS(kb.d)); kb._kinds = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}      # a file of the fit of kb/session.py: read when the set of that fit is whole
     return kb._kinds
 def has(kb, a, f):                                   # how usual the bond is for things of the kind of a (kb/session.py, kinds): 0..1
     ref = kb.referent(a); row = kinds(kb).get(f)
@@ -199,7 +200,7 @@ def chain(kb, R, reader=False):                      # a nested reading -> its a
 class Model:
     def __init__(s, f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z and bool(z["gate"]) else None
 def load(kb):
-    if not hasattr(kb, "_compose"): f = os.path.join(kb.d, "compose.npz"); kb._compose = Model(f) if os.path.exists(f) and os.environ.get("COMPOSE") != "0" else None
+    if not hasattr(kb, "_compose"): import choose; f = os.path.join(kb.d, "compose.npz"); kb._compose = Model(choose.whole(f)) if os.path.exists(f) and os.environ.get("COMPOSE") != "0" else None
     return kb._compose
 def fx(r, p, lead, R):                               # the signs of a finished chain, for the belief in it
     x = R["x"]; own = [float(x[N[n]]) for n in ("the name is written as a name", "a noun of its class says what the name is", "the title of the thing says that class", "the kind of the named thing has the first bond",
@@ -225,9 +226,12 @@ def answer(kb, q, w=None, flat=None, reader=None):                # the answer t
 def poured(kb, stage):                               # -> [{"q", "key", "reading", "anchor", "steps": [(concept, thing or None)]}]
     return [{"q": q, "key": k, "reading": rd, "anchor": a, "steps": [tuple(x) for x in json.loads(st)]} for q, k, rd, a, st in kb.graph().execute("select q, key, reading, anchor, steps from composition where stage = ? order by eid", (stage,))]
 def notebook(kb, path):                              # a notebook of the teacher (an exam is never poured) -> the same lessons
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "teacher")); import compositions
+    import mark
     art = lambda t: (kb.c.execute("select id from art where title = ?", (t,)).fetchone() or (None,))[0] if t else None
-    return [{"q": t["q"], "key": t["key"], "reading": t["kind"], "anchor": art(t["anchor"]), "steps": [(f, art(v)) for f, v in t["steps"]], "hopq": t.get("hopq")} for t in compositions.read(path)]
+    return [{"q": t["q"], "key": t["key"], "reading": t["kind"], "anchor": art(t["anchor"]), "steps": [(f, art(v)) for f, v in t["steps"]], "hopq": t.get("hopq")} for t in mark.nested(path)]
+def odd(T):                                          # the readings of a notebook that the measure does not know (kb/typed.py names the three it counts)
+    import typed
+    return sorted({t["kind"] for t in T} - set(typed.READINGS))
 def meant(t, R):                                     # the reading the teacher meant, among the readings -> its number; None - no plan was laid for it
     if t["reading"] != "chain": return 0
     hops = tuple(f for f, _ in t["steps"])           # the plan is judged by its build: the named thing, the bonds inside, whether a bond is asked outside
@@ -237,13 +241,10 @@ def parts(T, k=5):
     fam = {}
     for t in T: fam.setdefault(family(t), len(fam))
     return [fam[family(t)] % k for t in T]
-def gold(kb, t, anchor=True, memo=None):             # the teacher's own plan, followed: with the teacher's thing, or with the things the name read gives
+def gold(kb, t, R=None):                             # the teacher's own plan, followed: with the teacher's thing; or, R the readings of the model, with the things the model itself read the name as
     hops = tuple(f for f, _ in t["steps"]); A = [t["anchor"]]
-    if not anchor:
-        toks = TOK.findall(t["q"]); low = [w.lower() for w in toks]; m = {}; A = None
-        for i in range(len(low)):
-            nm = name_at(kb, low, i, m)
-            if nm and t["anchor"] in [a for a, _ in nm[1]]: A = [t["anchor"]] + [a for a, _ in nm[1] if a != t["anchor"]][:ANCHORS - 1]; break
+    if R is not None:                                # the first plan of the model with the teacher's bonds: its things, in its order. The teacher's thing is not looked at
+        A = next((r["anchors"] for r in R[1:] if r["hops"] == (hops[:-1] if r["outer"] else hops)), None)
         if A is None: return None
     return chain(kb, {"anchors": A, "hops": hops, "share": 1.0, "outer": None})
 def exact(t, r):                                     # is the finished chain the one meant: every thing on it the teacher's
@@ -252,12 +253,17 @@ def exact(t, r):                                     # is the finished chain the
 def upper(bad, n, z=1.645):                          # the upper bound of a share, one-sided 95% (Wilson)
     if not n: return 1.0
     p = bad / n; d = 1 + z * z / n; return (p + z * z / (2 * n) + z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / d
-def walk(kb, T, w, memo):                            # the lessons, answered -> [(right, the answer, the lesson, the readings, the reading meant, ms flat, ms in all)]
+def drawn(fam, full, flat, r, times=2000):           # the gain over flat with the families drawn again -> the gains, sorted. Families are of different sizes:
+    out = []                                         # a draw is divided by the questions it drew, not by the questions of the notebook
+    for _ in range(times):
+        I = [i for k in r.integers(0, len(fam), len(fam)) for i in fam[k]]; out.append(sum(int(full[i]) - int(flat[i]) for i in I) / len(I))
+    return sorted(out)
+def walk(kb, T, w, memo, live=False):                # the lessons, answered -> [(right, the answer, the lesson, ms flat, ms in all)]; w: the weights of the reading (a fit); live: the model as it answers, with what it loads
     import mark
     out = []
     for t in T:
         t0 = time.perf_counter(); flat = memo[t["q"]] if t["q"] in memo else memo.setdefault(t["q"], kb.answer(t["q"])); t1 = time.perf_counter()
-        kb.byname(t["q"]); r = answer(kb, t["q"], w=w, flat=flat) if w is not None else flat; t2 = time.perf_counter()
+        kb.byname(t["q"]); r = answer(kb, t["q"], flat=flat) if live else answer(kb, t["q"], w=w, flat=flat) if w is not None else flat; t2 = time.perf_counter()
         out.append((bool(r) and bool(r.get("key")) and mark.right(r["key"], t["key"]), r, t, (t1 - t0) * 1000, (t2 - t0) * 1000))
     return out
 def check():
@@ -278,12 +284,26 @@ def check():
     t = {"reading": "chain", "anchor": 1, "steps": [("автор", 2), ("батько", None)]}; R = [{"kind": "flat"}, {"hops": ("автор",), "anchors": [1], "outer": None}, {"hops": ("автор", "батько"), "anchors": [5, 1], "outer": None}, {"hops": ("автор",), "anchors": [1], "outer": "Хто батько"}]
     assert meant(t, R) == 2 and meant(t, R[:2] + R[3:]) == 2 and meant({**t, "anchor": 7}, R) is None and meant({**t, "reading": "flat"}, R) == 0
     assert exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 2}, {"thing": 2, "concept": "батько", "dst": 3}]}) and not exact(t, {"chain": [{"thing": 1, "concept": "автор", "dst": 8}, {"thing": 8, "concept": "батько", "dst": 3}]})
+    dif = drawn([[0], [1, 2, 3]], [1, 1, 1, 1], [0, 0, 0, 0], np.random.default_rng(1), 200); assert dif[0] == dif[-1] == 1.0      # every question gained: every draw says +1, whichever families it drew
+    dif = drawn([[0], [1, 2, 3]], [1, 0, 0, 0], [0, 0, 0, 0], np.random.default_rng(1), 200); assert set(dif) == {0.0, 0.25, 1.0}
+    assert odd([{"kind": "chain"}, {"kind": "flat"}, {"kind": "unsupported"}]) == [] and odd([{"kind": "chain"}, {"kind": "chains"}, {"kind": "Flat"}]) == ["Flat", "chains"]      # a reading no line of the exam counts is named
+    import tempfile
+    with tempfile.TemporaryDirectory() as t_:        # a file of a fit that was stopped half in place is not read (kb/choose.py, whole)
+        K_ = type("K", (), {"d": t_}); assert load(K_()) is None and kinds(K_()) == {}; refused = 0
+        for mark_, read_ in ((".new.compose.npz", load), (".none.kinds.json", kinds), (".old.session.npz", kinds)):
+            open(os.path.join(t_, mark_), "w").close(); open(os.path.join(t_, "compose.npz"), "w").close()
+            try: read_(K_())
+            except SystemExit: refused += 1
+            os.remove(os.path.join(t_, mark_))
+        assert refused == 3
     print("compose: the mathematics holds")
 if __name__ == "__main__":
     if len(sys.argv) < 2: check(); sys.exit()
     from kb import KB
     import mark, session, choose
     cmd = sys.argv[1]
+    need = {"cover": 5, "fit": 4}.get(cmd)           # the arguments first: the model is opened only by a command that is whole
+    if need and (len(sys.argv) != need or not os.path.isdir(sys.argv[2]) or not os.path.isfile(sys.argv[3])): sys.exit("usage: compose.py cover data/kb data/tok.json STAGE | fit data/kb data/tok.json     the model is not opened, nothing is written")
     if cmd == "cover":                               # the first slice: with the plan given, how many chains does the graph finish, and where do the others end
         kb = KB(*sys.argv[2:4]); T = [t for t in poured(kb, sys.argv[4]) if t["reading"] == "chain"]; why = collections.Counter(); ok = 0; ex = 0
         for t in T:
@@ -293,13 +313,14 @@ if __name__ == "__main__":
         for k, n in sorted(why.items()): print(f"    {k[0]} bonds: {k[1]:40s} {n}")
     elif cmd == "fit":
         kb = KB(*sys.argv[2:4]); f = os.path.join(kb.d, "compose.npz")
-        if os.path.exists(f): os.remove(f)
         kb._compose = None; T = poured(kb, "composition-fit"); memo = {}; E = []; lost = 0; part = parts(T)
         for t in T:
             flat = memo.setdefault(t["q"], kb.answer(t["q"])); kb.byname(t["q"]); R = readings(kb, t["q"], flat); y = meant(t, R); t["R"] = len(R)
             if y is None: lost += 1; E.append(None)
             else: E.append((np.array([r["x"] for r in R]), y))
-        L = [e for e in E if e and len(e[0]) > 1]; w = session.fit(L); hit = sum(int(np.argmax(session.probs(w, X))) == y for X, y in L)
+        L = [e for e in E if e and len(e[0]) > 1]
+        if len({pk for e, pk in zip(E, part) if e and len(e[0]) > 1}) < 2: sys.exit(f"the stage composition-fit gave {len(T)} lessons, {len(L)} of them with a choice to learn, in fewer than two parts: nothing to fit, compose.npz is left as it is")
+        w = session.fit(L); hit = sum(int(np.argmax(session.probs(w, X))) == y for X, y in L)
         print(f"the lessons: {len(T)} (chains {sum(t['reading'] == 'chain' for t in T)}); a plan was laid over {sum(t['R'] > 1 for t in T)}; no plan for the chain meant: {lost}; lessons of the choice: {len(L)}")
         W = []; P = 0
         for k in range(5):                           # every lesson answered by weights fitted on the other four parts
@@ -310,7 +331,6 @@ if __name__ == "__main__":
         F = [(x[1]["fx"], x[0] and exact(x[2], x[1])) for x in W if x[1] and x[1].get("reading") == "chain" and x[1].get("key")]
         print(f"  answered by the other four parts: right {sum(x[0] for x in W)}/{len(W)}; flat as it is {sum(bool(memo[t['q']]) and mark.right(memo[t['q']]['key'], t['key']) for t in T)}; chains finished {len(F)}, right by the very chain {sum(y for _, y in F)}")
         m = choose.fit([a for a, _ in F], [float(y) for _, y in F]) if len(F) >= 20 and 0 < sum(y for _, y in F) < len(F) else None
-        np.savez(f, w=w, gate=False, **({"fmu": m[0], "fsd": m[1], "fw": m[2], "fb": m[3]} if m else {})); kb._compose = None
         D = poured(kb, "composition-dev"); gate = False
         if D and m:                                  # the gate: other questions, the model as it will answer; are its facts facts
             V = walk(kb, D, w, {}); C = [(choose.prob(m, x[1]["fx"]), x[0] and exact(x[2], x[1])) for x in V if x[1] and x[1].get("reading") == "chain" and x[1].get("key")]
@@ -318,14 +338,22 @@ if __name__ == "__main__":
             for b in (0.6, 0.7, 0.8, 0.9, 0.95): k = [y for pr, y in C if pr >= b]; print(f"    P >= {b}: {len(k)} chains, not the very chain {sum(not y for y in k)}, the upper bound {upper(sum(not y for y in k), len(k)):.3f}")
             print(f"  the development questions: {len(D)}, right {sum(x[0] for x in V)}; chains finished {len(C)}, right by the very chain {sum(y for _, y in C)}")
             print(f"  the gate of the fact: {n} answers at P >= {FACT}, wrong {bad}, the upper bound {upper(bad, n):.3f}; wanted at least {GATE_N} and no more than {GATE_BAD}: " + ("it holds: such answers are facts" if gate else "it does not hold: a nested answer stays a doubt"))
-            np.savez(f, w=w, gate=gate, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])
-        print(f"  written: {f}")
+        choose.put({f: choose.npz(w=w, gate=gate, **({"fmu": m[0], "fsd": m[1], "fw": m[2], "fb": m[3]} if m else {}))}); print(f"  written: {f}")      # only now, all fitted and the gate checked: the weights that were there stay till then
     elif cmd == "exam":
-        kb = KB(*sys.argv[2:4]); path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); T = notebook(kb, path); M = load(kb)
+        if len(sys.argv) < 5: sys.exit("exam: a store, a tokenizer and a notebook are needed, then maybe out=FILE")
+        path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); none = [x for x in sys.argv[2:5] if not os.path.exists(x)] + ([os.path.dirname(os.path.abspath(out))] if out and not os.path.isdir(os.path.dirname(os.path.abspath(out))) else [])
+        if none: sys.exit(f"exam: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
+        no = mark.apart(out, [sys.argv[3], path], [sys.argv[2]]) if out else None      # the report is not written over the notebook, the tokenizer or a file of the store (kb/mark.py)
+        if no: sys.exit(f"exam: {no}: the model is not opened, nothing is written")
+        if not mark.nested(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")
+        if odd(mark.nested(path)): sys.exit(f"exam: {path} has the reading «{'», «'.join(odd(mark.nested(path)))}»; the measure counts: chain, flat, unsupported. The model is not opened, nothing is written")
+        kb = KB(*sys.argv[2:4]); T = notebook(kb, path); M = load(kb)
         if M is None: sys.exit("no compose.npz: fit first")
-        W = walk(kb, T, M.w, {}); n = len(T); C = [i for i, t in enumerate(T) if t["reading"] == "chain"]; Fl = [i for i, t in enumerate(T) if t["reading"] == "flat"]; U = [i for i, t in enumerate(T) if t["reading"] == "unsupported"]
+        W = walk(kb, T, None, {}, live=True); n = len(T); C = [i for i, t in enumerate(T) if t["reading"] == "chain"]; Fl = [i for i, t in enumerate(T) if t["reading"] == "flat"]; U = [i for i, t in enumerate(T) if t["reading"] == "unsupported"]
         flat = [bool(kb.answer(t["q"]) or {}) and mark.right((kb.answer(t["q"]) or {}).get("key", ""), t["key"]) for t in T]; fr = [kb.answer(t["q"]) for t in T]
-        gp = {i: gold(kb, T[i], anchor=False) for i in C}; gg = {i: gold(kb, T[i]) for i in C}; ok = lambda r, t: bool(r) and bool(r.get("key")) and mark.right(r["key"], t["key"])
+        gp = {}
+        for i in C: kb.byname(T[i]["q"]); gp[i] = gold(kb, T[i], R=readings(kb, T[i]["q"], fr[i]))
+        gg = {i: gold(kb, T[i]) for i in C}; ok = lambda r, t: bool(r) and bool(r.get("key")) and mark.right(r["key"], t["key"])
         print(f"{path}: {n} questions: chains {len(C)} (two bonds {sum(len(T[i]['steps']) == 2 for i in C)}, three {sum(len(T[i]['steps']) == 3 for i in C)}), flat {len(Fl)}, unsupported {len(U)}")
         line = lambda name, good, I, facts=None: print(f"  {name:46s} right {sum(good[i] for i in I):4d}/{len(I)}" + (f"; said as a fact {len(facts)}, wrong of them {sum(not good[i] for i in facts)}" if facts is not None else ""))
         full = [x[0] for x in W]; sure = lambda rs, I: [i for i in I if rs[i] and rs[i].get("level") == "sure"]; rs = [x[1] for x in W]
@@ -365,15 +393,17 @@ if __name__ == "__main__":
         print(f"nested answers said as a fact: {len(nf)}, wrong {sum(not full[i] for i in nf)}, the upper bound {upper(sum(not full[i] for i in nf), len(nf)):.3f}; chains that ended honestly with no answer: {len(stopped)}")
         r_ = np.random.default_rng(1); fam = collections.defaultdict(list)
         for i in C: fam[family(T[i])].append(i)
-        fam = list(fam.values()); dif = sorted(sum(int(full[i]) - int(flat[i]) for k in r_.integers(0, len(fam), len(fam)) for i in fam[k]) / max(len(C), 1) for _ in range(2000))
+        dif = drawn(list(fam.values()), full, flat, r_) if fam else [0.0] * 2000      # a notebook with no chain: nothing to draw again
         print(f"the gain over flat on the nested questions: {(sum(full[i] for i in C) - sum(flat[i] for i in C)) / max(len(C), 1):+.3f}; by things drawn again 2000 times, 95 of 100: from {dif[50]:+.3f} to {dif[1949]:+.3f}")
         a = sorted(x[3] for x in W); b = sorted(x[4] for x in W); q95 = lambda v: v[int(0.95 * (len(v) - 1))]
         print(f"the time of a whole question: flat the middle one {statistics.median(a):.0f} ms, 95% under {q95(a):.0f} ms; with the stack {statistics.median(b):.0f} ms, 95% under {q95(b):.0f} ms")
         if out:
-            with open(out, "w", encoding="utf-8") as o:
+            with open(out + ".part", "w", encoding="utf-8") as o:
                 for i, t in enumerate(T): o.write("\t".join(str(v) for v in (t["q"], t["key"], t["reading"], (fr[i] or {}).get("key", ""), int(flat[i]), (rs[i] or {}).get("key", ""), int(full[i]), (rs[i] or {}).get("reading", ""), (rs[i] or {}).get("level", ""), ((rs[i] or {}).get("stopped") or {}).get("says", (rs[i] or {}).get("answer", "")))) + "\n")
+            os.replace(out + ".part", out)            # the report gets its name when it is whole
     else:
+        if len(sys.argv) < 4 or not os.path.isdir(sys.argv[1]) or not os.path.isfile(sys.argv[2]): sys.exit("usage: compose.py data/kb data/tok.json QUESTION ...     the model is not opened")
         kb = KB(*sys.argv[1:3])
         for q in sys.argv[3:]:
             r = answer(kb, q)
-            print(f"? {q}\n  " + ("(не знаю)" if not r else f"(не знаю: {r['stopped']['says']})" if r.get("stopped") else f"{r['key']}   [{r.get('reading', 'flat')}; {r['level']}]" + (f"\n  {r['answer']}" if r.get("reading") == "chain" else "")))
+            print(f"? {q}\n  " + (common.L.T["do not know"] if not r else common.L.T["do not know: %s"] % r['stopped']['says'] if r.get("stopped") else f"{r['key']}   [{r.get('reading', 'flat')}; {r['level']}]" + (f"\n  {r['answer']}" if r.get("reading") == "chain" else "")))

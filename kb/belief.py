@@ -8,9 +8,6 @@
 #    with the uniform prior (Laplace's rule of succession): (right + 1) / (total + 2).
 #    Ten right of ten is 0.917, a thousand of a thousand is 0.999: little checking gives little trust.
 #
-#    A witness that is used in a new setting keeps its old reliability as the prior, and the new checks move it as far as
-#    the data say they should: shrink() finds what the prior is worth (empirical Bayes).
-#
 # 2. How much one testimony weighs: weight(p) = ln(p / (1 - p)), the weight of evidence (I. J. Good), in nats.
 #    A witness right in 90% weighs 2.2, in 99% weighs 4.6, in 50% weighs nothing.
 #
@@ -87,20 +84,9 @@
 # usage: python3 kb/belief.py     checks the mathematics on the examples above
 import math, collections
 CERTAIN = 1.0
+FAR = 700.0                                          # e to this power is still a number (the largest is e to 709.78): a score below -FAR is not put through e to its opposite
 def rate(right, total, prior=(1.0, 1.0)):            # the reliability of a witness right in `right` checks of `total`
     return (right + prior[0]) / (total + prior[0] + prior[1])
-def shrink(checks):                                  # checks: (right, total, expected rate) -> how many checks the expectation is worth
-    # A witness is checked in a new setting a few times, and it is known how reliable it was before. How far do the few new
-    # checks move the old belief? The belief is rate(right, total, prior=(m * expected, m * (1 - expected))), and m is not
-    # chosen: it is the value under which all the witnesses' new checks are most likely together (empirical Bayes, the
-    # beta-binomial likelihood). If the new setting changes nothing, m comes out large and the old beliefs stay.
-    lg = math.lgamma
-    def like(m):
-        t = 0.0
-        for k, n, e in checks:
-            a = m * e; b = m * (1.0 - e); t += lg(a + k) + lg(b + n - k) - lg(a + b + n) - lg(a) - lg(b) + lg(a + b)
-        return t
-    return max((10 ** (i / 10.0) for i in range(-10, 41)), key=like)      # from a tenth of a check to ten thousand checks
 def weight(p):                                       # the weight of evidence of a witness of reliability p, in nats
     if not 0.0 < p < 1.0: raise ValueError(f"a reliability must lie strictly between 0 and 1, got {p}")
     return math.log(p / (1.0 - p))
@@ -122,8 +108,9 @@ def pool(said, copied=None):                         # said: (value, witness, re
         if pro: pros[value].append(witness)
     for (value, witness, pro), w in best.items(): score[value] += (w * own(witness, pros[value], copied) if copied else w) if pro else -w
     return score, sure - denied, denied
-def posterior(score, exclusive=True):                # {value: score} -> {value: probability}
-    if not exclusive: return {v: 1.0 / (1.0 + math.exp(-s)) for v, s in score.items()}
+def posterior(score, exclusive=True):                # {value: score} -> {value: probability}. Any score is taken: a reliability of the template (kb/typed.py, LEAST <= p) weighs 20.8 nats at most,
+    # and the weights of many witnesses add to a score of any size. Below -FAR, 1 / (1 + e^-s) is e^s to the last digit, and e^-s is not computed: it would not be a number
+    if not exclusive: return {v: 1.0 / (1.0 + math.exp(-s)) if s > -FAR else math.exp(s) for v, s in score.items()}
     m = max(max(score.values(), default=0.0), 0.0); z = math.exp(-m) + sum(math.exp(s - m) for s in score.values())
     return {v: math.exp(s - m) / z for v, s in score.items()}
 def settle(score, sure, denied, exclusive):          # scores and what is certain -> {value: probability}
@@ -191,7 +178,6 @@ def check():
     near = lambda a, b: abs(a - b) < 5e-4
     assert near(rate(10, 10), 0.9167) and near(rate(1000, 1000), 0.9990) and near(rate(0, 0), 0.5)
     assert near(weight(0.5), 0.0) and near(weight(0.9), 2.1972)
-    assert shrink([(9, 10, 0.9)] * 50) > 1000 and shrink([(0, 10, 0.9), (10, 10, 0.9)] * 25) < 1                 # the new checks agree with the old belief; or they do not
     assert near(judge([("a", "card", 0.9, 1)])["a"], 0.9)                                          # one witness: its own reliability
     assert near(judge([("a", "card", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 81 / 82)               # two independent witnesses agree
     assert near(judge([("a", "text", 0.9, 1), ("a", "text", 0.9, 1)])["a"], 0.9)                   # a witness that repeats itself is one witness
@@ -203,6 +189,12 @@ def check():
     j = judge([("a", "card", 0.99, 1), ("b", "teacher", CERTAIN, 1)]); assert j == {"a": 0.0, "b": 1.0}                  # a certain word holds
     j = judge([("a", "card", 0.9, 1), ("b", "text", 0.9, 1)], exclusive=False); assert near(j["a"], 0.9) and near(j["b"], 0.9)   # several values may hold at once
     assert near(sum(judge([(v, "o%d" % i, 0.6 + 0.03 * i, 1) for i, v in enumerate("abcdefgh")]).values()) + 1 / (1 + sum(math.exp(weight(0.6 + 0.03 * i)) for i in range(8))), 1.0)
+    for p in (1e-9, 1e-310, 5e-324, 1.0 - 2.0 ** -53):                                              # the bounds: the least reliability of the template, the least numbers there are, the largest below 1 - one witness and a hundred, every way of judging
+        for T in ([("a", "w0", p, 1)], [("a", "w%d" % i, p, 1) for i in range(100)] + [("b", "v%d" % i, p, -1) for i in range(100)]):
+            for ex in (True, False):
+                for src in (None, lambda w: (w[0], 0.9), lambda w: (w, 0.99)):
+                    j = judge(T, ex, None, src); assert all(0.0 <= x <= 1.0 for x in j.values()), (p, ex, j)
+    assert near(posterior({"a": -699.0, "b": -701.0, "c": 800.0}, False)["c"], 1.0) and posterior({"a": -701.0}, False)["a"] == math.exp(-701.0) and judge([("a", "w", 1e-310, 1)], False)["a"] < 1e-300
     # a copier: what it copied is not its own word
     two = [("a", "x", 0.9, 1), ("a", "y", 0.9, 1)]
     assert near(judge(two, copied=lambda w, w0: 0.0)["a"], 81 / 82)                                # nobody copies: the weights add

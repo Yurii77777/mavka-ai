@@ -8,19 +8,10 @@
 #   - the kinds of a question and the sentence of an answer by patterns of words.
 # None of it is school grammar, and none of it is to be taken for it. It stays until the store is built again with
 # keys of the dictionary (docs/lang.md, the order of the work). The grammar proper is beside it: grammar.jsonl (the
-# questions of the cases and other constants), and the dictionary VESUM (data/vesum, teacher/vesum.py).
+# questions of the cases and other constants), and government.json (what a verb governs, from the dictionary VESUM).
 import re
 STEMS = "uk-legacy-1"                                # the way of the keys: a store built with it is read with it
 MARK = "це"
-# ---- sentences: a sentence ends at . ! ? … followed by a space and a capital letter, a digit, a quote or a bracket
-SENT = re.compile(r"(?<=[.!?…])\s+(?=[А-ЯІЇЄҐA-Z«\"(\d])")
-ABBR = re.compile(r"(?:\b[А-ЯІЇЄҐA-Zа-яіїєґ]\.|\b(?:ім|див|напр|тис|млн|млрд|род|бл|нар|пом|проф|акад|вул|обл|св|ст|рр|пор|англ|нім|фр|лат|рос|укр|грец|італ|ісп|пол|гр|др)\.)$")
-def sentences(par):
-    out = []
-    for s in SENT.split(par):
-        if out and (ABBR.search(out[-1]) or len(out[-1]) < 25): out[-1] += " " + s    # do not cut after an abbreviation or an initial
-        else: out.append(s)
-    return out
 # ---- the key of a word: drop the reflexive ending, drop one inflection ending, keep at most 6 letters
 SUF = sorted("ями ами ові еві єві ого ому ими іми ої ою ею єю ій ий их іх ім им ах ях ів їв ев ов ям ам ом ем єм ую юю ая яя еє ла ло ли ти ть в а у і и о е я ю ь й є ї".split(), key=len, reverse=True)
 def stem(w):
@@ -44,6 +35,15 @@ def ask_kind(q):
 def ask_class(q):                                    # "Яка найдовша річка ..." asks for a river: the noun after the question word
     m = re.match(r"(?i)^\s*як(?:а|ий|е|і)\s+(?:най\w+\s+)?(\w+)", q)
     return m.group(1) if m and not re.search(r"(ий|ій|ша|ще|ші|на|не|ні|ва|ве)$", m.group(1)) else None
+# ---- the form a word is said in: a title begins with its head word in the nominative
+def first_form(forms, tw):                           # forms: {a form that was read: how often}; tw: {the first word of a title with the same key: in how many titles}
+    low = {w.lower(): (c, w) for w, c in tw.items()}
+    seen = [(low[f.lower()][0], forms[f], f) for f in forms if f.lower() in low]
+    if seen and len(forms) > 1: return max(seen)[2]     # a card gives one form only, often not the nominative: then the titles decide
+    if tw and max(tw.values()) >= 3:
+        top = max(tw.values()); w = min((x for x in tw if tw[x] * 4 >= top), key=lambda x: (len(x), -tw[x]))    # of the common ones, the shortest: the nominative
+        return w if next(iter(forms))[0].isupper() else w.lower()
+    return max(forms, key=lambda f: (forms[f], -len(f)))
 # ---- an answer as a sentence
 def say(q, kind, k):
     t = q.strip().rstrip("?").strip(); cap = lambda x: x[:1].upper() + x[1:]
@@ -68,7 +68,7 @@ def say(q, kind, k):
 # ---- the measure of answers: the spellings it does not tell apart, the words of size after a number
 def fold(t): return re.sub(r"[’'ʼ`]", "", t.lower().replace("ґ", "г"))
 SIZES = {"тис": 1e3, "тисяч": 1e3, "тисячі": 1e3, "млн": 1e6, "мільйон": 1e6, "мільйона": 1e6, "мільйонів": 1e6, "млрд": 1e9, "мільярд": 1e9, "мільярда": 1e9, "мільярдів": 1e9}
-SIZE = ("тис", "млн", "млрд")
 # ---- the words a tool of the core prints for a person
 T = {"nothing": "нічого не знайдено", "unsure": "(не впевнена)", "article": "стаття", "votes": "голосів від статей", "sure": "впевненість", "others": "інші варіанти", "ms": "мс", "unseen": "(не бачене)",
-     "unknown": "Не знаю.", "guess": "Не впевнена. Схоже, що так:", "quote": "(цитата з енциклопедії)", "confirmed": "(факт підтверджено, спроба %d)", "none found": "(читач нічого не знайшов)"}
+     "do not know": "(не знаю)", "do not know: %s": "(не знаю: %s)", "ask back": "(перепитую: не розумію, про що мова)", "then is %s": "(«тоді» — це %s; що було в тому році, сховище не знає)"}
+ASK = {"graph": "Де народився Тарас Шевченко?", "reader": "Чому небо блакитне?", "talk": ("Хто написав «Кобзар»?", "А де він помер?", "А скільки там людей живе?"), "nested": "Яка столиця країни, де народився Шопен?"}      # questions a tool of the core asks to warm the model up: one for the graph, one for the reader, a talk, a nested one

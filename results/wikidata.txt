@@ -1,0 +1,43 @@
+Facts that lie in cells already: Wikidata as a witness (2026-12-08, the trial; the whole store is being asked)
+
+  Why
+    The fresh table of losses (472 flat questions, right 345 = 0.73): 40 of 127 wrong answers have no bond in the graph.
+    The cards of the Ukrainian Wikipedia are often empty in the text of the article: the template takes the date and
+    the place from Wikidata when the page is shown. The teacher that reads the text sees no field (Чарлз Дікенс,
+    Netflix, SpaceX: 0 fields).
+    The owner's rule: the bonds are laid by an algorithm from data of the typed template; no model reads and guesses.
+
+  What is built
+    teacher/wikidata.tsv   our concept <tab> the property <tab> the units: 62 properties, each checked against the name
+                           Wikidata itself gives it. 16 concepts are not in it: one property would mean several of them.
+    teacher/wikidata.py    fetch: the statements of the pages of the store, by the title of the page (the query service,
+                           200 pages a question, an answer cut off is asked again in halves; a run goes on where it
+                           stopped). events: the statements -> claims of the template, by fixed rules (the best rank;
+                           a value that is a page of the store is a thing, else its Ukrainian label; a date exact to a
+                           year; a number only in a unit of the table).
+    The witness "wikidata" is measured by its ways: a way is a property.
+
+  The trial: the closed subset of step 3 (3498 things), poured by the loader with the pointer into a new store
+    statements kept 12 732, things with a statement 742 of 3498 (the subset is mostly years and sciences)
+    claims 6380; not said: 408 values with no Ukrainian label, 54 dates not exact to a year, 7 numbers in another unit
+    the graph before: 1768 bonds, 1446 facts; after: 7304 bonds, 1577 facts (+131)
+    the bonds Wikidata says alone: 5536, of them facts 106
+
+  How the graph measured the properties against the cards (the share of the same value)
+    P36 столиця 0.977   P570 дата смерті 0.974   P569 дата народження 0.947   P571 рік заснування 0.944   P22 батько 0.909
+    P38 валюта 0.884    P20 місце смерті 0.827   P19 місце народження 0.724
+    P2046 площа 0.436   P17 країна 0.400         P106 рід діяльності 0.137    P1082 населення 0.127   P166 нагороди 0.027
+
+  What the low numbers are: not Wikidata, the way two values are compared (kb/graph.py: obj = obj)
+    - a concept of several values: the card names one occupation, Wikidata five; four of them count as "another value"
+    - a number that changes or is rounded: 603 550 against 603 700 km2; 41 167 335 people against "28-32 млн"
+    - a thing against a text: Wikidata says the thing Путила, the card says the text "Путила, Герцогство Буковина"
+    So 5430 bonds that only Wikidata says are not facts yet: the graph believes them 0.27 in the middle.
+
+  Not done
+    - The measure of "the same value" is not changed. It is the core of the belief and moves every answer of the model:
+      a change needs its own measure on the whole control.
+    - The whole store: the fetch runs (1.27 M things, three runs at once). Nothing of Wikidata is in the store that
+      answers.
+    - The time a statement holds for (from, to) is fetched and kept, and not laid in the template: the loader still
+      refuses a claim with a period.

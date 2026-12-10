@@ -61,17 +61,18 @@
 # against a bond.
 #
 # usage: python3 -I kb/session.py fit data/kb data/tok.json                    fits the readings on the dialogs poured, writes session.npz
-#        python3 -I kb/session.py exam data/kb data/tok.json NOTEBOOK [out=turns.tsv]   an exam of dialogs (teacher/dialogs.py describes the notebook)
+#        python3 -I kb/session.py exam data/kb data/tok.json NOTEBOOK [out=turns.tsv]   an exam of dialogs (kb/mark.py dialogs() describes the notebook)
 #        python3 -I kb/session.py data/kb data/tok.json "question" "question" ...       a dialog, turn by turn
 #        python3 kb/session.py                                                 checks the mathematics
 import sys, os, json, time, collections, statistics, sqlite3, threading, queue, copy
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
 from typed import IS
 os.environ.setdefault("LIVE", "1")
 Frame = collections.namedtuple("Frame", "subject concept answer level firm p time", defaults=(1.0, None)); DEPTH = 3      # p: how sure the reading was that left the frame       # firm: 1 - the answer is a thing the bond led to; 0.5 - a thing read from the word of the answer
 FACT = 0.9
-KINDS = ("alone", "thing", "answer", "concept", "answer+concept", "thing+concept"); RANK = {"sure": 1.0, "doubt": 0.5, "none": 0.0}
+RANK = {"sure": 1.0, "doubt": 0.5, "none": 0.0}
 SIGNS = ("alone", "alone: a name was read", "alone: the score of the path", "alone: a form points back", "thing", "answer", "concept", "answer+concept", "thing+concept",
          "the score of the path", "the forms agree", "the forms disagree", "a form points back", "a name was read", "the frame is sure",
          "turns further back", "the thing is held less firmly", "the new thing is only a title",
@@ -105,6 +106,7 @@ def agreement(kb, back, a):                          # the forms of the question
         if any(x is True for x in v): ok += 1
         elif v and all(x is False for x in v): bad += 1
     return float(ok > 0 and bad == 0), float(bad > 0)
+def FITS(d): return [os.path.join(d, n) for n in ("session.npz", "kinds.json", "session-facts.tsv")]      # the three files of one fit, put in place together (fit) and read as one set
 class Alone:                                         # a question answered with no state, and what its reading left behind
     def __init__(s, kb, q, nested=True):
         import choose
@@ -116,9 +118,10 @@ class Alone:                                         # a question answered with 
 class Session:
     def __init__(s, kb, rule=None, concepts=None, reader=None, weights=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
         import choose, own, talk                     # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
-        s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (teacher/utter.py): read(text) -> readings, say(concept, value, way) -> words;
-        s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, me=getattr(reader, "me", "me"), w=weights)          # weights: the fitted weights of its marks (teacher/talk_fit.py). The core knows no word of the language: the reader is given to it
-        s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f = os.path.join(kb.d, "session.npz"); s.w = None; s.fact = None; s.pask = 0.0; k = os.path.join(kb.d, "kinds.json"); s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
+        s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (lang/uk/utter.py): read(text) -> readings, say(concept, value, way) -> words;
+        s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, me=getattr(reader, "me", talk.ME), w=weights)          # weights: the fitted weights of its marks (data/kb/talk.json; the tool that fits them is kept outside the project). The core knows no word of the language: the reader is given to it
+        s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f, k, ff = FITS(kb.d); choose.whole(f, k, ff); s.w = None; s.fact = None; s.pask = 0.0; s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
+        # the three files of one fit are read as one set: while a fit that was stopped left a second name beside one of them, none is read (kb/choose.py, whole)
         # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)
         if rule is None and os.path.exists(f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z else None
     @property
@@ -128,7 +131,7 @@ class Session:
     def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
         import own
         import talk
-        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, me=getattr(S.reader, "me", "me"), w=S.weights); return S
+        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, me=getattr(S.reader, "me", talk.ME), w=S.weights); return S
     def hear(s, text):                               # what a user typed: a fact of their own is kept, a question about it is answered from the talk, any other question goes to the store (ask)
         r = s.talk.hear(s.reader.read(text)) if s.reader else {"did": "lost"}; did = r["did"]; asks = text.rstrip().endswith("?")
         if did == "answer": return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]), "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"], "by": [v["by"] for v in r["values"]], "conflict": r["conflict"], "unread": r.get("unread", 0)}
@@ -143,7 +146,7 @@ class Session:
         F = [list(F) for F in s.frames]; return {"v": 1, "frames": F, "own": s.own.state(), "talk": s.talk.state()} if s.own.log else F
     def restore(s, st):                              # nothing is changed when the state does not hold
         import own, talk
-        new = isinstance(st, dict); O = own.Own(s.concepts, s.known); T = talk.Talk(O, me=getattr(getattr(s, "reader", None), "me", "me"), w=getattr(s, "weights", None))
+        new = isinstance(st, dict); O = own.Own(s.concepts, s.known); T = talk.Talk(O, me=getattr(getattr(s, "reader", None), "me", talk.ME), w=getattr(s, "weights", None))
         if new:
             if st.get("v") != 1 or not isinstance(st.get("frames"), list): raise ValueError("not a state of a talk")
             O.restore(st["own"])
@@ -201,25 +204,26 @@ class Session:
             if "r" not in best: best["r"] = s.choice.pick(kb, q, given) if s.choice and not best["concept"] else (best["G"][0] if best["G"] else None)
             r = best["r"]
             concept = best["concept"] or (r or {}).get("concept"); subject = (r or {}).get("thing", best["things"][0])
-        if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))
-        if r is None: return None
+        if r is None:
+            if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))
+            return None
         r = dict(r); r["reading"] = best["kind"]; r["lead"] = lead; r["pr"] = p
         r["fx"] = [p, lead, float(best["x"][N["the score of the path"]]), float(best["x"][N["the frame is sure"]]), float(best["x"][N["turns further back"]]), float(r.get("p", r.get("conf", 0.0))),
                    float(best["x"][N["the kind of the thing has what is asked"]]), float(best["x"][N["the forms agree"]]), float(best.get("fp", 1.0)),
                    s.pask, float(bool(r.get("bond"))), float(best["kind"] == "thing"), float(best["kind"] == "answer"), float(best["kind"] == "concept"), float(best["x"][N["the words name a concept"]]),
                    float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
         if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
+        if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))      # the frame is left after the gate: the next turn leans on what was said, a doubt as a doubt
         return r
 def loose(kb, q):                                    # the things a capital word of the question may name, however rarely: the bond of the frame will choose among them
-    by_name(kb, ""); out = []
-    if kb._names is None: return out
+    out = []; nm = kb.names()
     ws = [w for w in __import__("re").findall(r"[\w'’-]+", q)]
     for n in (3, 2, 1):
         for i in range(1, len(ws) - n + 1):
-            if ws[i][:1].isupper(): out += [r[0] for r in kb._names.execute("select art from name where name = ? order by n desc, art limit 5", (" ".join(ws[i:i + n]).lower(),))]
+            if ws[i][:1].isupper(): out += [r[0] for r in nm.execute("select art from name where name = ? order by n desc, art limit 5", (" ".join(ws[i:i + n]).lower(),))]
     return out[:10]
 def kinds(kb):                                       # {concept: {kind: the share of things of the kind that have it, against the kind that has it most}}; "-" - a thing of no kind said
-    K = {a: (k or "-").split(",") for a, k in kb.t.execute("select art, kinds from referent order by art")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter)
+    K = {a: (k or "-").split(",") for a, k in kb.t.execute("select art, kinds from referent order by art")}; tot = collections.Counter(k for v in K.values() for k in v); cnt = collections.defaultdict(collections.Counter); tot["-"] += kb.c.execute("select count(*) from art").fetchone()[0] - len(K)      # a thing of no referent row is a thing of no kind said: it is counted where its bonds are counted
     for f, a in kb.graph().execute("select distinct concept, src from edge where p >= 0.5 and concept != ?", (IS,)):
         for k in K.get(a, ("-",)): cnt[f][k] += 1
     out = {}
@@ -229,12 +233,12 @@ def kinds(kb):                                       # {concept: {kind: the shar
 class Hub:                                           # many users, one model: a thread owns the model, every user has a state of their own
     def __init__(s, make, session=None, most=10000, idle=1800.0, room=32 << 20):    # make() -> the model, called in the thread that will own it; session(model) -> a fresh state
         s.room = room; s.held = 0                    # room: the bytes the facts of all the talks may take together (kb/own.py); over it the talks left alone longest are forgotten
-        s.q = queue.Queue(); s.most = most; s.idle = idle; s.users = collections.OrderedDict(); s.ready = threading.Event(); s.err = None
+        s.q = queue.Queue(); s.most = most; s.idle = idle; s.users = collections.OrderedDict(); s.ready = threading.Event(); s.err = None; s.lock = threading.Lock(); s.closed = False
         s.t = threading.Thread(target=s.run, args=(make, session or Session), daemon=True); s.t.start(); s.ready.wait()
         if s.err: raise s.err
     def run(s, make, session):
         try: kb = make(); first = session(kb)
-        except Exception as e: s.err = e; s.ready.set(); return
+        except BaseException as e: s.err = e; s.ready.set(); return      # SystemExit too (a store that cannot be opened says so by it): the one who waits must be told
         s.ready.set()
         while True:
             job = s.q.get()
@@ -256,10 +260,14 @@ class Hub:                                           # many users, one model: a 
                 else: drop(user); was = 0; S = None
                 s.held += size(S) - was
                 while s.held > s.room and len(s.users) > 1: drop(next(iter(s.users)))                     # the talk that was just spoken in is the last to go
-            except Exception as e: done["e"] = e
+            except BaseException as e: done["e"] = e
             done["ok"].set()
     def call(s, user, what, arg=None):
-        done = {"ok": threading.Event()}; s.q.put((user, what, arg, done)); done["ok"].wait()
+        done = {"ok": threading.Event()}
+        with s.lock:                                 # a job is never put behind the word to stop: nobody would answer it
+            if s.closed: raise RuntimeError("the hub is closed: nothing answers")
+            s.q.put((user, what, arg, done))
+        done["ok"].wait()
         if "e" in done: raise done["e"]
         return done.get("r")
     def ask(s, user, q): return s.call(user, "ask", q)               # the answer to the question of this user, read with the state of this user
@@ -269,11 +277,14 @@ class Hub:                                           # many users, one model: a 
     def state(s, user): return s.call(user, "state")
     def restore(s, user, st): return s.call(user, "restore", st)
     def forget(s, user): return s.call(user, "forget")
-    def close(s): s.q.put(None); s.t.join()
+    def close(s):                                    # the jobs put before are answered, then the thread ends; a call after it fails at once
+        with s.lock:
+            if not s.closed: s.closed = True; s.q.put(None)
+        s.t.join()
 # ---- the dialogs of the teacher: fitting and the exam
 def by_name(kb, word):                               # the thing people mean by a word, when they mean one thing by it more often than all the others (the book of names)
-    if kb.names() is None or not word: return None
-    rows = kb._names.execute("select art, n from name where name = ? order by art", (word.lower(),)).fetchall(); tot = sum(n for _, n in rows)
+    if not word: return None
+    rows = kb.names().execute("select art, n from name where name = ? order by art", (word.lower(),)).fetchall(); tot = sum(n for _, n in rows)
     top = max(rows, key=lambda r: r[1], default=None); return top[0] if top and tot >= 5 and top[1] * 2 > tot else None
 def left(kb, subject, concept, r):                   # what a turn leaves: the frame of its subject, its concept and its answer
     b = (r or {}).get("dst"); firm = 1.0
@@ -301,22 +312,37 @@ def poured(kb, stage):                               # the dialogs of a stage, a
     for dg, q, key, a, f, fs, fc, full in kb.graph().execute("select dialog, q, key, subject, concept, fsub, fcon, full from dialog where stage = ? order by dialog, turn", (stage,)):
         D.setdefault(dg, []).append({"q": q, "key": key, "subject": a, "concept": f, "from": (json.loads(fs), json.loads(fc)), "full": full})
     return list(D.values())
-def notebook(kb, path):                              # a notebook of dialogs (kb/mark.py) -> the same turns; the exam is never poured
+def origin(x, i, slots):                             # where a slot of the turn i is from, as a notebook says it ("here", "thing 2", "answer 1", "concept 1") -> as the template says it (kb/typed.py, origin)
+    import typed                                     # None: the measure does not know it - a word that is no slot of these, no number, or a turn that is not before this one
+    if x == "here": return "current"
+    p = x.split(); o = [int(p[1]) - 1, {"thing": "subject"}.get(p[0], p[0])] if len(p) == 2 and p[1].isascii() and p[1].isdigit() else None
+    return o if o and o[1] in slots and typed.origin(o, i) else None
+def turns(path):                                     # a notebook of dialogs (kb/mark.py), read with no model: every origin is one the measure knows, or the reading stops
     import mark
-    one = lambda x: "current" if x == "here" else [int(x.split()[1]) - 1, {"thing": "subject"}.get(x.split()[0], x.split()[0])]; out = []
-    for d in mark.dialogs(path):
+    D = mark.dialogs(path)
+    for d in D:
+        for i, t in enumerate(d):
+            fr = (origin(t["from"][0], i, ("subject", "answer")), origin(t["from"][1], i, ("concept",)))
+            if None in fr: sys.exit(f"{path}: the turn {i + 1} «{t['q']}» says its thing is from «{t['from'][0]}» and its concept from «{t['from'][1]}». A thing is from: here, thing N, answer N; a concept: here, concept N; N a turn before this one, counted from 1. The measure knows no other")
+            t["from"] = fr
+    return D
+def notebook(kb, path):                              # a notebook of dialogs -> the same turns as the poured ones; the exam is never poured
+    out = []
+    for d in turns(path):
         out.append([])
         for t in d:
             r = kb.t.execute("select id from art where title = ?", (t["thing"],)).fetchone() if t["thing"] else None
-            out[-1].append({"q": t["q"], "key": t["key"], "subject": r[0] if r else None, "concept": t["concept"] or None, "from": (one(t["from"][0]), one(t["from"][1])), "full": t["full"] or None})
+            out[-1].append({"q": t["q"], "key": t["key"], "subject": r[0] if r else None, "concept": t["concept"] or None, "from": t["from"], "full": t["full"] or None})
     return out
 def sort(t):                                         # what a turn leans on, as the teacher marked it
     fs, fc = t["from"]
     if t["key"] == "?": return "asks back"
+    if fs is None or fc is None: return "not said"   # a turn poured with no "from" (the template lets it): it is counted, and teaches no reading (meant())
     if fs == "current": return "alone" if fc == "current" else "concept"
     return ("thing" if fs[1] == "subject" else "answer") + ("" if fc == "current" else "+concept")
-def examples(kb, D):                                 # the dialogs, walked with the frames the teacher marked -> the lessons of the conditional logit: (signs, the reading meant, the dialog)
-    E = []; lost = 0; S = Session(kb, rule="none")
+def examples(kb, D, K=None):                         # the dialogs, walked with the frames the teacher marked -> the lessons of the conditional logit: (signs, the reading meant, the dialog)
+    E = []; lost = 0; S = Session(kb, rule="none")   # K: the table of kinds (kinds()), when it is not yet written
+    if K is not None: S.kinds = K
     for di, d in enumerate(D):
         S.frames = []
         for i, t in enumerate(d):
@@ -352,6 +378,17 @@ def check():
     assert meant(T(1, "жанр", [0, "subject"], "current"), R) == 1 and meant(T(2, "жанр", [0, "answer"], "current"), R) == 2 and meant(T(3, "автор", "current", [0, "concept"]), R) == 3
     assert meant(T(2, "автор", [0, "answer"], [0, "concept"]), R) == 4 and meant(T(3, "жанр", "current", "current"), R) == 0 and meant(T(9, "жанр", [0, "subject"], "current"), R) is None
     assert meant(T(1, "жанр", [0, "subject"], "current", "?"), R) is None and meant(T(1, "жанр", [0, "subject"], "current", "?"), R + [rd("ask back", None, None)]) == 6 and meant(T(3, "жанр", "current", [0, "concept"]), R) is None and meant(T(7, "жанр", [0, "subject"], "current"), R) == 5
+    assert sort(T(1, "x", None, None)) == "not said" and sort(T(1, "x", "current", [0, "concept"])) == "concept"         # a turn with no "from" is sorted, not an error
+    th = ("subject", "answer"); assert origin("here", 0, th) == "current" and origin("thing 1", 1, th) == [0, "subject"] and origin("answer 2", 2, th) == [1, "answer"] and origin("concept 1", 1, ("concept",)) == [0, "concept"]
+    assert all(origin(x, 1, th) is None for x in ("thing", "thing 2", "thing 0", "thing x", "concept 1", "there 1", "thing 1 2", "")) and origin("answer 1", 1, ("concept",)) is None      # an origin the measure does not know is refused, not raised on
+    import tempfile
+    with tempfile.TemporaryDirectory() as t_:
+        def reads(text):
+            open(t_ + "/n.tsv", "w", encoding="utf-8").write(text)
+            try: return turns(t_ + "/n.tsv")
+            except SystemExit: return None
+        assert reads("q\tk\t\t\t\t\t\n")[0][0]["from"] == ("current", "current") and reads("q\tk\t\t\t\t\t\nq\tk\tt\tc\tanswer 1\tconcept 1\t\n")[0][1]["from"] == ([0, "answer"], [0, "concept"])
+        assert reads("q\tk\tt\tc\tthing\t\t\n") is None and reads("q\tk\tt\tc\tthing 1\t\t\n") is None and reads("q\tk\t\t\t\t\t\nq\tk\tt\tc\tconcept 1\t\t\n") is None      # a notebook with such an origin is refused before a model is there
     class Fake:                                      # many users at once: each sees their own talk, in their own order, and the model is touched by one thread
         def __init__(s, kb): s.kb = kb; s.frames = []
         def ask(s, q): s.kb["threads"].add(threading.get_ident()); time.sleep(0.0005 * (hash(q) % 3)); s.frames = s.frames + [q]; return list(s.frames)
@@ -363,8 +400,14 @@ def check():
     T = [threading.Thread(target=user, args=(u,)) for u in range(16)]; [t.start() for t in T]; [t.join() for t in T]
     assert all(got[u][i] == [f"{u}/{k}" for k in range(i + 1)] for u in range(16) for i in range(20)) and len(kb["threads"]) == 1 and threading.get_ident() not in kb["threads"]
     st = H.state(3); H.forget(3); assert H.state(3) == [] and H.restore(3, st) is None and H.ask(3, "x")[-2:] == ["3/19", "x"]
+    try: Hub(lambda: sys.exit("no store")); assert False
+    except SystemExit: pass                                                                                          # a model that cannot be made does not leave the caller waiting
     for u in range(100, 160): H.ask(u, "q")
     assert len(H.users) == 50 and 0 not in H.users and 159 in H.users; H.close()                                     # the oldest talks are forgotten when there are too many
+    def after():
+        try: H.ask(1, "x"); late.append("answered")
+        except RuntimeError: late.append("refused")
+    late = []; t = threading.Thread(target=after, daemon=True); t.start(); t.join(5); assert late == ["refused"]; H.close()      # a call after the hub was closed fails at once and does not wait for ever; closing twice is nothing
     import own, typed
     class NoKB: c = sqlite3.connect(":memory:"); d = "/nonexistent"
     NoKB.t = NoKB.c; NoKB.c.execute("create table art(sid text)"); NoKB.c.execute("insert into art values ('w:1')")
@@ -387,6 +430,10 @@ def check():
     one = H.users["b"][0].own.b; assert H.held == H.users["a"][0].own.b + one and H.forget("a") is None and H.held == one; H.close()
     H = Hub(lambda: kb, Talk, room=3 * one); [H.tell(u, turn({"text": "стіл"})) for u in "abcde"]                    # the facts of all the talks have a bound together: the talks left alone longest go
     assert list(H.users) == ["c", "d", "e"] and H.held == 3 * one and H.holds("a", "own:key", "місце")["status"] == "unknown" and H.holds("e", "own:key", "місце")["status"] == "known"; H.close()
+    with tempfile.TemporaryDirectory() as t_:        # the files of a fit that was stopped half in place are not read
+        K_ = type("K", (), {"d": t_}); assert Session(K_).kinds == {}; open(os.path.join(t_, ".old.session-facts.tsv"), "w").close()
+        try: Session(K_); assert False
+        except SystemExit: pass
     print("session: the mathematics holds")
 def table(name, W, later=True):                      # the lines of a walk -> one line of the report
     L = [x for x in W if x[2]["i"]] if later else W; fact = [x for x in L if x[1] and x[1].get("level") == "sure"]
@@ -397,13 +444,15 @@ if __name__ == "__main__":
     import mark
     cmd = sys.argv[1]
     if cmd == "fit":
-        kb = KB(*sys.argv[2:4]); f = os.path.join(kb.d, "session.npz")
-        if os.path.exists(f): os.remove(f)
-        with open(os.path.join(kb.d, "kinds.json"), "w", encoding="utf-8") as o: json.dump(kinds(kb), o, ensure_ascii=False)
+        if len(sys.argv) != 4 or not os.path.isdir(sys.argv[2]) or not os.path.isfile(sys.argv[3]): sys.exit("usage: session.py fit data/kb data/tok.json     the model is not opened, nothing is written")      # the arguments first
+        kb = KB(*sys.argv[2:4]); f, fk, ff = FITS(kb.d); K = json.loads(json.dumps(kinds(kb), ensure_ascii=False)); kb._kinds = K      # nothing is deleted or written till all is fitted: the table of kinds is held here (kb/compose.py reads kb._kinds)
         import choose
-        D = poured(kb, "dialog-fit") + poured(kb, "dialog-dev"); E3, lost = examples(kb, D); E = [(X, y) for X, y, _ in E3]; w = fit(E); hit = sum(int(np.argmax(probs(w, X))) == y for X, y in E)
+        choose.mend([f, fk, ff])                     # but what a fit that was killed left half in place is put right first, as put() would: the set is read below, and a half set is not read
+        D = poured(kb, "dialog-fit") + poured(kb, "dialog-dev"); E3, lost = examples(kb, D, K); E = [(X, y) for X, y, _ in E3]
+        if len({di % 5 for _, _, di in E3}) < 2: sys.exit(f"the stages dialog-fit and dialog-dev gave {len(D)} dialogs and {len(E)} lessons, in fewer than two parts: nothing to fit, session.npz and kinds.json are left as they are")
+        w = fit(E); hit = sum(int(np.argmax(probs(w, X))) == y for X, y in E)
         print(f"the dialogs: {len(D)}, turns {sum(len(d) for d in D)}; lessons {len(E)}; no frame could give the reading meant: {lost}")
-        P = 0; W0 = []; S = Session(kb, rule="none"); S.memo = {}; memo = {}
+        P = 0; W0 = []; S = Session(kb, rule="none"); S.kinds = K; S.memo = {}; memo = {}
         for k in range(5):                           # every dialog judged, and walked with its own answers, by weights fitted on the other four parts
             wk = fit([(X, y) for X, y, di in E3 if di % 5 != k]); P += sum(int(np.argmax(probs(wk, X))) == y for X, y, di in E3 if di % 5 == k)
             S.w = wk; W0 += walk(kb, [d for di, d in enumerate(D) if di % 5 == k], S, memo=memo)
@@ -413,16 +462,27 @@ if __name__ == "__main__":
         print("  walked with its own answers, right by what the turn leans on: " + "; ".join(f"{k} {br[k]}/{bs[k]}" for k in sorted(bs)))
         for n, x in zip(SIGNS, w): print(f"    {x:+.3f}  {n}")
         L = [(x[1]["fx"], x[0]) for x in W0 if x[1] and x[1].get("level") == "sure" and x[1].get("reading") != "alone"]      # facts read through the state, the model's own frames
-        with open(os.path.join(kb.d, "session-facts.tsv"), "w", encoding="utf-8") as o:
-            for x in W0:
-                if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
+        if not L: sys.exit("no fact was read through the state: nothing to fit the belief in such a fact on; session.npz and kinds.json are left as they are")
         m = choose.fit([a for a, _ in L], [float(y) for _, y in L]); kept = [y for a, y in L if choose.prob(m, a) >= FACT]
         for b in (0.5, 0.6, 0.7, 0.8, 0.9): k = [y for a, y in L if choose.prob(m, a) >= b]; print(f"    P >= {b}: {len(k)} facts, wrong {sum(not y for y in k)}")
-        np.savez(f, w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3]); ab = [x for x in W0 if x[1] and x[1].get("clarify")]
+        def tokinds(t):
+            with open(t, "w", encoding="utf-8") as o: json.dump(K, o, ensure_ascii=False)
+        def tofacts(t):
+            with open(t, "w", encoding="utf-8") as o:
+                for x in W0:
+                    if x[1] and "fx" in x[1]: o.write("\t".join([str(int(x[0])), x[1].get("level", ""), x[1].get("reading", ""), sort(x[2])] + [f"{v:.4f}" for v in x[1]["fx"]]) + "\n")
+        choose.put({fk: tokinds, ff: tofacts, f: choose.npz(w=w, fmu=m[0], fsd=m[1], fw=m[2], fb=m[3])})      # the three files of one fit, put in place together
+        ab = [x for x in W0 if x[1] and x[1].get("clarify")]
         print(f"  walked with its own answers by the other four parts: turns {len(W0)}, right {sum(x[0] for x in W0)}; asked back {len(ab)}, rightly {sum(x[0] for x in ab)}, of {sum(x[2]['key'] == '?' for x in W0)}")
         print(f"    facts read through the state {len(L)}, wrong of them {sum(not y for _, y in L)}; said as a fact when the reading is sure too (P >= {FACT}): {len(kept)}, wrong of them {sum(not y for y in kept)}"); print(f"  written: {f}")
     elif cmd == "exam":
-        kb = KB(*sys.argv[2:4]); path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); D = notebook(kb, path); memo = {}
+        if len(sys.argv) < 5: sys.exit("exam: a store, a tokenizer and a notebook are needed, then maybe out=FILE")
+        path = sys.argv[4]; out = next((a[4:] for a in sys.argv[5:] if a.startswith("out=")), None); none = [x for x in sys.argv[2:5] if not os.path.exists(x)] + ([os.path.dirname(os.path.abspath(out))] if out and not os.path.isdir(os.path.dirname(os.path.abspath(out))) else [])
+        if none: sys.exit(f"exam: not there: {', '.join(none)}; the model is not opened, nothing is written")      # all is checked before the model opens
+        no = mark.apart(out, [sys.argv[3], path], [sys.argv[2]]) if out else None      # the report is not written over the notebook, the tokenizer or a file of the store (kb/mark.py)
+        if no: sys.exit(f"exam: {no}: the model is not opened, nothing is written")
+        if not turns(path): sys.exit(f"exam: {path} holds no question: the model is not opened, nothing is written")      # and an origin the measure does not know stops it here
+        kb = KB(*sys.argv[2:4]); D = notebook(kb, path); memo = {}
         for d in D:
             for i, t in enumerate(d): t["i"] = i; t["sort"] = sort(t)
         S = Session(kb); W = walk(kb, D, S, memo=memo); G = walk(kb, D, Session(kb), gold=True, memo=memo); C = walk(kb, D, Session(kb, rule="thing"), memo=memo)
@@ -450,7 +510,7 @@ if __name__ == "__main__":
         print(f"a question that stood alone, {len(al)}: read as leaning on the state {len(carried)}; right with no state and wrong with it {sum(N[i][0] and not W[i][0] for i in al)}")
         asked = [x for x in later if x[1] and x[1].get("clarify")]; print(f"asked back: {len(asked)}, rightly {sum(x[0] for x in asked)}; turns where asking back was right: {sum(x[2]['key'] == '?' for x in later)}")
         I = [i for i, x in enumerate(W) if x[2]["i"]]; print(f"turn by turn, the state against no state: right only with the state {sum(W[i][0] and not N[i][0] for i in I)}, right only with no state {sum(N[i][0] and not W[i][0] for i in I)}")
-        ms = sorted(x[3] for x in later); print(f"the time of a turn after the first (the readings and the answer, the question alone already answered): the middle one {statistics.median(ms):.0f} ms, 95% under {ms[int(0.95 * (len(ms) - 1))]:.0f} ms")
+        ms = sorted(x[3] for x in later); print(f"the time of a turn after the first (the readings and the answer, the question alone already answered): " + (f"the middle one {statistics.median(ms):.0f} ms, 95% under {ms[int(0.95 * (len(ms) - 1))]:.0f} ms" if ms else "no dialog has a second turn, nothing was timed"))
         r = np.random.default_rng(1)
         starts = np.cumsum([0] + [len(d) for d in D]); dif = []; bad = []; rt = []
         for _ in range(2000):                        # whole dialogs drawn again: how far the gain over no state may be chance
@@ -458,13 +518,16 @@ if __name__ == "__main__":
             fc = [i for i in I if W[i][1] and W[i][1].get("level") == "sure"]; bad.append(sum(not W[i][0] for i in fc) / max(len(fc), 1)); rt.append(sum(W[i][0] for i in I) / max(len(I), 1))
         dif.sort(); bad.sort(); rt.sort(); print(f"by dialogs drawn again 2000 times (95 of 100): the gain over no state from {dif[50]} to {dif[1949]} turns; right from {rt[50]:.3f} to {rt[1949]:.3f}; wrong among the facts from {bad[50]:.3f} to {bad[1949]:.3f}")
         if out:
-            with open(out, "w", encoding="utf-8") as o:
+            with open(out + ".part", "w", encoding="utf-8") as o:
                 for x, y in zip(W, N): o.write("\t".join(str(v) for v in (x[2]["q"], x[2]["key"], x[2]["sort"], (x[1] or {}).get("key", ""), int(x[0]), (x[1] or {}).get("reading", ""), (x[1] or {}).get("level", ""), (y[1] or {}).get("key", ""), int(y[0]))) + "\n")
+            os.replace(out + ".part", out)            # the report gets its name when it is whole
     elif cmd == "users":                             # many users at once on the living model: every talk must come out as it does alone
         a = sys.argv[2:4]; n = int(sys.argv[5]) if len(sys.argv) > 5 else 12; D = [[t["q"] for t in d] for d in mark.dialogs(sys.argv[4])][:n]
-        if len(sys.argv) > 6:                        # nested questions too (teacher/compositions.py): each user asks two between the turns of their talk, and a turn after leans on what the chain left
-            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "teacher")); import compositions
-            C = [t["q"] for t in compositions.read(sys.argv[6]) if t["kind"] == "chain"]; D = [d[:1] + [C[2 * u]] + d[1:] + [C[2 * u + 1]] for u, d in enumerate(D)]
+        if not D: sys.exit(f"users: the first {n} dialogs of {sys.argv[4]} are no dialog at all: there is no user to ask, the model is not opened")
+        if len(sys.argv) > 6:                        # nested questions too (kb/mark.py nested()): each user asks two between the turns of their talk, and a turn after leans on what the chain left
+            C = [t["q"] for t in mark.nested(sys.argv[6]) if t["kind"] == "chain"]
+            if len(C) < 2 * len(D): sys.exit(f"users: {sys.argv[6]} holds {len(C)} questions of the reading chain, and {len(D)} users ask two each ({2 * len(D)}): the model is not opened")
+            D = [d[:1] + [C[2 * u]] + d[1:] + [C[2 * u + 1]] for u, d in enumerate(D)]
         kb = KB(*a); one = []; key = lambda r: None if not r else (r.get("key"), "chain" if r.get("hops") is not None else r.get("reading"), (r.get("stopped") or {}).get("says"))
         for d in D:
             S = Session(kb); one.append([key(S.ask(q)) for q in d])
@@ -489,7 +552,8 @@ if __name__ == "__main__":
         print(f"dealt out turn by turn, the states taken out and put back into a new hub in the middle: the talks that came out as they do alone: {same2}/{len(D)}; turns that leaned on the state of their own user: {lean}")
         if same2 != len(D): sys.exit(1)
     else:
+        if len(sys.argv) < 4 or not os.path.isdir(sys.argv[1]) or not os.path.isfile(sys.argv[2]): sys.exit("usage: session.py data/kb data/tok.json QUESTION ...     the model is not opened")
         kb = KB(*sys.argv[1:3]); S = Session(kb)
         for q in sys.argv[3:]:
             r = S.ask(q); F = S.frame
-            print(f"? {q}\n  " + ("(перепитую: не розумію, про що мова)" if r and r.get("clarify") else f"(«тоді» — це {r['time']}; що було в тому році, сховище не знає)" if r and r.get("cannot") else "(не знаю)" if not r else f"{r['key']}   [{r['reading']}; {r['level']}]") + (f"\n  about: {kb.name(F.subject) if F.subject is not None else '-'}; asked: {F.concept or '-'}; led to: {kb.name(F.answer) if F.answer is not None else '-'}" if F else ""))
+            print(f"? {q}\n  " + (common.L.T["ask back"] if r and r.get("clarify") else common.L.T["then is %s"] % r['time'] if r and r.get("cannot") else common.L.T["do not know"] if not r else f"{r['key']}   [{r['reading']}; {r['level']}]") + (f"\n  about: {kb.name(F.subject) if F.subject is not None else '-'}; asked: {F.concept or '-'}; led to: {kb.name(F.answer) if F.answer is not None else '-'}" if F else ""))

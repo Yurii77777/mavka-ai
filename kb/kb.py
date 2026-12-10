@@ -9,7 +9,7 @@
 import os, re, math, sqlite3, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from common import Tok, stems, stem, WORD, language
+from common import Tok, stems, stem, WORD, language, tokenizer
 import disk
 from typed import SORTS, IS
 from common import L
@@ -21,10 +21,12 @@ ASKS = {"entity": "name", "place": "place", "time": "year", "number": "num"}    
 OFTEN = 5                                              # a shared link of experience (a word, a question word) is full after so many different questions
 def spread_on():                                       # association (kb/spread.py) is a part of the living graph: LIVE=1 turns it on, SPREAD=0 turns it off
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
+def liked(F, mu, sd, w):                               # the learned reader on the signs of the candidates -> (the probability of each, their numbers from the most liked on)
+    z = ((F - mu) / sd) @ w; pr = np.exp(z - z.max()); pr /= pr.sum(); return pr, np.argsort(-pr)      # of candidates liked alike the first of this order answers: the trainer judges by the same call (kb/reader_train.py)
 class KB:
     def __init__(s, d, tokp):
-        language(d); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
-        w = d + "/world"; s.w = os.path.join(d, open(w).read().strip()) if os.path.exists(w) else None; s.t = disk.ro(s.w) if s.w else s.c      # the things and the search of words: from the store of the world (kb/world.py) when the pointer `world` names one, else from this book
+        language(d); tokenizer(d, tokp); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
+        s.w = disk.world(d); s.t = disk.ro(s.w)      # the things and the search of words: from the store of the world (kb/world.py)
         s.t.execute("create virtual table if not exists temp.fv using fts5vocab(main, f, row)")
         s.tok = disk.mm(d + "/tok.u16", np.uint16); s.P = disk.mm(d + "/pass.u32", np.uint32).reshape(-1, 2)
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
@@ -104,11 +106,11 @@ class KB:
         if getattr(s, "_aq", None) != q:
             if not hasattr(s, "_sp"):
                 from spread import Spread
-                s._sp = Spread(s) if s.w or os.path.exists(s.d + "/links/names.sqlite") else None
-            s._aq = q; s._as = s._sp.think(q, top=300) if s._sp else None
+                s._sp = Spread(s)
+            s._aq = q; s._as = s._sp.think(q, top=300)
         return s._as
     def names(s):                                       # the book of names: one connection for all who read it (the association, the names of a question, a talk)
-        if not hasattr(s, "_names"): f = s.w or s.d + "/links/names.sqlite"; s._names = disk.ro(f, 2048) if os.path.exists(f) else None
+        if not hasattr(s, "_names"): s._names = disk.ro(s.w, 2048)
         return s._names
     def graph(s):
         if not hasattr(s, "_gr"):
@@ -126,6 +128,8 @@ class KB:
         #              from the text; "тече" learns it from the link it was lent}
         if getattr(s, "_felt", None) is None:
             s._felt = {"word": {}, "ask": {}, "lent": {}, "all": {}, "shape": {}}; g = s.graph()
+            # Two switches, apart. EXP=0 leaves out these links and the reader of experience (reader, below); the lines of the witness "experience" stay in the bonds.
+            # A stage turned off in the graph (kb/graph.py off) takes its lines out of the bonds; its lines of feel are still read here, and the reader stays. With no experience at all: both.
             if g is not None and os.environ.get("EXP") != "0":
                 try: rows = g.execute("select kind, a, b, sum(v) from (select kind, a, b, q, case when sum(sign) > 0 then 1 when sum(sign) < 0 then -1 else 0 end v from feel group by kind, a, b, q) group by kind, a, b").fetchall()
                 except sqlite3.OperationalError: rows = []
@@ -143,8 +147,7 @@ class KB:
         return s._felt
     def byname(s, q):                                   # the book of names: which thing people mean by the name that stands in the question
         s.names()
-        s._one = False; s._lit = None; s._cands = None; s._name = None; s._named = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
-        if s._names is None: return s._wide[:3]
+        s._one = False; s._cands = None; s._name = None; s._named = None       # _name: the name read from the question, the things that carry it, those of them that stay (kb/exam.py looks at it)
         ws = [w for w in re.findall(r"[\w'’-]+", q)]; best = None; near = {}; A = s.assoc(q)
         for n in range(min(4, len(ws)), 0, -1):                                    # a name written as a name: a capital letter past the first word; the longest wins
             for i in range(len(ws) - n + 1):
@@ -164,7 +167,7 @@ class KB:
             ctx = set(stems(q)) - set(stems(span))
             for a, k in rows: lit[a] = sum(n for key, n in g.execute("select key, n from edge where src = ? and concept = ?", (a, IS)) if key in ctx)
         # where its own words do not tell the things apart, the links to the other names of the question do (near, from the association)
-        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._lit = lit; s._named = named[0] if named else None
+        named = [a for a, k in sorted(rows, key=lambda r: (-lit.get(r[0], 0), -near.get(r[0], 0.0), -r[1]))][:3]; s._named = named[0] if named else None
         v = sorted(lit.values(), reverse=True); s._one = len(rows) == 1 or (len(v) > 1 and v[0] > v[1])     # the name has one thing, or the context chose it: a bond of a namesake is then an answer about another thing
         if A and A["senses"]:
             # A question may name several things ("Шевченко, який грав за «Мілан»"). Each name gets its sense in the context of the
@@ -219,7 +222,8 @@ class KB:
             f = os.path.join(os.path.dirname(s.c.execute("pragma database_list").fetchone()[2]), "reader.npz")
             fx = f[:-4] + "-exp.npz"                    # the reader fitted again on everything the model was told (kb/exp.py refit); a part of the living graph, off with EXP=0
             if os.environ.get("LIVE") and os.environ.get("EXP") != "0" and os.path.exists(fx): f = fx
-            s._rd = dict(np.load(f, allow_pickle=True)) if os.path.exists(f) and not os.environ.get("NOREADER") else None
+            if os.path.exists(f) and not os.environ.get("NOREADER"): import choose; s._rd = dict(np.load(choose.whole(f), allow_pickle=True))      # not read while its fit is putting it in place, or was stopped there
+            else: s._rd = None
             if s._rd: s._rd["w"] = s._rd["w"].item(); s._rd["sure"] = float(s._rd["sure"])
         return s._rd
     # What the store learned at school (kb/school.py): the words that the text uses near every concept, and what a question
@@ -310,10 +314,10 @@ class KB:
     # What an answer says about itself, for the turn after it (kb/session.py): "thing" - the thing it is about, "concept" and
     # "dst" - the bond and the thing the bond leads to, when the graph answered. What is not known is None.
     def answer(s, q, sure=0.6, raw=False, floor=None, given=None):    # floor: the least score of a path of the graph that is said; None - the floor of the model (FLOOR, 0.8)
-        if floor is None and not raw and given is None and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers, and its probability is the level
+        if floor is None and not raw and given is None and os.environ.get("LIVE"):      # the choice (kb/choose.py), when it was fitted: the likelier of the two sides answers; its probability goes with the answer ("p"), the level stays the side's own
             if not hasattr(s, "_choice"): import choose; s._choice = choose.load(s.d)
             if s._choice is not None: return s._choice.pick(s, q)
-        terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q)); T = set(terms); tot = sum(s.idf(t) for t in terms) or 1.0
+        terms = s.qterms(q); kind = s.kind2(q); qs = set(stems(q))
         LIVE = bool(os.environ.get("LIVE")); fa = s.focus(terms)
         s._aq = None; s.assoc(q)
         if os.environ.get("NAMES") or LIVE: fa = s.byname(q)
@@ -370,7 +374,7 @@ class KB:
                 said = not fact or bool(here)                               # does the sentence say what is asked, or does it only name the subject?
                 pos = [i for i, x in enumerate(st) if x in (here or T)]; w = cov * cov * (1 if said else 0.3)
                 for i, (wd, x, so) in enumerate(zip(words, st, sorts)):
-                    if x in qs or x in QSTOP or x in soft or len(wd) < 2 or so not in fits: continue
+                    if x in qs or x in QSTOP or x in soft or (len(wd) < 2 and not wd.isdigit()) or so not in fits: continue      # a word of one letter is no answer; a number of one digit is
                     if kind in ("name", "place"):
                         if s.df(x) > (0.001 if i == 0 else 0.02) * s.np or x in tst: continue      # the first word of a sentence is a name only when it is rare; the subject itself is not the answer
                     elif kind == "any" and s.df(x) > 0.03 * s.np: continue
@@ -394,12 +398,13 @@ class KB:
             F = np.hstack([F, np.array([[float(V.place(V.text(best[k][2])) @ qv) if qv is not None else 0.0, float(V.word(shown[k])[0] @ tx) if tx is not None else 0.0] for k in keys])])
         if raw: return keys, F, shown
         R = s.reader()
+        if R is not None and len(R["mu"]) != F.shape[1]: raise ValueError(f"the reader was fitted on {len(R['mu'])} signs and the store gives {F.shape[1]}: the vectors were on at the fit and are off now, or the other way (NOVEC, NOVECSIGN); fit the reader again, or NOREADER=1")
         if R is not None:                                   # the learned reader: a few dozen numbers weigh the signs of every candidate
-            z = ((F - R["mu"]) / R["sd"]) @ R["w"][kind]; pr = np.exp(z - z.max()); pr /= pr.sum(); o = np.argsort(-pr)
+            pr, o = liked(F, R["mu"], R["sd"], R["w"][kind])
             rk = [keys[i] for i in o]; k = rk[0]; conf = float(pr[o[0]]); sure = R["sure"]; next_ = float(pr[o[1]]) if len(o) > 1 else 0.0
         else:
             rk = keys; k = rk[0]; conf = sc[k] / (sc[k] + (sc[rk[1]] if len(rk) > 1 else 0)); next_ = 1.0 - conf
-        thing = s.thing(fa, rk, pr if R is not None else None, tstems) if os.environ.get("THINGS") and kind not in ("year", "num") else None
+        thing = s.thing(fa, rk, pr[o] if R is not None else None, tstems) if os.environ.get("THINGS") and kind not in ("year", "num") else None
         # Three levels of knowing. Sure: the vote is clear and two articles or more agree. Doubt: there is a best guess.
         # None: the guess is as good as a coin lost (measured on the lessons: confidence under 0.3 or one article only -> 1 right of 20).
         ok = conf >= sure and len(votes[k]) >= 2; level = "sure" if ok else "none" if conf < s.LOW or len(votes[k]) < 2 else "doubt"
@@ -415,14 +420,8 @@ class KB:
     def titlewords(s):                                  # stem -> {first word of a title: in how many titles}: a table on the disk (kb/disk.py)
         if not hasattr(s, "_tw"): s.titleindex(); s._tw = disk.First(s._tc)
         return s._tw
-    def lemma(s, forms):                                # a title begins with its head word in the nominative
-        tw = s.titlewords().get(stem(next(iter(forms))), {}); low = {w.lower(): (c, w) for w, c in tw.items()}
-        seen = [(low[f.lower()][0], forms[f], f) for f in forms if f.lower() in low]
-        if seen and len(forms) > 1: return max(seen)[2]     # a card gives one form only, often not the nominative: then the titles decide
-        if tw and max(tw.values()) >= 3:
-            top = max(tw.values()); w = min((x for x in tw if tw[x] * 4 >= top), key=lambda x: (len(x), -tw[x]))    # of the common ones, the shortest: the nominative
-            return w if next(iter(forms))[0].isupper() else w.lower()
-        return max(forms, key=lambda f: (forms[f], -len(f)))
+    def lemma(s, forms):                                # the form of a word an answer is said in: the language chooses it (lang/), from the forms that were read and the first words of the titles with the same key
+        return L.first_form(forms, s.titlewords().get(stem(next(iter(forms))), {}))
     def say(s, q, r):                                  # the answer as a sentence: the language makes it (lang/)
         return L.say(q, r["kind"], r["key"] if r["kind"] in ("year", "num") or r.get("bond") else s.lemma(r["forms"]))
 if __name__ == "__main__":

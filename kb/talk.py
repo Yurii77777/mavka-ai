@@ -1,6 +1,6 @@
 # talk.py - what a user said, read by the teacher's reader, becomes facts of the talk; a question is answered from them.
 #
-# The reader (teacher/utter.py) knows the language and gives a reading without one: a concept, a mention of the thing
+# The reader (lang/uk/utter.py) knows the language and gives a reading without one: a concept, a mention of the thing
 # it is said of, a value. This part knows no word. It finds which thing of the talk a mention means, keeps the fact
 # as typed events (kb/own.py), and answers a question by what holds there.
 #
@@ -20,11 +20,11 @@
 #
 # Said plainly: which thing a pronoun means is decided by a rule here (it agrees, and it was spoken of last), not
 # learned yet. The measure of it: results/reader.txt.
-import sys, os, json, math
+import sys, os, json, math, copy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ME = "own:me"; TAU = 0.5; SURE = 0.9                 # a reading is kept when it is likelier right than wrong; an answer is said as sure when the fact it stands on is at least SURE
 class Talk:
-    def __init__(s, own, me="me", w=None):            # me: how the speaker is called in a state (the teacher's word); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
+    def __init__(s, own, me=ME, w=None):              # me: how the speaker is called in a state (the word of the reader of the language; with none, the id); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
         s.own = own; s.me = me; s.w = w; s.things = {}; s.k = 0; s.n = 0; s.t = 0; s.e = 0; s.last = None; s.focus = None
         # things: id -> {"label", "names", "mods", "agree", "mine", "place": was it a place, "seen": when it was spoken of last}
     def suits(s, M, T):                              # may the pronoun mean the thing? what is not known does not forbid
@@ -46,7 +46,7 @@ class Talk:
     def make(s, M, E):                               # a new thing of the talk for a mention; its event goes to E
         s.n += 1; a = ME if M["how"] == "speaker" else f"own:{s.n}"; label = s.me if a == ME else M["label"]
         s.things[a] = {"label": label, "names": list(M.get("names", [])), "mods": list(M.get("mods", [])), "agree": M.get("agree") or {}, "mine": bool(M.get("mine")), "place": False, "seen": 0, "unread": False}
-        E.append(s.event({"type": "thing", "thing": a, "title": ("my " if M.get("mine") else "") + label, "label": label})); return a
+        E.append(s.event({"type": "thing", "thing": a, "title": label, "label": label})); return a      # whose the thing is stands in "mine", with no word: the order of the words of a title is the language's, not made here
     def thing(s, M, E, taken=(), new=True, said=""): # the thing a mention means -> (id, None) | (None, why)
         how, x = s.bind(M, taken)
         if how == "many": return None, {"did": "ask back", "of": [s.things[a]["label"] for a in x], "ids": x}
@@ -56,7 +56,7 @@ class Talk:
         if c and c["text"].lower() not in s.things[a]["names"]:
             s.things[a]["names"].append(c["text"].lower()); E.append(s.event({"type": "claim", "thing": a, "concept": c["concept"], "value": {"text": c["text"]}, "key": c["text"], "witness": "user", "stage": "talk", "said": said}))
         return a, None
-    def prob(s, A):                                  # how likely the reading says a fact that holds: a logistic regression over its marks (teacher/talk_fit.py)
+    def prob(s, A):                                  # how likely the reading says a fact that holds: a logistic regression over its marks (fitted by a tool kept outside the project)
         if "marks" not in A: return 1.0             # a reading with no marks is typed by a hand that knows (a test, a tool): it is taken
         if s.w is None: return 0.0                   # a reading of a reader, and nothing was fitted to judge it by: it is not believed. Typed events are still taken (Own.tell)
         return 1.0 / (1.0 + math.exp(-(s.w["b"] + sum(s.w["w"].get(m, 0.0) for m in set(A["marks"])))))
@@ -110,14 +110,17 @@ class Talk:
     def back(s, keep): s.own.back(keep[0]); s.things, s.k, s.n, s.last, s.focus, s.e = json.loads(keep[1])
     def hear(s, clauses):                            # the readings of a turn -> {"did": "told" | "noted" | "answer" | "unknown" | "ask back" | "lost", "told": how many facts were kept, "unread": how many sentences were not read}
         if not clauses: return {"did": "lost", "why": "nothing was said"}
-        s.t += 1; keep = s.mark(); out = None; told = 0; unread = 0
-        for c in clauses:
-            got = s.choose(c) if c["alts"] else None
-            if got is None: s.unread(c); unread += 1; continue
-            r = s.one(c, *got)
-            if r["did"] in ("lost", "ask back") and got[0]["act"] != "ask": s.back(keep); s.t += 1; return r            # a mention has no thing, or two fit: nothing of the turn is kept
-            told += r["did"] == "told"
-            if out is None or r["did"] not in ("told", "noted") or out["did"] in ("told", "noted"): out = r
+        t0 = s.t; s.t += 1; keep = s.mark(); out = None; told = 0; unread = 0
+        try:
+            for c in clauses:
+                got = s.choose(c) if c["alts"] else None
+                if got is None: s.unread(c); unread += 1; continue
+                r = s.one(c, *got)
+                if r["did"] in ("lost", "ask back") and got[0]["act"] != "ask": s.back(keep); return r        # a mention has no thing, or two fit: nothing of the turn is kept; the turn was one turn all the same
+                told += r["did"] == "told"
+                if out is None or r["did"] not in ("told", "noted") or out["did"] in ("told", "noted"): out = r
+        except BaseException: s.back(keep); s.t = t0; raise      # a turn that breaks in the middle leaves the talk as it was before it, as a turn of typed events does (kb/own.py, tell).
+        # All or nothing covers these two: a turn that raises, and a turn with a read statement whose mention has no thing or two. A sentence that is only not read takes nothing back: the sentences read before it stay kept, and "unread" says how many were not
         out = dict(out or {"did": "lost", "why": "a sentence was not read"}, told=told)
         if unread: out["unread"] = unread             # said aloud: so many sentences of the turn were not read
         if out["did"] == "noted" and told: out["did"] = "told"
@@ -131,10 +134,11 @@ class Talk:
             for c in s.own.concepts:
                 for v in s.own.holds(a, c)["values"]: out.append([T["label"], c, s.value(v)["label"]])
         return out
-    def state(s): return {"v": 1, "things": s.things, "k": s.k, "n": s.n, "t": s.t, "e": s.e, "last": s.last, "focus": s.focus}
+    def state(s):                                    # plain data of its own: the one who holds a state cannot change the talk through it, nor the talk the state
+        return {"v": 1, "things": copy.deepcopy(s.things), "k": s.k, "n": s.n, "t": s.t, "e": s.e, "last": s.last, "focus": s.focus}
     def restore(s, st):
         if not isinstance(st, dict) or st.get("v") != 1: raise ValueError("not a state of a talk read")
-        s.things = {a: dict(T) for a, T in st["things"].items()}; s.k, s.n, s.t, s.e, s.last, s.focus = st["k"], st["n"], st["t"], st["e"], st["last"], st["focus"]; return s
+        s.things = copy.deepcopy(st["things"]); s.k, s.n, s.t, s.e, s.last, s.focus = st["k"], st["n"], st["t"], st["e"], st["last"], st["focus"]; return s
 def selftest():
     import own
     C = own.declared([{"type": "concept", "concept": "місце", "kind": "name", "changes": True}, {"type": "concept", "concept": "ім'я", "kind": "name"}, {"type": "concept", "concept": "вік", "kind": "num", "changes": True}])
@@ -146,7 +150,8 @@ def selftest():
     assert T.hear(tell({"how": "speaker"}, "вік", {"number": "30"}))["did"] == "told" and T.hear(ask({"how": "speaker"}, "вік"))["values"][0]["label"] == "30" and ["я", "вік", "30"] in T.holds()
     a = N("ключ", mods=["від гараж"], label="ключ від гаража"); b = N("ключ", mods=["від дім"], label="ключ від дому"); U = Talk(own.Own(C, lambda x: False))
     assert U.hear(tell(a, "місце", {"thing": N("шафа", "f")}, "у"))["told"] == 1 and U.hear(tell(b, "місце", {"thing": N("стіл")}, "на"))["told"] == 1 and U.hear(ask(N("ключ"), "місце")) == {"did": "ask back", "of": ["ключ від гаража", "ключ від дому"], "told": 0}
-    assert L(U.hear(ask(b, "місце"))) == ["стіл"] and U.hear(tell(N("ключ"), "місце", {"thing": N("стіл")}, "на"))["did"] == "ask back" and len(U.own.log) == 6                # a turn that asks back keeps nothing
+    t = U.t; assert L(U.hear(ask(b, "місце"))) == ["стіл"] and U.hear(tell(N("ключ"), "місце", {"thing": N("стіл")}, "на"))["did"] == "ask back" and len(U.own.log) == 6 and U.t == t + 2      # a turn that asks back keeps nothing, and is one turn: two turns, the count is two more
+    assert U.hear(tell(N("корона", "f", mine=True), "місце", {"thing": N("стіл")}, "на"))["told"] == 1 and [r["title"] for r in (U.own.event(i)["record"] for i in U.own.log) if r.get("label") == "корона"] == ["корона"] and [T_["mine"] for T_ in U.things.values() if T_["label"] == "корона"] == [True]      # a thing of the speaker: the title is its label, no word is put before it
     W = Talk(own.Own(C, lambda x: False), w={"b": 0.0, "w": {"good": 3.0, "bad": -3.0}}); g = tell(N("ключ"), "місце", {"thing": N("шафа", "f")}, "у"); g[0]["alts"][0]["marks"] = ["good"]; b = tell(N("ключ"), "місце", {"thing": N("стіл")}, "на"); b[0]["alts"][0]["marks"] = ["bad"]
     assert W.hear(b) == {"did": "lost", "why": "a sentence was not read", "told": 0, "unread": 1} and W.hear(g)["told"] == 1 and W.hear([{"said": "-", "alts": b[0]["alts"] + g[0]["alts"]}])["told"] == 1 and W.holds() == [["ключ", "місце", "шафа"]]     # the likelier reading is kept; an unlikely one is not read
     r = W.hear(ask(N("ключ"), "місце")); assert r["sure"] is True and r["values"][0]["p"] > 0.95 and W.hear(tell({**N("пес"), "called": {"concept": "ім'я", "text": "Грім"}}, "місце", {"thing": N("диван")}, "на"))["told"] == 1 and ["пес", "ім'я", "Грім"] in W.holds() and L(W.hear(ask(N("грім"), "місце"))) == ["диван"]
@@ -155,5 +160,10 @@ def selftest():
     assert T.hear(tell(N("книжка", "f"), "місце", {"thing": N("полиця", "f")}, "на") + tell({"how": "pronoun", "agree": {"number": ["pl"]}}, "місце", {"thing": {"how": "place"}}, "туди")) == {"did": "told", "told": 1, "unread": 1} and "книжка" in [x["label"] for x in T.things.values()]      # a sentence that points at nothing is not read; the one before it is kept
     R = Talk(own.Own(C, lambda x: False), me="я"); R.own.restore(json.loads(json.dumps(T.own.state()))); R.restore(json.loads(json.dumps(T.state()))); assert R.holds() == T.holds() and L(R.hear(ask(P("m"), "місце"))) == ["полиця"]
     Z = Talk(own.Own(C, lambda x: False)); z = tell(N("ключ"), "місце", {"thing": N("шафа", "f")}, "у"); z[0]["alts"][0]["marks"] = ["good"]; assert Z.hear(z)["told"] == 0 and Z.holds() == []      # a reader's reading with no fitted weights is not believed
+    X = Talk(own.Own(C, lambda x: False)); X.hear(tell(N("ключ"), "місце", {"thing": N("шафа", "f")}, "у")); was = (json.dumps(X.state()), len(X.own.log), X.holds())
+    try: X.hear(tell(N("книжка", "f"), "місце", {"thing": N("полиця", "f")}, "на") + [{"said": "-", "alts": [{"act": "tell", "concept": "місце"}]}]); assert False      # the second sentence is broken: reading it raises
+    except KeyError: assert (json.dumps(X.state()), len(X.own.log), X.holds()) == was                                                       # and the first sentence of that turn is not kept: a turn that breaks is not kept in part
+    st = X.state(); st["things"]["own:1"]["names"].append("x"); st["things"].pop("own:2"); assert json.dumps(X.state()) == was[0]            # a state handed out is not the talk itself
+    st = X.state(); Y = Talk(own.Own(C, lambda x: False)).restore(st); st["things"]["own:1"]["names"].append("x"); assert Y.things == X.things and Y.things is not X.things
     print("talk: the facts are kept and answered")
 if __name__ == "__main__": selftest()

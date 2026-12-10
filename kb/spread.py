@@ -21,7 +21,7 @@
 #
 #   In the model (kb/kb.py, byname and learned): every name of the question gets its sense in the context of the others; the things
 #   of the other names stand next to the subject, and the bond that is asked chooses between them. On with LIVE=1, off with SPREAD=0.
-#   Checks: kb/senses.py (the sense of a word in context), kb/questions6-8.tsv (an answer to a question with a namesake and a hint).
+#   Checks: kb/senses.py (the sense of a word in context), three notebooks of questions (an answer to a question with a namesake and a hint).
 #
 # usage: python3 -I kb/spread.py data/kb data/tok.json think "Яка річка протікає через Париж?"
 import sys, os, re, math, sqlite3
@@ -45,7 +45,7 @@ class Spread:
             try: s._uses[key] = s.kb.df(st[0]) if len(st) == 1 else s.kb.t.execute("select count(*) from f where f match ?", ('body : "' + key + '"',)).fetchone()[0]
             except sqlite3.OperationalError: s._uses[key] = 0
         return s._uses[key]
-    def sources(s, q):                               # -> the number of words, [(place, length, the words, weight, [(thing, share)])]
+    def sources(s, q):                               # -> [(place, length, the words, weight, [(thing, share)])]
         ws = re.findall(r"[\w'’-]+", q); n = len(ws); out = []
         for i in range(n):
             for m in range(1, min(SPAN, n - i) + 1):
@@ -58,7 +58,7 @@ class Spread:
                 share = tot / (max(s.uses(st), tot) + 1.0)
                 if share < TINY: continue                                         # a stretch that is a name less than once in a thousand uses changes nothing; it is left out to save the work
                 rows = sorted(rows, key=lambda r: -r[1])[:8]; out.append((i, m, " ".join(ws[i:i + m]).lower(), share, [(a, c / tot) for a, c in rows]))
-        return n, out
+        return out
     def step(s, a):                                  # one step of the light from the thing a: the things it reaches, each with its chance against a blind guess
         o0, o1 = int(s.off[a]), int(s.off[a + 1]); i0, i1 = int(s.ioff[a]), int(s.ioff[a + 1])
         to = np.asarray(s.dst[o0:o1]); wo = np.asarray(s.cnt[o0:o1], np.float64); fr = np.asarray(s.isrc[i0:i1]); wi = np.asarray(s.icnt[i0:i1], np.float64) / np.maximum(s.W[fr], 1.0)
@@ -74,7 +74,7 @@ class Spread:
             for x, v in ps: np.add.at(L[i], np.searchsorted(cols, x), v)
         return cols, L
     def think(s, q, top=10):
-        n, src = s.sources(q)
+        src = s.sources(q)
         if not src: return {"sources": [], "senses": [], "things": []}
         k = np.array([x_[3] for x_ in src]); named = [a for x_ in src for a, _ in x_[4]]; cols, L = s.light(src, named); at = {int(a): j for j, a in enumerate(cols.tolist())}; senses = []
         for j, (i, m, span, kj, ss) in enumerate(src):      # the sense in context: what people mean by the name, times how well the other sources reach the thing
@@ -90,6 +90,7 @@ class Spread:
         cand = np.nonzero(hit)[0]; o = cand[np.argsort(-score[cand])][:top]
         return {"sources": src2, "senses": senses, "things": [(int(cols[a]), float(score[a]), int(hit[a])) for a in o]}
 if __name__ == "__main__":
+    if len(sys.argv) < 5 or sys.argv[3] != "think" or not os.path.isfile(sys.argv[1] + "/kb.sqlite") or not os.path.isfile(sys.argv[2]): sys.exit('usage: spread.py data/kb data/tok.json think "QUESTION" ...      the store and the tokenizer must be there')
     from kb import KB
     kb = KB(sys.argv[1], sys.argv[2])
     sp = Spread(kb); T = lambda a: kb.c.execute("select title from art where id = ?", (a,)).fetchone()[0]

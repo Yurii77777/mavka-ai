@@ -2,7 +2,7 @@
 # more often than the keys the store has now? In shadow: nothing of the store is written, no answer of the model changes.
 #
 # The question: a name stands in a question in any case ("автора «Божественної комедії»", "батько Тараса Шевченка").
-# The book of names (links/names.sqlite) holds every name as it is written in the nominative, and the same names by
+# The book of names (in the store of the world, kb/world.py) holds every name as it is written in the nominative, and the same names by
 # the crude keys of today (lang/uk: six letters). Three ways to look a span of words up, on the same spans, the same
 # rule of choosing (the longest span that names something; of its things, the ones meant most often):
 #   exact          the span as it stands
@@ -14,10 +14,10 @@
 # The gold: questions of the teacher that say which thing they name (traced question files; the anchor of a nested
 # question). They were written before this measure and none was looked at to shape it.
 #
-# usage: python3 -I teacher/names_shadow.py data/kb [show]
-import sys, os, re, glob, time, sqlite3, itertools, collections
+# usage: python3 -I teacher/names_shadow.py data/kb NOTEBOOKS [show]      NOTEBOOKS: the folder of the notebooks, kept outside the project; its file shadow.txt names the ones read
+import sys, os, re, time, sqlite3, itertools, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
-import mark, compositions
+import disk, read_shadow
 from common import stems
 import pymorphy3
 CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); W = re.compile(r"[\w'’ʼ-]+"); MOST = 4; TOP = 8; COMBOS = 24
@@ -39,7 +39,7 @@ class Dict:
             if not any(case in r for r, _ in R): continue
             opts = [sorted(r[case]) if case in r else [w.lower()] for (r, _), w in zip(R, words)]; n = 1
             for o in opts: n *= len(o)
-            if n > COMBOS: continue                  # too many ways: not looked up, said in the count
+            if n > COMBOS: continue                  # too many ways: not looked up
             out += [" ".join(x) for x in itertools.product(*opts)]
         me = " ".join(w.lower() for w in words); return [x for x in dict.fromkeys(out) if x != me]
 def spans(q):                                        # the spans of a question that may be a name: up to MOST words, with a capital past the first word or inside quotes
@@ -64,23 +64,23 @@ def find(N, D, q, arm, cost):                        # the things the question n
             if tot >= 5 and (best is None or tot > best[0]): best = (tot, rows)
         if best: return [a for a, _ in sorted(best[1], key=lambda r: -r[1])]
     return []
-def gold(d):                                         # the questions that say which thing they name -> [(question, thing, where it is from)]
+def gold(d, nb):                                         # the questions that say which thing they name -> [(question, thing, where it is from)]
+    if not os.path.isfile(f"{d}/kb.sqlite"): sys.exit(f"no store {d}")
     c = sqlite3.connect(f"file:{d}/kb.sqlite?mode=ro", uri=True); out = []; art = lambda t: (c.execute("select id from art where title = ?", (t,)).fetchone() or [None])[0]
-    for f in sorted(glob.glob(os.path.join(HERE, "..", "kb", "*.tsv"))):
-        try: T = mark.traced(f)
-        except (Exception, SystemExit): continue      # a file of another shape
-        out += [(q, art(th), "one bond") for q, _, th, _ in T if th]
-    for f in sorted(glob.glob(os.path.join(HERE, "compose-*.tsv"))):
-        out += [(t["q"], art(t["anchor"]), "nested") for t in compositions.read(f) if t.get("anchor")]
-    seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))]
+    NB = read_shadow.notebooks(nb)                   # the notebooks NOTEBOOKS/shadow.txt names; a broken line stops the measure, and so does a kind with no notebook: the nested part is not left out in silence
+    out += [(q, art(th), "one bond") for _, rows in NB["single"] for q, _, th, _ in rows if th]
+    out += [(t["q"], art(t["anchor"]), "nested") for _, ts in NB["nested"] for t in ts if t.get("anchor")]
+    seen = set(); return [x for x in out if x[1] is not None and not (x[0] in seen or seen.add(x[0]))] or sys.exit(f"no question of the notebooks in {nb} names a thing of the store")
 if __name__ == "__main__":
-    d = sys.argv[1]; w = os.path.join(d, "world"); N = sqlite3.connect("file:" + (os.path.join(d, open(w).read().strip()) if os.path.exists(w) else d + "/links/names.sqlite") + "?mode=ro", uri=True)      # the book of names: in the store of the world when the pointer names one; D = Dict(); G = gold(d); show = "show" in sys.argv
+    if len(sys.argv) < 3 or sys.argv[3:] not in ([], ["show"]): sys.exit("usage: names_shadow.py data/kb NOTEBOOKS [show]")
+    d = sys.argv[1]; G = gold(d, sys.argv[2]); N = sqlite3.connect("file:" + disk.world(d) + "?mode=ro", uri=True); D = Dict(); show = "show" in sys.argv      # the questions are read first; the book of names: in the store of the world
     print(f"{len(G)} questions that say which thing they name: " + ", ".join(f"{k} {v}" for k, v in collections.Counter(x[2] for x in G).items()))
     R = {}
     for arm in ("exact", "keys", "dict", "both"):
         cost = [0]; t0 = time.time(); R[arm] = [find(N, D, q, arm, cost) for q, _, _ in G]; dt = time.time() - t0
         for part in ("all", "one bond", "nested"):
             S = [(r, a) for r, (q, a, w) in zip(R[arm], G) if part in ("all", w)]; n = len(S)
+            if not n: continue                       # no question of this kind in the notebooks: no line
             top = sum(r[:1] == [a] for r, a in S); in8 = sum(a in r[:TOP] for r, a in S); none = sum(not r for r, a in S); wrong = sum(bool(r) and r[0] != a for r, a in S)
             print(f"  {'exact' if arm == 'exact' else 'exact + ' + arm:13s} {part:9s} the thing first {top:4d} ({top / n:.3f})   among {TOP} {in8:4d} ({in8 / n:.3f})   another thing first {wrong:4d}   nothing found {none:4d}   of {n}" + (f"   lookups a question {cost[0] / len(G):.1f}, {1000 * dt / len(G):.2f} ms" if part == "all" else ""))
     print(f"  the dictionary: of {D.asked} words asked, {D.unknown} are not in it")

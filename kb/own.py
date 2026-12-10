@@ -19,7 +19,7 @@
 # A talk is small, so nothing is indexed: what holds is read from the journal every time (2000 events at most).
 #
 # usage: python3 -I kb/own.py                        the self-test
-#        python3 -I kb/own.py FILE [FILE ...]         stories (docs/own.md, kb/own.py story()): every step against its expectation
+#        python3 -I kb/own.py FILE [FILE ...]         notebooks of stories, a story a line (story() below reads one): every step against its expectation
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed
@@ -81,6 +81,7 @@ class Own:
         try:
             for e in events: s.take(e)
         except Refused as x: s.back(keep); return {"taken": False, "refused": x.id, "why": x.why}
+        except BaseException: s.back(keep); raise     # a fault that is no refusal leaves nothing of the turn either
         return {"taken": True}
     def holds(s, thing, concept):                     # -> {"status": "known" | "unknown" | "conflict", "values": [{"value": V, "by": the id of the claim that supports it}]}
         c = s.concepts.get(concept); out = lambda st, L: {"status": st, "values": [{"value": r["value"], "by": i} for _, i, r in L]}
@@ -100,11 +101,16 @@ class Own:
     def state(s): return {"v": 1, "events": [json.loads(s.ev[i][0]) for i in s.log]}                               # the whole talk as plain data
     def restore(s, st):                               # the journal is walked again: the same events in the same order leave the same talk
         if not isinstance(st, dict) or st.get("v") != 1 or not isinstance(st.get("events"), list): raise ValueError("not a state of the facts of a talk")
-        s.ev = {}; s.log = []; s.n = 0; s.b = 0
+        was = (s.ev, s.log, s.n, s.b); s.ev = {}; s.log = []; s.n = 0; s.b = 0
         try:
             for e in st["events"]: s.take(e)
-        except Refused as x: s.ev = {}; s.log = []; s.n = 0; s.b = 0; raise ValueError(f"the state does not hold: the event «{x.id}»: {x.why}")
+        except BaseException as x:
+            s.ev, s.log, s.n, s.b = was              # a state that does not hold is refused, and the talk stays as it was
+            if isinstance(x, Refused): raise ValueError(f"the state does not hold: the event «{x.id}»: {x.why}")
+            raise
         return s
+def concepts(path):                                  # a file of records "concept", a line a record -> what declared() gives. The concepts of a talk are declared so: they change by succession, and the store of the world takes no such concept
+    return declared(json.loads(l) for l in open(path, encoding="utf-8") if l.strip())
 def declared(records):                               # the records "concept" of the teacher -> {name: (kind, many, changes)}
     out = {}
     for r in records:
@@ -113,7 +119,7 @@ def declared(records):                               # the records "concept" of 
         if r["concept"] in out: raise ValueError(f"the concept «{r['concept']}» is declared twice")
         out[r["concept"]] = (r["kind"], bool(r.get("many")), bool(r.get("changes")))
     return out
-def story(st, hub=None):                             # a story (docs/own.md) -> [(the number of the step, what was expected, what came)] of the steps that failed
+def story(st):                             # a story (docs/own.md) -> [(the number of the step, what was expected, what came)] of the steps that failed
     C = declared(st.get("concepts", [])); store = set(st.get("store", [])); talks = {}; bad = []
     new = lambda: Own(C, store.__contains__, st.get("most", MOST))
     for k, step in enumerate(st["steps"]):
@@ -148,6 +154,10 @@ def selftest():
     assert T.tell([ev("x", None, "withdraw", "k")])["refused"] == "x" and T.tell([ev("x", th("own:k2"), "replace", "k")])["refused"] == "x" and T.tell([ev("x", {"type": "concept", "concept": "c", "kind": "name"})])["refused"] == "x"
     assert T.tell([ev("x", cl("own:key", "рік", {"thing": "own:bag"}))])["refused"] == "x" and T.tell([ev("x", None, "withdraw", "11")])["refused"] == "x" and T.tell([ev("x", None, "withdraw", "1")])["refused"] == "x"
     R = Own(C, {"w:1"}.__contains__, most=12).restore(json.loads(json.dumps(T.state()))); assert all(R.holds("own:key", c) == T.holds("own:key", c) for c in C) and R.n == T.n and R.b == T.b and list(R.ev) == list(T.ev)
+    def torn(): yield ev("z", th("own:z")); raise KeyError("torn")
+    for bad in (lambda: T.tell(torn()), lambda: T.restore({"v": 1, "events": [ev("z", th("own:z")), ev("y", th("w:9"))]})):      # a turn that breaks in the middle, a state that does not hold: the talk stays as it was
+        try: bad(); assert False
+        except (KeyError, ValueError): assert "z" not in T.ev and len(T.log) == 11 and R.b == T.b and list(R.ev) == list(T.ev)
     S = {"story": "s", "store": [], "concepts": [{"type": "concept", "concept": "місце", "kind": "name", "changes": True}], "steps": [{"user": "a", "tell": [ev("k", th("own:key")), ev("1", cl("own:key", "місце", {"text": "Стіл"}))], "taken": True},
          {"user": "b", "holds": ["own:key", "місце"], "is": {"status": "unknown", "values": []}}, {"user": "a", "save": True}, {"user": "a", "holds": ["own:key", "місце"], "is": {"status": "known", "values": [{"value": {"text": "Стіл"}, "by": "1"}]}},
          {"user": "a", "forget": True}, {"user": "a", "holds": ["own:key", "місце"], "is": {"status": "unknown", "values": []}}, {"user": "a", "tell": [ev("k", th("own:кіт"))], "taken": True}]}
@@ -155,9 +165,13 @@ def selftest():
     print("own: the facts of a talk hold")
 if __name__ == "__main__":
     if len(sys.argv) < 2: selftest(); sys.exit()
-    fail = 0
-    for f in sys.argv[1:]:
-        S = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; n = sum(len(st["steps"]) for st in S); wrong = 0; broke = 0
+    fail = 0; none = [f for f in sys.argv[1:] if not os.path.isfile(f)]
+    if none: sys.exit(f"usage: own.py [FILE ...]\n  no file {none[0]}")
+    read = {f: [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()] for f in sys.argv[1:]}      # every notebook is read before a story is told
+    none = [f for f in read if not read[f] or not all(isinstance(st, dict) and st.get("steps") for st in read[f])]
+    if none: sys.exit(f"{none[0]}: no story, or a story of no step: nothing is measured")
+    for f, S in read.items():
+        n = sum(len(st["steps"]) for st in S); wrong = 0; broke = 0
         for st in S:
             bad = story(st); wrong += len(bad); broke += bool(bad)
             for k, want, got in bad[:2]: print(f"  {st['story']}, step {k}:\n    expected {json.dumps(want, ensure_ascii=False)[:300]}\n    came     {json.dumps(got, ensure_ascii=False)[:300]}")

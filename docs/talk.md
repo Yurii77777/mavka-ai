@@ -50,7 +50,8 @@ A TURN is the words of the user and what must be true after them:
 
     {"say": "Іра поклала ключ у шухляду.", "kind": "tell", "tags": ["placement"],
      "state": [["ключ", "місце", "шухляд"]]}
-    {"say": "Де він?", "kind": "ask", "tags": ["pronoun"], "key": "шухляд", "by": [0]}
+    {"say": "Де він?", "kind": "ask", "tags": ["pronoun"], "state": [["ключ", "місце", "шухляд"]],
+     "key": "шухляд", "by": [0]}
 
 - `kind`: `tell` (a statement) or `ask` (a question of the first scope).
 - `state` (every turn): ALL that holds in the talk after the turn, as triples [the thing, the concept, the value].
