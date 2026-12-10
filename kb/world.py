@@ -53,6 +53,7 @@ create virtual table f using fts5(title, body, content='', contentless_delete=1,
 class Refused(Exception): pass
 def named(t, r):                                     # the things a record of the language or of a lesson names: how a thing is pointed at, the subjects of a dialog, the anchor and the steps of a nested question
     if t == "referent": return [r["thing"]]
+    if t == "field": return [r["thing"]] + [x["thing"] for x in r["values"] if "thing" in x]
     if t == "dialog": return [x["subject"] for x in r["turns"] if x.get("subject") is not None]
     return [r["anchor"]] + [y["thing"] for y in r["steps"] if "thing" in y] if t == "composition" and "anchor" in r else []
 class World:

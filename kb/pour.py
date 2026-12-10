@@ -178,7 +178,7 @@ class Store:
             if t == "thing":
                 if e["op"] == "assert" and known(r["thing"]): raise bad(f"the thing «{r['thing']}» is known already")
                 things.add(r["thing"]); gone.discard(r["thing"])
-            elif not t in ("concept", "witness", "lesson", "form", "dialog", "construction", "composition") and not known(r["thing"]): raise bad(f"there is no thing «{r['thing']}»")
+            elif not t in ("concept", "witness", "lesson", "form", "dialog", "construction", "composition", "means") and not known(r["thing"]): raise bad(f"there is no thing «{r['thing']}»")
             if t == "text" and e["op"] == "assert":
                 a = s.art(r["thing"])
                 if texts.get(r["thing"]) or (a is not None and r["thing"] not in texts and any(i not in ended for i in s.W.about(r["thing"], "text"))): raise bad(f"the thing «{r['thing']}» has a text: replace it")
@@ -211,6 +211,12 @@ class Store:
                     if m == "marks": raise bad(f"the witness «{r['witness']}» says marks only")
                     if (m == "lines") != ("p" in r): raise bad(f"the witness «{r['witness']}» " + ("is measured line by line: the claim carries its p" if m == "lines" else "is not measured line by line: the claim carries no p"))
                     if m == "ways" and "way" not in r: raise bad(f"the witness «{r['witness']}» is measured by its ways: the claim names its way")
+            if t == "field":
+                for x in r["values"]:
+                    if "thing" in x and not known(x["thing"]): raise bad(f"there is no thing «{x['thing']}»")
+            if t == "means":
+                if r["concept"] not in kinds: raise bad(f"there is no concept «{r['concept']}»")
+                if wit.get(r["witness"], "-") in ("-", "marks", "lines", "ways"): raise bad(f"«{r['witness']}» is no witness a field can speak by: one that is declared, the reference, or one measured as a whole")
             if t == "form":                      # a form of the language is said once; another saying of it replaces the first
                 if taken(t, r["surface"], e["id"], s.c, "select distinct eid from form where surface = ?", (r["surface"],)): raise bad(f"the form «{r['surface']}» is said already: replace it")
             if t == "referent":
@@ -332,6 +338,7 @@ class Store:
                     mode = "reference" if r.get("reference") else "declared" if "p" in r else r.get("measure"); s.graphed = True
                     s.g.execute("insert into source(who, origin, p, how, mode) values (?, ?, ?, ?, ?)", (r["witness"], r["of"], r.get("p"), r.get("how") or ("declared" if "p" in r else "not checked yet"), mode))
                     s.g.executemany("insert or ignore into exact values (?, ?)", [(r["witness"], w) for w in r.get("exact", ())])      # a way said twice (an event of an older template) is one way
+                elif t in ("field", "means"): pass          # a cell of a source and what its name means are of the store of the world alone; the bonds are drawn from them by kb/bonds.py and come back as claims
                 elif t == "claim" and "valid" in r: pass      # a claim with a period of validity is of the store of the world alone (kb/world.py, held): the graph holds no time, nothing of it is written into the books
                 elif t == "claim":
                     v = r["value"]; o = "#%d" % s.ids[v["thing"]] if "thing" in v else s.G.lit(typed.held(v, kinds.get(r["concept"], "word")))

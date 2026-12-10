@@ -61,6 +61,17 @@
 #            exact as they are known; "to": "open" - it still lasts; a bound left out is not known. The day of "to" is the
 #            first day it holds no more. Kept by the store of kb/world.py alone: the graph holds no time, the loader writes nothing of it into the books.
 #            The concept "це" is a mark: a word by which the thing is told from its namesakes.
+#   field    {"type": "field", "thing": T, "card": "Письменник", "field": "місце народження",
+#             "raw": "[[Моринці]], [[Київська губернія]]", "values": [{"said": "Моринці", "thing": T2}, {"said": "Київська губернія"}]}
+#            what a source says of a thing in a cell of its own: a card and a field of it, by the names the source gives
+#            them. raw: the value as the source wrote it. values: the same value laid out in items; an item is its words
+#            ("said") and every reading it admits: "thing" (the thing it names), "date", "number", "range" (written as
+#            in a claim). Nothing is chosen and nothing is thrown away here: a field no concept is known for is kept.
+#            Kept by the store of kb/world.py alone. The bonds are drawn from it by a fixed algorithm (kb/bonds.py).
+#   means    {"type": "means", "field": "місце народження", "concept": "місце народження", "witness": "card", "stage": "school"}
+#            the field of this name says this concept, by this witness; "card": "Письменник" - in the cards of this name only.
+#            A field may mean several concepts (a date and a place in one cell): the kind of a concept takes the item it
+#            can hold. A wrong line here is mended by one event: the fields are in the store, nothing is read again.
 #   lesson   {"type": "lesson", "question": "Хто зняв «Титанік»?", "key": "Кемерон", "stage": "exp:lessons"}
 #            a question and what the teacher takes for the right answer (a key of kb/mark.py); or "verdict": "good" | "bad"
 #            on the answer the model gives now.
@@ -72,8 +83,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mark
 from common import WORD, L
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
-TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition"); MEASURES = ("ways", "lines", "marks")
+TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition", "field", "means"); MEASURES = ("ways", "lines", "marks")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
+ITEM = ("said", "thing", "date", "number", "range")          # what an item of a field may carry
 MOST = 2 ** 63 - 1                                   # the largest whole number a store holds (SQLite): a count and the number of a passage end here
 LEAST = 1e-9                                         # the least reliability a claim may carry (p): what is right once in a milliard weighs -20.7 nats, and nothing is measured finer. kb/belief.py takes every p from here up to 1
 OWN = ("teacher", "experience")                      # the witnesses the model has by itself (kb/graph.py): known to every store, declared by no event
@@ -150,6 +162,14 @@ def record(r):                                       # -> what is wrong with a r
             for s, m in zip(x, y):
                 if len(m) != len(WORD.findall(s)) or m.strip(SORTS): return f"the sorts «{m}» do not fit the sentence «{s[:80]}»: one letter of «{SORTS}» for every word"
         return None if text(r["thing"], 200) else "the thing has no name"
+    if t == "field":
+        bad = only(r, ("thing", "card", "field", "raw", "values"))
+        if bad: return bad
+        if not (text(r["thing"], 200) and text(r["card"], 80) and text(r["field"], 80) and isinstance(r["raw"], str) and r["raw"].strip() and len(r["raw"]) <= 4000 and isinstance(r["values"], list)): return "a field has a thing, the names of its card and of itself, the value as the source wrote it (4000 letters at the most) and a list of items"
+        for x in r["values"]:
+            if not isinstance(x, dict) or not text(x.get("said")) or any(k not in ITEM for k in x) or not all(value({k: v}) for k, v in x.items() if k != "said"): return "an item of a field is its words (said) and the readings it admits: thing, date, number, range"
+        return None
+    if t == "means": return only(r, ("field", "concept", "witness", "stage"), ("card",)) or (None if text(r["field"], 80) and text(r["concept"], 80) and r["concept"] != IS and text(r["witness"], 80) and text(r["stage"], 80) and text(r.get("card", "-"), 80) else "means: the name of a field, a concept, a witness, a stage; a card when it holds for one card only")
     if t == "names": return only(r, ("thing", "names")) or (None if text(r["thing"], 200) and counts(r["names"]) and all(k == k.lower() for k in r["names"]) else "names: {a name in small letters: how many times}")
     if t == "links": return only(r, ("thing", "to")) or (None if text(r["thing"], 200) and counts(r["to"]) else "to: {a thing: how many times}")
     if t == "concept":
