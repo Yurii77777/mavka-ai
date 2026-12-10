@@ -9,7 +9,8 @@
 #     that has a letter and is no date;
 #   - a concept that holds several values at once takes every item it can hold, a value once;
 #   - a concept of one value takes it from the first field of the thing that gives one (the order the fields came in):
-#     a witness does not say one thing twice, and does not say two things where one holds.
+#     a witness does not say one thing twice, and does not say two things where one holds;
+#   - a witness that is measured by its ways says the name of the field as the way: every field is measured apart.
 # The claims are written as events of the template, every one with the field it stands on ("at" of its origin), and go
 # into the store by the loader as every claim does. A claim of an earlier drawing that the cells and the lines say no
 # more is taken back by an event. The name of a claim is made of what it says: a claim said again changes nothing.
@@ -19,7 +20,7 @@
 import sys, os, re, json, time, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed
-BY = "kb/bonds.py"; VER = "1"; MARK = "/bond/"; LETTER = re.compile(r"[^\W\d_]")
+BY = "kb/bonds.py"; VER = "1"; MARK = "/bond/"; AGAIN = "/again"; LETTER = re.compile(r"[^\W\d_]")
 def takes(values, kind, many):                       # the items of a field a concept of this kind can hold, in their order -> [(value, key, said)]
     if kind == "year": out = [({"date": x["date"]}, x) for x in values if "date" in x]
     elif kind == "num": out = [({"number": x["number"]}, x) for x in values if "number" in x]
@@ -28,7 +29,7 @@ def takes(values, kind, many):                       # the items of a field a co
         if not many: out = [y for y in out if "thing" in y[0]][:1] or out      # one value: the first item that names a thing; with none, the first that is words
     if not many: out = out[:1]
     return [(v, typed.held(v, kind) if kind in ("year", "num") else x["said"], x["said"]) for v, x in out]
-def draw(fields, means, kinds, many):                # fields: (the name of the event, source, thing, card, field, values) in the order they came -> {the name of a claim: (origin, record)}
+def draw(fields, means, kinds, many, ways=()):       # ways: the witnesses measured by their ways - the way of a claim is the name of its field. fields: (the name of the event, source, thing, card, field, values) in the order they came -> {the name of a claim: (origin, record)}
     out = {}; has = set(); said = set()              # has: (thing, concept, witness) that took its one value; said: (thing, concept, witness, value) said already
     for fid, source, thing, card, field, values in fields:
         for concept, witness, stage in means.get((card, field), ()) + means.get((None, field), ()):
@@ -41,6 +42,7 @@ def draw(fields, means, kinds, many):                # fields: (the name of the 
                 if h is None or who + (h,) in said or ("thing" in value and value["thing"] == thing): continue      # a thing is no value of its own bond
                 said.add(who + (h,)); has.add(who)
                 rec = {"type": "claim", "thing": thing, "concept": concept, "value": value, "key": key[:400], "said": sd[:400], "witness": witness, "stage": stage}
+                if witness in ways: rec["way"] = field
                 name = fid + MARK + concept + "~" + hashlib.blake2b(json.dumps(rec, ensure_ascii=False, sort_keys=True).encode("utf-8"), digest_size=6).hexdigest()
                 out[name] = ({"source": source, "at": fid, "by": BY, "ver": VER}, rec)
     return out
@@ -57,6 +59,7 @@ def selftest():
     assert sorted(r["key"] for o, r in draw(F[1:2], {(None, "job"): (("work", "card", "s"),)}, {"work": "word"}, set()).values()) == ["поет"]      # a concept of one value takes the first
     assert [r["value"] for o, r in draw([("c/f/0", "s", "t:9", "C", "job", [{"said": "1900", "date": "1900", "number": "1900"}, {"said": "слюсар"}])], M, K, {"work"}).values()] == [{"text": "слюсар"}]
     assert draw(F, {(None, "birth"): (("gone", "card", "s"),)}, K, set()) == {}
+    assert {r.get("way") for o, r in draw(F, M, K, {"work"}, {"card"}).values()} == {"birth", "job", "n"}
     print("bonds: the algorithm holds")
 if __name__ == "__main__":
     if len(sys.argv) == 1: selftest(); sys.exit()
@@ -72,19 +75,20 @@ if __name__ == "__main__":
         for id, origin, body in W.execute("select event.id, event.origin, other.body from other join event on event.n = other.ev where other.type = 'field' order by other.ev"):
             r = json.loads(body)
             if (r["card"], r["field"]) in means or (None, r["field"]) in means: yield id, json.loads(origin)["source"], r["thing"], r["card"], r["field"], r["values"]
-    want = draw(fields(), means, kinds, many); print(f"  {len(want)} claims are said by the cells and the {sum(len(v) for v in means.values())} lines of meaning  [{time.time()-t0:.0f} s]", flush=True)
+    ways = {n for n, b in W.execute("select name, body from witness") if json.loads(b).get("measure") == "ways"}
+    want = draw(fields(), means, kinds, many, ways); print(f"  {len(want)} claims are said by the cells and the {sum(len(v) for v in means.values())} lines of meaning  [{time.time()-t0:.0f} s]", flush=True)
     live = {id: n for id, n in W.execute("select id, n from event where live and type = 'claim' and instr(id, ?) > 0", (MARK,))}; k = [0, 0]
-    taken = lambda id: W.execute("select 1 from event where id = ?", (id,)).fetchone()
+    taken = lambda id: W.execute("select 1 from event where id = ?", (id,)).fetchone(); base = lambda id: re.sub(re.escape(AGAIN) + r"\d+$", "", id)      # the name of a claim without the number of its saying; the name of a field may hold any sign
     with open(out, "w", encoding="utf-8") as fo:
         for id, n in live.items():                   # said before, said no more
-            if id.split("#")[0] not in want:
+            if base(id) not in want:
                 w = f"{id}/back"; i = 1
                 while taken(w): i += 1; w = f"{id}/back{i}"
                 fo.write(typed.event(w, "kb", op="withdraw", target=id, by=BY, ver=VER)); k[0] += 1
-        have = {id.split("#")[0] for id in live}
+        have = {base(id) for id in live}
         for name, (origin, rec) in want.items():
             if name in have: continue
             id = name; i = 1
-            while taken(id): i += 1; id = f"{name}#{i}"      # the name was said and taken back before: said again under a number
+            while taken(id): i += 1; id = f"{name}{AGAIN}{i}"      # the name was said and taken back before: said again under a number
             fo.write(json.dumps({"id": id, "op": "assert", "origin": origin, "record": rec}, ensure_ascii=False) + "\n"); k[1] += 1
     print(f"{out}: {k[1]} claims to say, {k[0]} to take back, {len(want) - k[1]} stand as they are  [{time.time()-t0:.0f} s]")

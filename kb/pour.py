@@ -216,7 +216,7 @@ class Store:
                     if "thing" in x and not known(x["thing"]): raise bad(f"there is no thing «{x['thing']}»")
             if t == "means":
                 if r["concept"] not in kinds: raise bad(f"there is no concept «{r['concept']}»")
-                if wit.get(r["witness"], "-") in ("-", "marks", "lines", "ways"): raise bad(f"«{r['witness']}» is no witness a field can speak by: one that is declared, the reference, or one measured as a whole")
+                if wit.get(r["witness"], "-") in ("-", "marks", "lines"): raise bad(f"«{r['witness']}» is no witness a field can speak by: one that is declared, the reference, one measured as a whole or by its ways (the way is the name of the field)")
             if t == "form":                      # a form of the language is said once; another saying of it replaces the first
                 if taken(t, r["surface"], e["id"], s.c, "select distinct eid from form where surface = ?", (r["surface"],)): raise bad(f"the form «{r['surface']}» is said already: replace it")
             if t == "referent":

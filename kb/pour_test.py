@@ -406,7 +406,7 @@ assert one("w.sqlite", "select valid_from, valid_to from claim", (), d) == [("19
 pour(write("b32", [EK("k2", 1, CITY, "Рим", "text", p=0.9)]), d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(1,)]      # a claim of no period beside it: the look at the store passes, the graph takes this one
 pour(write("c32", [E("k1/w", None, "withdraw", "k1")]), d=d); assert one("w.sqlite", "select count(*), count(valid_from) from claim", (), d) == [(1, 0)] and one("graph.sqlite", "select count(*) from say", (), d) == [(1,)]
 print("33. a cell of a source and what its name means are kept by the store of the world; the bonds are drawn by kb/bonds.py and come as claims; a line of meaning taken back takes its claims back, said again it says them again")
-d = S + "/s33"; FD = lambda i, th, f, vals: E(f"f{i}", {"type": "field", "thing": T(th), "card": "Person", "field": f, "raw": "raw", "values": vals}); MN = lambda id, f, c_: E(id, {"type": "means", "field": f, "concept": c_, "witness": "card", "stage": "cells"})
+d = S + "/s33"; FD = lambda i, th, f, vals: E(f"f#{i}", {"type": "field", "thing": T(th), "card": "Person", "field": f, "raw": "raw", "values": vals}); MN = lambda id, f, c_: E(id, {"type": "means", "field": f, "concept": c_, "witness": "card", "stage": "cells"})
 def bonds(d, n):
     o = f"{S}/bonds{n}.jsonl"; r = subprocess.run([py, "-I", HERE + "/bonds.py", d, o], capture_output=True, text=True); print("   " + (r.stdout + r.stderr).strip().replace("\n", "\n   ")); assert r.returncode == 0, r.stderr
     return o
@@ -417,6 +417,6 @@ pour(write("b33", [FD(3, 1, "birth", [{"said": "x", "thing": T(9)}])]), ok=False
 pour(bonds(d, 1), d=d); assert sorted(one("graph.sqlite", "select src, concept, obj, key, who, stage from say", (), d)) == sorted([(0, CITY, "#1", NAMES[1], "card", "cells"), (0, "born", "1814", "1814", "card", "cells")])
 assert open(bonds(d, 2)).read() == ""                # drawn again: nothing to say, nothing to take back
 pour(write("e33", [E("m1/w", None, "withdraw", "m1")]), d=d); f = bonds(d, 3); assert open(f).read().count('"withdraw"') == 1; pour(f, d=d); assert one("graph.sqlite", "select concept from say", (), d) == [("born",)]
-pour(write("f33", [MN("m1b", "birth", CITY)]), d=d); f = bonds(d, 4); assert '#2"' in open(f).read(); pour(f, d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(2,)] and one("w.sqlite", "select count(*) from claim", (), d) == [(2,)]
-pour(write("g33", [E("f1/w", None, "withdraw", "f1")]), d=d); f = bonds(d, 5); assert open(f).read().count('"withdraw"') == 2; pour(f, d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(0,)]      # the cell is gone: so are its claims
+pour(write("f33", [MN("m1b", "birth", CITY)]), d=d); f = bonds(d, 4); assert '/again2"' in open(f).read(); pour(f, d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(2,)] and one("w.sqlite", "select count(*) from claim", (), d) == [(2,)]
+assert open(bonds(d, 6)).read() == ""; pour(write("g33", [E("f1/w", None, "withdraw", "f#1")]), d=d); f = bonds(d, 5); assert open(f).read().count('"withdraw"') == 2; pour(f, d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(0,)]      # the cell is gone: so are its claims
 shutil.rmtree(S); print("pour: the loader holds")
