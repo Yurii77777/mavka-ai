@@ -110,7 +110,9 @@ def plans(kb, q):                                    # -> (the words of the ques
 def kinds(kb):
     if not hasattr(kb, "_kinds"):
         import session, choose
-        f = os.path.join(kb.d, "kinds.json"); choose.whole(*session.FITS(kb.d)); kb._kinds = json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}      # a file of the fit of kb/session.py: read when the set of that fit is whole
+        f = os.path.join(kb.d, "kinds.json"); choose.whole(*session.FITS(kb.d)); kb._kinds = {}
+        if os.path.exists(f):
+            with open(f, encoding="utf-8") as source: kb._kinds = json.load(source)      # a file of the fit of kb/session.py: read when the set of that fit is whole
     return kb._kinds
 def has(kb, a, f):                                   # how usual the bond is for things of the kind of a (kb/session.py, kinds): 0..1
     ref = kb.referent(a); row = kinds(kb).get(f)
@@ -218,6 +220,8 @@ def answer(kb, q, w=None, flat=None, reader=None):                # the answer t
         if flat: flat = dict(flat); flat["reading"] = "flat"; flat["nested"] = len(R) - 1
         return flat
     r = chain(kb, R[k], reader=READER if reader is None else reader); r["pr"] = float(p[k]); r["lead"] = lead; r["plan"] = R[k]["plan"]
+    if r.get("stopped"):
+        r["remaining_outer"] = R[k]["outer"]
     if r["key"]:
         r["fx"] = fx(r, float(p[k]), lead, R[k])
         if M and M.fact is not None and choose.prob(M.fact, r["fx"]) >= FACT: r["level"] = "sure"; r["confirmed"] = r["key"]

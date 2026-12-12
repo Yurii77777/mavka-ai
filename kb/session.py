@@ -111,16 +111,20 @@ class Alone:                                         # a question answered with 
     def __init__(s, kb, q, nested=True):
         import choose
         s.r = kb.answer(q); s.named = getattr(kb, "_named", None); s.title = next(iter(getattr(kb, "_wide", ())), None); s.cands = list(dict.fromkeys(list(getattr(kb, "_cands", None) or [])[:8] + list(getattr(kb, "_wide", ()))[:8] + loose(kb, q))); s.back = [[x for x in rd if x[0] != "ask"] for _, rd in kb.forms(q)]; s.back = [b for b in s.back if b]
+        s.name_info = getattr(kb, "_name", None); s.unique = getattr(kb, "_one", False)
         G = choose.graph_side(kb, q); s.v = G[1][0] if G else 0.0      # the score of its best path, whoever answered
         if nested:                                   # a question that asks of a thing it does not name (kb/compose.py); its stack is in that call
             import compose
             if compose.load(kb) is not None: kb.byname(q); s.r = compose.answer(kb, q, flat=s.r)
 class Session:
-    def __init__(s, kb, rule=None, concepts=None, reader=None, weights=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
+    def __init__(s, kb, rule=None, concepts=None, reader=None, weights=None, investigator=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
         import choose, own, talk                     # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
+        s.investigator = investigator; s.explanation = None
         s.concepts = concepts or {}; s.own = own.Own(s.concepts, s.known); s.last = None      # reader: the teacher's reader of a user's words (lang/uk/utter.py): read(text) -> readings, say(concept, value, way) -> words;
         s.reader = reader; s.weights = weights; s.talk = talk.Talk(s.own, me=getattr(reader, "me", talk.ME), w=weights)          # weights: the fitted weights of its marks (data/kb/talk.json; the tool that fits them is kept outside the project). The core knows no word of the language: the reader is given to it
-        s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f, k, ff = FITS(kb.d); choose.whole(f, k, ff); s.w = None; s.fact = None; s.pask = 0.0; s.kinds = json.load(open(k, encoding="utf-8")) if os.path.exists(k) else {}
+        s.kb = kb; s.frames = []; s.rule = rule; s.memo = None; s.choice = choose.load(kb.d); f, k, ff = FITS(kb.d); choose.whole(f, k, ff); s.w = None; s.fact = None; s.pask = 0.0; s.kinds = {}
+        if os.path.exists(k):
+            with open(k, encoding="utf-8") as source: s.kinds = json.load(source)
         # the three files of one fit are read as one set: while a fit that was stopped left a second name beside one of them, none is read (kb/choose.py, whole)
         # memo: a dict - the same question after the same frames is read and answered once (the fit walks the dialogs many times)
         if rule is None and os.path.exists(f): z = np.load(f); s.w = z["w"]; s.fact = (z["fmu"], z["fsd"], z["fw"], float(z["fb"])) if "fw" in z else None
@@ -131,16 +135,29 @@ class Session:
     def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
         import own
         import talk
-        S = copy.copy(s); S.frames = []; S.last = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, me=getattr(S.reader, "me", talk.ME), w=S.weights); return S
+        S = copy.copy(s); S.frames = []; S.last = None; S.explanation = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, me=getattr(S.reader, "me", talk.ME), w=S.weights); return S
     def hear(s, text):                               # what a user typed: a fact of their own is kept, a question about it is answered from the talk, any other question goes to the store (ask)
-        r = s.talk.hear(s.reader.read(text)) if s.reader else {"did": "lost"}; did = r["did"]; asks = text.rstrip().endswith("?")
+        if s.investigator and s.investigator.asks_why(text):
+            return {"from": "explanation", "evidence": copy.deepcopy(s.explanation)}
+        previous, s.explanation = s.explanation, None
+        asks = text.rstrip().endswith("?")
+        checkpoint = s.talk.mark() if s.investigator and asks and s.reader else None
+        r = s.talk.hear(s.reader.read(text)) if s.reader else {"did": "lost"}; did = r["did"]
         if did == "answer": return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]), "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"], "by": [v["by"] for v in r["values"]], "conflict": r["conflict"], "unread": r.get("unread", 0)}
         if did == "ask back": return {"clarify": True, "key": "", "level": "none", "from": "talk", "of": r["of"]}
         if did in ("told", "noted"): return {"told": r["told"], "unread": r.get("unread", 0), "from": "talk"}
-        if asks and (did == "lost" or r.get("proper")): return s.ask(text)       # not a question about the talk (it was not read as one, or it names what the talk never spoke of by a name of its own): the store answers, as before
+        if asks and (did == "lost" or r.get("proper")):
+            # Public questions must not leave unread mentions shadowing the next turn.
+            if not r.get("told"):
+                if checkpoint: s.talk.back(checkpoint)
+                s.explanation = previous
+            return s.ask(text)
         if did == "unknown": return {"key": "", "level": "none", "from": "talk"}  # the talk never said this: of a thing it spoke of, or of a thing called by a common word ("де телефон?" is asked of the user's phone, and no store knows it)
         return {"told": 0, "unread": r.get("unread", 1), "from": "talk"}          # a statement that was not read: nothing is kept, and the model says so
-    def tell(s, events): return s.own.tell(events)   # a turn of typed events the user's words were read into (kb/own.py): taken whole or not at all
+    def tell(s, events):
+        result = s.own.tell(events)
+        s.explanation = None
+        return result
     def holds(s, thing, concept): return s.own.holds(thing, concept)
     def state(s):                                    # what the talk left, as plain data: to be kept outside the model and put back. A talk with no facts of its own: the frames alone, as before
         F = [list(F) for F in s.frames]; return {"v": 1, "frames": F, "own": s.own.state(), "talk": s.talk.state()} if s.own.log else F
@@ -151,7 +168,9 @@ class Session:
             if st.get("v") != 1 or not isinstance(st.get("frames"), list): raise ValueError("not a state of a talk")
             O.restore(st["own"])
             if "talk" in st: T.restore(st["talk"])
-        s.frames = [Frame(*F) for F in ((st["frames"] if new else st) or [])[:DEPTH]]; s.own = O; s.talk = T; return s
+        s.frames = [Frame(*F) for F in ((st["frames"] if new else st) or [])[:DEPTH]]; s.own = O; s.talk = T
+        s.explanation = None  # source receipts belong only to the current live turn
+        return s
     def has(s, a, f):                                # how usual the concept f is for things of the kind of a, against the kind it is most usual for (0..1)
         ref = s.kb.referent(a); row = s.kinds.get(f) if f else None
         return max((row.get(k, 0.0) for k in ((ref[0] if ref else "") or "-").split(",")), default=0.0) if row else 0.0
@@ -192,6 +211,17 @@ class Session:
         s.pask = float(p[-1]) if R[-1]["kind"] == "ask back" else 0.0; return R[o[0]], float(p[o[0]]), lead
     def ask(s, q, A=None, commit=True):              # -> the answer (kb/kb.py), with "reading", "lead"; {"clarify": True, ...} when the model asks back; None - it does not know
         import choose
+        if s.investigator and s.investigator.asks_why(q):
+            return {"from": "explanation", "evidence": copy.deepcopy(s.explanation)}
+        recent = s.frame if s.investigator and s.explanation else None
+        if commit: s.explanation = None
+        if recent:
+            r = s.investigator.continue_turn(s.kb, q, recent)
+            if r:
+                if commit:
+                    s.keep(left(s.kb, recent.subject, r["concept"], r)._replace(p=recent.p))
+                    s.explanation = copy.deepcopy(r["research"])
+                return r
         kb = s.kb; A = A or Alone(kb, q); key = (q, tuple(s.frames)); M = s.memo if s.memo is not None else {}
         when = next((F.time for F in s.frames if F.time), None) if any(x[1] == "time" for rd in A.back for x in rd) else None
         if when and s.rule is None:                  # the question points at a time said before; the bonds of the store carry no time
@@ -204,6 +234,11 @@ class Session:
             if "r" not in best: best["r"] = s.choice.pick(kb, q, given) if s.choice and not best["concept"] else (best["G"][0] if best["G"] else None)
             r = best["r"]
             concept = best["concept"] or (r or {}).get("concept"); subject = (r or {}).get("thing", best["things"][0])
+        if s.investigator:
+            r = s.investigator.review(kb, q, A, best, p, lead, r)
+            if r and r.get("clarify"): return r
+            if r and r.get("research"):
+                subject, concept = r["thing"], r["concept"]
         if r is None:
             if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))
             return None
@@ -213,6 +248,8 @@ class Session:
                    s.pask, float(bool(r.get("bond"))), float(best["kind"] == "thing"), float(best["kind"] == "answer"), float(best["kind"] == "concept"), float(best["x"][N["the words name a concept"]]),
                    float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
         if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
+        if commit and s.investigator:
+            s.explanation = copy.deepcopy(s.investigator.receipt(kb, r))
         if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))      # the frame is left after the gate: the next turn leans on what was said, a doubt as a doubt
         return r
 def loose(kb, q):                                    # the things a capital word of the question may name, however rarely: the bond of the frame will choose among them
@@ -242,7 +279,9 @@ class Hub:                                           # many users, one model: a 
         s.ready.set()
         while True:
             job = s.q.get()
-            if job is None: return
+            if job is None:
+                if hasattr(kb, "close"): kb.close()
+                return
             user, what, arg, done = job; now = time.monotonic()
             try:
                 size = lambda S: getattr(getattr(S, "own", None), "b", 0); drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
@@ -290,7 +329,7 @@ def left(kb, subject, concept, r):                   # what a turn leaves: the f
     b = (r or {}).get("dst"); firm = 1.0
     if b is None and r:                              # the answer is a word: a year and a number are no thing; a name is the thing most meant by it
         shape = kb.school()[1].get(r["bond"]) if r.get("bond") and kb.school() else None
-        if (shape or r.get("kind")) not in ("year", "num"): b = by_name(kb, r["key"]); firm = 0.5
+        if not r.get("research") and (shape or r.get("kind")) not in ("year", "num"): b = by_name(kb, r["key"]); firm = 0.5
     y = __import__("re").fullmatch(r"\d{3,4}", str((r or {}).get("key", "")).strip()) if r and ((r.get("bond") and kb.school() and kb.school()[1].get(r["bond"]) == "year") or r.get("kind") == "year") else None
     return Frame(subject, concept, b, (r or {}).get("level", "none"), firm, 1.0, y.group(0) if y else None)
 def golden(kb, t, d=(), i=None):                     # a turn the teacher marked -> the frame it leaves when it is understood and answered rightly

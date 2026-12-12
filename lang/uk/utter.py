@@ -45,9 +45,10 @@ def without(text, phrases):                          # the sentence without the 
 class Reader:
     def __init__(s, grammar=None, government=None):
         s.m = pymorphy3.MorphAnalyzer(lang="uk"); s.g = {}; f = government or os.path.join(HERE, "government.json")
-        s.gov = json.load(open(f, encoding="utf-8"))["verbs"]      # which cases a verb governs, as the dictionary VESUM says it: a table of the language, beside this file
+        with open(f, encoding="utf-8") as source: s.gov = json.load(source)["verbs"]      # which cases a verb governs, as the dictionary VESUM says it: a table of the language, beside this file
         for f in (grammar or os.path.join(HERE, "grammar.jsonl"), os.path.join(HERE, "meanings.jsonl")):      # the grammar (lang/uk: constants of the language) and, apart from it, what this reader looks for (the words of the three meanings of docs/talk.md)
-            for l in open(f, encoding="utf-8"): s.g.update({k: v for k, v in json.loads(l).items() if k != "what"})
+            with open(f, encoding="utf-8") as source:
+                for l in source: s.g.update({k: v for k, v in json.loads(l).items() if k != "what"})
         s.me = "я"                                   # how the one who speaks is called in what holds
         s.num = s.g["numbers"]; s.phrases = s.g["phrases"]
     def word(s, t, first):                           # a word -> its readings: (the first form, the part of speech, the marks of the form, is it a proper name)

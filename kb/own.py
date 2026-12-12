@@ -110,7 +110,8 @@ class Own:
             raise
         return s
 def concepts(path):                                  # a file of records "concept", a line a record -> what declared() gives. The concepts of a talk are declared so: they change by succession, and the store of the world takes no such concept
-    return declared(json.loads(l) for l in open(path, encoding="utf-8") if l.strip())
+    with open(path, encoding="utf-8") as source:
+        return declared(json.loads(l) for l in source if l.strip())
 def declared(records):                               # the records "concept" of the teacher -> {name: (kind, many, changes)}
     out = {}
     for r in records:

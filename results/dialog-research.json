@@ -1,0 +1,34 @@
+{
+  "data/events/stack/compose-dev.jsonl": {
+    "sha256": "5667b727905e40c83b24ca49f0a31074de12a9f7561e820b8809549d1bf479cd",
+    "total": 200,
+    "baseline": 98,
+    "live": 103,
+    "before_abstained": 68,
+    "before_wrong": 34,
+    "after_abstained": 64,
+    "after_wrong": 33,
+    "rescued": 5,
+    "lost": 0,
+    "new_wrong": 0,
+    "changed_sure": 0,
+    "supported": 5,
+    "conflict": 2,
+    "unknown": 4
+  },
+  "data/events/lessons/lessons2.jsonl": {
+    "sha256": "78ec3f1e7f3c37c80fd495a978b34e2464914decad96f13fdb3d8070fc5c15f4",
+    "total": 142,
+    "baseline": 113,
+    "live": 112,
+    "before_abstained": 0,
+    "before_wrong": 29,
+    "after_abstained": 5,
+    "after_wrong": 25,
+    "rescued": 0,
+    "lost": 1,
+    "new_wrong": 0,
+    "changed_sure": 0,
+    "unknown": 3
+  }
+}

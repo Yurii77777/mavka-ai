@@ -32,6 +32,13 @@ class KB:
         s.np = len(s.P); s.tk = Tok(tokp); s._df = {}; f = d + "/sort.u8"
         if not os.path.exists(f) or os.path.getsize(f) != len(s.tok): sys.exit(f"{d}: the texts of this store have no sorts of words (kb/typed.py): pour it again")
         s.S = disk.mm(f, np.uint8) if len(s.tok) else np.zeros(0, np.uint8)
+    def close(s):
+        # SQLite readers are thread-bound. Release even the lazily opened ones
+        # while the worker that owns them is still alive.
+        for attr in ("c", "t", "_names", "_tc", "_gr"):
+            db = getattr(s, attr, None)
+            if db is not None: db.close()
+        if getattr(s, "_vec", None) is not None: s._vec.id.c.close()
     def df(s, t):
         if t not in s._df:
             if len(s._df) >= 50_000: s._df.clear()   # what was asked of the store is kept to be asked once; not without end
@@ -136,9 +143,12 @@ class KB:
                 for kind, a_, b_, net in rows:
                     if kind == "word": s._felt["word"][(a_, b_)] = max(-OFTEN, min(OFTEN, net)) / OFTEN       # 0: judged both ways, it does not hold
                     elif kind == "ask" and net > 0: s._felt["ask"][(a_, b_)] = net
-                sch = s.school(); W = s._felt["word"]; L = s._felt["lent"] = Near(s.d).spread(W, sch[1] if sch else None)
+                sch = s.school(); W = s._felt["word"]; near = Near(s.d); enabled = near.on()
+                try: L = s._felt["lent"] = near.spread(W, sch[1] if sch else None)
+                finally:
+                    if enabled: near.c.close()
                 A = s._felt["all"] = {k: max(-1.0, min(1.0, W.get(k, 0.0) + (L[k][0] if k in L else 0.0))) for k in set(W) | set(L)}
-                if sch and Near(s.d).on():
+                if sch and enabled:
                     for (t, f), v in A.items():
                         if v > 0 and f in sch[1]: h = s._felt["shape"].setdefault(t, dict.fromkeys(("year", "num", "name", "word"), 0.0)); h[sch[1][f]] += v
                     for h in s._felt["shape"].values():
