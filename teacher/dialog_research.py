@@ -1,4 +1,4 @@
-"""A bounded investigation per public question. Sessions own receipts, never the shared KB."""
+"""Bounded searches read the shared KB. A private journal can supply checked premises."""
 from collections import defaultdict
 import sqlite3
 import time
@@ -12,8 +12,9 @@ class Stop(Exception):
 
 
 class Search:
-    def __init__(self, kb, language, seconds, probes):
+    def __init__(self, kb, language, seconds, probes, memory=None, verify=False):
         self.kb, self.db, self.language = kb, kb.t, language
+        self.memory, self.verify = memory, verify
         self.deadline = time.monotonic() + seconds
         self.probes = probes
         self.log = []
@@ -175,10 +176,20 @@ class Search:
         claims = self.claims(sid, f)
         if any(sign < 0 for _, _, sign, _, _ in claims):
             raise Stop("denied", events=[eid for _, _, sign, _, eid in claims if sign < 0])
-        step = self.graph_step(a, sid, f, claims)
+        step = self.memory.recall(self.kb, sid, f) if self.memory else None
         if step is None:
+            step = self.graph_step(a, sid, f, claims)
+        if self.verify:
+            # Look for counter-evidence even if the first graph answer is confident.
+            for other in (self.passages(a, sid, f, start, count), self.inverse(sid, f)):
+                if step is None:
+                    step = other
+                elif other and (other["dst"] != step["dst"] or
+                                (other["dst"] is None and other["key"] != step["key"])):
+                    raise Stop("conflict", alternatives=[step["key"], other["key"]])
+        elif step is None:
             step = self.passages(a, sid, f, start, count) or self.inverse(sid, f)
-        if step is None and not claims and final and self.kb.school()[1].get(f) == "name":
+        if step is None and not self.verify and not claims and final and self.kb.school()[1].get(f) == "name":
             step = self.neighbours(sid, f)
         if step is None:
             raise Stop("unknown")
@@ -208,6 +219,7 @@ def requested(kb, q, subject):
 
 
 class Investigator:
+    memory = None
     def __init__(self, language, seconds=.5, probes=6):
         self.language, self.seconds, self.probes = language, seconds, probes
         self.asks_why = language.asks_why
@@ -283,8 +295,9 @@ class Investigator:
             return original
         return self.run(kb, q, a, hops, outer, original)
 
-    def run(self, kb, q, a, hops, outer=None, original=None):
-        search = Search(kb, self.language, self.seconds, self.probes)
+    def run(self, kb, q, a, hops, outer=None, original=None, verify=False):
+        search = Search(kb, self.language, self.seconds, self.probes,
+                        None if verify else self.memory, verify)
         # These connections belong to the Hub worker. Never leave a timeout installed
         # for the next user, even after SQLite interrupts a long lookup.
         connections = (kb.t, kb.graph())

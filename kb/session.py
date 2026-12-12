@@ -141,6 +141,12 @@ class Session:
             return {"from": "explanation", "evidence": copy.deepcopy(s.explanation)}
         previous, s.explanation = s.explanation, None
         asks = text.rstrip().endswith("?")
+        if not asks and s.investigator and s.investigator.memory:
+            review = s.investigator.statement(s.kb, text, previous)
+            if review:
+                s.explanation = copy.deepcopy(review.get("research"))
+                s.frames = []
+                return review
         checkpoint = s.talk.mark() if s.investigator and asks and s.reader else None
         r = s.talk.hear(s.reader.read(text)) if s.reader else {"did": "lost"}; did = r["did"]
         if did == "answer": return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]), "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"], "by": [v["by"] for v in r["values"]], "conflict": r["conflict"], "unread": r.get("unread", 0)}
@@ -219,6 +225,7 @@ class Session:
             r = s.investigator.continue_turn(s.kb, q, recent)
             if r:
                 if commit:
+                    if s.investigator.memory: s.investigator.commit(s.kb, q, r)
                     s.keep(left(s.kb, recent.subject, r["concept"], r)._replace(p=recent.p))
                     s.explanation = copy.deepcopy(r["research"])
                 return r
@@ -249,6 +256,7 @@ class Session:
                    float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
         if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
         if commit and s.investigator:
+            if s.investigator.memory: s.investigator.commit(kb, q, r)
             s.explanation = copy.deepcopy(s.investigator.receipt(kb, r))
         if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))      # the frame is left after the gate: the next turn leans on what was said, a doubt as a doubt
         return r
@@ -274,29 +282,49 @@ class Hub:                                           # many users, one model: a 
         s.t = threading.Thread(target=s.run, args=(make, session or Session), daemon=True); s.t.start(); s.ready.wait()
         if s.err: raise s.err
     def run(s, make, session):
+        kb = None
         try: kb = make(); first = session(kb)
-        except BaseException as e: s.err = e; s.ready.set(); return      # SystemExit too (a store that cannot be opened says so by it): the one who waits must be told
+        except BaseException as e:
+            s.err = e
+            try:
+                if hasattr(kb, "close"): kb.close()
+            finally: s.ready.set()
+            return
+        agent = getattr(first, "investigator", None)
+        persistent = hasattr(agent, "bind")
         s.ready.set()
         while True:
             job = s.q.get()
             if job is None:
+                if persistent: agent.close()
                 if hasattr(kb, "close"): kb.close()
                 return
             user, what, arg, done = job; now = time.monotonic()
             try:
+                if persistent and type(user) not in (str, int):
+                    raise TypeError("persistent conversations need a string or integer user id")
                 size = lambda S: getattr(getattr(S, "own", None), "b", 0); drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
                 for u in [u for u, (_, at) in s.users.items() if now - at > s.idle]: drop(u)             # a talk left alone is forgotten
                 if user not in s.users:
-                    S = first.fresh(); s.users[user] = (S, now)                  # never a copy of a talk: what is its own would be shared
+                    S = first.fresh()
+                    if persistent: S.investigator = agent.bind(user)
+                    s.users[user] = (S, now)
                     while len(s.users) > s.most: drop(next(iter(s.users)))
                 S = s.users[user][0]; s.users[user] = (S, now); s.users.move_to_end(user); was = size(S)
+                if persistent and what != "forget" and S.investigator.refresh(kb):
+                    S.explanation = None
+                    S.frames = []
                 if what == "ask": done["r"] = S.ask(arg)
                 elif what == "hear": done["r"] = S.hear(arg)
                 elif what == "tell": done["r"] = S.tell(arg)
                 elif what == "holds": done["r"] = S.holds(*arg)
                 elif what == "state": done["r"] = S.state()
                 elif what == "restore": S.restore(arg)
-                else: drop(user); was = 0; S = None
+                elif what == "knowledge": done["r"] = S.investigator.memory.inspect() if persistent else None
+                elif what == "forget":
+                    if persistent: S.investigator.memory.forget()
+                    drop(user); was = 0; S = None
+                else: raise ValueError("unknown conversation operation")
                 s.held += size(S) - was
                 while s.held > s.room and len(s.users) > 1: drop(next(iter(s.users)))                     # the talk that was just spoken in is the last to go
             except BaseException as e: done["e"] = e
@@ -314,6 +342,7 @@ class Hub:                                           # many users, one model: a 
     def tell(s, user, events): return s.call(user, "tell", events)   # what this user said, as typed events (kb/own.py)
     def holds(s, user, thing, concept): return s.call(user, "holds", (thing, concept))
     def state(s, user): return s.call(user, "state")
+    def knowledge(s, user): return s.call(user, "knowledge")
     def restore(s, user, st): return s.call(user, "restore", st)
     def forget(s, user): return s.call(user, "forget")
     def close(s):                                    # the jobs put before are answered, then the thread ends; a call after it fails at once

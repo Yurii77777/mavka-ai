@@ -183,7 +183,7 @@ class Research(unittest.TestCase):
 class Conversation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.h = hear.hub("data/kb", "data/tok.json")
+        cls.h = hear.hub("data/kb", "data/tok.json", memory=":memory:")
         cls.addClassCleanup(cls.h.close)
 
     def setUp(self):

@@ -97,6 +97,8 @@ def asks_new_relation(q):
 
 def format_step(step):
     description = f"«{step['title']}» → {step['concept']} → {step['key']}"
+    if step.get("recalled"):
+        description += " (зі збережених доказів)"
     if step["via"] == "passage":
         return description + f" (абзац {step['paragraph']}, «{step['quote']}»)"
     if step["via"] == "inverse":
@@ -144,3 +146,75 @@ def render(r):
         return f"{r['key']} (не певна). " + format_step(steps[0])
     chain = " → ".join([steps[0]["title"]] + [s["key"] for s in steps])
     return f"{r['key']} (не певна). {chain}."
+
+
+# Only unqualified public statements with a single subject and value enter the
+# journal. Never reinterpret an arbitrary personal utterance as public knowledge.
+DOMAINS = {
+    "географія": ("столиця", "країна", "область", "континент", "материк", "валюта"),
+    "біографія": ("місце народження", "місце смерті", "дата народження",
+                  "дата смерті", "батько", "мати", "чоловік", "дружина"),
+    "культура": ("автор", "композитор", "режисер", "художник"),
+    "історія": ("рік заснування", "перша згадка"),
+    "технології": ("розробник", "виробник"),
+}
+DOMAIN = {f: topic for topic, fields in DOMAINS.items() for f in fields}
+YEAR_FIELDS = {"дата народження", "дата смерті", "рік заснування", "перша згадка"}
+RELATION = "|".join(map(re.escape, DOMAIN))
+ENTITY = r"(?:[А-ЯІЇЄҐA-Z][\w’'ʼ-]*(?: +(?:[А-ЯІЇЄҐA-Z][\w’'ʼ-]*|де|фон|на)){0,6}|«[^«»?!\n]{1,100}»)"
+SEPARATOR = r"(?:\s+[—–-]\s+(?:це\s+)?|\s+це\s+|\s*:\s*)"
+ASSERTION = re.compile(rf"(?i:({RELATION})) +({ENTITY}){SEPARATOR}({ENTITY}|\d{{3,4}})")
+REVERSE = re.compile(rf"({ENTITY}){SEPARATOR}(?i:({RELATION})) +({ENTITY})")
+YEAR = re.compile(rf"({ENTITY}) (народився|народилася|помер|померла) [ув] (\d{{3,4}})(?: році)?")
+RETRACT = re.compile(r"відкликаю твердження №?([1-9]\d{0,17})[.!]?", re.I)
+CITATION = re.compile(r"(?:моє )?джерело\s*(?:[—–:-]|це)\s*(\S.{0,398})", re.I)
+
+
+def assertion(text):
+    if len(text) > 500 or "?" in text or "\n" in text:
+        return None
+    body, sep, basis = text.strip().rstrip(".").partition(" (джерело — ")
+    if sep and (not basis.endswith(")") or not basis[:-1].strip()):
+        return None
+    match = ASSERTION.fullmatch(body)
+    if match:
+        f, name, value = match.groups()
+    elif match := REVERSE.fullmatch(body):
+        value, f, name = match.groups()
+    elif match := YEAR.fullmatch(body):
+        name, verb, value = match.groups()
+        f = "дата народження" if verb.startswith("народ") else "дата смерті"
+    else:
+        return None
+    f = f.casefold()
+    if (f in YEAR_FIELDS) != value.isdigit():
+        return None
+    return dict(subject=name.strip("«»"), concept=f, value=value.strip("«»"),
+                domain=DOMAIN[f], basis=basis[:-1].strip() if sep else None)
+
+
+def review_words(result):
+    if "withdrawn" in result:
+        return "Твердження відкликано." if result["withdrawn"] else "Не знайшла такого активного твердження."
+    if "checked" in result:
+        return (f"Перевірено зв’язків — {result['checked']}. Відкликано висновків — {result['invalidated']}. "
+                f"Побудовано заново — {result['rebuilt']}.")
+    note = result["assessment"]
+    if note["status"] == "ambiguous":
+        return f"Уточни повну назву предмета твердження №{note['id']}."
+    receipt = result["research"]
+    state = note["verdict"]
+    if state == "accepted":
+        msg = "Знайшла підтвердження."
+    elif state in ("rejected", "disputed", "challenged"):
+        msg = f"Твій варіант — «{note['proposed']}». У джерелах бачу «{result['key']}»."
+    else:
+        msg = "Поки бракує незалежних свідчень."
+    msg += " " + explain(receipt).rstrip(".") + "."
+    if result.get("citation"):
+        return msg + " Занотувала посилання. Для підтвердження потрібна перевірка самого джерела."
+    if state == "challenged":
+        msg += " Твої попередні відповіді в цій темі підтверджувалися. Маєш ще одне незалежне джерело?"
+    elif state != "accepted":
+        msg += " На чому ґрунтується це твердження?"
+    return msg + f" (твердження №{note['id']})"

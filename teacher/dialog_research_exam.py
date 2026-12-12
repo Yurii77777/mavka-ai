@@ -15,7 +15,7 @@ def examine(store, tokenizer, files, out):
     counts = Counter()
     baseline = hear.hub(store, tokenizer, research=False)
     try:
-        live = hear.hub(store, tokenizer)
+        live = hear.hub(store, tokenizer, memory=":memory:")
         try:
             for path in files:
                 with path.open(encoding="utf8") as source:

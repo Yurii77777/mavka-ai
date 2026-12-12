@@ -5,15 +5,24 @@
 #
 # usage: python3 -I teacher/hear.py data/kb data/tok.json "Оля дала Ірі ключ." "Іра поклала його в шухляду." "Де ключ?"
 #        python3 -I teacher/hear.py data/kb data/tok.json            lines from the keyboard, an empty line ends
+import argparse
 import sys, os, json
+from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
 import own, session, utter
 from kb import KB
 from lang.uk import inquiry as language
 from dialog_research import Investigator
+from critical import Critical
+from learning import Journal
 
-def hub(d, tokp, research=True):
+DEFAULT = object()
+
+def hub(d, tokp, research=True, memory=DEFAULT, families=None):
+    if memory is DEFAULT:
+        folder = Path(d).resolve()
+        memory = folder.with_name(folder.name + ".learning.sqlite")
     reader = utter.Reader()
     weights = None
     path = os.path.join(d, "talk.json")
@@ -22,11 +31,15 @@ def hub(d, tokp, research=True):
             weights = json.load(source)
     concepts = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))
     def start(kb):
-        return session.Session(kb, concepts=concepts, reader=reader, weights=weights,
-                               investigator=Investigator(language) if research else None)
+        state = session.Session(kb, concepts=concepts, reader=reader, weights=weights)
+        if research:
+            state.investigator = (Investigator(language) if memory is None
+                                  else Critical(language, Journal(memory, families)))
+        return state
     return session.Hub(lambda: KB(d, tokp), start)
 def words(r):                                        # what the model did -> a line for the one who talks to it
     if r is None: return "Не знаю."
+    if r.get("from") == "review": return language.review_words(r)
     if r.get("from") == "explanation": return language.explain(r["evidence"])
     if r.get("research"): return language.render(r)
     if r.get("clarify"):
@@ -37,15 +50,21 @@ def words(r):                                        # what the model did -> a l
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
     return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or not os.path.isdir(sys.argv[1]) or not os.path.isfile(sys.argv[2]): sys.exit("usage: hear.py data/kb data/tok.json [LINE ...]")
-    args = sys.argv[3:]
-    enabled = args[:1] != ["--no-research"]
-    if not enabled: args = args[1:]
-    H = hub(sys.argv[1], sys.argv[2], research=enabled)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("store")
+    parser.add_argument("tokenizer")
+    parser.add_argument("--user", default="me")
+    parser.add_argument("--no-research", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--memory", default=DEFAULT)
+    group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
+    parser.add_argument("lines", nargs="*")
+    args = parser.parse_intermixed_args()
+    H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory)
     try:
-        for line in args or sys.stdin:
+        for line in args.lines or sys.stdin:
             line = line.strip()
             if not line: break
-            print(f"> {line}\n  {words(H.hear('me', line))}", flush=True)
+            print(f"> {line}\n  {words(H.hear(args.user, line))}", flush=True)
     finally:
         H.close()
