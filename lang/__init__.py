@@ -18,7 +18,10 @@
 #
 # What is NOT here: nothing about the world; no weight fitted on answers; no list of words written from examples of an
 # examination. Grammar comes from the sources that say it (a dictionary, a textbook) or is a rule people learn by heart.
-import os, importlib
+import os, importlib, re
+
+QUOTED = re.compile(r"«([^«»]+)»|\"([^\"]+)\"|„([^„“”]+)[“”]|“([^“”]+)”")  # the contents of a title are not a clause of the question
+
 _pack = None
 def pack(name=None):
     global _pack

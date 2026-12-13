@@ -2,11 +2,15 @@
 import json
 import os
 import sqlite3
-from collections import defaultdict
+from collections import defaultdict, namedtuple
 from pathlib import Path
 
 import belief
+import bonds
+import typed
+import provenance
 
+VERSION = 5
 
 # A conclusion depends on every premise, never the reverse. Flatten paths to
 # primitive proofs, so that withdrawal is transitive even across reused paths.
@@ -39,12 +43,14 @@ create view if not exists latest as
     on a.id=(select max(id) from assessment where observation=o.id);
 create table if not exists inference(
     id integer primary key, owner text not null, at text default current_timestamp,
-    question text not null, answer text not null, path text not null, unique(owner,path,question));
+    question text not null, answer text not null, path text not null,
+    checked_plan integer not null default 0, binding text, unique(owner,path,question));
 create table if not exists premise(
     inference integer references inference(id) on delete cascade,
     proof integer references proof(id), primary key(inference,proof));
 create view if not exists conclusions as
-    select i.*, not exists(select 1 from premise m join proof p on p.id=m.proof
+    select i.*, i.checked_plan and exists(select 1 from premise where inference=i.id limit 1 offset 1)
+        and not exists(select 1 from premise m join proof p on p.id=m.proof
         where m.inference=i.id and p.retired is not null) as active from inference i;
 """
 
@@ -61,14 +67,62 @@ def identity(user):
     return encode(user)
 
 
+Claim = namedtuple("Claim", "obj held sign witness event origin digest cell alternatives")
+
+
+def live_claims(kb, sid, concept, limit=provenance.LIMIT):
+    """The same bounded, current evidence for search, reassessment and calibration."""
+    rows = kb.t.execute("""select c.obj,c.held,c.sign,c.witness,e.id,e.origin,hex(e.digest),c.stage
+        from claim c join event e on e.n=c.ev where c.thing=? and c.concept=?
+        and e.live and e.type='claim' and c.valid_from is null and c.valid_to is null
+        order by c.ev limit ?""", (sid, concept, limit+1)).fetchall()
+    if len(rows) > limit:
+        return None  # never certify a truncated set
+    graph = kb.graph()
+    off = {r[0] for r in graph.execute("select name from stageoff")} if graph is not None else set()
+    result = []
+    for obj, held, sign, witness, eid, raw, digest, stage in rows:
+        if stage in off:
+            continue
+        origin = json.loads(raw)
+        cell = None
+        alternatives = ()
+        if origin.get("by") == "kb/bonds.py":
+            # Until the next drawing the graph can still score a withdrawn
+            # cell. Its old score must not be credited to the surviving source.
+            row = kb.t.execute("""select hex(e.digest), e.origin, o.body from event e
+                join other o on o.ev=e.n where e.id=? and e.live and e.type='field'""",
+                (origin.get("at"),)).fetchone()
+            if not row:
+                return []
+            parent, field = json.loads(row[1]), json.loads(row[2])
+            if parent["source"] != origin["source"] or field["thing"] != sid:
+                return []
+            # A graph edge for a single-valued property may have taken
+            # the first of several values. Order is not a vote for that value.
+            kind = kb.concept_types().get(concept)
+            if not kind:
+                return []
+            choices = {typed.held(v, kind) for v, _, _ in bonds.takes(field.get("values", ()), kind, True)
+                       if ("thing" in v) == bool(obj)}
+            if (obj or held) not in choices:
+                return []
+            if len(choices) > 1:
+                alternatives = tuple(sorted(choices))
+            cell = dict(event=origin["at"], digest=row[0], origin=parent,
+                        card=field["card"], field=field["field"])
+        result.append(Claim(obj, held, sign, witness, eid, origin, digest, cell, alternatives))
+    return result
+
+
 class Journal:
     def __init__(self, path, families=None):
         if str(path) != ":memory:":
             os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
         self.db = sqlite3.connect(path, timeout=2)
         self.db.row_factory = sqlite3.Row
-        self.families = dict({"ukwiki": "ukwiki", "wikidata": "wikidata"} if families is None else families)
-        self.roots = self.families.copy()
+        self.families = None if families is None else dict(families)
+        self.owners, self.roots = {}, {}
         self._revision = None
         try:
             self.db.execute("pragma foreign_keys=on")
@@ -76,10 +130,22 @@ class Journal:
             if app != 0x4d564b41 and (app or self.db.execute("select 1 from sqlite_master").fetchone()):
                 raise ValueError("not a Mavka conversation journal")
             version = self.db.execute("pragma user_version").fetchone()[0]
-            if version not in (0, 1):
+            if not 0 <= version <= VERSION:
                 raise ValueError("unsupported conversation memory version")
-            self.db.executescript("begin immediate;\n" + SCHEMA +
-                                  "pragma application_id=0x4d564b41; pragma user_version=1; commit;")
+            # Rechecking individual facts cannot verify how an old question was
+            # parsed. Keep those paths as history until the reader sees the question again.
+            migrate = ""
+            columns = {r[1] for r in self.db.execute("pragma table_info(inference)")}
+            if version and "checked_plan" not in columns:
+                migrate = ("drop view if exists conclusions;\n"
+                           "alter table inference add column checked_plan integer not null default 0;\n")
+            elif 0 < version < VERSION:
+                # Earlier readers could select a namesake because it had the missing edge.
+                migrate = "update inference set checked_plan=0;\n"
+            if version and "binding" not in columns:
+                migrate += "alter table inference add column binding text;\n"
+            self.db.executescript("begin immediate;\n" + migrate + SCHEMA +
+                                  f"pragma application_id=0x4d564b41; pragma user_version={VERSION}; commit;")
         except BaseException:
             self.db.close()
             raise
@@ -101,58 +167,50 @@ class Journal:
                               db.execute("pragma data_version").fetchone()[0]))
             else:
                 files.append((id(db), db.total_changes))
-        revision = encode([1, files, self.families])
+        revision = encode([VERSION, files, self.families])
         if revision != self._revision:
-            self.roots = self.families.copy()
-            graph = kb.graph()
-            if graph is not None and graph.execute(
-                    "select 1 from sqlite_master where type='table' and name='copies'").fetchone():
-                # Merge known source families transitively. Extractor-only
-                # correlations cannot identify a new independent publisher.
-                for a, b in graph.execute(
-                        "select a,b from copies where dep>=.95 and (ab>=.5 or ba>=.5)"):
-                    if a in self.roots and b in self.roots:
-                        first, other = sorted((self.roots[a], self.roots[b]))
-                        self.roots = {s: first if r == other else r for s, r in self.roots.items()}
+            self.owners, self.roots = provenance.publishers(kb.t, kb.graph(), self.families)
             self._revision = revision
         return revision
 
-    def family(self, source, witness):
-        reserved = {"teacher", "experience", "user", "mavka"}
-        if source not in reserved and witness not in reserved:
-            return self.roots.get(source)
+    def lineages(self, claims):
+        """Only declared sources or explicit aliases may participate."""
+        reports, owners = [], {}
+        for c in claims:
+            source = c.origin["source"]
+            if (source not in self.roots or c.witness in provenance.PRIVATE or not c.witness or
+                    (self.families is None and self.owners.get(c.witness) != source)):
+                continue
+            owners[c.event] = source
+            upstream = c.cell["origin"].get("derived_from") if c.cell else None
+            reports.append((source, upstream))
+        paths = provenance.ancestry(reports, self.roots)
+        return {e: (self.roots[s], paths[s]) for e, s in owners.items() if s in paths}
 
-    def origins(self, kb, step):
-        # Never trust ids, claims about independence, or weights in user text.
-        # The accepted import sources and their common roots are deployment data.
-        if step.get("via") not in ("graph", "passage", "inverse"):
+    def origins(self, kb, step, claims=None):
+        if step.get("via") not in ("graph", "claims"):
+            return []
+        if claims is None:
+            claims = live_claims(kb, step["subject"], step["concept"])
+        events = set(step.get("events", ()))
+        if not claims or events - {c.event for c in claims}:
             return []
         records = []
-        for eid in sorted(set(step.get("events", ()))):
-            row = kb.t.execute("""select e.type,e.origin,hex(e.digest),c.witness,
-                c.thing,c.concept,c.obj,c.held,c.sign,e.n
-                from event e left join claim c on c.ev=e.n where e.id=? and e.live""", (eid,)).fetchone()
-            if not row:
+        paths = self.lineages(claims)
+        for c in claims:
+            matches = c.obj == step["object"] if c.obj else c.held == step["key"].lower()
+            if c.sign != 1 or not matches:
                 return []
-            kind, raw, digest, witness, sid, f, obj, held, sign, n = row
-            origin = json.loads(raw)
-            family = self.family(origin["source"], witness)
-            if not family:
-                continue
-            if step["via"] == "passage":
-                if kind != "text" or not kb.t.execute(
-                        "select 1 from passage where id=? and ev=? and thing=? and ord=?",
-                        (step["passage"] + 1, n, step["subject"], step["paragraph"] - 1)).fetchone():
-                    return []
-            elif kind != "claim" or not witness or sign != 1:
-                return []
-            elif step["via"] == "inverse":
-                if (sid, f, obj) != (step["object"], step["inverse"], step["subject"]):
-                    return []
-            elif ((sid, f) != (step["subject"], step["concept"]) or
-                  (obj != step["object"] if obj else held != step["key"].lower())):
-                return []
-            records.append(dict(event=eid, digest=digest, origin=origin, witness=witness, root=family))
+            if not c.alternatives and c.event in events and c.event in paths:
+                root, lineage = paths[c.event]
+                record = dict(event=c.event, digest=c.digest, origin=c.origin, witness=c.witness, root=root)
+                if len(lineage) > 1:
+                    record["lineage"] = sorted(lineage)
+                if c.cell:
+                    record["cell"] = c.cell
+                records.append(record)
+        if step["via"] == "claims" and len(provenance.votes(records)) < 2:
+            return []
         return records
 
 
@@ -171,13 +229,32 @@ class Memory:
         return self.db.execute("""select id,payload from proof where owner=? and subject=?
             and concept=? and retired is null""", (self.owner, sid, concept)).fetchone()
 
-    def recall(self, kb, sid, concept):
+    def recall(self, kb, sid, concept, claims=None):
         row = self.current(sid, concept)
         if row:
             step = json.loads(row["payload"])
             if (step["subject"] == sid and step["concept"] == concept and step["origins"]
-                    and self.journal.origins(kb, step) == step["origins"]):
+                    and self.journal.origins(kb, step, claims) == step["origins"]):
                 return dict(step, recalled=True, proof=row["id"])
+
+    def revalidate(self, kb, sid, concept, row):
+        """Replay an existing derivation only while its entire support is unchanged."""
+        step = json.loads(row["payload"])
+        if step.get("via") != "claims" or kb.graph() is None or concept not in kb.concept_types():
+            return None  # the current graph always decides graph-backed steps
+        # A local numeric address or a name may now designate something else.
+        src = kb.t.execute("select id,title from art where sid=?", (sid,)).fetchone()
+        dst = kb.t.execute("select sid from art where id=?", (step["dst"],)).fetchone()
+        if (not src or src[1] != step["title"] or not dst or dst[0] != step["object"]
+                or kb.label(step["dst"]) != step["key"]):
+            return None
+        if kb.graph().execute("select 1 from edge where src=? and concept=? limit 1",
+                              (src[0], concept)).fetchone():
+            return None
+        claims = live_claims(kb, sid, concept)
+        if not claims or step["events"] != [c.event for c in claims]:
+            return None  # include new agreement and disagreement in a fresh decision
+        return self.recall(kb, sid, concept, claims)
 
     def retire(self, sid, concept, reason):
         self.db.execute("""update proof set retired=current_timestamp,reason=?
@@ -191,7 +268,7 @@ class Memory:
             return None
         clean = {k: v for k, v in step.items() if k not in ("proof", "recalled", "origins", "roots")}
         clean["origins"] = sources
-        clean["roots"] = sorted({s["root"] for s in sources})
+        clean["roots"] = provenance.votes(sources)
         clean["events"] = [s["event"] for s in sources]
         if "witnesses" in clean:
             clean["witnesses"] = sorted({s["witness"] for s in sources})
@@ -206,19 +283,28 @@ class Memory:
         step.update(clean, proof=pid)
         return pid
 
-    def remember(self, kb, question, report):
+    def remember(self, kb, question, report, binding=None):
         if report.get("status") != "supported":
             return
         steps = report["steps"]
         with self.db:
             ids = [self.save(kb, step) for step in steps]
-            if ids and all(ids):
-                report["inference"] = self.link(question, steps[-1]["key"], ids)
+            # An individual claim supports its own slot. It cannot establish
+            # that the reader understood the question or inferred anything.
+            if steps and all(a["object"] == b["subject"] for a, b in zip(steps, steps[1:])):
+                inference = self.link(question, steps[-1]["key"], ids, binding)
+                if inference is not None:
+                    report["inference"] = inference
 
-    def link(self, question, answer, ids):
+    def link(self, question, answer, ids, binding=None):
+        # A replacement may turn a formerly valid path back on itself.
+        # Rebuilding and the first reading require the same distinct proofs.
+        if len(ids) < 2 or not all(ids) or len(set(ids)) != len(ids):
+            return None
         path = encode(ids)
-        self.db.execute("insert or ignore into inference(owner,question,answer,path) values(?,?,?,?)",
-                        (self.owner, question, answer, path))
+        self.db.execute("""insert into inference(owner,question,answer,path,checked_plan,binding) values(?,?,?,?,1,?)
+            on conflict(owner,path,question) do update set checked_plan=1,binding=excluded.binding""",
+            (self.owner, question, answer, path, binding))
         i = self.db.execute("select id from inference where owner=? and path=? and question=?",
                             (self.owner, path, question)).fetchone()[0]
         self.db.executemany("insert or ignore into premise values(?,?)", [(i, p) for p in ids])
@@ -226,7 +312,7 @@ class Memory:
 
     def active_paths(self):
         return {r["id"]: r for r in self.db.execute(
-            "select id,question,path from conclusions where owner=? and active", (self.owner,))}
+            "select id,question,path,binding from conclusions where owner=? and active", (self.owner,))}
 
     def plan(self, path):
         # Recover what was asked. Old answers may not participate in re-derivation.
@@ -238,24 +324,23 @@ class Memory:
         """Grade an imported family only against two *other* agreeing families."""
         self.db.execute("delete from comparison where owner=? and subject=? and concept=?",
                         (self.owner, sid, concept))
-        rows = kb.t.execute("""select e.id,e.origin,c.witness,c.obj,c.held,c.sign from claim c
-            join event e on e.n=c.ev where c.thing=? and c.concept=? and e.live
-            and c.valid_from is null and c.valid_to is null limit 65""", (sid, concept)).fetchall()
-        if len(rows) > 64:
-            return
         votes = defaultdict(set)
         ids = []
-        for eid, origin, witness, obj, held, sign in rows:
-            root = self.journal.family(json.loads(origin)["source"], witness)
-            if root:
-                if sign != 1:
+        claims = live_claims(kb, sid, concept, limit=64) or ()
+        paths = self.journal.lineages(claims)
+        groups = defaultdict(set)
+        for c in claims:
+            if not c.alternatives and c.event in paths:
+                root, lineage = paths[c.event]
+                groups[root].update(lineage)
+                if c.sign != 1:
                     return
-                votes[root].add((obj, held if obj is None else None))
-                ids.append(eid)
+                votes[root].add((c.obj, c.held if c.obj is None else None))
+                ids.append(c.event)
         if len(votes) < 3 or any(len(v) != 1 for v in votes.values()):
             return
         for root, value in votes.items():
-            others = set().union(*(v for r, v in votes.items() if r != root))
+            others = set().union(*(votes[r] for r in provenance.controls(groups, root)))
             if len(others) == 1:
                 self.db.execute("insert into comparison values(?,?,?,?,?,?,?)",
                                 (self.owner, domain, sid, concept, root, value == others, encode(sorted(ids))))
@@ -294,12 +379,12 @@ class Memory:
         sources = self.sources(row["domain"], (row["subject"], row["concept"]))
         if step and step.get("proof"):
             pid = step["proof"]
-            if row["object"] and step["object"]:
-                same = row["object"] == step["object"]
-            else:
-                same = row["proposed"].casefold() == step["key"].casefold()
-            eligible = [r for r in step["roots"] if sources.get(r, {}).get("rate", .5) >= .5]
-            comparable = same or (row["object"] and step["object"]) or row["proposed"].isdigit()
+            # A spelling on its own does not identify one of several namesakes.
+            identified = step["object"] and row["object"]
+            same = (row["object"] == step["object"] if identified else
+                    row["proposed"].casefold() == step["key"].casefold())
+            eligible = provenance.votes(step["origins"], {r for r, s in sources.items() if s["rate"] < .5})
+            comparable = identified or (not step["object"] and (same or row["proposed"].isdigit()))
             if len(eligible) >= 2 and comparable:
                 verdict = "accepted" if same else "rejected"
                 if not same and prior["rate"] >= .75 and len(eligible) == 2:

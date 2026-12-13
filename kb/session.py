@@ -111,11 +111,11 @@ class Alone:                                         # a question answered with 
     def __init__(s, kb, q, nested=True):
         import choose
         s.r = kb.answer(q); s.named = getattr(kb, "_named", None); s.title = next(iter(getattr(kb, "_wide", ())), None); s.cands = list(dict.fromkeys(list(getattr(kb, "_cands", None) or [])[:8] + list(getattr(kb, "_wide", ()))[:8] + loose(kb, q))); s.back = [[x for x in rd if x[0] != "ask"] for _, rd in kb.forms(q)]; s.back = [b for b in s.back if b]
-        s.name_info = getattr(kb, "_name", None); s.unique = getattr(kb, "_one", False)
+        s.context = {"named": s.named}
         G = choose.graph_side(kb, q); s.v = G[1][0] if G else 0.0      # the score of its best path, whoever answered
         if nested:                                   # a question that asks of a thing it does not name (kb/compose.py); its stack is in that call
             import compose
-            if compose.load(kb) is not None: kb.byname(q); s.r = compose.answer(kb, q, flat=s.r)
+            if compose.load(kb) is not None: kb.byname(q); s.r = compose.answer(kb, q, flat=s.r, context=s.context)
 class Session:
     def __init__(s, kb, rule=None, concepts=None, reader=None, weights=None, investigator=None):   # rule "thing": no fitted weights - the thing before is carried whenever the question names none (a control of the exam)
         import choose, own, talk                     # concepts: what the teacher declared for the facts of a talk (kb/own.py, declared()); without them a talk takes no claim
@@ -147,17 +147,40 @@ class Session:
                 s.explanation = copy.deepcopy(review.get("research"))
                 s.frames = []
                 return review
-        checkpoint = s.talk.mark() if s.investigator and asks and s.reader else None
-        r = s.talk.hear(s.reader.read(text)) if s.reader else {"did": "lost"}; did = r["did"]
+        clauses = s.reader.read(text) if s.reader else []
+        checking = asks and s.investigator is not None and s.investigator.memory is not None
+        keep = s.talk.mark() if asks else None
+        r = s.talk.hear(clauses, keep); did = r["did"]
         if did == "answer": return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]), "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"], "by": [v["by"] for v in r["values"]], "conflict": r["conflict"], "unread": r.get("unread", 0)}
         if did == "ask back": return {"clarify": True, "key": "", "level": "none", "from": "talk", "of": r["of"]}
         if did in ("told", "noted"): return {"told": r["told"], "unread": r.get("unread", 0), "from": "talk"}
         if asks and (did == "lost" or r.get("proper")):
-            # Public questions must not leave unread mentions shadowing the next turn.
-            if not r.get("told"):
-                if checkpoint: s.talk.back(checkpoint)
-                s.explanation = previous
+            if len(clauses) == 1 and hasattr(s.reader, "needs_speaker"):
+                import compose
+                rest, titles = compose.QUOTED.subn(" ", clauses[0]["said"])
+                if s.reader.needs_speaker(rest, bool(titles)):
+                    # An unparsed personal question cannot be answered by a public namesake.
+                    s.talk.back(keep)
+                    return {"clarify": True, "key": "", "level": "none", "from": "talk"}
+            if checking and len(clauses) == 1:
+                # Unread words of a public question must not shadow the next pronoun.
+                s.talk.back(keep)
+                if did == "lost" and s.frame and not s.own.log:
+                    got = s.talk.choose(clauses[0])
+                    if got and got[0]["act"] == "ask" and got[0]["subject"]["how"] == "pronoun":
+                        return s.ask(text, require="referent")
             return s.ask(text)
+        if checking and r.get("new") and not r.get("told"):
+            # An unbound noun can introduce a chain about a named work.
+            # Keep the private reading unless a full public plan is supported.
+            choices = [got[0] for c in clauses if (got := s.talk.choose(c))]
+            if len(choices) == 1 and choices[0]["act"] == "ask" and not choices[0]["subject"].get("mine"):
+                import compose
+                if compose.load(s.kb) and any(p.hops for p in compose.plans(s.kb, text)[1]):
+                    answer = s.ask(text, require="chain")
+                    if answer:
+                        s.talk.back(keep)
+                        return answer
         if did == "unknown": return {"key": "", "level": "none", "from": "talk"}  # the talk never said this: of a thing it spoke of, or of a thing called by a common word ("де телефон?" is asked of the user's phone, and no store knows it)
         return {"told": 0, "unread": r.get("unread", 1), "from": "talk"}          # a statement that was not read: nothing is kept, and the model says so
     def tell(s, events):
@@ -180,13 +203,14 @@ class Session:
     def has(s, a, f):                                # how usual the concept f is for things of the kind of a, against the kind it is most usual for (0..1)
         ref = s.kb.referent(a); row = s.kinds.get(f) if f else None
         return max((row.get(k, 0.0) for k in ((ref[0] if ref else "") or "-").split(",")), default=0.0) if row else 0.0
-    def readings(s, q, A):                           # -> [{"kind", "things", "concept", "x": the signs, "G": the graph's answer and signs}] ; the first is "alone", the last is "ask back"
+    def readings(s, q, A, frames=None):                           # -> [{"kind", "things", "concept", "x": the signs, "G": the graph's answer and signs}] ; the first is "alone", the last is "ask back"
         import choose
+        if frames is None: frames = s.frames
         kb = s.kb; back = float(bool(A.back)); name = float(A.named is not None); x = np.zeros(len(SIGNS)); x[:4] = 1.0, name, A.v, back
         new = A.named if A.named is not None else A.title; x[N["alone: the words ask something themselves"]] = min(kb.asked(q, new)[1], 1.0) if new is not None else 0.0
         out = [{"kind": "alone", "things": None, "concept": None, "x": x, "G": None}]; seen = set()
-        news = list(dict.fromkeys(([new] if new is not None else []) + A.cands)); f0 = s.frames[0].concept if s.frames else None
-        for j, F in enumerate(s.frames):             # the nearest frame first: of two frames that give one reading, the nearer gives it
+        news = list(dict.fromkeys(([new] if new is not None else []) + A.cands)); f0 = frames[0].concept if frames else None
+        for j, F in enumerate(frames):             # the nearest frame first: of two frames that give one reading, the nearer gives it
             todo = []
             if F.subject is not None: todo.append(("thing", (F.subject,), None, 1.0))
             if F.answer is not None and F.answer != F.subject: todo.append(("answer", (F.answer,), None, F.firm))
@@ -204,7 +228,7 @@ class Session:
                 x[N["turns further back"]] = j; x[N["the thing is held less firmly"]] = 1.0 - firm; x[N["the new thing is only a title"]] = float(kind == "concept" and A.named is None)
                 out.append({"kind": kind, "things": list(things), "concept": f, "x": x, "G": G, "fp": F.p})
         x = np.zeros(len(SIGNS)); ag = [r for r in out[1:] if r["x"][N["the forms agree"]]]; fits = {r["things"][0] for r in ag}; path = max([r["x"][N["the score of the path"]] for r in ag], default=0.0)
-        x[N["ask back"]:N["ask back"] + 8] = 1.0, back, 1.0 - name, float(not s.frames), max([A.v] + [r["x"][N["the score of the path"]] for r in out[1:]]), float(back and not fits), float(len(fits) > 1), back * (1.0 - path)
+        x[N["ask back"]:N["ask back"] + 8] = 1.0, back, 1.0 - name, float(not frames), max([A.v] + [r["x"][N["the score of the path"]] for r in out[1:]]), float(back and not fits), float(len(fits) > 1), back * (1.0 - path)
         fit_ = {}                                    # a thing fits when the forms do not refuse it and its kind has what is asked
         for r in out[1:]:
             if r["kind"] != "concept": a = r["things"][0]; fit_[a] = max(fit_.get(a, 0.0), (1.0 - r["x"][N["the forms disagree"]]) * r["x"][N["the kind of the thing has what is asked"]])
@@ -215,27 +239,30 @@ class Session:
             k = next((i for i, r in enumerate(R) if r["kind"] == "thing"), 0) if s.rule == "thing" and A.named is None else 0; return R[k], 1.0, 1.0
         p = probs(s.w, np.array([r["x"] for r in R])); o = np.argsort(-p); lead = float(p[o[0]] - (p[o[1]] if len(o) > 1 else 0.0))
         s.pask = float(p[-1]) if R[-1]["kind"] == "ask back" else 0.0; return R[o[0]], float(p[o[0]]), lead
-    def ask(s, q, A=None, commit=True):              # -> the answer (kb/kb.py), with "reading", "lead"; {"clarify": True, ...} when the model asks back; None - it does not know
+    def ask(s, q, A=None, commit=True, *, require=None):              # -> the answer (kb/kb.py), with "reading", "lead"; {"clarify": True, ...} when the model asks back; None - it does not know
         import choose
         if s.investigator and s.investigator.asks_why(q):
             return {"from": "explanation", "evidence": copy.deepcopy(s.explanation)}
-        recent = s.frame if s.investigator and s.explanation else None
         if commit: s.explanation = None
-        if recent:
-            r = s.investigator.continue_turn(s.kb, q, recent)
-            if r:
-                if commit:
-                    if s.investigator.memory: s.investigator.commit(s.kb, q, r)
-                    s.keep(left(s.kb, recent.subject, r["concept"], r)._replace(p=recent.p))
-                    s.explanation = copy.deepcopy(r["research"])
-                return r
-        kb = s.kb; A = A or Alone(kb, q); key = (q, tuple(s.frames)); M = s.memo if s.memo is not None else {}
-        when = next((F.time for F in s.frames if F.time), None) if any(x[1] == "time" for rd in A.back for x in rd) else None
+        kb = s.kb; A = A or Alone(kb, q)
+        # A complete, self-contained question about a quoted name has no
+        # slot for an earlier answer. When checking a possible public chain,
+        # compare the standalone reading with clarification on its own terms.
+        frames = s.frames
+        if require == "chain" and not A.back and A.context.get("complete") and A.context.get("title"):
+            frames = ()
+        key = (q, tuple(frames)); M = s.memo if s.memo is not None else {}
+        when = next((F.time for F in frames if F.time), None) if any(x[1] == "time" for rd in A.back for x in rd) else None
         if when and s.rule is None:                  # the question points at a time said before; the bonds of the store carry no time
+            if require == "chain": return None
             return {"cannot": "time", "time": when, "key": "", "level": "none", "reading": "time"}
-        R = M[key] if key in M else M.setdefault(key, s.readings(q, A)); s.last = R; best, p, lead = s.choose(R, A)
+        R = M[key] if key in M else M.setdefault(key, s.readings(q, A, frames)); s.last = R; best, p, lead = s.choose(R, A)
+        if require == "chain" and best["kind"] != "alone": return None
         if best["kind"] == "ask back": return {"clarify": True, "key": "", "level": "none", "reading": "ask back", "lead": lead, "readings": [(r["kind"], r["things"]) for r in R]}
-        if best["kind"] == "alone": r = A.r; subject = (r or {}).get("thing") if r else A.named; concept = (r or {}).get("concept")
+        if best["kind"] == "alone":
+            r = A.r
+            if r and r.get("clarify"): return r
+            subject = r.get("thing") if r else A.named; concept = (r or {}).get("concept")
         else:
             given = {"things": best["things"], "concept": best["concept"]}
             if "r" not in best: best["r"] = s.choice.pick(kb, q, given) if s.choice and not best["concept"] else (best["G"][0] if best["G"] else None)
@@ -243,9 +270,22 @@ class Session:
             concept = best["concept"] or (r or {}).get("concept"); subject = (r or {}).get("thing", best["things"][0])
         if s.investigator:
             r = s.investigator.review(kb, q, A, best, p, lead, r)
-            if r and r.get("clarify"): return r
             if r and r.get("research"):
                 subject, concept = r["thing"], r["concept"]
+        if require == "chain" and not (r and (r.get("chain") or r.get("research"))): return None
+        if require == "referent":
+            # Compare the same requested relation for every compatible referent.
+            # Its affinity for a kind comes from the store, not this subject's edges.
+            if (not A.back or not r or best["kind"] not in ("thing", "answer")
+                    or not r.get("bond") or kb.asked(q, subject)[0] != r["bond"]):
+                return None
+            fits = {t["things"][0]: s.has(t["things"][0], r["bond"]) for t in R
+                    if t["kind"] in ("thing", "answer") and not t["x"][N["the forms disagree"]]}
+            top = max(fits.values(), default=0)
+            possible = [a for a in fits if fits[a] == top]
+            if len(possible) > 1:
+                return {"clarify": True, "key": "", "level": "none", "of": [kb.name(a) for a in possible]}
+            if not top or possible != [subject]: return None
         if r is None:
             if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))
             return None
@@ -256,8 +296,16 @@ class Session:
                    float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
         if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
         if commit and s.investigator:
-            if s.investigator.memory: s.investigator.commit(kb, q, r)
-            s.explanation = copy.deepcopy(s.investigator.receipt(kb, r))
+            receipt = s.investigator.commit(kb, q, r, A.context) if s.investigator.memory else s.investigator.receipt(kb, r)
+            status = (receipt or {}).get("status")
+            if status == "multiple" and (require or r.get("chain") or r.get("research")):
+                s.explanation = copy.deepcopy(receipt)
+                return {"clarify": True, "key": "", "level": "none", "of": receipt["gap"]["alternatives"]}
+            if require and (status != "supported" or require == "chain" and not receipt.get("inference")):
+                return None
+            if r.get("level") == "sure" and status in ("denied", "multiple", "conflict"):
+                r.update(level="doubt", confirmed=None)
+            s.explanation = copy.deepcopy(receipt)
         if commit: s.keep(left(kb, subject, concept, r)._replace(p=p * best.get("fp", 1.0)))      # the frame is left after the gate: the next turn leans on what was said, a doubt as a doubt
         return r
 def loose(kb, q):                                    # the things a capital word of the question may name, however rarely: the bond of the frame will choose among them
@@ -311,7 +359,7 @@ class Hub:                                           # many users, one model: a 
                     s.users[user] = (S, now)
                     while len(s.users) > s.most: drop(next(iter(s.users)))
                 S = s.users[user][0]; s.users[user] = (S, now); s.users.move_to_end(user); was = size(S)
-                if persistent and what != "forget" and S.investigator.refresh(kb):
+                if persistent and what != "forget" and S.investigator.before_turn(kb, arg if what == "hear" else None):
                     S.explanation = None
                     S.frames = []
                 if what == "ask": done["r"] = S.ask(arg)
@@ -356,10 +404,10 @@ def by_name(kb, word):                               # the thing people mean by 
     top = max(rows, key=lambda r: r[1], default=None); return top[0] if top and tot >= 5 and top[1] * 2 > tot else None
 def left(kb, subject, concept, r):                   # what a turn leaves: the frame of its subject, its concept and its answer
     b = (r or {}).get("dst"); firm = 1.0
+    shape = kb.concept_types().get(r["bond"]) if r and r.get("bond") else None
     if b is None and r:                              # the answer is a word: a year and a number are no thing; a name is the thing most meant by it
-        shape = kb.school()[1].get(r["bond"]) if r.get("bond") and kb.school() else None
         if not r.get("research") and (shape or r.get("kind")) not in ("year", "num"): b = by_name(kb, r["key"]); firm = 0.5
-    y = __import__("re").fullmatch(r"\d{3,4}", str((r or {}).get("key", "")).strip()) if r and ((r.get("bond") and kb.school() and kb.school()[1].get(r["bond"]) == "year") or r.get("kind") == "year") else None
+    y = __import__("re").fullmatch(r"\d{3,4}", str((r or {}).get("key", "")).strip()) if r and (shape == "year" or r.get("kind") == "year") else None
     return Frame(subject, concept, b, (r or {}).get("level", "none"), firm, 1.0, y.group(0) if y else None)
 def golden(kb, t, d=(), i=None):                     # a turn the teacher marked -> the frame it leaves when it is understood and answered rightly
     a = t["subject"]; f = t["concept"]; g = kb.graph(); r = None; said = next((u["subject"] for u in d if u["from"][0] == [i, "answer"] and u["subject"] is not None), None)

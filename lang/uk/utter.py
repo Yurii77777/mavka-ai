@@ -273,6 +273,23 @@ class Reader:
         if merged and not places and not num:
             for g in T:
                 if g.get("called"): yield {"act": "note", "concept": None, "subject": s.mention(g, None), "marks": M0 + ["c:called"] + left([g])}
+    def needs_speaker(s, text, named=False):
+        # An unresolved question. "мені" may only address the answer, and a
+        # first person verb may introduce a question about a named work.
+        T = words(text)
+        named = named or any(t[0].isupper() for t in T[1:])
+        indirect = False
+        # Require a first-person reading to survive the nominal analysis too.
+        for g in s.groups(T, (False,) * len(T))[0]:
+            if g[0] == "verb" and all("1per" in r[2] for r in g[1]): indirect = True
+            if g[0] == "x" and g[1] in MINE: return True  # a possessive after its noun
+            if g[0] not in ("np", "pp"): continue
+            noun = g[1] if g[0] == "np" else g[2]
+            if noun["mine"]: return True
+            if noun["how"] == "speaker":
+                if not any(r[2] & {"datv", "plur"} for r in noun["heads"]): return True
+                indirect = True
+        return indirect and not named
     def spoken(s, text):                             # the things a sentence speaks of, whatever it says of them: a sentence that was not read still brings them into the talk
         G = s.groups(words(text), (True, True, True))[0]; out = []       # "obj": the thing stands as what something is done to (the accusative, no preposition): a sentence after it may leave it out
         place = lambda g: g[0] == "pp" and any(g[1] in s.g[k] and s.mention(g[2], s.g[k][g[1]]) for k in ("to", "at", "from"))      # by the preposition AND the case: "із маяком" is no place

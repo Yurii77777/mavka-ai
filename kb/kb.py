@@ -238,6 +238,11 @@ class KB:
         return s._rd
     # What the store learned at school (kb/school.py): the words that the text uses near every concept, and what a question
     # word asks for. With it the concept is found without a rule: "написав" points to "автор" because the texts say so.
+    def concept_types(s):
+        # The schema is declared by events, even in a store without text lessons.
+        if not hasattr(s, "_concept_types"):
+            s._concept_types = dict(s.c.execute("select name, shape from concept"))
+        return s._concept_types
     def school(s):
         if not hasattr(s, "_sch"):
             s._sch = None
@@ -249,7 +254,7 @@ class KB:
                     for x, w in d_.items(): top[x] = max(top.get(x, 0.0), w)
                 for d_ in cw.values():
                     for x in d_: d_[x] /= top[x]
-                sh = dict(s.c.execute("select name, shape from concept")); qs = {}
+                sh = s.concept_types(); qs = {}
                 for w, k, pr in s.c.execute("select word, shape, p from qshape"): qs.setdefault(w, {})[k] = pr
                 wsh = {x: dict(zip(("year", "num", "name", "word"), v)) for x, *v in s.c.execute("select stem, year, num, name_, word from wshape")}
                 s._sch = (cw, sh, qs, wsh, {f: set(stems(f)) for f in sh})

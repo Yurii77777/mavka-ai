@@ -18,10 +18,16 @@
 # usage: python3 -I kb/bonds.py STORE OUT.jsonl     the store is read; the events are written to OUT (then: kb/pour.py STORE TOK OUT)
 #        python3 -I kb/bonds.py                     checks the algorithm
 import sys, os, re, json, time, hashlib
+from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed
+import provenance
 BY = "kb/bonds.py"; VER = "1"; MARK = "/bond/"; AGAIN = "/again"; LETTER = re.compile(r"[^\W\d_]")
 def takes(values, kind, many):                       # the items of a field a concept of this kind can hold, in their order -> [(value, key, said)]
+    # A joint observation with unresolved conditions cannot license an
+    # unconditional claim, even if another item supplies a precise value.
+    if any(x.get("qualifiers") for x in values):
+        return []
     if kind == "year": out = [({"date": x["date"]}, x) for x in values if "date" in x]
     elif kind == "num": out = [({"number": x["number"]}, x) for x in values if "number" in x]
     else:
@@ -29,12 +35,43 @@ def takes(values, kind, many):                       # the items of a field a co
         if not many: out = [y for y in out if "thing" in y[0]][:1] or out      # one value: the first item that names a thing; with none, the first that is words
     if not many: out = out[:1]
     return [(v, typed.held(v, kind) if kind in ("year", "num") else x["said"], x["said"]) for v, x in out]
-def draw(fields, means, kinds, many, ways=()):       # ways: the witnesses measured by their ways - the way of a claim is the name of its field. fields: (the name of the event, source, thing, card, field, values) in the order they came -> {the name of a claim: (origin, record)}
+
+
+def disjoint(out, annotated, kinds):
+    """One vote per independent publisher for the same value. Keep conflicting evidence."""
+    if not annotated:
+        return
+    slots = defaultdict(list)
+    for eid, (origin, r) in out.items():
+        slot = r["thing"], r["concept"]
+        if slot in annotated:
+            slots[slot].append((eid, origin["source"], typed.held(r["value"], kinds[r["concept"]])))
+    for slot, rows in slots.items():
+        links = annotated[slot] + [(s, None) for _, s, _ in rows]
+        paths = provenance.ancestry(links, {})
+        by_value = defaultdict(dict)
+        for eid, source, value in rows:
+            if source in paths:
+                by_value[value][source] = paths[source]
+        chosen = {value: set(provenance.independent(group)) for value, group in by_value.items()}
+        for eid, source, value in sorted(rows):
+            if source in chosen.get(value, ()):
+                chosen[value].remove(source)
+            else:
+                del out[eid]
+
+
+def draw(fields, means, kinds, many, ways=()):       # ways: the witnesses measured by their ways - the way of a claim is the name of its field. fields: (the name of the event, origin, thing, card, field, values) in the order they came -> {the name of a claim: (origin, record)}
     out = {}; has = set(); said = set()              # has: (thing, concept, witness) that took its one value; said: (thing, concept, witness, value) said already
-    for fid, source, thing, card, field, values in fields:
+    annotated = defaultdict(list)
+    for fid, origin, thing, card, field, values in fields:
+        # A bare publisher is the legacy format without upstream attribution.
+        source = origin if isinstance(origin, str) else origin["source"]
         for concept, witness, stage in means.get((card, field), ()) + means.get((None, field), ()):
             kind = kinds.get(concept)
             if kind is None: continue                # the concept was taken back: the line says nothing
+            if isinstance(origin, dict) and "derived_from" in origin:
+                annotated[thing, concept].append((source, origin["derived_from"]))
             who = (thing, concept, witness)
             if concept not in many and who in has: continue
             for value, key, sd in takes(values, kind, concept in many):
@@ -45,6 +82,7 @@ def draw(fields, means, kinds, many, ways=()):       # ways: the witnesses measu
                 if witness in ways: rec["way"] = field
                 name = fid + MARK + concept + "~" + hashlib.blake2b(json.dumps(rec, ensure_ascii=False, sort_keys=True).encode("utf-8"), digest_size=6).hexdigest()
                 out[name] = ({"source": source, "at": fid, "by": BY, "ver": VER}, rec)
+    disjoint(out, annotated, kinds)
     return out
 def selftest():
     K = {"born": "year", "place": "name", "people": "num", "work": "word"}; M = {(None, "birth"): (("born", "card", "s"), ("place", "card", "s")), (None, "job"): (("work", "card", "s"),), ("Town", "n"): (("people", "card", "s"),)}
@@ -74,7 +112,7 @@ if __name__ == "__main__":
     def fields():
         for id, origin, body in W.execute("select event.id, event.origin, other.body from other join event on event.n = other.ev where other.type = 'field' order by other.ev"):
             r = json.loads(body)
-            if (r["card"], r["field"]) in means or (None, r["field"]) in means: yield id, json.loads(origin)["source"], r["thing"], r["card"], r["field"], r["values"]
+            if (r["card"], r["field"]) in means or (None, r["field"]) in means: yield id, json.loads(origin), r["thing"], r["card"], r["field"], r["values"]
     ways = {n for n, b in W.execute("select name, body from witness") if json.loads(b).get("measure") == "ways"}
     want = draw(fields(), means, kinds, many, ways); print(f"  {len(want)} claims are said by the cells and the {sum(len(v) for v in means.values())} lines of meaning  [{time.time()-t0:.0f} s]", flush=True)
     live = {id: n for id, n in W.execute("select id, n from event where live and type = 'claim' and instr(id, ?) > 0", (MARK,))}; k = [0, 0]

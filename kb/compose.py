@@ -44,6 +44,7 @@ import sys, os, re, json, math, time, collections, statistics
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
+from lang import QUOTED
 os.environ.setdefault("LIVE", "1")
 POOL = 8                                             # how many things of a name are looked at before the noun of the class chooses ANCHORS of them
 READER = os.environ.get("COMPOSE_READER") == "1"   # when the store lacks the last bond, may the text of the thing found be read for it; off: measured apart before it is trusted
@@ -72,6 +73,48 @@ def constructions(kb):                               # {the first word: [(the wo
     return kb._runs
 def names(kb):
     return kb.names()
+def titles_with(kb, terms):
+    idx = kb.titleindex()[0]
+    return set.intersection(*(set(idx.get(x, ())) for x in terms)) if terms else set()
+
+
+def description(kb, a):
+    """Words distinguishing a registered title from its short name, in either order."""
+    title, label = kb.name(a), kb.label(a)
+    if not label or len(title) <= len(label): return set()
+    if title.startswith(label) and not title[len(label)].isalnum():
+        rest = title[len(label):]
+    elif title.endswith(label) and not title[-len(label)-1].isalnum():
+        rest = title[:-len(label)]
+    else:
+        return set()
+    return set(TOK.findall(rest.lower().strip("-")))
+
+
+def class_score(kb, a, cls):
+    words = description(kb, a) if cls else set()
+    if not words: return 0
+    if set(cls.split()) <= words: return 1
+    return -1 if words & kb._classes else 0
+
+
+def qualified(kb, title, cls):
+    """Look beyond the ranked shortlist. Missing edges cannot eliminate namesakes."""
+    def quoted(t):
+        return QUOTED.sub(lambda m: '«' + m[0][1:-1] + '»', t)
+    terms = set(common.stems(title)) | set(common.stems(cls))
+    if not terms: return None
+    candidates = titles_with(kb, terms)
+    if len(candidates) > 512: return None
+    wanted, words = quoted(title), set(cls.split())
+    matches = [a for a in candidates if quoted(kb.label(a)) == wanted and words <= description(kb, a)]
+    # A more specific variant (edition, year, ...) is not uniquely implied
+    # when the unqualified title also exists.
+    if len(matches) == 1 and words < description(kb, matches[0]):
+        matches.extend(a for a, in kb.t.execute("select num from thing where title in (?,?) limit 2", (title, wanted)))
+    return sorted(set(matches))
+
+
 def name_at(kb, low, i, memo):                       # the name that begins at the word i -> (its end, [(thing, share)], how often it is said); or None
     if i in memo: return memo[i]                     # the longest run people use as a name; a run in quotation marks is one name, whole or not at all
     out = None; nm = names(kb); j = memo.get("quoted", {}).get(i)
@@ -80,30 +123,38 @@ def name_at(kb, low, i, memo):                       # the name that begins at t
         if tot >= (1 if j else 5): out = (i + n, [(a, k / tot) for a, k in rows[:POOL]], tot); break
     if out is None and j:                            # a quoted name in a form the book of names has not met: the things whose title is made of the same words
         from kb import stems
-        idx, tst, npass = kb.titleindex(); st = set(stems(" ".join(low[i:j]))); A = set.intersection(*[set(idx.get(x, ())) for x in st]) if st else set()
+        _, tst, npass = kb.titleindex(); st = set(stems(" ".join(low[i:j]))); A = titles_with(kb, st)
         A = sorted((a for a in A if len(set(tst[a]) - st) <= 1), key=lambda a: (len(set(tst[a]) - st), -npass[a]))[:POOL]
         if A: tot = sum(npass[a] + 1 for a in A); out = (j, [(a, (npass[a] + 1) / tot) for a in A], 0)
     memo[i] = out; return out
-def lay(kb, low, i, memo, deep=0):                   # the expressions that begin at the word i -> [(end, the anchor, the bonds, what the named thing is)]
+def lay(kb, low, i, memo, deep=0):                   # -> [(end, anchor, bonds, class, classes qualify only names)]
     out = []; nrm = memo.setdefault("nrm", [w.replace("’", "'") for w in low])     # one apostrophe for the runs of the teacher
     for pre, post, emit, kd in constructions(kb).get(nrm[i], ()) if i < len(low) else ():
         k = i + len(pre)
         if tuple(nrm[i:k]) != pre or k >= len(low): continue
         inner = list(lay(kb, low, k, memo, deep + 1)) if deep < DEEP + 2 else []
         nm = name_at(kb, low, k, memo)
-        if nm: inner.append((nm[0], (k, nm[0]), (), None))
-        for j, anchor, hops, kinds_ in inner:
+        if nm: inner.append((nm[0], (k, nm[0]), (), None, True))
+        for j, anchor, hops, kinds_, complete in inner:
             if tuple(nrm[j:j + len(post)]) == post and len(hops) + len(emit) <= DEEP:
-                out.append((j + len(post), anchor, hops + emit, kd if kinds_ is None and not emit else kinds_ or ()))      # a noun of a class next to the name says what the name is
+                # A class can describe a name. Wrapped around a chain, an empty
+                # construction may have swallowed a question about its result.
+                out.append((j + len(post), anchor, hops + emit, kd if kinds_ is None and not emit else kinds_ or (),
+                            complete and (not hops or bool(emit))))
     return out
+
 def plans(kb, q):                                    # -> (the words of the question, [Plan]): every stretch of the question a construction of the teacher can be laid over
-    M = list(TOK.finditer(q)); toks = [m.group() for m in M]; low = [w.lower() for w in toks]; memo = {"quoted": {}}; out = {}
-    for m in re.finditer(r"«([^«»]+)»|\"([^\"]+)\"|„([^„“”]+)[“”]|“([^“”]+)”", q):      # a run in quotation marks: typography, not language
+    M = list(TOK.finditer(q)); toks = [m.group() for m in M]; low = [w.lower() for w in toks]; memo = {"quoted": {}, "titles": {}, "matches": M}; out = {}
+    for m in QUOTED.finditer(q):
         I = [k for k, t in enumerate(M) if m.start() < t.start() and t.end() < m.end()]
-        if I: memo["quoted"][I[0]] = I[-1] + 1
+        if I:
+            memo["quoted"][I[0]] = I[-1] + 1
+            memo["titles"][I[0], I[-1] + 1] = m[0][1:-1].strip()
     for i in range(len(low)):
-        for j, anchor, hops, kd in lay(kb, low, i, memo):
+        for j, anchor, hops, kd, complete in lay(kb, low, i, memo):
             kd = kd or ((), None); k = (anchor, hops, kd); p = Plan((i, j), anchor, hops, tuple(kd[0]), kd[1])
+            if complete and (not memo["titles"] or (len(memo["titles"]) == 1 and anchor in memo["titles"])):
+                memo.setdefault("complete", set()).add(p)
             if k not in out or j - i > out[k].span[1] - out[k].span[0]: out[k] = p
     return toks, sorted(out.values(), key=lambda p: (p.span[0] - p.span[1], p.span[0]))[:PLANS], memo
 # ---- the readings of a question and their signs
@@ -126,10 +177,9 @@ def readings(kb, q, flat):                           # -> [{"kind", "x", ...}]: 
     longest = max((p.span[1] - p.span[0] for p in P), default=0); seen = set()
     for p in P:
         end, cands, tot = memo[p.anchor[0]]; ofkind = lambda a: bool(p.kinds) and bool(set(((kb.referent(a) or ("",))[0] or "").split(",")) & set(p.kinds))
-        def bracket(a):                              # the word in the brackets of the title against the noun of the class: 1 the same class, -1 another class, 0 nothing said
-            m = re.search(r"\(([^)]*)\)\s*$", kb.name(a)); b = set(TOK.findall(m.group(1).lower())) if m else set()
-            return 0 if not p.cls or not b else 1 if set(p.cls.split()) <= b else -1 if b & kb._classes else 0
-        top = ofkind(cands[0][0]); cands = sorted(cands, key=lambda c: (-bracket(c[0]), not ofkind(c[0]), -c[1]))[:ANCHORS]; a0 = cands[0][0]; rest = toks[:p.span[0]] + toks[p.span[1]:]; qo = " ".join(rest)
+        def score(a):
+            return class_score(kb, a, p.cls)
+        top = ofkind(cands[0][0]); cands = sorted(cands, key=lambda c: (-score(c[0]), not ofkind(c[0]), -c[1]))[:ANCHORS]; a0 = cands[0][0]; rest = toks[:p.span[0]] + toks[p.span[1]:]; qo = " ".join(rest)
         fo, vo = kb.asked(qo, a0) if rest else (None, 0.0); outer = bool(fo and vo > 0)
         by = max(getattr(kb, "_paths", None) or [{"v": 0, "word": None}], key=lambda t_: t_["v"]).get("word") if outer else None; after = toks[p.span[1]:]      # do the words outside ask a bond; which one, the thing the chain comes to will say
         if not 2 <= len(p.hops) + outer <= DEEP: continue      # one bond is a flat question; more than DEEP is not followed
@@ -141,15 +191,26 @@ def readings(kb, q, flat):                           # -> [{"kind", "x", ...}]: 
         x[N["the name: its share among its namesakes"]] = cands[0][1]; x[N["the name is written as a name"]] = float(toks[p.anchor[0]][:1].isupper() or raw in "«\"“„")
         x[N["the name: how many words"]] = min(p.anchor[1] - p.anchor[0], 4) / 4; x[N["a word of the stretch lies in the name the flat reading read"]] = float(bool(cue & at))
         x[N["the kind of the named thing has the first bond"]] = has(kb, a0, p.hops[0]) if p.hops else 0.0; x[N["the stretch is the longest laid"]] = float(p.span[1] - p.span[0] == longest)
-        x[N["the words outside are all taken"]] = float(not rest); x[N["a noun of its class says what the name is"]] = float(bool(p.kinds)); x[N["the thing most meant by the name is of that class"]] = float(top); x[N["the title of the thing says that class"]] = float(bracket(a0) > 0); x[N["the title of the thing says another class"]] = float(bracket(a0) < 0)
+        x[N["the words outside are all taken"]] = float(not rest); x[N["a noun of its class says what the name is"]] = float(bool(p.kinds)); x[N["the thing most meant by the name is of that class"]] = float(top); x[N["the title of the thing says that class"]] = float(score(a0) > 0); x[N["the title of the thing says another class"]] = float(score(a0) < 0)
         x[N["the word that asks the bond outside stands after the stretch"]] = float(bool(by) and by in stems(" ".join(after)) and by not in stems(" ".join(toks[:p.span[0]])))
         x[N["the share of the words after the stretch"]] = len(after) / max(len(toks), 1); x[N["a word of a run is written with a capital letter"]] = float(any(toks[k][:1].isupper() for k in cue if k > 0))
         x[N["another plan reads a run of this one as a noun of the class of the named thing"]] = float(any(o.anchor == p.anchor and o.kinds and len(o.hops) < len(p.hops) and set(((kb.referent(a0) or ("",))[0] or "").split(",")) & set(o.kinds) for o in P))
         x[N["and things of that kind do not have the first bond"]] = x[N["another plan reads a run of this one as a noun of the class of the named thing"]] * (1.0 - (has(kb, a0, p.hops[0]) if p.hops else 0.0))
-        lw = [w.lower() for w in rest]; fm = {w for w, rd in kb.forms(qo)} if rest else set()
+        lw = [w.lower() for w in rest]; forms = kb.forms(qo) if rest else []; fm = {w for w, rd in forms}
         x[N["a noun of a class stands outside the stretch"]] = float(any(w in kb._nouns for w in lw)); x[N["the share of the words outside that neither ask nor name a class"]] = sum(w not in kb._nouns and w not in fm for w in lw) / max(len(lw), 1)
         x[N["the words outside hold a number"]] = float(any(w.isdigit() for w in rest)); x[N["how many words outside"]] = min(len(rest), 8) / 8
-        out.append({"kind": "chain", "x": x, "plan": p, "anchors": [a for a, _ in cands], "share": cands[0][1], "hops": p.hops, "outer": qo if outer else None})
+        asks = {w for w, rd in forms if any(t[0] == "ask" for t in rd)}
+        first, end = p.anchor
+        # A longer class wrapper may have consumed the noun being asked for.
+        # Keep the fitted reading, but require a complete parse for the proof.
+        complete = memo.get("complete", ())
+        inner = p._replace(span=(p.span[0]+1, p.span[1]))
+        recover = outer and p not in complete and inner in complete
+        out.append({"kind": "chain", "x": x, "plan": p, "anchors": [a for a, _ in cands], "share": cands[0][1], "hops": p.hops, "outer": qo if outer else None,
+                    "title": memo["titles"].get(p.anchor),
+                    "written": q[memo["matches"][first].start():memo["matches"][end-1].end()],
+                    "complement": " ".join(toks[:inner.span[0]] + after) if recover else None,
+                    "complete": recover or (p in complete and (outer or all(w in asks for w in lw)))})
     return out
 # ---- following a chain
 def bonds(kb, a, f, least=0.5):                      # the believed values of one bond of one thing, the most believed first -> [{"dst", "key", "val", "p", "fact", "n"}]
@@ -193,10 +254,10 @@ def chain(kb, R, reader=False):                      # a nested reading -> its a
         st = min(stops, key=lambda s_: (-len(s_["trace"]), R["anchors"].index(s_["trace"][0]["thing"] if s_["trace"] else s_["thing"]) if (s_["trace"][0]["thing"] if s_["trace"] else s_["thing"]) in R["anchors"] else 9)) if stops else None
         return {"key": "", "level": "none", "reading": "chain", "stopped": st and {**st, "says": (says(kb, st["trace"]) + "; " if st["trace"] else "") + f"{st['why']}: {kb.name(st['thing'])} - {st['concept']}"}, "hops": R["hops"],
                 "thing": st["thing"] if st else None, "concept": st["concept"] if st else None, "dst": None}      # the thing that was found stays: the next question of the talk may be about it
-    tr = A[0]; last = tr[-1]; key = kb.label(last["dst"]) if last["dst"] is not None else last["key"]; sch = kb.school()
+    tr = A[0]; last = tr[-1]; key = kb.label(last["dst"]) if last["dst"] is not None else last["key"]
     rivals = [t for t in A[1:] if (t[-1]["dst"], t[-1]["key"]) != (last["dst"], last["key"])]
     return {"key": key, "answer": says(kb, tr), "source": kb.name(tr[0]["thing"]), "articles": 1, "conf": min(s_["p"] for s_ in tr), "level": "doubt", "confirmed": None, "others": [kb.label(t[-1]["dst"]) if t[-1]["dst"] is not None else t[-1]["key"] for t in rivals][:3],
-            "passages": 0, "forms": {key: 1}, "kind": sch[1].get(last["concept"]) if sch else None, "bond": last["concept"], "witnesses": last["n"], "thing": last["thing"], "concept": last["concept"], "dst": last["dst"],
+            "passages": 0, "forms": {key: 1}, "kind": kb.concept_types().get(last["concept"]), "bond": last["concept"], "witnesses": last["n"], "thing": last["thing"], "concept": last["concept"], "dst": last["dst"],
             "reading": "chain", "chain": tr, "hops": R["hops"], "rivals": len(rivals), "cut": E["cut"], "nfact": sum(bool(s_["fact"]) for s_ in tr), "read": bool(last.get("read"))}
 # ---- the model: which reading, and how much a finished chain is believed
 class Model:
@@ -208,7 +269,7 @@ def fx(r, p, lead, R):                               # the signs of a finished c
     x = R["x"]; own = [float(x[N[n]]) for n in ("the name is written as a name", "a noun of its class says what the name is", "the title of the thing says that class", "the kind of the named thing has the first bond",
                                                  "the share of the question the stretch takes", "the stretch is the longest laid", "the words outside ask a bond", "the name: how many words")]
     return [p, lead, float(len(r["chain"]) == 3), r["conf"], float(r["rivals"] > 0), R["share"], float(r["nfact"] == len(r["chain"])), float(r["cut"]), float(r["read"]), r["nfact"] / len(r["chain"]), float(r["chain"][0]["thing"] == R["anchors"][0])] + own
-def answer(kb, q, w=None, flat=None, reader=None):                # the answer to a question, nested or flat. The stack is here, in the locals of this call.
+def answer(kb, q, w=None, flat=None, reader=None, *, context=None):                # the answer to a question, nested or flat. The stack is here, in the locals of this call.
     import session, choose
     M = load(kb) if w is None else None; w = M.w if M else w
     if flat is None: flat = kb.answer(q)
@@ -219,9 +280,21 @@ def answer(kb, q, w=None, flat=None, reader=None):                # the answer t
     if k == 0:
         if flat: flat = dict(flat); flat["reading"] = "flat"; flat["nested"] = len(R) - 1
         return flat
-    r = chain(kb, R[k], reader=READER if reader is None else reader); r["pr"] = float(p[k]); r["lead"] = lead; r["plan"] = R[k]["plan"]
-    if r.get("stopped"):
-        r["remaining_outer"] = R[k]["outer"]
+    selected = R[k]
+    if context is not None:
+        context.update(cls=selected["plan"].cls, outer=selected["complement"] or selected["outer"],
+                       complete=selected["complete"], title=selected["title"],
+                       written=selected["written"], anchors=selected["anchors"])
+        if context["complete"] and context["title"] and context["cls"]:
+            # In conversation we can ask which one. Resolve the name before
+            # traversal so that a missing edge cannot pick a different object.
+            matches = qualified(kb, context["title"], context["cls"])
+            possible = matches or [a for a in selected["anchors"] if class_score(kb, a, context["cls"]) >= 0]
+            if matches is None or len(matches) > 1 or not possible:
+                options = [kb.name(a) for a in matches] if matches and len(matches) <= 4 else []
+                return dict(clarify=True, key="", level="none", of=options)
+            selected = dict(selected, anchors=possible)
+    r = chain(kb, selected, reader=READER if reader is None else reader); r["pr"] = float(p[k]); r["lead"] = lead; r["plan"] = R[k]["plan"]
     if r["key"]:
         r["fx"] = fx(r, float(p[k]), lead, R[k])
         if M and M.fact is not None and choose.prob(M.fact, r["fx"]) >= FACT: r["level"] = "sure"; r["confirmed"] = r["key"]

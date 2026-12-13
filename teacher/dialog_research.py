@@ -1,9 +1,9 @@
 """Bounded searches read the shared KB. A private journal can supply checked premises."""
-from collections import defaultdict
 import sqlite3
 import time
 
-import value
+from common import stems
+from learning import live_claims
 
 
 class Stop(Exception):
@@ -12,14 +12,11 @@ class Stop(Exception):
 
 
 class Search:
-    def __init__(self, kb, language, seconds, probes, memory=None, verify=False):
-        self.kb, self.db, self.language = kb, kb.t, language
+    def __init__(self, kb, seconds, memory=None, verify=False):
+        self.kb, self.db = kb, kb.t
         self.memory, self.verify = memory, verify
         self.deadline = time.monotonic() + seconds
-        self.probes = probes
-        self.log = []
         self.steps = []
-        self.pages = 0
 
     def check(self):
         if time.monotonic() >= self.deadline:
@@ -27,277 +24,193 @@ class Search:
 
     def article(self, a):
         self.check()
-        row = self.db.execute("select sid,title,p0,np from art where id=?", (a,)).fetchone()
+        row = self.db.execute("select sid,title from art where id=?", (a,)).fetchone()
         if not row:
             raise Stop("unknown")
         return row
 
-    def identify(self, key, a):
-        # An intermediate literal needs an actual, unambiguous referent to continue.
-        self.check()
-        row = self.db.execute("select num from thing where title=?", (key,)).fetchone()
-        names = self.db.execute("select art,n from name where name=? limit 65", (key.lower(),)).fetchall()
-        if len(names) > 64:
-            return None
-        if row:
-            candidate = row[0]
-        elif names and sum(n for _, n in names) >= 3:
-            candidate = max(names, key=lambda pair: pair[1])[0]
-        else:
-            return None
-        if candidate == a or sum(n for i, n in names if i == candidate) < .9 * sum(n for _, n in names):
-            return None
-        return candidate
-
-    def claims(self, sid, concept):
-        sql = """select c.obj,c.held,c.sign,c.witness,e.id from claim c
-                 join event e on e.n=c.ev where c.thing=? and c.concept=? and e.live
-                 and c.valid_from is null and c.valid_to is null limit 17"""
-        rows = self.db.execute(sql, (sid, concept)).fetchall()
-        if len(rows) > 16:
-            raise Stop("budget")
-        return rows
-
-    def graph_step(self, a, sid, f, claims):
+    def graph_step(self, a, f, claims):
         rows = self.kb.graph().execute(
-            "select dst,key,who,p,fact from edge where src=? and concept=? and p>=.5 limit 9",
+            "select dst,key,p,fact from edge where src=? and concept=? and p>=.5 limit 9",
             (a, f)).fetchall()
         if len(rows) > 1:
             raise Stop("conflict", alternatives=[x[1] for x in rows[:3]])
         if not rows:
             return None
-        dst, key, who, belief, fact = rows[0]
+        dst, key, belief, fact = rows[0]
         target = self.article(dst)[0] if dst is not None else None
-        support = [(w, eid) for obj, held, sign, w, eid in claims if sign == 1 and
-                   ((target and obj == target) or (not target and not obj and held == key.lower()))]
+        support = [(c.witness, c.event) for c in claims if c.sign == 1 and not c.alternatives and
+                   ((target and c.obj == target) or (not target and not c.obj and c.held == key.lower()))]
+        if target and any(c.obj and c.obj != target for c in claims):
+            # The graph names another value. A competing account cannot
+            # be treated as a gap and silently filled from the claims.
+            raise Stop("conflict", alternatives=[key])
         if not support or (not fact and belief < .8):
             return None
         return dict(via="graph", key=self.kb.label(dst) if dst is not None else key, dst=dst,
                     witnesses=sorted({w for w, _ in support}), events=[eid for _, eid in support])
 
-    def passages(self, a, sid, f, start, count):
-        hits = {}
-        for i in range(min(count, 5)):
-            self.check()
-            if self.pages >= 10:
-                raise Stop("budget")
-            self.pages += 1
-            for j, sent in enumerate(self.kb.sents(start + i)[:4]):
-                for key, quote in self.language.extracts(f, sent[:1000], i == j == 0):
-                    event = self.db.execute("""select e.id from passage p join event e on e.n=p.ev
-                            where p.id=? and p.thing=? and p.ord=? and e.live""",
-                            (start+i+1, sid, i)).fetchone()
-                    if not event:
-                        continue
-                    hits.setdefault(key, dict(via="passage", paragraph=i+1, sentence=j+1,
-                                               passage=start+i, quote=quote, key=key, events=[event[0]]))
-        if len(hits) > 1:
-            raise Stop("conflict", alternatives=list(hits)[:3])
-        if hits:
-            step = next(iter(hits.values()))
-            step["dst"] = self.identify(step["key"], a) if not step["key"].isdigit() else None
-            if step["dst"] is not None:
-                step["key"] = self.kb.label(step["dst"])
-            return step
-
-    def inverse(self, sid, f):
-        other = self.language.INVERSE.get(f)
-        if not other:
+    def corroborated(self, sid, f, claims):
+        # A missing edge is not permission to reinterpret a sentence or a
+        # similarity. Two distinct import families must name the very same ID.
+        if not self.memory or not claims:
             return None
-        self.check()
-        rows = self.db.execute("""select c.thing,t.num,c.sign,e.id from claim c join thing t on t.sid=c.thing
-                    join event e on e.n=c.ev where c.obj=? and c.concept=? and e.live
-                    and c.valid_from is null and c.valid_to is null limit 17""", (sid, other)).fetchall()
-        if len(rows) > 16:
-            raise Stop("budget")
-        if len({r[1] for r in rows}) > 1 or any(r[2] != 1 for r in rows):
+        targets = {c.obj for c in claims}
+        if len(targets) > 1:
             raise Stop("conflict")
-        if rows:
-            _, dst, _, _ = rows[0]
-            return dict(via="inverse", key=self.kb.label(dst), dst=dst, inverse=other,
-                        events=[r[3] for r in rows])
-
-    def neighbours(self, sid, f):
-        # Learn from a small live neighbourhood. No experiment snapshots, hidden
-        # labels, or global graph materialisation are needed for a single turn.
-        graph = defaultdict(dict)
-        sql = """select concept,obj from claim c join event e on c.ev=e.n where e.live
-                 and c.thing=? and witness in ('card','wikidata')
-                 and obj is not null and sign=1 and valid_from is null and valid_to is null limit 16"""
-        features = self.db.execute(sql, (sid,)).fetchall()
-        for feature, obj in dict.fromkeys(features):
-            if feature == f or len(graph[sid]) >= 3:
-                continue
-            self.check()
-            graph[sid][feature] = obj
-            peers = self.db.execute("""select distinct thing from
-                    (select c.thing from claim c join event e on c.ev=e.n where e.live
-                    and obj=? and concept=? and sign=1 and witness in ('card','wikidata')
-                    and valid_from is null and valid_to is null limit 48)""", (obj, feature))
-            for peer, in peers:
-                self.check()
-                if peer == sid:
-                    continue
-                values = {v for k, v in self.db.execute(sql, (peer,)) if k == f}
-                if len(values) == 1:
-                    graph[peer][feature] = obj
-                    graph[peer][f] = next(iter(values))
-        if len(graph) < 4:
+        obj = targets.pop()
+        if not obj or obj == sid:
             return None
-        slot = (sid, f)
-        default, tasks = value.alternatives(graph, {}, {slot})
-        # Unlike a benchmark, there is no existing answer. Check even the leader.
-        if default[slot] and default[slot] != sid:
-            tasks.append(value.Probe(sid, f, "", default[slot], 1.0))
-        links = value.Links(self.db)
-        # A hyperlink does not say which relation it denotes. Check competing
-        # hypotheses too, even after finding the first reverse link.
-        found = []
-        for task in sorted(tasks, key=value.priority):
-            obj = task.alternative
-            peers = [s for s, facts in graph.items() if facts.get(f) == obj]
-            if obj == sid or len(peers) < 2:
-                continue
-            if len(self.log) >= self.probes:
-                raise Stop("budget")
-            self.check()
-            events = links(task)
-            self.log.append(dict(alternative=obj, peers=peers[:3], events=events))
-            if events:
-                row = self.db.execute("select num,title from thing where sid=?", (obj,)).fetchone()
-                if row:
-                    found.append(dict(via="neighbours", key=row[1], dst=row[0], peers=peers[:3], events=events))
-        if len(found) > 1:
-            raise Stop("conflict", alternatives=[s["key"] for s in found])
-        return found[0] if found else None
+        row = self.db.execute("select num from thing where sid=?", (obj,)).fetchone()
+        if not row:
+            return None
+        step = dict(via="claims", key=self.kb.label(row[0]), dst=row[0],
+                    subject=sid, concept=f, object=obj,
+                    events=[c.event for c in claims], witnesses=sorted({c.witness for c in claims}))
+        return step
 
     def resolve(self, a, f, final):
-        sid, title, start, count = self.article(a)
-        claims = self.claims(sid, f)
-        if any(sign < 0 for _, _, sign, _, _ in claims):
-            raise Stop("denied", events=[eid for _, _, sign, _, eid in claims if sign < 0])
-        step = self.memory.recall(self.kb, sid, f) if self.memory else None
+        sid, title = self.article(a)
+        claims = live_claims(self.kb, sid, f)
+        if claims is None:
+            raise Stop("budget")
+        denied = [c.event for c in claims if c.sign < 0]
+        if denied:
+            raise Stop("denied", events=denied)
+        if claims and all(c.alternatives for c in claims):
+            options = {v for c in claims for v in c.alternatives}
+            names = []
+            if len(options) <= 4:
+                for value in sorted(options):
+                    row = self.db.execute("select title from thing where sid=?", (value,)).fetchone()
+                    names.append(row[0] if row else value)
+            raise Stop("multiple", alternatives=names, events=[c.event for c in claims])
+        step = self.memory.recall(self.kb, sid, f, claims) if self.memory and not self.verify else None
         if step is None:
-            step = self.graph_step(a, sid, f, claims)
-        if self.verify:
-            # Look for counter-evidence even if the first graph answer is confident.
-            for other in (self.passages(a, sid, f, start, count), self.inverse(sid, f)):
-                if step is None:
-                    step = other
-                elif other and (other["dst"] != step["dst"] or
-                                (other["dst"] is None and other["key"] != step["key"])):
-                    raise Stop("conflict", alternatives=[step["key"], other["key"]])
-        elif step is None:
-            step = self.passages(a, sid, f, start, count) or self.inverse(sid, f)
-        if step is None and not self.verify and not claims and final and self.kb.school()[1].get(f) == "name":
-            step = self.neighbours(sid, f)
+            step = self.graph_step(a, f, claims) or self.corroborated(sid, f, claims)
         if step is None:
             raise Stop("unknown")
-        if step["dst"] is None and self.kb.school()[1].get(f) in ("name", "place"):
-            step["dst"] = self.identify(step["key"], a)
         dst = step["dst"]
         if dst == a or step["key"].casefold() == title.casefold():
             raise Stop("unknown")
         obj = self.article(dst)[0] if dst is not None else None
-        for target, held, _, _, eid in claims:
-            if (target and target != obj) or (not target and (held or "").casefold() != step["key"].casefold()):
-                raise Stop("conflict", events=[eid])
+        for c in claims:
+            if (c.obj and c.obj != obj) or (not c.obj and (c.held or "").casefold() != step["key"].casefold()):
+                raise Stop("conflict", events=[c.event])
         self.check()
-        self.steps.append(dict(step, title=title, subject=sid, concept=f, object=obj))
-        if not final and dst is None:
+        step = dict(step, title=title, subject=sid, concept=f, object=obj)
+        if self.memory and not self.memory.journal.origins(self.kb, step, claims):
+            raise Stop("unverified")
+        self.steps.append(step)
+        if dst is None and (not final or self.kb.concept_types().get(f) == "name"):
             raise Stop("unlinked")
         return dst
 
     def report(self, status, gap=None):
-        return dict(status=status, steps=self.steps, gap=gap, passages=self.pages, probes=self.log)
+        return dict(status=status, steps=self.steps, gap=gap)
+
+
+def resolve_name(kb, text):
+    # Full titles and complete aliases only. Never choose an arbitrary substring.
+    titles = kb.t.execute("select num from thing where title=? limit 2", (text,)).fetchall()
+    if titles:
+        return titles[0][0] if len(titles) == 1 else None
+    rows = kb.t.execute("select art,n from name where name=? order by n desc limit 513",
+                        (text.lower(),)).fetchall()
+    if (rows and len(rows) <= 512 and rows[0][1] >= 3
+            and rows[0][1] >= .8 * sum(n for _, n in rows)):
+        return rows[0][0]
+
+
+def resolve_title(kb, title, cls, verbatim=False):
+    """Look up a quoted name and record whether its class was necessary."""
+    if cls:
+        from compose import qualified
+        matches = qualified(kb, title, cls)
+        if matches is None or matches:
+            return (matches[0] if matches and len(matches) == 1 else None), True
+    subject = resolve_name(kb, title)
+    if verbatim:
+        # The flat reader may have recognized only a fragment. Require both
+        # the verbatim title and a single entry in the name index.
+        forms = kb.t.execute("select art from name where name=? limit 2", (title.lower(),)).fetchall()
+        if (cls or subject is None or kb.name(subject) != title
+                or len(forms) != 1 or forms[0][0] != subject):
+            return None, False
+    return subject, False
+
+
+def grounded(kb, context, subject):
+    # Resolve the subject independently of which namesakes still have edges.
+    if not context or not context.get("complete") or subject is None:
+        return False
+    title = context.get("title")
+    if title:
+        verbatim = context.get("named") != subject
+        resolved, qualified = resolve_title(kb, title, context.get("cls"), verbatim)
+        return resolved == subject and (qualified or not verbatim or context.get("anchors", [])[:1] == [subject])
+    if subject != context.get("named"):
+        return False
+    # A namesake can win the search just because it still has an edge.
+    # Use the candidates in their order before walking the graph, giving
+    # precedence to an exact title within the span recognized as a name.
+    anchors = context.get("anchors", [])
+    exact = [a for a in anchors if kb.name(a) == context.get("written")]
+    return exact == [subject] if exact else bool(anchors) and anchors[0] == subject
 
 
 def requested(kb, q, subject):
     concept, score = kb.asked(q, subject)
+    if not concept or score < .74:
+        return None
+    # A single outer hop must account for all remaining content. A strong
+    # score for one word cannot dispose of a second term in the question.
+    asks = {word for word, readings in kb.forms(q) if any(r[0] == "ask" for r in readings)}
+    terms = stems(" ".join(w for w in q.split() if w.lower() not in asks))
+    best = max(kb._paths, key=lambda x: x["v"])
     other = max((x["v"] for x in kb._paths if x["concept"] != concept), default=0)
-    return concept if score >= .74 and score - other >= .08 else None
+    return concept if terms == [best.get("word")] and score - other >= .08 else None
 
 
 class Investigator:
     memory = None
-    def __init__(self, language, seconds=.5, probes=6):
-        self.language, self.seconds, self.probes = language, seconds, probes
+    requested = staticmethod(requested)
+
+    def __init__(self, language, seconds=.5):
+        self.seconds = seconds
         self.asks_why = language.asks_why
 
     def receipt(self, kb, r):
         if r.get("research"):
             return r["research"]
+        if r.get("key") and (r.get("bond") or r.get("chain")):
+            # The reader's rendering of a chain is not a quotation from a source.
+            return dict(status="unverified", steps=[])
         if r.get("source") and r.get("key"):
             return dict(source=r["source"], quote=(r.get("answer") or "")[:400])
         return None
 
-    def continue_turn(self, kb, q, frame):
-        if frame.subject is None or frame.level not in ("sure", "doubt"):
-            return None
-        f = self.language.continuation(q, frame.concept)
-        if f and kb.school() and kb.graph() is not None:
-            r = self.run(kb, q, frame.subject, [f])
-            r["reading"] = "continuation"
-            return r
-
     def review(self, kb, q, alone, best, probability, lead, original):
+        # Only search for a missing step in a complete, unambiguous plan.
         r = original or {}
-        if (r.get("level") == "sure" or r.get("chain") or r.get("clarify") or r.get("cannot")
-                or not self.language.supported(q)):
-            return original
-        title = self.language.quoted_title(q)
-        if (title and r.get("level") == "doubt" and not r.get("bond")
-                and self.language.mentions(title, r.get("answer") or "")):
-            return original  # a different article can explicitly name the whole work
-        if best["kind"] == "concept" and self.language.asks_new_relation(q):
-            return dict(clarify=True, key="", level="none")
-        if probability < .6 or lead < .2:
-            if not r.get("bond") and r.get("source") and self.language.asks_new_relation(q):
-                return dict(clarify=True, key="", level="none")
-            return original
         stop = r.get("stopped")
-        if best["kind"] == "alone":
-            a = alone.named
-            if a is None or (r.get("nested") and not stop):
-                return original
-            name = getattr(alone, "name_info", None)
-            if title and name and not any(self.language.mentions(title, s) for s in (name[0], kb.name(a))):
-                return dict(clarify=True, key="", level="none")
-            if name and not alone.unique and r.get("level") != "doubt":
-                total = sum(n for _, n in name[1])
-                if sum(n for t, n in name[1] if t == a) < .8 * total:
-                    return dict(clarify=True, of=[kb.name(t) for t, _ in name[2][:3]], key="", level="none")
-        else:
-            a = best["things"][0]
-        if a is None or not kb.school() or kb.graph() is None:
+        if (r.get("key") or r.get("cannot") or r.get("clarify") or not stop
+                or best["kind"] != "alone" or probability < .6 or lead < .2
+                or r.get("pr", 0) < .7 or stop["why"] not in ("missing bond", "unlinked value")):
             return original
-        outer = None
-        if stop:
-            if r.get("pr", 0) < .7 or stop["why"] not in ("missing bond", "unlinked value"):
-                return original
-            origin = (stop["trace"] or [stop])[0]["thing"]
-            if origin != a:
-                return original
-            hops, outer = list(r["hops"]), r.get("remaining_outer")
-        else:
-            f = best.get("concept") or requested(kb, q, a)
-            if not f:
-                if (not r.get("bond") and r.get("source") and r["source"] != kb.name(a)
-                        and self.language.asks_new_relation(q)):
-                    return dict(clarify=True, key="", level="none", subject=kb.name(a))
-                return original
-            if r.get("level") == "doubt" and (r.get("bond") == f or not r.get("bond")):
-                return original
-            hops = [f]
-        if outer:
-            hops.append(None)
-        if not 1 <= len(hops) <= 4:
+        a = (stop["trace"] or [stop])[0]["thing"]
+        if (not grounded(kb, alone.context, a)
+                or kb.graph() is None or not kb.concept_types()):
             return original
-        return self.run(kb, q, a, hops, outer, original)
+        outer = alone.context.get("outer")
+        hops = list(r["hops"]) + ([None] if outer else [])
+        result = self.run(kb, q, a, hops, outer, original)
+        if result and result.get("research", {}).get("status") in ("supported", "multiple"):
+            return result
+        return original
 
     def run(self, kb, q, a, hops, outer=None, original=None, verify=False):
-        search = Search(kb, self.language, self.seconds, self.probes,
-                        None if verify else self.memory, verify)
+        search = Search(kb, self.seconds, self.memory, verify)
         # These connections belong to the Hub worker. Never leave a timeout installed
         # for the next user, even after SQLite interrupts a long lookup.
         connections = (kb.t, kb.graph())
@@ -315,7 +228,7 @@ class Investigator:
             last = index == len(hops)-1
             try:
                 if f is None:
-                    f = self.language.outer_concept(q, outer) or requested(kb, outer, a)
+                    f = self.requested(kb, outer, a)
                     if not f:
                         return original
                 dst = search.resolve(a, f, last)
@@ -330,19 +243,11 @@ class Investigator:
                 except sqlite3.OperationalError:
                     title = "?"
                 gap = dict(title=title, concept=f or "?", **detail)
-                if (reason == "unknown" and len(hops) == 1 and original
-                        and original.get("level") == "doubt" and original.get("thing") == a
-                        and original.get("bond") and original["bond"] != f
-                        and original.get("key") and original["key"] != title):
-                    gap["related"] = dict(concept=original["bond"], key=original["key"])
                 return dict(thing=a, concept=f, dst=None, key="", level="none", confirmed=None,
                             research=search.report(reason, gap), **{"from": "research"})
             if not last:
                 a = dst
         key = search.steps[-1]["key"]
-        status = "hypothesis" if search.steps[-1]["via"] == "neighbours" else "supported"
-        if status == "hypothesis":
-            dst = None  # an untyped link cannot supply a referent to the next turn
         return dict(thing=a, concept=f, dst=dst, key=key, level="doubt", confirmed=None,
-                    kind=kb.school()[1].get(f), research=search.report(status),
+                    kind=kb.concept_types().get(f), research=search.report("supported"),
                     **{"from": "research"})

@@ -419,4 +419,41 @@ assert open(bonds(d, 2)).read() == ""                # drawn again: nothing to s
 pour(write("e33", [E("m1/w", None, "withdraw", "m1")]), d=d); f = bonds(d, 3); assert open(f).read().count('"withdraw"') == 1; pour(f, d=d); assert one("graph.sqlite", "select concept from say", (), d) == [("born",)]
 pour(write("f33", [MN("m1b", "birth", CITY)]), d=d); f = bonds(d, 4); assert '/again2"' in open(f).read(); pour(f, d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(2,)] and one("w.sqlite", "select count(*) from claim", (), d) == [(2,)]
 assert open(bonds(d, 6)).read() == ""; pour(write("g33", [E("f1/w", None, "withdraw", "f#1")]), d=d); f = bonds(d, 5); assert open(f).read().count('"withdraw"') == 2; pour(f, d=d); assert one("graph.sqlite", "select count(*) from say", (), d) == [(0,)]      # the cell is gone: so are its claims
+print("34. copies, cycles and unresolved qualifications in a store of independent catalogues")
+d = S + "/s34"
+events = [E("c", dict(type="concept", concept="harvest", kind="year"))]
+for i in range(6):
+    events.append(E(f"item{i}", TH(i+1, f"sample {i}")))
+for i in range(12):
+    source = f"station{i}"
+    events.append(typed.event(f"w{i}", source, dict(type="witness", witness=source, of=source, p=.88)))
+    events.append(E(f"m{i}", dict(type="means", card=source, field="result", concept="harvest", witness=source, stage="read")))
+def reading(j, i, upstream=None, **conditions):
+    source = f"station{i}"
+    origin = {} if upstream is None else dict(derived_from=[f"station{k}" for k in upstream])
+    r = dict(type="field", thing=T(j+1), card=source, field="result", raw="observation",
+             values=[dict(said="2001", date="2001", **conditions)])
+    return typed.event(f"v{j}-{i}", source, r, **origin)
+events += [reading(0, 0), reading(1, 0)] + [reading(1, i, [i-1]) for i in range(1, 11)]
+events += [reading(2, 0), reading(2, 11), reading(3, 2, [0, 11]), reading(3, 0), reading(3, 11)]
+events += [reading(4, 1, [2]), reading(4, 2, [1]), reading(5, 0, qualifiers=["approximate"]), reading(5, 1, [])]
+pour(write("a34", events), d=d)
+pour(bonds(d, 34), d=d)
+from kb import KB
+from learning import live_claims
+store = KB(d, TOK)
+try:
+    assert store.school() is None and store.concept_types() == {"harvest": "year"}
+    assert len(live_claims(store, T(3), "harvest")) == 2
+finally:
+    store.close()
+def scores():
+    return [(p, fact) for p, fact in one("graph.sqlite", "select p,fact from edge order by src", (), d)]
+a, b, c, e = scores()
+assert a == b and c == e and a[0] < c[0] and not a[1] and c[1]
+assert one("graph.sqlite", "select count(*) from say", (), d) == [(6,)]
+assert one("w.sqlite", "select count(*) from other where type='field'", (), d) == [(21,)]
+pour(write("w34", [E("lost", None, "withdraw", "v3-11")]), d=d)
+pour(bonds(d, 35), d=d)
+assert scores()[3] == a and not open(bonds(d, 36)).read()
 shutil.rmtree(S); print("pour: the loader holds")

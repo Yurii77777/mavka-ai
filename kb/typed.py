@@ -11,6 +11,8 @@
 #           a name that is taken is refused.
 #   origin  where it comes from: "source" (who speaks: "an encyclopedia", "a book"), and when they are known "doc" (the page),
 #           "rev" (its version), "at" (the place in it), "by" (the tool that read it), "ver" (the version of the tool).
+#           A field may name the publishers it depends on in "derived_from". An explicit [] means unknown.
+#           Omission keeps the declaration of the witness. Upstream names never grant additional votes.
 #
 # A record is one of:
 #   thing    {"type": "thing", "thing": "book:42", "title": "Чорна рада (фільм)", "label": "Чорна рада"}
@@ -68,6 +70,8 @@
 #            ("said") and every reading it admits: "thing" (the thing it names), "date", "number", "range" (written as
 #            in a claim). Nothing is chosen and nothing is thrown away here: a field no concept is known for is kept.
 #            Kept by the store of kb/world.py alone. The bonds are drawn from it by a fixed algorithm (kb/bonds.py).
+#            An item can retain "qualifiers": ["..."] for unresolved conditions. Such a field stays in
+#            the archive, but cannot produce an unconditional claim until the conditions are resolved.
 #   means    {"type": "means", "field": "місце народження", "concept": "місце народження", "witness": "card", "stage": "school"}
 #            the field of this name says this concept, by this witness; "card": "Письменник" - in the cards of this name only.
 #            A field may mean several concepts (a date and a place in one cell): the kind of a concept takes the item it
@@ -84,7 +88,7 @@ import mark
 from common import WORD, L
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
 TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition", "field", "means"); MEASURES = ("ways", "lines", "marks")
-ORIGIN = ("source", "doc", "rev", "at", "by", "ver")
+ORIGIN = ("source", "doc", "rev", "at", "by", "ver", "derived_from")
 ITEM = ("said", "thing", "date", "number", "range")          # what an item of a field may carry
 MOST = 2 ** 63 - 1                                   # the largest whole number a store holds (SQLite): a count and the number of a passage end here
 LEAST = 1e-9                                         # the least reliability a claim may carry (p): what is right once in a milliard weighs -20.7 nats, and nothing is measured finer. kb/belief.py takes every p from here up to 1
@@ -147,6 +151,9 @@ def origin(o, i):                                    # where a slot of the turn 
 def only(r, must, may=()):                           # the record has the keys it must have and no key it may not
     lost = [k for k in must if k not in r]; odd = [k for k in r if k not in must and k not in may and k != "type"]
     return f"the key «{lost[0]}» is missing" if lost else f"the key «{odd[0]}» is not of this record" if odd else None
+def labels(values):
+    return (isinstance(values, list) and all(text(v, 120) for v in values)
+            and len(set(values)) == len(values))
 def record(r):                                       # -> what is wrong with a record, or None
     if not isinstance(r, dict) or r.get("type") not in TYPES: return f"the type of a record is one of: {', '.join(TYPES)}"
     t = r["type"]
@@ -167,6 +174,10 @@ def record(r):                                       # -> what is wrong with a r
         if bad: return bad
         if not (text(r["thing"], 200) and text(r["card"], 80) and text(r["field"], 80) and isinstance(r["raw"], str) and r["raw"].strip() and len(r["raw"]) <= 4000 and isinstance(r["values"], list)): return "a field has a thing, the names of its card and of itself, the value as the source wrote it (4000 letters at the most) and a list of items"
         for x in r["values"]:
+            # Unresolved qualifications belong to the reading they constrain.
+            if isinstance(x, dict) and "qualifiers" in x:
+                if not labels(x["qualifiers"]) or not x["qualifiers"]: return "qualifiers are nonempty, distinct labels"
+                x = {k:v for k,v in x.items() if k != "qualifiers"}
             if not isinstance(x, dict) or not text(x.get("said")) or any(k not in ITEM for k in x) or not all(value({k: v}) for k, v in x.items() if k != "said"): return "an item of a field is its words (said) and the readings it admits: thing, date, number, range"
         return None
     if t == "means": return only(r, ("field", "concept", "witness", "stage"), ("card",)) or (None if text(r["field"], 80) and text(r["concept"], 80) and r["concept"] != IS and text(r["witness"], 80) and text(r["stage"], 80) and text(r.get("card", "-"), 80) else "means: the name of a field, a concept, a witness, a stage; a card when it holds for one card only")
@@ -269,7 +280,11 @@ def check(e):                                        # -> what is wrong with an 
     if not text(e.get("id"), 300): return "an event has an id"
     if e.get("op") not in OPS: return f"op is one of: {', '.join(OPS)}"
     o = e.get("origin")
-    if not isinstance(o, dict) or not text(o.get("source"), 120) or any(k not in ORIGIN or not text(v, 300) for k, v in o.items()): return f"origin names its source; its keys are: {', '.join(ORIGIN)}"
+    if not isinstance(o, dict) or not text(o.get("source"), 120) or any(k not in ORIGIN or (k != "derived_from" and not text(v, 300)) for k, v in o.items()): return f"origin names its source; its keys are: {', '.join(ORIGIN)}"
+    if "derived_from" in o:
+        r = e.get("record")
+        if not isinstance(r, dict) or r.get("type") != "field" or not labels(o["derived_from"]):
+            return "derived_from lists distinct publishers of a field"
     if (e["op"] == "assert") == ("target" in e): return "replace and withdraw name their target; assert has none"
     if "target" in e and (not text(e["target"], 300) or e["target"] == e["id"]): return "the target is the id of another event"
     if (e["op"] == "withdraw") == ("record" in e): return "assert and replace carry a record; withdraw has none"

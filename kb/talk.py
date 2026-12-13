@@ -51,7 +51,7 @@ class Talk:
         how, x = s.bind(M, taken)
         if how == "many": return None, {"did": "ask back", "of": [s.things[a]["label"] for a in x], "ids": x}
         a = (x if x in s.things else s.make(M, E) if x == ME else None) if how == "one" else s.make(M, E) if how == "new" and new else None
-        if a is None: return None, {"did": "unknown", "new": True, "proper": bool(M.get("proper"))} if how == "new" else {"did": "lost", "why": "a thing is pointed at and none is there"}     # "new": the talk never spoke of such a thing
+        if a is None: return None, {"did": "unknown", "new": True, "proper": bool(M.get("proper") and not M.get("mine"))} if how == "new" else {"did": "lost", "why": "a thing is pointed at and none is there"}     # "new": the talk never spoke of such a thing
         c = M.get("called")                          # "мій пес Грім": the mention says how the thing is called, too
         if c and c["text"].lower() not in s.things[a]["names"]:
             s.things[a]["names"].append(c["text"].lower()); E.append(s.event({"type": "claim", "thing": a, "concept": c["concept"], "value": {"text": c["text"]}, "key": c["text"], "witness": "user", "stage": "talk", "said": said}))
@@ -108,9 +108,9 @@ class Talk:
         s.see(sub); s.focus = sub; s.things[sub]["unread"] = False; return {"did": "told"}
     def mark(s): return (s.own.keep(), json.dumps([s.things, s.k, s.n, s.last, s.focus, s.e]))                  # the talk as it is now, to come back to
     def back(s, keep): s.own.back(keep[0]); s.things, s.k, s.n, s.last, s.focus, s.e = json.loads(keep[1])
-    def hear(s, clauses):                            # the readings of a turn -> {"did": "told" | "noted" | "answer" | "unknown" | "ask back" | "lost", "told": how many facts were kept, "unread": how many sentences were not read}
+    def hear(s, clauses, keep=None):                            # the readings of a turn -> {"did": "told" | "noted" | "answer" | "unknown" | "ask back" | "lost", "told": how many facts were kept, "unread": how many sentences were not read}
         if not clauses: return {"did": "lost", "why": "nothing was said"}
-        t0 = s.t; s.t += 1; keep = s.mark(); out = None; told = 0; unread = 0
+        t0 = s.t; s.t += 1; keep = keep or s.mark(); out = None; told = 0; unread = 0
         try:
             for c in clauses:
                 got = s.choose(c) if c["alts"] else None

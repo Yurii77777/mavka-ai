@@ -1,113 +1,179 @@
-"""Ukrainian evidence cues. Return the words of the source, never a generated citation."""
-import re
-from . import stem
+"""Conversation controls and receipts. A public statement uses the reader's morphology."""
+from functools import cache
+import json
+from pathlib import Path
 
-WHY = re.compile(r"(?:чому|звідки|звідки ти (?:знаєш|це знаєш)|звідки це|"
-                 r"яке джерело|(?:покажи )?джерел[оа]|як ти (?:дізналася|це з'ясувала)|поясни)[?!.]*")
-MONTH = r"(?:січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня)"
-DATE = rf"\b\d{{1,2}}\s+{MONTH},?\s+(\d{{3,4}})\b(?:\s+року)?"
-PLACE = r"[А-ЯІЇЄҐA-Z][\w’'ʼ-]*(?:\s+(?:[А-ЯІЇЄҐA-Z][\w’'ʼ-]*|на|де|фон)){0,4}"
-BIO = re.compile(DATE + rf"(?:,\s*({PLACE})(?=[,;)\s–—]))?")
-DIVIDER = re.compile(r"\s+[—–]\s+")
-UNSUPPORTED = re.compile(r"\b(?:зараз|нині|сьогодні|тоді|станом|колишн\w*|сучасн\w*|"
-                         r"у \d{3,4}|в \d{3,4}|не|чи|чому|порівняй|між|межує|або)\b", re.I)
-ROLES = {
-    "композитор": r"композитора|композиторки|музику написав|музику написала",
-    "режисер": r"режисера|режисерки|режисер-постановник|режисером є",
-    "автор": r"письменника|письменниці|авторства|автором є|поета|поетеси",
-    "художник": r"художника|художниці|живописця",
-    "розробник": r"розроблена компанією|розроблений компанією",
-}
-INVERSE = {"попередник": "наступник", "наступник": "попередник",
-           "дружина": "чоловік", "чоловік": "дружина"}
+from .. import QUOTED
+from .utter import GENDERS, PREP, TOK
 
 
-def asks_why(q):
-    return bool(WHY.fullmatch(" ".join(q.casefold().replace("’", "'").split())))
+def asks_why(text):
+    return " ".join(text.casefold().split()).rstrip("?!.") in (
+        "чому", "звідки ти це знаєш", "джерело", "покажи джерела")
 
 
-def supported(q):
-    return len(q) <= 500 and not UNSUPPORTED.search(q)
+def control(text):
+    body = text.strip()
+    command = body.casefold().rstrip(".!")
+    if command == "перевір знання":
+        return "check", None
+    number = command.removeprefix("відкликаю твердження ").removeprefix("№")
+    if command.startswith("відкликаю твердження ") and number.isdecimal() and len(number) <= 18:
+        return "withdraw", int(number)
+    prefix = "джерело — "
+    if command.startswith(prefix) and 0 < len(body[len(prefix):].strip()) <= 400:
+        return "cite", body[len(prefix):].strip()
+    return None, None
 
 
-def quoted_title(q):
-    match = re.search(r'[«"]([^»"]+)[»"]', q)
-    return match[1].strip().casefold() if match else None
+@cache
+def sayings():
+    with Path(__file__).with_name("sayings.jsonl").open(encoding="utf8") as source:
+        return [json.loads(line) for line in source if line.strip()]
 
 
-def mentions(title, sentence):
-    # Compare a contiguous title, allowing inflection and nested quotation marks.
-    key = [stem(w) for w in re.findall(r"\w+", title)]
-    words = [stem(w) for w in re.findall(r"\w+", sentence)]
-    return bool(key) and any(words[i:i+len(key)] == key for i in range(len(words)-len(key)+1))
+def predicates(reader, word):
+    verbs = {lemma for lemma, pos, tags, _ in reader.word(word, False)
+             if pos == "VERB" and "past" in tags}
+    return (row for row in sayings() if row["say"][1].get("verb") in verbs)
 
 
-def continuation(q, previous):
-    match = re.fullmatch(r"(?:а )?(де|коли)[?!.]*", " ".join(q.casefold().split()))
-    if match and previous in ("дата народження", "місце народження", "дата смерті", "місце смерті"):
-        return ("місце " if match[1] == "де" else "дата ") + previous.split()[1]
+def unit(reader, pattern, word, cases, modifiers=None):
+    units = {lemma for lemma, pos, _, _ in reader.word(pattern[3]["word"], False)
+             if pos == "NOUN"}
+    return any(lemma in units and pos == "NOUN" and tags.intersection(cases)
+               and (modifiers is None or any(tags & adj & GENDERS.keys() for adj in modifiers))
+               for lemma, pos, tags, _ in reader.word(word, False))
 
 
-def extracts(concept, sentence, lead):
-    # A parenthesised lifespan in the subject's opening definition. Do not
-    # borrow a relative's dates later in the article or reverse birth/death.
-    if lead and concept in ("місце народження", "місце смерті", "дата народження", "дата смерті"):
-        for group in re.finditer(r"\([^()]+\)", sentence[:600]):
-            if not 0 < group.start() < 160:
-                continue
-            bio = group[0]
-            matches = list(BIO.finditer(bio))
-            if not matches:
-                continue
-            if len(matches) == 2 and DIVIDER.search(bio[matches[0].end():matches[1].start()]):
-                birth, death = matches
-                if int(birth[1]) <= int(death[1]) and int(death[1]) - int(birth[1]) <= 125:
-                    hit = birth if concept.endswith("народження") else death
-                    key = hit[1] if concept.startswith("дата") else hit[2]
-                    if key:
-                        yield key, hit[0]
+def complement(reader, text, forms, constructions):
+    # Consume the entire question outside a chain. Either the head names a
+    # relation directly or it is the unit in one of the verbal sayings.
+    words = text.casefold().split()
+    if len(words) not in (3, 4):
+        return None
+    prep, pronoun, noun, *verb = words
+    if not any(w == pronoun and any(r[0] == "ask" for r in rs) for w, rs in forms):
+        return None
+    prep = PREP.get(prep, prep)
+    cases = set(reader.g["at"].get(prep, ()))
+    if not verb:
+        cases.update(reader.g["from"].get(prep, ()))
+    modifiers = [tags for _, pos, tags, _ in reader.word(pronoun, False)
+                 if pos == "NPRO" and cases & tags]
+    if not verb:
+        # Case agreement alone would equate proximity with membership.
+        # The teacher must also use this preposition with this relation.
+        concepts = {lemma for lemma, pos, tags, _ in reader.word(noun, False)
+                    if pos == "NOUN" and any(tags & adj & cases and tags & adj & GENDERS.keys() for adj in modifiers)
+                    for pre, post, emit, _ in constructions.get(noun, ())
+                    if pre[1:3] == (prep, pronoun) and not post and emit == (lemma,)}
+    elif "loct" in cases:
+        concepts = {r["concept"] for r in predicates(reader, verb[0])
+                    if r["say"][2].get("value") == "number" and unit(reader, r["say"], noun, cases, modifiers)}
+    else:
+        return None
+    return concepts.pop() if len(concepts) == 1 else None
+
+
+def statement_spans(text):
+    """Keep quoted names as single spans. Punctuation inside belongs to the name."""
+    start = 0
+    for title in QUOTED.finditer(text):
+        yield from TOK.finditer(text, start, title.start())
+        yield title
+        start = title.end()
+    yield from TOK.finditer(text, start)
+
+
+def assertion(reader, kinds, text):
+    """Read complete slots only. Public names are still resolved by the store."""
+    if len(text) > 500 or "\n" in text:
+        return None
+    body = text.strip().rstrip(".")
+    basis = None
+    spans = list(statement_spans(body))
+    citation = "(джерело — "
+    for i, token in enumerate(spans):
+        if token[0] == "?":
+            return None
+        if token[0] == "(" and body.startswith(citation, token.start()):
+            basis = body[token.start()+len(citation):-1].strip()
+            if not body.endswith(")") or not basis:
+                return None
+            spans = spans[:i]
             break
-    if lead and concept in ROLES:
-        role = re.search(r"\b(?:" + ROLES[concept] + r")\s+(" + PLACE + r")", sentence)
-        if role and not re.search(r"\b(?:не|без)\s*$", sentence[:role.start()], re.I):
-            yield role[1], role[0]
-    # Explicit named slots in the article. Do not treat arbitrary proximity as a relation.
-    slot = re.match(r"(?i:" + re.escape(concept) + r")\s*[:—–]\s*(" + PLACE + r")(?=[.,;]|$)", sentence)
-    if slot:
-        yield slot[1], slot[0]
+    tokens = [m[0] for m in spans]
 
+    def name(span, cases):
+        if len(span) == 1 and span[0].re is QUOTED:
+            return span[0].group()[1:-1].strip()
+        if 0 < len(span) <= 8 and all(t.group()[0].isupper() for t in span):
+            for _, pos, tags, _ in reader.word(span[-1].group(), False):
+                if pos in ("NOUN", "ADJF") and tags.intersection(cases):
+                    return body[span[0].start():span[-1].end()]
 
-def outer_concept(q, rest):
-    # A construction may have absorbed the head noun that belongs to the question.
-    if re.search(r"(?i)\b(?:коли|році|року)\b", rest):
-        if re.search(r"(?i)\bпомер(?:ла)?\b", rest):
-            return "дата смерті"
-        if re.search(r"(?i)\bнародил?\w*\b", rest):
-            return "дата народження"
-    if re.match(r"(?i)^(?:з|у|в) як(?:ої|ій) країн[иі]\b", q.strip()):
-        return "країна"
-    if re.match(r"(?i)^(?:з|у|в) як(?:ої|ій) області\b", q.strip()):
-        return "область"
-    return None
+    def read(f, subject, value, case, value_cases=("nomn",)):
+        if f not in kinds or not (who := name(subject, (case,))):
+            return
+        if kinds[f] == "year":
+            what = value[0].group() if len(value) == 1 else ""
+            if not what.isdecimal() or len(what) not in (3, 4):
+                return
+        elif kinds[f] in ("name", "word"):
+            what = name(value, value_cases)
+            if not what:
+                return
+        else:
+            return
+        return dict(subject=who, concept=f, value=what, domain=f, basis=basis)
 
+    # Nominal predicate and genitive complement. The relation has to be a
+    # declared concept, in full. Neither half can contain an unconsumed clause.
+    if tokens.count("—") == 1:
+        i = tokens.index("—")
+        left, right = spans[:i], spans[i+1:]
+        for predicate, value in ((left, right), (right, left)):
+            for j in range(1, len(predicate)):
+                f = " ".join(m[0] for m in predicate[:j]).casefold()
+                if claim := read(f, predicate[j:], value, "gent"):
+                    return claim
+        return None
 
-def asks_new_relation(q):
-    return bool(re.search(r"(?i)\b(?:яко(?:го|ї|му)|якій|чий|звідки|скільки|де|коли|хто|яка|яке)\b", q))
+    # Invert the existing verbal sayings. The complement decides which
+    # relation a verb denotes. Consume the whole utterance in either case.
+    for i in range(1, min(len(tokens)-1, 9)):
+        tail = tokens[i+1:]
+        prep = PREP.get(tail[0].lower(), tail[0].lower())
+        cases = reader.g["at"].get(prep)
+        for row in predicates(reader, tokens[i]):
+            pattern = row["say"]
+            f, case = row["concept"], pattern[0]["thing"]
+            if pattern[2].get("value") == "at" and pattern[2].get("prep") == prep and cases:
+                if claim := read(f, spans[:i], spans[i+2:], case, cases):
+                    return claim
+            if pattern[2].get("value") == "number" and len(tail) == 2 + bool(cases):
+                if unit(reader, pattern, tail[-1], cases or ("gent",)):
+                    return read(f, spans[:i], spans[-2:-1], case)
 
 
 def format_step(step):
     description = f"«{step['title']}» → {step['concept']} → {step['key']}"
     if step.get("recalled"):
         description += " (зі збережених доказів)"
-    if step["via"] == "passage":
-        return description + f" (абзац {step['paragraph']}, «{step['quote']}»)"
-    if step["via"] == "inverse":
-        return description + f" (у статті «{step['key']}» є зворотний зв’язок «{step['inverse']}»)"
-    if step["via"] == "neighbours":
-        return description + " (схожі записи й зворотне посилання, прямого доказу немає)"
-    names = {"card": "картка Вікіпедії", "wikidata": "Вікідані", "text": "текст статті",
-             "lead": "вступ статті", "teacher": "урок", "experience": "відгук"}
-    return description + " (" + ", ".join(names.get(w, w) for w in step["witnesses"]) + ")"
+    sources = []
+    for proof in step.get("origins", ()):
+        cell = proof.get("cell")
+        origin = (cell or proof)["origin"]
+        ref = origin.get("doc") or (cell or proof)["event"]
+        if cell:
+            ref += f" / {cell['field']}"
+        if "rev" in origin:
+            ref += f" (версія {origin['rev']})"
+        if origin.get("derived_from"):
+            ref += " ← " + ", ".join(origin["derived_from"])
+        sources.append(f"{origin['source']} {ref}")
+    return description + " (" + ", ".join(sources or step["witnesses"]) + ")"
 
 
 def explain(receipt):
@@ -120,6 +186,8 @@ def explain(receipt):
         parts.append("Вичерпала час або ліміт перевірок.")
     elif receipt.get("status") == "unavailable":
         parts.append("Не вдалося прочитати джерело.")
+    elif receipt.get("status") == "unverified":
+        parts.append("Не маю перевірених першоджерел для цієї відповіді.")
     elif receipt.get("status") == "denied":
         parts.append("У базі є явне заперечення цього зв’язку.")
     elif receipt.get("status") == "conflict":
@@ -128,10 +196,10 @@ def explain(receipt):
         parts.append("Не можу однозначно пов’язати назву зі статтею.")
     if receipt.get("gap"):
         gap = receipt["gap"]
-        parts.append(f"Не вдалося перевірити «{gap['concept']}» для «{gap['title']}».")
-        if gap.get("related"):
-            other = gap["related"]
-            parts.append(f"У статті є інший факт — {other['concept']} → {other['key']}.")
+        if receipt["status"] == "multiple":
+            parts.append(f"Для «{gap['title']}» у полі «{gap['concept']}» є кілька значень.")
+        else:
+            parts.append(f"Не вдалося перевірити «{gap['concept']}» для «{gap['title']}».")
     return "\n  ".join(parts) or "Не знайшла достатніх доказів."
 
 
@@ -139,58 +207,11 @@ def render(r):
     receipt = r["research"]
     if not r["key"]:
         return "Не знаю. " + explain(receipt)
-    if receipt["status"] == "hypothesis":
-        return f"Моя гіпотеза — {r['key']}. " + explain(receipt)
     steps = receipt["steps"]
     if len(steps) == 1:
         return f"{r['key']} (не певна). " + format_step(steps[0])
     chain = " → ".join([steps[0]["title"]] + [s["key"] for s in steps])
     return f"{r['key']} (не певна). {chain}."
-
-
-# Only unqualified public statements with a single subject and value enter the
-# journal. Never reinterpret an arbitrary personal utterance as public knowledge.
-DOMAINS = {
-    "географія": ("столиця", "країна", "область", "континент", "материк", "валюта"),
-    "біографія": ("місце народження", "місце смерті", "дата народження",
-                  "дата смерті", "батько", "мати", "чоловік", "дружина"),
-    "культура": ("автор", "композитор", "режисер", "художник"),
-    "історія": ("рік заснування", "перша згадка"),
-    "технології": ("розробник", "виробник"),
-}
-DOMAIN = {f: topic for topic, fields in DOMAINS.items() for f in fields}
-YEAR_FIELDS = {"дата народження", "дата смерті", "рік заснування", "перша згадка"}
-RELATION = "|".join(map(re.escape, DOMAIN))
-ENTITY = r"(?:[А-ЯІЇЄҐA-Z][\w’'ʼ-]*(?: +(?:[А-ЯІЇЄҐA-Z][\w’'ʼ-]*|де|фон|на)){0,6}|«[^«»?!\n]{1,100}»)"
-SEPARATOR = r"(?:\s+[—–-]\s+(?:це\s+)?|\s+це\s+|\s*:\s*)"
-ASSERTION = re.compile(rf"(?i:({RELATION})) +({ENTITY}){SEPARATOR}({ENTITY}|\d{{3,4}})")
-REVERSE = re.compile(rf"({ENTITY}){SEPARATOR}(?i:({RELATION})) +({ENTITY})")
-YEAR = re.compile(rf"({ENTITY}) (народився|народилася|помер|померла) [ув] (\d{{3,4}})(?: році)?")
-RETRACT = re.compile(r"відкликаю твердження №?([1-9]\d{0,17})[.!]?", re.I)
-CITATION = re.compile(r"(?:моє )?джерело\s*(?:[—–:-]|це)\s*(\S.{0,398})", re.I)
-
-
-def assertion(text):
-    if len(text) > 500 or "?" in text or "\n" in text:
-        return None
-    body, sep, basis = text.strip().rstrip(".").partition(" (джерело — ")
-    if sep and (not basis.endswith(")") or not basis[:-1].strip()):
-        return None
-    match = ASSERTION.fullmatch(body)
-    if match:
-        f, name, value = match.groups()
-    elif match := REVERSE.fullmatch(body):
-        value, f, name = match.groups()
-    elif match := YEAR.fullmatch(body):
-        name, verb, value = match.groups()
-        f = "дата народження" if verb.startswith("народ") else "дата смерті"
-    else:
-        return None
-    f = f.casefold()
-    if (f in YEAR_FIELDS) != value.isdigit():
-        return None
-    return dict(subject=name.strip("«»"), concept=f, value=value.strip("«»"),
-                domain=DOMAIN[f], basis=basis[:-1].strip() if sep else None)
 
 
 def review_words(result):

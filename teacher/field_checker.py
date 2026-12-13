@@ -41,7 +41,7 @@ def evidence(events, proposals, checker, subjects, kinds):
             if fid in origin_by_id or typed.check(event):
                 raise ValueError(f"invalid or duplicate cell {fid}")
             origin_by_id[fid] = event["origin"], ids[key]
-            yield fid, event["origin"]["source"], row["thing"], *key, row["values"]
+            yield fid, event["origin"], row["thing"], *key, row["values"]
 
     for eid, (origin, claim) in bonds.draw(fields(), means, kinds, set(), {checker}).items():
         if "thing" not in claim["value"]:

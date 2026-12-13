@@ -7,11 +7,12 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hear
-from dialog_research import Investigator
+import compose
+from common import stems
+from dialog_research import Investigator, requested
 
 L = hear.language
 BIRTH = "місце народження"
-BIO = "Орися (також Орися Синя) (2 травня 1900, Луки — 1 березня 1952, Зорі) — майстриня."
 
 
 class Store:
@@ -19,21 +20,22 @@ class Store:
         self.t = sqlite3.connect(":memory:")
         self.g = sqlite3.connect(":memory:")
         self.g.execute("create table edge(src, concept, dst, key, who, p, fact)")
+        self.g.execute("create table stageoff(name text primary key)")
         self.t.executescript("""
             create table thing(sid, num, title, p0, np);
             create view art as select sid, num as id, title, p0, np from thing;
             create table name(name, art, n);
-            create table event(n integer primary key, id, live, thing);
-            create table passage(id, ev, thing, ord);
-            create table claim(ev, thing, concept, obj, held, sign, witness, valid_from, valid_to);
+            create table event(n integer primary key, id, live, thing,
+                origin text default '{"source":"ukwiki"}', type text default 'claim', digest blob default X'00');
+            create table other(ev integer primary key, body text);
+            create table claim(ev, thing, concept, obj, held, sign, witness, valid_from, valid_to, stage);
             create table link(ev, src, dst, n);
-            insert into event values(1,'text/1',1,'s1');
-            insert into passage values(1,1,'s1',0);
         """)
         self.t.executemany("insert into thing values(?,?,?,?,?)",
                            [(f"s{i}", i, title, 0, int(i == 1))
                             for i, title in enumerate(["Орися", "Луки", "Зорі", "Долина", "Поле"], 1)])
-        self.sentences = [BIO]
+        self.claim(1, BIRTH, 2)
+        self.edge(1, BIRTH, 2)
 
     def graph(self):
         return self.g
@@ -43,18 +45,25 @@ class Store:
 
     label = name
 
-    def sents(self, i):
-        return self.sentences
+    def titleindex(self):
+        index = {}
+        for n, title in self.t.execute("select num, title from thing"):
+            for term in stems(title):
+                index.setdefault(term, []).append(n)
+        return index, None, None
 
-    def school(self):
-        return None, {k: "name" for k in [BIRTH, "країна", "столиця", "чоловік", "автор"]}
+    def sents(self, i):
+        raise AssertionError("a research turn cannot read raw articles")
+
+    def concept_types(self):
+        return {k: "name" for k in [BIRTH, "країна", "столиця", "чоловік", "автор"]}
 
     def event(self, key, live=1):
         return self.t.execute("insert into event(id,live) values(?,?)", (key, live)).lastrowid
 
     def claim(self, a, f, b, sign=1, live=1):
         n = self.event(f"{a}/{f}/{b}", live)
-        self.t.execute("insert into claim values(?,?,?,?,?,?, 'card',null,null)",
+        self.t.execute("insert into claim values(?,?,?,?,?,?, 'card',null,null,'cells')",
                        (n, f"s{a}", f, f"s{b}", None, sign))
 
     def edge(self, a, f, b):
@@ -85,9 +94,8 @@ class Research(unittest.TestCase):
         r = self.lookup(BIRTH, "країна", "столиця")
         self.assertEqual((r["key"], r["level"]), ("Поле", "doubt"))
         steps = r["research"]["steps"]
-        self.assertEqual([s["via"] for s in steps], ["passage", "graph", "graph"])
-        self.assertEqual(steps[0]["events"], ["text/1"])
-        self.assertIn(steps[0]["quote"], BIO)
+        self.assertEqual([s["via"] for s in steps], ["graph"] * 3)
+        self.assertEqual(steps[0]["events"], [f"1/{BIRTH}/2"])
         self.assertEqual(steps[1]["events"], ["2/країна/4"])
         self.assertEqual([s["object"] for s in steps[:-1]], [s["subject"] for s in steps[1:]])
 
@@ -95,14 +103,13 @@ class Research(unittest.TestCase):
         r = self.lookup(BIRTH, "країна")
         self.assertFalse(r["key"])
         self.assertEqual(r["research"]["gap"]["title"], "Луки")
-        self.kb.t.executemany("insert into name values('луки',?,?)", [(2, 5), (4, 5)])
+        self.kb.t.execute("update claim set obj=null,held='луки' where ev=1")
+        self.kb.g.execute("update edge set dst=null where src=1")
         r = self.lookup(BIRTH, "країна")
         self.assertEqual((r["key"], r["research"]["status"]), ("", "unlinked"))
 
-    def test_withdrawn_passage_and_stale_edge(self):
+    def test_withdrawn_claim_and_stale_edge(self):
         self.kb.t.execute("update event set live=0")
-        self.kb.claim(1, BIRTH, 2, live=0)
-        self.kb.edge(1, BIRTH, 2)
         self.assertEqual(self.lookup(BIRTH)["research"]["status"], "unknown")
 
     def test_competing_live_claim_and_explicit_denial(self):
@@ -111,13 +118,9 @@ class Research(unittest.TestCase):
         self.kb.claim(1, BIRTH, 2, sign=-1)
         self.assertEqual(self.lookup(BIRTH)["research"]["status"], "denied")
 
-    def test_inverse_only_live_and_unambiguous(self):
-        self.kb.claim(4, "дружина", 1, live=0)
+    def test_reverse_claim_is_not_a_forward_fact(self):
         self.kb.claim(2, "дружина", 1)
-        r = self.lookup("чоловік")
-        self.assertEqual((r["key"], r["research"]["steps"][0]["via"]), ("Луки", "inverse"))
-        self.kb.claim(3, "дружина", 1)
-        self.assertEqual(self.lookup("чоловік")["research"]["status"], "conflict")
+        self.assertEqual(self.lookup("чоловік")["research"]["status"], "unknown")
 
     def test_neighbours_propose_reverse_links_do_not_prove(self):
         for a in range(1, 6):
@@ -128,12 +131,15 @@ class Research(unittest.TestCase):
         self.assertFalse(self.lookup("автор")["key"])
         self.kb.link(4, 1)
         r = self.lookup("автор")
-        self.assertEqual((r["key"], r["research"]["status"], r["dst"]), ("Долина", "hypothesis", None))
-        self.assertEqual(r["research"]["steps"][0]["events"], ["link/4/1"])
+        self.assertEqual((r["key"], r["research"]["status"], r["dst"]), ("", "unknown", None))
         self.assertFalse(self.lookup("автор", "країна")["key"])
-        self.assertEqual(self.lookup("автор", probes=1)["research"]["status"], "budget")
         self.kb.link(5, 1)
-        self.assertEqual(self.lookup("автор")["research"]["status"], "conflict")
+        self.assertFalse(self.lookup("автор")["key"])
+
+    def test_truncated_evidence_does_not_count_as_consensus(self):
+        for _ in range(16):
+            self.kb.claim(1, BIRTH, 2)
+        self.assertEqual(self.lookup(BIRTH)["research"]["status"], "budget")
 
     def test_deadline_does_not_poison_next_turn(self):
         self.assertEqual(self.lookup(BIRTH, seconds=0)["research"]["status"], "budget")
@@ -141,20 +147,10 @@ class Research(unittest.TestCase):
             db.execute("with recursive t(i) as (values(0) union all select i+1 from t where i<5000) select sum(i) from t").fetchone()
         self.assertEqual(self.lookup(BIRTH)["key"], "Луки")
 
-    def test_reader_limits(self):
-        for s in ["Мати Орисі народилася 2 травня 1900, Луки.", "Орися (1900 — 1952)",
-                  "Орися (2 травня 1952, Луки — 1 березня 1900, Зорі)"]:
-            self.assertFalse(list(L.extracts(BIRTH, s, True)))
-        self.assertFalse(list(L.extracts(BIRTH, BIO, False)))
-        self.assertFalse(list(L.extracts("автор", "Твір не письменника Гната.", True)))
-        self.assertFalse(L.supported("У якому місті він жив у 1920 році?"))
+    def test_untyped_text_cannot_fill_a_gap(self):
+        self.kb.t.execute("delete from claim")
+        self.assertEqual(self.lookup(BIRTH)["research"]["status"], "unknown")
         self.assertFalse(L.asks_why("Чому сонце світить?"))
-
-    def test_title_in_another_article_needs_all_words_in_order(self):
-        title = L.quoted_title("Хто автор «Хатини дядька Тома»?")
-        self.assertTrue(L.mentions(title, "Опубліковано роман «Хатина дядька Тома»."))
-        self.assertFalse(L.mentions(title, "Дядько Тома має хатину."))
-        self.assertTrue(L.mentions("Броненосець „Потьомкін“", "Броненосець «Потьомкін» (фільм)"))
 
     def test_missing_outer_predicate_does_not_return_partial_chain(self):
         self.kb._paths = []
@@ -163,19 +159,41 @@ class Research(unittest.TestCase):
         r = Investigator(L).run(self.kb, "?", 1, [BIRTH, None], "?", stopped)
         self.assertIs(r, stopped)
 
+    def test_class_can_qualify_a_name_but_can_hide_a_hop_above_a_chain(self):
+        self.kb._runs = {"class": [(("class",), (), (), (("kind",), "group"))],
+                         "hop": [(("hop",), (), ("relation",), None)]}
+        for words, expected in (("hop class name", True), ("class hop name", False)):
+            memo = {1: None, 2: (3, [(1, 1)], 1)}
+            [(_, _, hops, _, complete)] = compose.lay(self.kb, words.split(), 0, memo)
+            self.assertEqual((hops, complete), (("relation",), expected))
+
+    def test_class_belongs_to_the_name_before_following_any_edges(self):
+        from dialog_research import grounded
+        self.kb.label = lambda a: "Лад"
+        context = dict(title="Лад", cls="лот", complete=True, named=1, anchors=[1])
+        for a, title in enumerate(("Лад — лот", "ящик: Лад", "лот 2 / Лад"), 1):
+            self.kb.t.execute("update thing set title=? where num=?", (title, a))
+            self.assertEqual(grounded(self.kb, context, 1), a != 3)
+        self.assertEqual(compose.qualified(self.kb, "Лад", "ящик"), [2])
+
+    def test_outer_term_must_cover_the_whole_request(self):
+        self.kb.asked = lambda q, a: ("столиця", .99)
+        self.kb.forms = lambda q: [("яка", [("ask",)])]
+        self.kb._paths = [dict(concept="столиця", word=stems("столиця")[0], v=.99)]
+        self.assertEqual(requested(self.kb, "Яка столиця", 1), "столиця")
+        self.assertIsNone(requested(self.kb, "Яка столиця країни", 1))
+
     def test_sql_error_is_not_evidence(self):
         self.kb.g.execute("drop table edge")
         r = self.lookup(BIRTH)
         self.assertEqual((r["key"], r["research"]["status"]), ("", "unavailable"))
 
-    def test_protect_answers_and_ask_for_ambiguous_name(self):
+    def test_protect_answers_abstentions_and_questions_without_a_plan(self):
         review = Investigator(L).review
-        name = [(1, 4), (4, 4)]
-        alone = SimpleNamespace(named=1, unique=False, name_info=("ні", name, name))
-        args = self.kb, "Де народилася Орися?", alone, {"kind": "alone"}, .99, .8
-        r = {"level": "sure", "key": "Луки"}
-        self.assertIs(review(*args, r), r)
-        self.assertEqual(review(*args, None)["of"], ["Орися", "Долина"])
+        args = self.kb, "Де народилася Орися?", SimpleNamespace(named=1), {"kind": "alone"}, .99, .8
+        for r in (None, {"clarify": True}, {"cannot": "time"}, {"level": "sure", "key": "Луки"},
+                  {"level": "none", "key": "Луки"}, {"level": "doubt", "key": "Зорі"}):
+            self.assertIs(review(*args, r), r)
 
 
 @unittest.skipUnless(Path("data/kb/compose.npz").exists() and Path("data/tok.json").exists(),
@@ -194,28 +212,16 @@ class Conversation(unittest.TestCase):
         return self.h.hear("me", q)
 
     def test_evidence_is_private_and_does_not_advance_frame(self):
-        r = self.say("Де народився Альберт Ейнштейн?")
-        self.assertEqual(r["key"], "Ульм")
+        r = self.say("Яка столиця Австралії?")
+        self.assertEqual(r["key"], "Канберра")
         state = self.h.state("me")
-        r["research"]["steps"].clear()
         proof = self.say("Звідки ти це знаєш?")["evidence"]
-        self.assertIn("Ульм", proof["steps"][0]["quote"])
+        self.assertEqual(proof["steps"][0]["key"], "Канберра")
         proof.clear()
         self.assertTrue(self.say("Чому?")["evidence"])
         self.assertEqual(self.h.state("me"), state)
         self.assertIsNone(self.h.hear("other", "Чому?")["evidence"])
-        self.assertEqual(self.say("А де він помер?")["key"], "Принстон")
-        self.assertEqual(self.say("А коли?")["key"], "1955")
         self.h.restore("me", state)
-        self.assertIsNone(self.say("Чому?")["evidence"])
-
-    def test_complete_chain_and_forget(self):
-        r = self.say("Яка столиця країни, де народився Ейнштейн?")
-        self.assertEqual((r["key"], r["level"]), ("Берлін", "doubt"))
-        steps = self.say("Джерело?")["evidence"]["steps"]
-        self.assertEqual([s["key"] for s in steps], ["Ульм", "Німеччина", "Берлін"])
-        self.assertTrue(all(s["events"] for s in steps))
-        self.h.forget("me")
         self.assertIsNone(self.say("Чому?")["evidence"])
 
     def test_talk_has_priority(self):
@@ -227,23 +233,31 @@ class Conversation(unittest.TestCase):
         self.assertIn("шухляді", r["key"])
         self.assertFalse((self.h.hear("other", "Де ключ?") or {}).get("key"))
 
-    def test_wrong_relation_and_missing_knowledge(self):
-        r = self.say("Де народився Чарлз Дікенс?")
-        self.assertEqual((r["key"], r["dst"]), ("Лендпорт", None))
-        r = self.say("Яка столиця Атлантиди?")
-        self.assertEqual((r["key"], r["research"]["status"]), ("", "unknown"))
-        self.assertTrue(self.say("Якого кольору кіт Ейнштейна?").get("clarify"))
+    def test_public_question_keeps_its_frame_without_creating_private_things(self):
+        plain = hear.hub("data/kb", "data/tok.json", research=False)
+        self.addCleanup(plain.close)
+        for q in ("Яка столиця України?", "Де народився Чарлз Дікенс?",
+                  "Яка столиця Атлантиди?", "Якого кольору кіт Ейнштейна?",
+                  "У якому році помер композитор опери «Кармен»?"):
+            with self.subTest(q=q):
+                self.h.forget("me")
+                plain.forget("me")
+                self.assertEqual(self.say(q), plain.hear("me", q))
+                before = plain.state("me")
+                # Without private entries the public frame list is the entire state.
+                self.assertEqual(self.h.state("me"), before["frames"] if isinstance(before, dict) else before)
+        self.assertIsNone(plain.knowledge("me"))
 
-    def test_strong_answer_and_legacy_switch(self):
-        r = self.say("Яка столиця України?")
-        self.assertEqual((r["key"], r["level"]), ("Київ", "sure"))
-        self.assertNotIn("research", r)
-        legacy = hear.hub("data/kb", "data/tok.json", research=False)
-        self.addCleanup(legacy.close)
-        q = "У якому році помер композитор опери «Кармен»?"
-        self.assertFalse((legacy.hear("me", q) or {}).get("key"))
-        self.h.forget("me")
-        self.assertEqual(self.say(q)["key"], "1875")
+    def test_a_named_work_can_resolve_an_unbound_noun_but_not_a_private_one(self):
+        r = self.say("Де народився автор роману «Воно»?")
+        self.assertTrue(r["key"])
+        steps = self.say("Чому?")["evidence"]["steps"]
+        self.assertEqual([(s["title"], s["concept"]) for s in steps],
+                         [("Воно (роман)", "автор"), ("Стівен Кінг", BIRTH)])
+        self.assertEqual(steps[0]["object"], steps[1]["subject"])
+        self.assertTrue(all(s["origins"] for s in steps))
+        self.assertFalse((self.say("Де мій телефон?") or {}).get("key"))
+        self.assertIsNone(self.say("Чому?")["evidence"])
 
 
 if __name__ == "__main__":

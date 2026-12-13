@@ -34,7 +34,7 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
         state = session.Session(kb, concepts=concepts, reader=reader, weights=weights)
         if research:
             state.investigator = (Investigator(language) if memory is None
-                                  else Critical(language, Journal(memory, families)))
+                                  else Critical(language, Journal(memory, families), reader))
         return state
     return session.Hub(lambda: KB(d, tokp), start)
 def words(r):                                        # what the model did -> a line for the one who talks to it
@@ -42,9 +42,9 @@ def words(r):                                        # what the model did -> a l
     if r.get("from") == "review": return language.review_words(r)
     if r.get("from") == "explanation": return language.explain(r["evidence"])
     if r.get("research"): return language.render(r)
-    if r.get("clarify"):
-        if r.get("subject"): return f"Що саме про «{r['subject']}» ти хочеш дізнатися?"
-        return "Про що саме йдеться — " + " чи ".join(r["of"]) + "?" if r.get("of") else "Уточни, будь ласка, про що саме йдеться."
+    if r.get("clarify") and r.get("from") == "talk" and "of" not in r:
+        return "Уточни, будь ласка, про кого або про що з нашої розмови йдеться."
+    if r.get("clarify"): return "Про що саме: " + (" чи ".join(r["of"]) + "?" if r.get("of") else "уточни, будь ласка.")
     if "told" in r: return ("Запам'ятала." if r["told"] else "Не зрозуміла, що запам'ятати.") + (f" (не прочитала речень: {r['unread']})" if r["told"] and r.get("unread") else "")
     if r.get("cannot"): return "На це не відповім: у базі немає часу."
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
