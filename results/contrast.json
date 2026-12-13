@@ -1,0 +1,599 @@
+{
+  "baseline": "41133851c5dfa124c2f234c1eacb851f8e1a5d28",
+  "tested": "a8c315e6c4aba9e6415c5752f77402b8a7ce43fb",
+  "mode": "opt-in only",
+  "error_cost": 1,
+  "bootstrap": {
+    "repetitions": 2000,
+    "seed": 20261213,
+    "unit": "whole action path, registry wording group or validation scene",
+    "percentiles": [2.5, 97.5]
+  },
+  "legend": {
+    "C": "existing goal verifier",
+    "new": "C plus learned objections to coincident answers",
+    "raw": "issued value matches",
+    "stable": "matches and survives eligible single changes or is exact",
+    "exact": "correct execution of the reference chain or program",
+    "both": "stable also on other eligible scenes, or exact",
+    "possible": "questions with an executable candidate",
+    "net": "2 * number credited - issued",
+    "pairs": "retain reference and reject every supplied decoy in that direction",
+    "pair_interval": "change of joint successes",
+    "recovery": "only after initial execution failed, first passing candidate out of at most five",
+    "timing": "paired verifier calls only, no model training, candidate search or initial execution"
+  },
+  "frozen_sha256": "9776b77a75efae7df200d25b3ab06977050c4d15ac137a5b6b856055f93e5d3c",
+  "files_sha256": {
+    "contrast.py": "903763a2a1be12843ede68f9b00a85fd3df5f2821b23547c9cf160e296be0382",
+    "contrast_test.py": "c49dac82b0173eebec8450456c6df22ccef5af9090454eda98869cdca5c86a02",
+    "goal.py": "72d1ed22cf79cb54a10a68703b8c77a50ee9bff8e79f54961546415c68f70cd3",
+    "goal_exam.py": "763a17694e93a1fe8484f2fd5ff38a19cadbefa3999b365ef200361deeec44de",
+    "intent.py": "270536121b2276dea4cf3a923a016688e3ad9381771404e23344e0ee9076250f",
+    "intent_exam.py": "91f3426f37098655d01d832c7e6ebdd77236aeb14de6a7c804812d24c9865278"
+  },
+  "predictions_sha256": {
+    "turns/pred": "bc4be8cb12001c264cd04861fa8ff2ec090a95b206276d7233dca4bc75181519",
+    "turns/toy": "75154301ab0abf8bf3d98e9117c2179b93f351d6c6692077dc528021e1593eb6",
+    "turns/controlled": "e742eac6febbccab852c5925133395c804266bbfcf84f9f2d395a376f20a3805",
+    "turns/external": "076ad132f115df2dc1b005a0d548975bebc521826da852a73ad1997327c8dd15",
+    "turns/segmented": "abb63968e01b59820cb865d9bb61e0dbb583857797eae0da4363ecc3edbaca09",
+    "fresh/saved": "722f8e23d84dcf44ed6fcbb4a6d4ab2e84ac9ad7502ed31b11b4f772c4cd21f0",
+    "fresh/compared": "feb44dc13f3b4bb66116e2b3d7e2fdca751e4544fa161d84f032a64b0f2f7187"
+  },
+  "timing": {
+    "graph": {"calls": 9315, "ms_per_call": [0.13421300648183224, 0.13418410405050712]},
+    "scenes": {"calls": 6405, "ms_per_call": [0.12174599502631155, 0.6844605746739715]}
+  },
+  "open_ukrainian": {
+    "dev": {
+      "n": 184,
+      "C": {"issued": 141, "raw": 138, "stable": 135, "exact": 135, "unsupported": 0},
+      "new": {"issued": 141, "raw": 138, "stable": 135, "exact": 135, "unsupported": 0},
+      "changed": 0,
+      "challenged": 2,
+      "pairs": {"n": 55, "C.joint": 2, "new.joint": 44, "blocks": 39, "interval": [31.0, 58.0]},
+      "recovery": {
+        "n": 39,
+        "C": {"issued": 28, "raw": 15, "stable": 9, "exact": 9, "unsupported": 0},
+        "new": {"issued": 28, "raw": 15, "stable": 9, "exact": 9, "unsupported": 0},
+        "changed": 0
+      }
+    },
+    "strict": {
+      "n": 1294,
+      "C": {"issued": 896, "raw": 815, "stable": 725, "exact": 725, "unsupported": 0},
+      "new": {"issued": 896, "raw": 815, "stable": 725, "exact": 725, "unsupported": 0},
+      "changed": 0,
+      "challenged": 6,
+      "pairs": {"n": 256, "C.joint": 4, "new.joint": 164, "blocks": 76, "interval": [117.0, 208.0]},
+      "recovery": {
+        "n": 365,
+        "C": {"issued": 160, "raw": 61, "stable": 47, "exact": 47, "unsupported": 50},
+        "new": {"issued": 160, "raw": 61, "stable": 47, "exact": 47, "unsupported": 50},
+        "changed": 0
+      }
+    },
+    "all": {
+      "n": 1294,
+      "C": {"issued": 939, "raw": 865, "stable": 763, "exact": 763, "unsupported": 0},
+      "new": {"issued": 939, "raw": 865, "stable": 763, "exact": 763, "unsupported": 0},
+      "changed": 0,
+      "challenged": 2,
+      "pairs": {"n": 256, "C.joint": 41, "new.joint": 173, "blocks": 76, "interval": [95.0, 175.0]}
+    },
+    "f": {
+      "n": 3404,
+      "C": {"issued": 2714, "raw": 2535, "stable": 2391, "exact": 2391, "unsupported": 0},
+      "new": {"issued": 2714, "raw": 2535, "stable": 2391, "exact": 2391, "unsupported": 0},
+      "changed": 0,
+      "challenged": 13,
+      "pairs": {
+        "n": 695,
+        "C.joint": 118,
+        "new.joint": 508,
+        "blocks": 143,
+        "interval": [304.0, 485.02499999999986]
+      },
+      "recovery": {
+        "n": 635,
+        "C": {"issued": 275, "raw": 145, "stable": 81, "exact": 81, "unsupported": 0},
+        "new": {"issued": 275, "raw": 145, "stable": 81, "exact": 81, "unsupported": 0},
+        "changed": 0
+      }
+    },
+    "s": {
+      "n": 3404,
+      "C": {"issued": 2555, "raw": 2267, "stable": 2124, "exact": 2124, "unsupported": 0},
+      "new": {"issued": 2554, "raw": 2266, "stable": 2123, "exact": 2123, "unsupported": 0},
+      "changed": 1,
+      "challenged": 10,
+      "pairs": {
+        "n": 693,
+        "C.joint": 23,
+        "new.joint": 368,
+        "blocks": 142,
+        "interval": [260.95, 440.02499999999986]
+      }
+    }
+  },
+  "unavailable_preference": ["s3"],
+  "reformulated_ukrainian": {
+    "original": {
+      "n": 542,
+      "blocks": 182,
+      "possible": 106,
+      "C": {"issued": 104, "raw": 22, "stable": 15, "exact": 15, "unsupported": 0},
+      "new": {"issued": 104, "raw": 22, "stable": 15, "exact": 15, "unsupported": 0},
+      "changed": 0,
+      "difference": {
+        "issued": 0,
+        "raw": 0,
+        "stable": 0,
+        "exact": 0,
+        "unsupported": 0,
+        "net.raw": 0,
+        "net.stable": 0,
+        "net.exact": 0
+      },
+      "interval": {"net.raw": [0.0, 0.0], "net.stable": [0.0, 0.0], "net.exact": [0.0, 0.0]}
+    },
+    "recovery": {
+      "n": 436,
+      "blocks": 161,
+      "possible": 322,
+      "C": {"issued": 314, "raw": 3, "stable": 0, "exact": 0, "unsupported": 0},
+      "new": {"issued": 314, "raw": 3, "stable": 0, "exact": 0, "unsupported": 0},
+      "changed": 0,
+      "difference": {
+        "issued": 0,
+        "raw": 0,
+        "stable": 0,
+        "exact": 0,
+        "unsupported": 0,
+        "net.raw": 0,
+        "net.stable": 0,
+        "net.exact": 0
+      },
+      "interval": {"net.raw": [0.0, 0.0], "net.stable": [0.0, 0.0], "net.exact": [0.0, 0.0]}
+    },
+    "pairs": {
+      "extra": {
+        "n": 155,
+        "blocks": 62,
+        "competitors": 244,
+        "C.retain": 54,
+        "new.retain": 52,
+        "C.joint": 7,
+        "new.joint": 38,
+        "interval": [17.0, 48.0]
+      },
+      "all": {"n": 171, "blocks": 62, "C.joint": 11, "new.joint": 43, "interval": [17.0, 49.0]},
+      "missing": {
+        "n": 16,
+        "blocks": 11,
+        "competitors": 16,
+        "C.retain": 8,
+        "new.retain": 6,
+        "C.joint": 4,
+        "new.joint": 5,
+        "interval": [0.0, 3.0]
+      }
+    },
+    "synthetic": {
+      "n": 540,
+      "blocks": 180,
+      "scores": {
+        "C.true.0": 317,
+        "C.false.0": 289,
+        "C.pair.0": 61,
+        "C.true.1": 485,
+        "C.false.1": 488,
+        "C.pair.1": 6,
+        "C.both": 2,
+        "new.true.0": 266,
+        "new.false.0": 263,
+        "new.pair.0": 79,
+        "new.true.1": 485,
+        "new.false.1": 20,
+        "new.pair.1": 467,
+        "new.both": 68
+      },
+      "interval": [38.0, 100.02499999999986]
+    }
+  },
+  "registries": {
+    "n": 12084,
+    "blocks": 18,
+    "possible": 3899,
+    "C": {"issued": 3899, "raw": 3899, "stable": 3899, "exact": 3899, "unsupported": 0},
+    "new": {"issued": 3899, "raw": 3899, "stable": 3899, "exact": 3899, "unsupported": 0},
+    "changed": 0,
+    "difference": {
+      "issued": 0,
+      "raw": 0,
+      "stable": 0,
+      "exact": 0,
+      "unsupported": 0,
+      "net.raw": 0,
+      "net.stable": 0,
+      "net.exact": 0
+    },
+    "interval": {"net.raw": [0.0, 0.0], "net.stable": [0.0, 0.0], "net.exact": [0.0, 0.0]}
+  },
+  "clevr": {
+    "source": "https://cs.stanford.edu/people/jcjohns/clevr/",
+    "validation_scenes": [1536, 2559],
+    "training": {
+      "n": 2986,
+      "held": 1476,
+      "observed": 1441,
+      "classes": {"True": 1799, "False": 5190},
+      "policy": [-4.078317956657953, [-1.7873749875230776, 0.26544041589860395, 4.288629844372336, 3.399021470015247]],
+      "preference": [-2.0744139228142444, [9.924238603814032, 1.6921853636810524]],
+      "ablations": [[-3.3188914540915864, [10.77637656035037]], [1.8136149540897861, [2.9414400262369047]]]
+    },
+    "sizes": {"branch": 4299, "branch.fresh": 4299, "linear": 5941, "linear.fresh": 5624},
+    "pairs": {
+      "extra": {
+        "n": 5562,
+        "blocks": 1024,
+        "competitors": 5562,
+        "C.retain": 5525,
+        "new.retain": 5146,
+        "C.joint": 0,
+        "new.joint": 4940,
+        "interval": [4848.0, 5035.0]
+      },
+      "all": {"n": 9778, "blocks": 1024, "C.joint": 9, "new.joint": 7582, "interval": [7411.0, 7737.0]},
+      "missing": {
+        "n": 4216,
+        "blocks": 1019,
+        "competitors": 4216,
+        "C.retain": 4187,
+        "new.retain": 3824,
+        "C.joint": 9,
+        "new.joint": 2642,
+        "interval": [2544.975, 2725.0249999999996]
+      }
+    },
+    "original": {
+      "first": {
+        "n": 5624,
+        "blocks": 1024,
+        "possible": 2756,
+        "C": {"issued": 2249, "raw": 2133, "stable": 1061, "exact": 840, "unsupported": 0},
+        "new": {"issued": 1340, "raw": 1291, "stable": 1053, "exact": 838, "unsupported": 0},
+        "changed": 909,
+        "lost.raw": 842,
+        "gain.raw": 0,
+        "lost.exact": 2,
+        "gain.exact": 0,
+        "lost.stable": 8,
+        "gain.stable": 0,
+        "difference": {
+          "issued": -909,
+          "raw": -842,
+          "stable": -8,
+          "exact": -2,
+          "unsupported": 0,
+          "net.raw": -775,
+          "net.stable": 893,
+          "net.exact": 905
+        },
+        "interval": {
+          "net.raw": [-835.0, -714.0],
+          "net.stable": [834.0, 951.0249999999999],
+          "net.exact": [845.975, 964.0]
+        }
+      },
+      "both": {
+        "n": 5624,
+        "blocks": 1024,
+        "possible": 2756,
+        "C": {"issued": 2249, "raw": 2133, "stable": 887, "exact": 840, "unsupported": 0},
+        "new": {"issued": 1340, "raw": 1291, "stable": 885, "exact": 838, "unsupported": 0},
+        "changed": 909,
+        "lost.raw": 842,
+        "gain.raw": 0,
+        "lost.exact": 2,
+        "gain.exact": 0,
+        "lost.stable": 2,
+        "gain.stable": 0,
+        "difference": {
+          "issued": -909,
+          "raw": -842,
+          "stable": -2,
+          "exact": -2,
+          "unsupported": 0,
+          "net.raw": -775,
+          "net.stable": 905,
+          "net.exact": 905
+        },
+        "interval": {"net.raw": [-835.0, -714.0], "net.stable": [845.975, 964.0], "net.exact": [845.975, 964.0]}
+      },
+      "outcomes": {
+        "C.undefined": 827,
+        "new.undefined": 281,
+        "C.exact": 840,
+        "new.exact": 838,
+        "C.different": 400,
+        "new.different": 106,
+        "C.wrong": 116,
+        "new.wrong": 49,
+        "C.unrefuted": 47,
+        "new.unrefuted": 47,
+        "C.unprobed": 19,
+        "new.unprobed": 19
+      },
+      "ablations_and_costs": {
+        "demand": {"issued": 1281, "raw": 1237, "stable": 1036, "exact": 832},
+        "alignment": {"issued": 1778, "raw": 1680, "stable": 1061, "exact": 840},
+        "all-witnessed": {"issued": 1214, "raw": 1172, "stable": 990, "exact": 792},
+        "0.5": {"issued": 1409, "raw": 1327, "stable": 1058, "exact": 840},
+        "2.0": {"issued": 1268, "raw": 1248, "stable": 1041, "exact": 831},
+        "4.0": {"issued": 1205, "raw": 1195, "stable": 1011, "exact": 819}
+      }
+    },
+    "recovery": {
+      "first": {
+        "n": 2868,
+        "blocks": 978,
+        "possible": 1371,
+        "C": {"issued": 1110, "raw": 1004, "stable": 417, "exact": 313, "unsupported": 0},
+        "new": {"issued": 711, "raw": 666, "stable": 469, "exact": 358, "unsupported": 0},
+        "changed": 496,
+        "lost.raw": 350,
+        "gain.raw": 12,
+        "lost.exact": 1,
+        "gain.exact": 46,
+        "lost.stable": 7,
+        "gain.stable": 59,
+        "difference": {
+          "issued": -399,
+          "raw": -338,
+          "stable": 52,
+          "exact": 45,
+          "unsupported": 0,
+          "net.raw": -277,
+          "net.stable": 503,
+          "net.exact": 489
+        },
+        "interval": {
+          "net.raw": [-319.0, -234.97500000000014],
+          "net.stable": [455.0, 552.0],
+          "net.exact": [443.0, 536.0249999999999]
+        }
+      },
+      "both": {
+        "n": 2868,
+        "blocks": 978,
+        "possible": 1371,
+        "C": {"issued": 1110, "raw": 1004, "stable": 335, "exact": 313, "unsupported": 0},
+        "new": {"issued": 711, "raw": 666, "stable": 385, "exact": 358, "unsupported": 0},
+        "changed": 496,
+        "lost.raw": 350,
+        "gain.raw": 12,
+        "lost.exact": 1,
+        "gain.exact": 46,
+        "lost.stable": 2,
+        "gain.stable": 52,
+        "difference": {
+          "issued": -399,
+          "raw": -338,
+          "stable": 50,
+          "exact": 45,
+          "unsupported": 0,
+          "net.raw": -277,
+          "net.stable": 499,
+          "net.exact": 489
+        },
+        "interval": {
+          "net.raw": [-319.0, -234.97500000000014],
+          "net.stable": [452.0, 548.0],
+          "net.exact": [443.0, 536.0249999999999]
+        }
+      },
+      "outcomes": {
+        "C.undefined": 498,
+        "new.undefined": 207,
+        "C.exact": 313,
+        "new.exact": 358,
+        "C.different": 163,
+        "C.wrong": 106,
+        "C.unrefuted": 22,
+        "new.unrefuted": 27,
+        "new.different": 66,
+        "C.unprobed": 8,
+        "new.unprobed": 8,
+        "new.wrong": 45
+      },
+      "ablations_and_costs": {
+        "demand": {"issued": 684, "raw": 641, "stable": 460, "exact": 353},
+        "alignment": {"issued": 955, "raw": 864, "stable": 444, "exact": 337},
+        "all-witnessed": {"issued": 652, "raw": 612, "stable": 437, "exact": 333},
+        "0.5": {"issued": 758, "raw": 686, "stable": 467, "exact": 356},
+        "2.0": {"issued": 669, "raw": 637, "stable": 464, "exact": 354},
+        "4.0": {"issued": 621, "raw": 601, "stable": 457, "exact": 352}
+      },
+      "lowest_risk_both": {
+        "n": 2868,
+        "blocks": 978,
+        "possible": 1371,
+        "C": {"issued": 1110, "raw": 1026, "stable": 448, "exact": 338, "unsupported": 0},
+        "new": {"issued": 711, "raw": 670, "stable": 482, "exact": 365, "unsupported": 0},
+        "changed": 490,
+        "lost.raw": 358,
+        "gain.raw": 2,
+        "lost.exact": 7,
+        "gain.exact": 34,
+        "lost.stable": 12,
+        "gain.stable": 46,
+        "difference": {
+          "issued": -399,
+          "raw": -356,
+          "stable": 34,
+          "exact": 27,
+          "unsupported": 0,
+          "net.raw": -313,
+          "net.stable": 467,
+          "net.exact": 453
+        },
+        "interval": {
+          "net.raw": [-352.0, -272.97500000000014],
+          "net.stable": [419.0, 516.0],
+          "net.exact": [408.0, 500.0]
+        }
+      }
+    }
+  },
+  "post_hoc": {
+    "turns": {
+      "n": 542,
+      "joined.plan": 29,
+      "joined.executable": 106,
+      "joined.exact.available": 15,
+      "alternatives.executable": 322,
+      "alternatives.exact.available": 0,
+      "alternatives.value.available": 9,
+      "turns.plan": 215,
+      "turns.multiple_steps": 10,
+      "turns.no_plan": 289,
+      "turns.executable": 198,
+      "turns.continuous": 198,
+      "valid_reference": 365,
+      "raw.issued": 198,
+      "raw.value": 158,
+      "raw.exact": 143,
+      "whole.C.issued": 74,
+      "whole.C.value": 62,
+      "whole.C.exact": 57,
+      "whole.new.issued": 73,
+      "whole.new.value": 61,
+      "whole.new.exact": 56,
+      "local.C.issued": 198,
+      "local.C.value": 158,
+      "local.C.exact": 143,
+      "local.new.issued": 198,
+      "local.new.value": 158,
+      "local.new.exact": 143
+    },
+    "matched": {
+      "original": {
+        "trimmed_C": {"issued": 1340, "raw": 1314, "stable": 659, "exact": 529, "unsupported": 0},
+        "contrast": {"issued": 1340, "raw": 1291, "stable": 1053, "exact": 838, "unsupported": 0},
+        "interval": {"raw": [-87.025, 40.0], "stable": [355.0, 434.0], "exact": [275.0, 344.0]}
+      },
+      "recovery": {
+        "trimmed_C": {"issued": 711, "raw": 685, "stable": 325, "exact": 252, "unsupported": 0},
+        "contrast": {"issued": 711, "raw": 666, "stable": 469, "exact": 358, "unsupported": 0},
+        "interval": {"raw": [-58.0, 22.0], "stable": [119.0, 167.0], "exact": [84.0, 127.0]}
+      }
+    },
+    "repetitions": {
+      "distinct": 5617,
+      "distinct_actions.original_accepted": 1941,
+      "distinct_actions.vetoed": 0,
+      "repeated.original_accepted": 3639,
+      "repeated.vetoed": 380,
+      "natural_exact_lost_repeated": 2
+    }
+  },
+  "archive": {
+    "local": "data/goal-contrast-20261213.zip",
+    "sha256": "bb9d8d176c314f2964b6aa08864614833da08e3da9735702885b6e8450ec04ab"
+  },
+  "rejected_count_variant": {
+    "decision": "rejected, negative net value at equal error cost",
+    "control": "a8c315e with --contrast",
+    "validation_scenes": [2560, 3583],
+    "loader": "One scene had nine tasks. Kept all 10239 and validated scene coverage and distinct question IDs.",
+    "inputs": {"linear": 6022, "linear.fresh": 5597, "branch": 4217, "branch.fresh": 4215},
+    "preference": [-2.955184637487715, [8.996524256124939, 1.3273387137240864]],
+    "combined_first_passing": {
+      "new.unsupported": 0,
+      "n": 5597,
+      "possible": 4063,
+      "changed": 60,
+      "lost.raw": 36,
+      "gain.raw": 8,
+      "lost.stable": 3,
+      "gain.stable": 8,
+      "lost.exact": 0,
+      "gain.exact": 4,
+      "blocks": 1024,
+      "C": {"issued": 1920, "raw": 1829, "stable": 1399, "exact": 1098, "unsupported": 0},
+      "new": {"issued": 1882, "raw": 1801, "stable": 1404, "exact": 1102, "unsupported": 0},
+      "difference": {
+        "issued": -38,
+        "raw": -28,
+        "stable": 5,
+        "exact": 4,
+        "unsupported": 0,
+        "net.raw": -18,
+        "net.stable": 48,
+        "net.exact": 46
+      },
+      "interval": {
+        "net.raw": [-32.0, -4.0],
+        "net.stable": [32.975, 63.024999999999864],
+        "net.exact": [30.975, 62.0]
+      }
+    },
+    "pairs": {
+      "missing": {
+        "n": 4187,
+        "competitors": 4187,
+        "C.retain": 3783,
+        "C.reject": 2830,
+        "C.joint": 2599,
+        "new.retain": 4012,
+        "new.reject": 2758,
+        "new.joint": 2644,
+        "blocks": 1018,
+        "interval": [30.0, 60.0]
+      },
+      "all": {
+        "n": 9724,
+        "C.joint": 7538,
+        "new.joint": 7825,
+        "blocks": 1024,
+        "interval": [247.0, 328.02499999999986]
+      },
+      "extra": {
+        "n": 5537,
+        "competitors": 5537,
+        "C.retain": 5098,
+        "C.reject": 5377,
+        "C.joint": 4939,
+        "new.retain": 5337,
+        "new.reject": 5381,
+        "new.joint": 5181,
+        "blocks": 1024,
+        "interval": [211.0, 275.0]
+      }
+    },
+    "repeated": {
+      "repeat": 3744,
+      "repeat.prior": 3300,
+      "repeat.new": 3542,
+      "repeat.lost": 8,
+      "repeat.saved": 250,
+      "plain": 1845,
+      "plain.prior": 1845,
+      "plain.new": 1845,
+      "plain.lost": 0,
+      "plain.saved": 0
+    },
+    "frozen_sha256": "d0f0a32f04e698b99024d48f778a6224ed6e05015493e75d2c7fdd7191967ff0",
+    "input_reader_sha256": "4ec67a835db7a950235340462020393e85bf5a1986b6fe4eaeb18be62f8bc379",
+    "predictions_sha256": {
+      "saved": "f233a95ed264e406d502437409c1b74bf28cd9dff40740dd53066d5600a5a172",
+      "compared": "b2a2bc9fa2fc3beee155253a264c92b45ed9cc2fdc1d734428b762d336cd0fd5"
+    },
+    "archive": {
+      "local": "data/goal-count-evidence-20261213.zip",
+      "sha256": "49adf1309b4ca9dfc4c48c241197e455efebc921ede1edc85618969332c2f097"
+    }
+  }
+}
