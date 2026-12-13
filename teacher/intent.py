@@ -243,25 +243,26 @@ def complete(scores, values, *, gains=None):
     return tuple(reversed(route))
 
 
-def fit(lessons, sentence, *, link_features=None):
-    """Return a reader and a positional control. Neither gets a graph."""
+def path_labels(steps, ids, direction):
+    depth = max(map(len, steps))
+    return np.array([[ids[f] for f in path[::direction]] + [-1] * (depth - len(path))
+                     for path in steps])
+
+
+def lexical(lessons):
+    """Learn word scores once. Both planning and checking can use these."""
     texts, steps = zip(*lessons)
     lengths = np.array(list(map(len, texts)))
     names = list(dict.fromkeys(f for path in steps for f in path))
     if not names:
         raise ValueError("no relations to learn")
     ids = {f: i for i, f in enumerate(names)}
-    depth = max(map(len, steps))
     words = [word for text in texts for word in text]
     count = sum(map(len, steps))
     prior = np.log(count / (max(1, len(words) - count) * len(names)))
 
-    def labels(direction):
-        return np.array([[ids[f] for f in path[::direction]] + [-1] * (depth - len(path))
-                         for path in steps])
-
     def train(direction):
-        paths = labels(direction)
+        paths = path_labels(steps, ids, direction)
 
         def objective(scores):
             return alignment(scores + prior, lengths, paths)
@@ -274,6 +275,17 @@ def fit(lessons, sentence, *, link_features=None):
     def evidence(ordered):
         return np.stack([score(word) for word in ordered]) + prior
 
+    return direction, names, evidence
+
+
+def fit(lessons, sentence, *, link_features=None, lexicon=None):
+    """Return a reader and a positional control. Neither gets a graph."""
+    lessons = tuple(lessons)
+    texts, steps = zip(*lessons)
+    direction, names, evidence = lexicon or lexical(lessons)
+    ids = {f: i for i, f in enumerate(names)}
+    depth = max(map(len, steps))
+
     def links(ordered):
         padded = [None, *ordered, None]
         for i, j in spans(len(ordered)):
@@ -282,7 +294,8 @@ def fit(lessons, sentence, *, link_features=None):
     if link_features is not None:
         ordered = [text[::direction] for text in texts]
         local = evidence([w for text in ordered for w in text])
-        loss = link_objective(lengths, local, labels(1))
+        lengths = np.array(list(map(len, texts)))
+        loss = link_objective(lengths, local, path_labels(steps, ids, 1))
 
         def objective(weights):
             value, grad = loss(weights.reshape(-1, 3))
