@@ -46,13 +46,13 @@ def digest(q):
     return hashlib.sha256(q.encode()).hexdigest()
 
 
-def split(lessons, exam):
+def split(lessons, exam, *, allow_seen_paths=False):
     def normalized(q):
         return " ".join(q.casefold().split())
 
     questions = {normalized(row["q"]) for row in exam}
     anchors = {row["anchor"] for row in exam if row["anchor"] is not None}
-    blocked = {path(row) for row in exam if len(path(row)) > 1}
+    blocked = set() if allow_seen_paths else {path(row) for row in exam if len(path(row)) > 1}
     if len(questions) != len(exam) or not questions:
         raise ValueError("duplicate or empty exam")
     return [(row["q"], path(row)) for row in lessons if normalized(row["q"]) not in questions
@@ -62,7 +62,7 @@ def split(lessons, exam):
 def prepare(kb, args):
     lessons = compose.poured(kb, "composition-fit")
     exam = [row for src in args.files for row in compose.notebook(kb, src)]
-    train = split(lessons, exam)
+    train = split(lessons, exam, allow_seen_paths=args.allow_seen_paths)
     original = set(map(path, lessons))
     known = {f for _, route in train for f in route}
     for row in exam:
@@ -168,8 +168,13 @@ def summarize(results):
                 families[gold][name] += route == gold
                 c[name + ".novel"] += row["novel"] and route == gold
         for name, (verdict, exact) in item["graph"].items():
-            counts[group + ".graph"][name + "." + verdict] += 1
-            counts[group + ".graph"][name + ".trace"] += exact
+            graph = counts[group + ".graph"]
+            graph[name + "." + verdict] += 1
+            graph[name + ".trace"] += exact
+            graph[name + ".trace_right"] += exact and verdict == "right"
+            route = routes.get(name, gold)
+            if 0 < len(route) < len(gold) and route == gold[:len(route)]:
+                graph[name + ".early_wrong"] += verdict == "wrong"
         for mode in ("missing", "live"):
             for name, verdict in item[mode].items():
                 counts[group + "." + mode][name + "." + verdict] += 1
@@ -195,6 +200,8 @@ if __name__ == "__main__":
         cmd.add_argument("tokenizer")
     setup.add_argument("out", type=Path)
     setup.add_argument("files", nargs="+", type=Path)
+    setup.add_argument("--allow-seen-paths", action="store_true",
+                       help="secondary control only, still exclude exam questions and subjects")
     run.add_argument("train", type=Path)
     score.add_argument("keys", type=Path)
     score.add_argument("--current", action="store_true", help="also run the existing reader")

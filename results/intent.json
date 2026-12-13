@@ -1,0 +1,292 @@
+{
+  "all": {
+    "scores": {
+      "chain": {
+        "aligned.abstain": 0,
+        "aligned.early": 17,
+        "aligned.exact": 544,
+        "aligned.last": 582,
+        "aligned.late": 0,
+        "aligned.macro": 0.874204,
+        "aligned.novel": 45,
+        "losses": 18,
+        "novel": 52,
+        "paths": 182,
+        "positions.abstain": 0,
+        "positions.early": 13,
+        "positions.exact": 368,
+        "positions.last": 541,
+        "positions.late": 6,
+        "positions.macro": 0.399109,
+        "positions.novel": 4,
+        "total": 600,
+        "unknown": 2,
+        "wins": 194
+      },
+      "chain.graph": {
+        "aligned.abstain": 132,
+        "aligned.early_wrong": 14,
+        "aligned.right": 422,
+        "aligned.trace": 388,
+        "aligned.trace_right": 385,
+        "aligned.wrong": 46,
+        "gold.abstain": 119,
+        "gold.right": 447,
+        "gold.trace": 415,
+        "gold.trace_right": 412,
+        "gold.wrong": 34,
+        "positions.abstain": 207,
+        "positions.early_wrong": 10,
+        "positions.right": 299,
+        "positions.trace": 281,
+        "positions.trace_right": 278,
+        "positions.wrong": 94
+      },
+      "chain.live": {
+        "compose.abstain": 107,
+        "compose.right": 325,
+        "compose.wrong": 168,
+        "shadow.abstain": 123,
+        "shadow.right": 419,
+        "shadow.wrong": 58
+      },
+      "chain.missing": {
+        "aligned.abstain": 402,
+        "aligned.right": 1,
+        "aligned.wrong": 9,
+        "positions.abstain": 363,
+        "positions.right": 4,
+        "positions.wrong": 45
+      },
+      "chain.paired": {
+        "abstain->abstain": 84,
+        "abstain->right": 19,
+        "abstain->wrong": 4,
+        "right->abstain": 10,
+        "right->right": 309,
+        "right->wrong": 6,
+        "wrong->abstain": 29,
+        "wrong->right": 91,
+        "wrong->wrong": 48
+      },
+      "flat": {
+        "aligned.abstain": 30,
+        "aligned.early": 0,
+        "aligned.exact": 554,
+        "aligned.last": 560,
+        "aligned.late": 0,
+        "losses": 15,
+        "positions.abstain": 1,
+        "positions.early": 0,
+        "positions.exact": 502,
+        "positions.last": 562,
+        "positions.late": 7,
+        "total": 597,
+        "unknown": 0,
+        "wins": 67
+      },
+      "flat.graph": {
+        "aligned.abstain": 82,
+        "aligned.right": 492,
+        "aligned.trace": 479,
+        "aligned.trace_right": 472,
+        "aligned.wrong": 23,
+        "gold.abstain": 53,
+        "gold.right": 521,
+        "gold.trace": 508,
+        "gold.trace_right": 500,
+        "gold.wrong": 23,
+        "positions.abstain": 122,
+        "positions.right": 441,
+        "positions.trace": 427,
+        "positions.trace_right": 419,
+        "positions.wrong": 34
+      },
+      "flat.live": {
+        "compose.abstain": 5,
+        "compose.right": 460,
+        "compose.wrong": 132,
+        "shadow.abstain": 112,
+        "shadow.right": 443,
+        "shadow.wrong": 42
+      },
+      "flat.paired": {
+        "abstain->abstain": 1,
+        "abstain->right": 4,
+        "right->abstain": 57,
+        "right->right": 403,
+        "wrong->abstain": 54,
+        "wrong->right": 36,
+        "wrong->wrong": 42
+      },
+      "unsupported": {
+        "aligned.exact": 96,
+        "losses": 1,
+        "positions.exact": 92,
+        "total": 97,
+        "unknown": 0,
+        "wins": 5
+      },
+      "unsupported.live": {
+        "compose.abstain": 2,
+        "compose.wrong": 95,
+        "shadow.abstain": 96,
+        "shadow.wrong": 1
+      },
+      "unsupported.paired": {
+        "abstain->abstain": 1,
+        "abstain->wrong": 1,
+        "wrong->abstain": 95
+      }
+    },
+    "sha256": {
+      "pred": "cfb8f03a0d22fee9f89fbdcacb91372a09dd71c7c8ecf5e483956f6bc7216b0d",
+      "train": "a1cf546981475efc9252f544c10ffd6e4da63285bec7c90e33e4d7f90b70e64e"
+    }
+  },
+  "keys": "1442b6048c146210adb3ead9e75503a5a30be943d3ba8b21ecf032dbe2ed9c38",
+  "questions": "c9c16913ea1d22b0d45fc3f38b129e838ceecb7b3a4c2d755a451c4396bd3c7f",
+  "strict": {
+    "scores": {
+      "chain": {
+        "aligned.abstain": 5,
+        "aligned.early": 49,
+        "aligned.exact": 410,
+        "aligned.last": 547,
+        "aligned.late": 0,
+        "aligned.macro": 0.68656,
+        "aligned.novel": 34,
+        "losses": 3,
+        "novel": 52,
+        "paths": 182,
+        "positions.abstain": 1,
+        "positions.early": 73,
+        "positions.exact": 25,
+        "positions.last": 477,
+        "positions.late": 7,
+        "positions.macro": 0.064299,
+        "positions.novel": 4,
+        "total": 600,
+        "unknown": 2,
+        "wins": 388
+      },
+      "chain.graph": {
+        "aligned.abstain": 210,
+        "aligned.early_wrong": 40,
+        "aligned.right": 326,
+        "aligned.trace": 304,
+        "aligned.trace_right": 301,
+        "aligned.wrong": 64,
+        "gold.abstain": 119,
+        "gold.right": 447,
+        "gold.trace": 415,
+        "gold.trace_right": 412,
+        "gold.wrong": 34,
+        "positions.abstain": 444,
+        "positions.early_wrong": 64,
+        "positions.right": 31,
+        "positions.trace": 15,
+        "positions.trace_right": 15,
+        "positions.wrong": 125
+      },
+      "chain.live": {
+        "compose.abstain": 107,
+        "compose.right": 325,
+        "compose.wrong": 168,
+        "shadow.abstain": 202,
+        "shadow.right": 326,
+        "shadow.wrong": 72
+      },
+      "chain.missing": {
+        "aligned.abstain": 387,
+        "aligned.right": 3,
+        "aligned.wrong": 22,
+        "positions.abstain": 318,
+        "positions.right": 9,
+        "positions.wrong": 85
+      },
+      "chain.paired": {
+        "abstain->abstain": 83,
+        "abstain->right": 19,
+        "abstain->wrong": 5,
+        "right->abstain": 68,
+        "right->right": 243,
+        "right->wrong": 14,
+        "wrong->abstain": 51,
+        "wrong->right": 64,
+        "wrong->wrong": 53
+      },
+      "flat": {
+        "aligned.abstain": 27,
+        "aligned.early": 0,
+        "aligned.exact": 560,
+        "aligned.last": 563,
+        "aligned.late": 0,
+        "losses": 12,
+        "positions.abstain": 2,
+        "positions.early": 0,
+        "positions.exact": 556,
+        "positions.last": 559,
+        "positions.late": 0,
+        "total": 597,
+        "unknown": 0,
+        "wins": 16
+      },
+      "flat.graph": {
+        "aligned.abstain": 77,
+        "aligned.right": 498,
+        "aligned.trace": 484,
+        "aligned.trace_right": 477,
+        "aligned.wrong": 22,
+        "gold.abstain": 53,
+        "gold.right": 521,
+        "gold.trace": 508,
+        "gold.trace_right": 500,
+        "gold.wrong": 23,
+        "positions.abstain": 72,
+        "positions.right": 494,
+        "positions.trace": 480,
+        "positions.trace_right": 472,
+        "positions.wrong": 31
+      },
+      "flat.live": {
+        "compose.abstain": 5,
+        "compose.right": 460,
+        "compose.wrong": 132,
+        "shadow.abstain": 108,
+        "shadow.right": 449,
+        "shadow.wrong": 40
+      },
+      "flat.paired": {
+        "abstain->abstain": 2,
+        "abstain->right": 3,
+        "right->abstain": 50,
+        "right->right": 410,
+        "wrong->abstain": 56,
+        "wrong->right": 36,
+        "wrong->wrong": 40
+      },
+      "unsupported": {
+        "aligned.exact": 97,
+        "losses": 0,
+        "positions.exact": 93,
+        "total": 97,
+        "unknown": 0,
+        "wins": 4
+      },
+      "unsupported.live": {
+        "compose.abstain": 2,
+        "compose.wrong": 95,
+        "shadow.abstain": 97
+      },
+      "unsupported.paired": {
+        "abstain->abstain": 2,
+        "wrong->abstain": 95
+      }
+    },
+    "sha256": {
+      "pred": "fb5e6fe94cdac4636c98070e463873c837815cccc61c532f622c15e903254dc5",
+      "train": "ffc3e014ceb3b0b79312372108581458ea510342cb088d182e6525db9016721e"
+    }
+  }
+}

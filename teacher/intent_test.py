@@ -58,6 +58,8 @@ class IntentTest(unittest.TestCase):
                    row("d", 4, 6, 5), row("e", 5, 5), row("f", None)]
         held = [row("q a", 2, 5, 6), row("g", 8, 5), row("h", None)]
         self.assertEqual(exam.split(lessons, held), [("d", (6, 5)), ("e", (5,)), ("f", ())])
+        self.assertEqual(exam.split(lessons, held, allow_seen_paths=True),
+                         [("c", (5, 6)), ("d", (6, 5)), ("e", (5,)), ("f", ())])
 
     def test_missing_edge_does_not_make_the_prefix_an_answer(self):
         with tempfile.TemporaryDirectory() as d, closing(sqlite3.connect(":memory:", uri=True)) as db:
