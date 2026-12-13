@@ -2,7 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 from contextlib import closing, ExitStack
-from functools import cache
+from functools import cache, lru_cache
 import json
 from pathlib import Path
 import sqlite3
@@ -10,8 +10,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import intent_exam as exam
+import common
 import contrast
 import goal
+import ground
 import intent
 
 
@@ -99,6 +101,70 @@ def subject(answer):
     return trace[0]["thing"] if trace else answer.get("thing")
 
 
+def descriptions(reader):
+    @lru_cache(maxsize=32768)
+    def lemma(word):
+        readings = reader.word(word, False)
+        return readings[0][0] if readings else word.casefold()
+
+    def quotes(question):
+        return (m[0] for m in exam.compose.QUOTED.finditer(question))
+
+    return ground.encoder(common.WORD.findall, quotes, lemma)
+
+
+def candidates(kb, reader):
+    describe = descriptions(reader)
+
+    def options(question, prior):
+        titles, _ = kb.title_candidates(kb.qterms(question))
+        pool = dict.fromkeys(titles)
+        if prior is not None:
+            pool[prior] = None
+        return describe(question, {a: (kb.name(a), kb.label(a)) for a in pool})
+
+    return options
+
+
+def subject_model(kb, items, options, saved=None):
+    """Use only the selected lessons. Keep the live reader's first choice as a rival."""
+    query = """select q, anchor from composition where stage='composition-fit'
+               and q in (select value from json_each(?)) order by eid"""
+    selected = json.dumps([q for q, _, _ in items])
+    labels = list(kb.graph().execute(query, (selected,)))
+    signature = exam.digest(json.dumps(labels))
+    if saved is not None:
+        if not isinstance(saved, dict) or "weights" not in saved:
+            raise ValueError("expected a subject model from --fit-ground")
+        if saved.get("lessons") != signature:
+            raise ValueError("subject model fitted on different lessons")
+        return saved
+
+    def examples():
+        for q, target in labels:
+            prior = subject(exam.compose.answer(kb, q) or {})
+            yield from ground.examples(options(q, prior), prior, target)
+
+    return dict(lessons=signature, weights=ground.fit(examples()))
+
+
+def grounding(kb, reader, items, error_cost, saved=None):
+    options = candidates(kb, reader)
+    weights = subject_model(kb, items, options, saved)["weights"]
+
+    def choose(question, prior):
+        rivals = ground.alternatives(options(question, prior), prior)
+        return ground.choose(weights, rivals, error_cost)
+
+    return choose
+
+
+def start(kb, question, choose):
+    prior = subject(exam.compose.answer(kb, question) or {})
+    choice = choose(question, prior) if choose else None
+    return prior, choice.subject if choice else prior, choice
+
+
 def features(reader, items):
     examples = [(exam.encode(q, reader), p, a) for q, p, a in items]
     routes = [(t, p) for t, p, _ in examples]
@@ -168,12 +234,16 @@ def policies(kb, reader, items, changes):
     return policy, contrast.calibrate(groups)
 
 
-def score(kb, folder, predictions, *, current=False, error_cost=1.0, changes=None):
+def score(kb, folder, predictions, *, current=False, error_cost=1.0, changes=None,
+          ground_subject=False, subject_weights=None):
     """Compare the same saved plans before/after verification."""
     reader = exam.utter.Reader()
     with (folder/"train").open(encoding="utf8") as src:
         items = lessons(kb, list(map(json.loads, src)))
     policy, preference = policies(kb, reader, items, changes)
+    choose = (grounding(kb, reader, items, error_cost, subject_weights)
+              if ground_subject or subject_weights is not None else None)
+    current = current or choose is not None
     examples, lexicon, estimate = features(reader, items)
     verify = goal.verifier(examples, policy=policy, error_cost=error_cost, lexicon=lexicon,
                            estimate=estimate, compete=contrast.challenger(lexicon, preference))
@@ -185,14 +255,32 @@ def score(kb, folder, predictions, *, current=False, error_cost=1.0, changes=Non
                 raise ValueError("wrong question or order")
             if not current and not row["steps"]:
                 continue
-            anchor = subject(exam.compose.answer(kb, q) or {}) if current else row["anchor"]
             path = tuple(prediction["aligned"])
+            if current:
+                prior, anchor, _ = start(kb, q, choose) if path else (None, None, None)
+            else:
+                anchor = row["anchor"]
+            text = exam.encode(q, reader)
             value = exam.follow(kb, anchor, path)
-            final, decision = check(kb, verify, exam.encode(q, reader), anchor, path, value,
-                                    changes=changes)
+            final, decision = check(kb, verify, text, anchor, path, value, changes=changes)
             c = counts[row["reading"]]
             c["before." + exam.outcome(row, value)] += 1
-            c["after." + exam.outcome(row, final)] += 1
+            after = exam.outcome(row, final)
+            c["after." + after] += 1
+            if choose:
+                old = final
+                if prior != anchor:
+                    c["changed_subject"] += 1
+                    old, _ = check(kb, verify, text, prior, path, exam.follow(kb, prior, path),
+                                   changes=changes)
+                original = exam.outcome(row, old)
+                c["prior." + original] += 1
+                was = original == "right" and exam.compose.exact(row, old)
+                now = after == "right" and exam.compose.exact(row, final)
+                c["prior.exact"] += int(was)
+                c["after.exact"] += int(now)
+                c["gained"] += int(now and not was)
+                c["lost"] += int(was and not now)
             c[decision.reason] += 1
             if decision.challenges:
                 c["challenged"] += 1
@@ -202,19 +290,25 @@ def score(kb, folder, predictions, *, current=False, error_cost=1.0, changes=Non
     return stats
 
 
-def train(kb, subset=None, *, error_cost=1.0, changes=None):
+def train(kb, subset=None, *, error_cost=1.0, changes=None, ground_subject=False, subject_weights=None):
     reader = exam.utter.Reader()
     items = lessons(kb, subset)
     policy, preference = policies(kb, reader, items, changes)
     plan, verify = models(reader, items, policy, error_cost, preference=preference)
+    choose = (grounding(kb, reader, items, error_cost, subject_weights)
+              if ground_subject or subject_weights is not None else None)
 
     def ask(q):
         text = exam.encode(q, reader)
         route, _ = plan(text)
-        anchor = subject(exam.compose.answer(kb, q) or {}) if route else None
+        prior, anchor, choice = start(kb, q, choose) if route else (None, None, None)
         candidate = exam.follow(kb, anchor, route)
         answer, decision = check(kb, verify, text, anchor, route, candidate, changes=changes)
         extra = {}
+        if choose:
+            extra.update(prior=prior, anchor=anchor, grounding=choice and choice._asdict(),
+                         prior_name=kb.name(prior) if prior is not None else None,
+                         name=kb.name(anchor) if anchor is not None else None, proof=answer.get("chain"))
         if changes:
             extra["base_risk"] = policy.risk(decision.signals) if policy and decision.signals else None
             extra["contrast_ready"] = preference is not None
@@ -237,6 +331,10 @@ if __name__ == "__main__":
     parser.add_argument("--train", type=Path, help="restrict lessons to an intent_exam train file")
     parser.add_argument("--score", type=Path, help="intent_exam folder, feed its predictions on stdin")
     parser.add_argument("--current", action="store_true", help="score from the current reader's subject")
+    parser.add_argument("--ground", action="store_true",
+                        help="compare subject names before execution (implies --current for scoring)")
+    parser.add_argument("--fit-ground", action="store_true", help="print fitted subject weights and exit")
+    parser.add_argument("--ground-model", type=Path, help="reuse --fit-ground output (implies --ground)")
     parser.add_argument("--contrast", action="store_true", help="challenge coincident results by hiding one fact")
     parser.add_argument("--error-cost", type=float, default=1.0,
                         help="cost of a wrong answer relative to withholding a correct one")
@@ -245,22 +343,32 @@ if __name__ == "__main__":
         parser.error("--error-cost must be positive and finite")
     if (args.score and (args.train or args.questions)) or (args.current and not args.score):
         parser.error("use --score FOLDER [--current] separately from --train and questions")
+    if args.fit_ground and (args.score or args.questions or args.ground or args.ground_model or args.contrast):
+        parser.error("use --fit-ground with only the store, tokenizer and optional --train")
     subset = None
     if args.train:
         with args.train.open(encoding="utf8") as src:
             subset = list(map(json.loads, src))
     with ExitStack() as stack:
         kb = stack.enter_context(closing(exam.KB(args.store, args.tokenizer)))
+        if args.fit_ground:
+            options = candidates(kb, exam.utter.Reader())
+            print(json.dumps(subject_model(kb, lessons(kb, subset), options)))
+            sys.exit()
+        saved = json.loads(args.ground_model.read_text(encoding="utf8")) if args.ground_model else None
+        if args.ground_model and not isinstance(saved, dict):
+            parser.error("expected a subject model from --fit-ground")
+        settings = dict(error_cost=args.error_cost, ground_subject=args.ground, subject_weights=saved)
         changes = None
         if args.contrast:
             db = stack.enter_context(closing(sqlite3.connect(":memory:", uri=True)))
             changes = interventions(kb, db)
         if args.score:
             stats = score(kb, args.score, map(json.loads, sys.stdin), current=args.current,
-                          error_cost=args.error_cost, changes=changes)
+                          changes=changes, **settings)
             print(json.dumps(stats))
             sys.exit()
-        ask = train(kb, subset, error_cost=args.error_cost, changes=changes)
+        ask = train(kb, subset, changes=changes, **settings)
         for q in args.questions or sys.stdin:
             if q.strip():
                 print(json.dumps(ask(q.strip()), ensure_ascii=False), flush=True)

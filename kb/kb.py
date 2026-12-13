@@ -84,15 +84,31 @@ class KB:
     def titleindex(s):                                  # (stem of a title word -> the articles whose title has it, article -> the stems of its title, article -> its passages): tables on the disk, read in place (kb/disk.py)
         if not hasattr(s, "_ti"): s._tc, *t = disk.titles(s.d); s._ti = tuple(t)
         return s._ti
-    def focus(s, terms):                                # articles whose title is inside the question (one extra word allowed for two-word matches)
-        idx, tst, npass = s.titleindex(); got = {}; T = set(terms); s._cov = {}; tot = sum(s.idf(t) for t in T) or 1
-        for t in sorted(T, key=lambda t: idx.n(t))[:3]:
+    def title_candidates(s, terms, *, ordered=True):
+        """Return the shortlist and coverage without changing the current question.
+
+        Ordered queries break frequency ties by first mention. The ordinary
+        reader keeps its existing set traversal and floating-point sums.
+        """
+        idx, tst, npass = s.titleindex()
+        if ordered:
+            terms = tuple(dict.fromkeys(terms))
+        T = set(terms)
+        total = math.fsum if ordered else sum
+        tot = total(s.idf(t) for t in T) or 1
+        got, coverage = {}, {}
+        for t in sorted(terms if ordered else T, key=idx.n)[:3]:
             for a in idx.get(t, ())[:200000]:
                 if a in got: continue
                 ts = set(tst[a]); hit = ts & T
                 if ts <= T or (len(hit) >= 2 and len(ts - T) <= 1):
-                    got[a] = sum(s.idf(x) for x in hit) - 2.0 * len(ts - T) + 0.8 * math.log(1 + npass[a]); s._cov[a] = sum(s.idf(x) for x in hit) / tot
-        s._wide = sorted(got, key=lambda a: -got[a])[:8]; return s._wide[:3]
+                    weight = total(s.idf(x) for x in hit)
+                    got[a] = weight - 2.0 * len(ts - T) + 0.8 * math.log(1 + npass[a])
+                    coverage[a] = weight / tot
+        return sorted(got, key=lambda a: -got[a])[:8], coverage
+    def focus(s, terms):
+        s._wide, s._cov = s.title_candidates(terms, ordered=False)
+        return s._wide[:3]
     def thing(s, fa, rk, pr, tstems):                   # the answer is a thing, not a word: the words the reader likes are names of the things the subject links to
         A = getattr(s, "_as", None) if getattr(s, "_aq", None) is not None and spread_on() else None; lit = {a: v for a, v, _ in A["things"]} if A else {}
         if (not fa and not lit) or pr is None: return None
