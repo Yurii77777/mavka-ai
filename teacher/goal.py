@@ -149,7 +149,7 @@ def variants(path, relation, delta):
             yield path[:i] + path[i+1:]
 
 
-def requirements(lessons):
+def forecast(lessons):
     """Estimate which occurrences a question requires, independent of order."""
     def cues(text):
         return [()] + [f for w in text for f in (w.lemma, w.form, w.left, w.right)]
@@ -175,27 +175,52 @@ def requirements(lessons):
 
     _, predict = intent.linear(rows, len(ids), objective, 0.25, 0.1)
 
-    def probe(text, path, answer, execute):
+    def estimate(text):
+        row = cues(text)
+        scores = predict(row) / math.sqrt(len(row))
+        return {k: scores[i] for k, i in ids.items()}
+
+    return estimate
+
+
+class Tie(NamedTuple):
+    relation: object
+    delta: int
+    demand: float
+    paths: tuple
+
+
+def edits(scores, path, delta):
+    used = Counter(path)
+    for (r, n), demand in scores.items():
+        if n == used[r] + (delta == 1):
+            yield float(delta * (2*demand - 1)), r, float(demand)
+
+
+def requirements(lessons, *, estimate=None):
+    estimate = estimate or forecast(lessons)
+
+    def probe(text, path, answer, execute, *, ties=None):
         """Find the strongest unanswered challenge in each direction.
 
         Including an occurrence rather than omitting it saves s²-(s-1)²
         in predicted squared loss. A single preserving execution cancels
         that challenge. A failed execution is distinct from a changed value.
         """
-        row = cues(text)
-        scores = predict(row) / math.sqrt(len(row))
-        used = Counter(path)
+        scores = estimate(text)
         path = tuple(path)
         for delta in (1, -1):
-            gains = [(float(delta * (2*scores[i]-1)), r) for (r, n), i in ids.items()
-                     if n == used[r] + (delta == 1)]
-            for gain, r in sorted(gains, key=lambda item: -item[0]):
+            gains = edits(scores, path, delta)
+            for gain, r, demand in sorted(gains, key=lambda item: -item[0]):
                 if gain <= 0:
                     break
-                values = {execute(p) for p in variants(path, r, delta) if p}
-                if answer not in values:
-                    yield Trial(r, delta, gain, bool(values - {None}))
+                values = {p: execute(p) for p in variants(path, r, delta) if p}
+                same = tuple(p for p, value in values.items() if value == answer)
+                if not same:
+                    yield Trial(r, delta, gain, any(v is not None for v in values.values()))
                     break
+                if ties is not None:
+                    ties.append(Tie(r, delta, demand, same))
 
     return probe
 
@@ -216,7 +241,7 @@ class Policy(NamedTuple):
         return float(np.exp(-np.logaddexp(0, -logit)))
 
 
-def calibrate(observations):
+def calibrate(observations, *, weights=None):
     """Learn joint error risk from (signals, correct) on held-out attempts.
 
     Newton steps for logistic loss plus a unit quadratic penalty. Centering
@@ -228,18 +253,21 @@ def calibrate(observations):
         return None
     rows, correct = zip(*observations)
     y = 1.0 - np.asarray(correct, float)
-    mean = np.mean(rows, axis=0)
+    mass = np.ones(len(rows)) if weights is None else np.asarray(weights, float)
+    if mass.shape != y.shape or not np.all(np.isfinite(mass) & (mass > 0)):
+        raise ValueError("expected one positive finite weight per observation")
+    mean = np.mean(rows, axis=0) if weights is None else np.average(rows, axis=0, weights=mass)
     x = np.column_stack((np.ones(len(rows)), rows - mean))
     w = np.zeros(x.shape[1])
 
     def loss(weights):
         z = x @ weights
-        return (np.logaddexp(0, z) - y*z).sum() + 0.5 * (weights @ weights)
+        return ((np.logaddexp(0, z) - y*z) * mass).sum() + 0.5 * (weights @ weights)
 
     for _ in range(30):
         p = np.exp(-np.logaddexp(0, -(x @ w)))
-        hessian = (x.T * (p * (1-p))) @ x + np.eye(len(w))
-        step = np.linalg.solve(hessian, x.T @ (p-y) + w)
+        hessian = (x.T * (mass * p * (1-p))) @ x + np.eye(len(w))
+        step = np.linalg.solve(hessian, x.T @ (mass * (p-y)) + w)
         if np.linalg.norm(step) < 1e-8:
             break
         while loss(w-step) > loss(w):
@@ -254,32 +282,37 @@ class Decision(NamedTuple):
     signals: Signals | None = None
     tokens: tuple = ()
     trials: tuple = ()
+    challenges: tuple = ()
 
 
-def verifier(lessons, *, policy=None, lexicon=None, error_cost=1.0):
+def verifier(lessons, *, policy=None, lexicon=None, error_cost=1.0, estimate=None, compete=None):
     """A missed correct answer costs one. A wrong answer costs error_cost.
 
     Without a calibration fit, collect observations only. Trial answers
-    never become candidates.
+    never become candidates. An optional challenger can object to a
+    coincident answer. Its strongest objection can only raise the score.
+    That maximum is a decision statistic, not a joint probability.
     """
     if not math.isfinite(error_cost) or error_cost <= 0:
         raise ValueError("error_cost must be positive and finite")
     lessons = list(lessons)
     judge = fit(lessons, lexicon=lexicon)
-    probe = requirements((t, p) for t, p, _ in lessons)
+    probe = requirements(((t, p) for t, p, _ in lessons), estimate=estimate)
 
-    def verify(text, route, attributes, answer, execute):
+    def verify(text, route, attributes, answer, execute, *, distinguish=None):
         evidence = judge(text, route, attributes)
         if evidence is None:
             return Decision("unaligned")
         tokens, pending, mismatch = evidence
-        trials = tuple(probe(text, route, answer, execute))
+        ties = [] if compete and distinguish and policy else None
+        trials = tuple(probe(text, route, answer, execute, ties=ties))
         signals = Signals(pending, mismatch, sum(t.gain for t in trials if t.executable),
                           sum(t.gain for t in trials if not t.executable))
         if policy is None:
             return Decision("unassessed", None, signals, tokens, trials)
-        risk = policy.risk(signals)
+        challenges = tuple(compete(text, route, ties, distinguish)) if ties else ()
+        risk = max([policy.risk(signals)] + [c.risk for c in challenges])
         reason = "withhold" if risk * error_cost > 1 - risk else "accept"
-        return Decision(reason, risk, signals, tokens, trials)
+        return Decision(reason, risk, signals, tokens, trials, challenges)
 
     return verify

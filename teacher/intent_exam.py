@@ -228,15 +228,16 @@ def predict(args):
             print(json.dumps(dict(id=digest(q), aligned=route, positions=control), ensure_ascii=False))
 
 
-def masked(kb, db):
-    # Only the in-memory connection holds the intervention, one source and
-    # relation at a time. All values for that pair disappear together.
+def masked(kb, db, *, single=False):
+    # Only the in-memory connection holds the intervention. By default
+    # all values for one source and relation disappear together.
     url = (Path(kb.d) / "graph.sqlite").resolve().as_uri() + "?mode=ro"
     db.execute("attach database ? as original", (url,))
-    db.execute("create table hidden(src integer, concept text)")
-    db.execute("""create temp view edge as select * from original.edge e
+    column, match = (", key text", " and h.key=e.key") if single else ("", "")
+    db.execute(f"create table hidden(src integer, concept text{column})")
+    db.execute(f"""create temp view edge as select * from original.edge e
                   where not exists (select 1 from hidden h
-                                    where h.src=e.src and h.concept=e.concept)""")
+                                    where h.src=e.src and h.concept=e.concept{match})""")
     return SimpleNamespace(graph=lambda: db, label=kb.label, name=kb.name,
                            concept_types=kb.concept_types)
 
