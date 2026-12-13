@@ -1,0 +1,527 @@
+{
+  "baseline": "ae3a9bdfe86a693dd701d1fb5e30b38cb2587c0d",
+  "tested": "80f1c502f01df1f22e4564e1d69af71e3118cbc5",
+  "scope": "Optional subject correction in teacher/goal_exam.py. Some cohorts overlap. Compare within a row.",
+  "disjointness": {
+    "all": {
+      "training": 3730,
+      "test": 1294,
+      "nested_paths": 182,
+      "overlap": {"questions": 0, "starting_entities": 0, "nested_paths": 134}
+    },
+    "strict": {
+      "training": 2348,
+      "test": 1294,
+      "nested_paths": 182,
+      "overlap": {"questions": 0, "starting_entities": 0, "nested_paths": 0}
+    },
+    "folds": "No shared starting subject, normalized question or complete nested path on f0-f4 and s0-s4."
+  },
+  "training": {
+    "full": 3730,
+    "strict": 2348,
+    "model_sha256": "29ac520dfc85c575a92ddb2f60f744b88039a0881105ba51ebeffa25c674e52f",
+    "lessons": "72437e472c580e2fb918d45443d30f5de6dcf5098cfc1ecb52ad6f5b3f16ade1",
+    "coefficients": 71
+  },
+  "columns": ["n", "prior_E", "prior_K", "prior_X", "prior_skip", "new_E", "new_K", "new_X", "new_skip", "gained_E", "lost_E", "delta_exact", "delta_value"],
+  "outcomes": {
+    "E": "matched key and annotated proof when available",
+    "K": "matched only the key",
+    "X": "wrong key or unsupported answer",
+    "skip": "no issued answer"
+  },
+  "paired": "E gets 1, K and X cost c, skip gets 0. For delta_value K gets 1. Loss and gain counts are before netting. Transitions use - for skip.",
+  "bootstrap": "Change per 100 questions, percentile interval 2.5%-97.5%, 2000 paired draws, seed 20261213. Subject missing uses question ID. No multiplicity adjustment.",
+  "subject_notes": "Separate diagnostic across all questions with a target, even if there is no plan. first_title always takes the first candidate when available.",
+  "diagnostic_notes": "Among supported misses, compare the chosen subject and relations with labels. existing_ends considers only both_match, only the ends already returned by compose.execute. No extra search.",
+  "cohorts": {
+    "strict": {
+      "by_cost": {
+        "1": [1294, 725, 90, 81, 398, 766, 84, 66, 378, 42, 1, 62, 50],
+        "2": [1294, 725, 90, 80, 399, 756, 88, 68, 382, 32, 1, 59, 53],
+        "4": [1294, 717, 87, 73, 417, 738, 87, 62, 407, 21, 0, 65, 65]
+      },
+      "by_kind": {
+        "chain": [600, 317, 50, 41, 192, 325, 46, 37, 192, 9, 1, 16, 8],
+        "flat": [597, 408, 40, 40, 109, 441, 38, 29, 89, 33, 0, 46, 42],
+        "unsupported": [97, 0, 0, 0, 97, 0, 0, 0, 97, 0, 0, 0, 0]
+      },
+      "subject": {"n": 1197, "prior": 1020, "ground": 1069, "changed": 54},
+      "first_title": {"E": 690, "K": 58, "X": 81, "-": 465},
+      "transitions": {"--": 377, "-E": 19, "-K": 1, "-X": 1, "E-": 1, "EE": 724, "KE": 7, "KK": 83, "XE": 16, "XX": 65},
+      "proof_removed": {
+        "n": 912,
+        "prior": 49,
+        "ground": 32,
+        "new": 2,
+        "transitions": {"--": 861, "-K": 1, "-X": 1, "K-": 3, "KK": 8, "X-": 16, "XX": 22}
+      },
+      "bootstrap_by_subject": {"n": 980, "exact": [3.24, 6.59], "value": [2.55, 5.44]},
+      "bootstrap_by_path": {"n": 225, "exact": [1.91, 8.04], "value": [1.04, 7.17]}
+    },
+    "all": {
+      "by_cost": {
+        "1": [1294, 763, 102, 74, 355, 804, 96, 57, 337, 42, 1, 64, 52],
+        "2": [1294, 756, 101, 71, 366, 788, 98, 56, 352, 33, 1, 68, 59],
+        "4": [1294, 728, 95, 66, 405, 748, 94, 56, 396, 20, 0, 64, 59]
+      },
+      "by_kind": {
+        "chain": [600, 360, 65, 37, 138, 369, 61, 33, 137, 10, 1, 17, 9],
+        "flat": [597, 403, 37, 37, 120, 435, 35, 24, 103, 32, 0, 47, 43],
+        "unsupported": [97, 0, 0, 0, 97, 0, 0, 0, 97, 0, 0, 0, 0]
+      },
+      "subject": {"n": 1197, "prior": 1020, "ground": 1070, "changed": 55},
+      "first_title": {"E": 720, "K": 64, "X": 69, "-": 441},
+      "transitions": {"--": 336, "-E": 18, "-K": 1, "E-": 1, "EE": 762, "KE": 7, "KK": 95, "XE": 17, "XX": 57},
+      "proof_removed": {
+        "n": 912,
+        "prior": 44,
+        "ground": 25,
+        "new": 1,
+        "transitions": {"--": 867, "-K": 1, "K-": 3, "KK": 7, "X-": 17, "XX": 17}
+      },
+      "bootstrap_by_subject": {"n": 980, "exact": [3.41, 6.74], "value": [2.69, 5.57]},
+      "bootstrap_by_path": {"n": 225, "exact": [1.99, 8.36], "value": [1.02, 7.49]}
+    },
+    "dev": {
+      "by_cost": {
+        "1": [200, 125, 7, 6, 62, 128, 6, 6, 60, 3, 0, 4, 2],
+        "2": [200, 122, 7, 6, 65, 125, 7, 5, 63, 3, 0, 5, 5],
+        "4": [200, 115, 6, 6, 73, 117, 6, 6, 71, 2, 0, 2, 2]
+      },
+      "by_kind": {
+        "chain": [118, 80, 4, 1, 33, 81, 4, 1, 32, 1, 0, 1, 1],
+        "flat": [66, 45, 3, 5, 13, 47, 2, 5, 12, 2, 0, 3, 1],
+        "unsupported": [16, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0, 0]
+      },
+      "subject": {"n": 184, "prior": 164, "ground": 168, "changed": 5},
+      "first_title": {"E": 87, "K": 7, "X": 13, "-": 93},
+      "transitions": {"--": 60, "-E": 2, "EE": 125, "KK": 6, "KX": 1, "XE": 1, "XX": 5},
+      "proof_removed": {"n": 151, "prior": 5, "ground": 4, "new": 0, "transitions": {"--": 146, "KX": 1, "X-": 1, "XX": 3}},
+      "bootstrap_by_subject": {"n": 168, "exact": [0.0, 4.71], "value": [-2.02, 4.22]},
+      "bootstrap_by_path": {"n": 101, "exact": [0.0, 4.59], "value": [-2.12, 4.04]}
+    },
+    "f": {
+      "by_cost": {
+        "1": [3730, 2140, 187, 248, 1155, 2223, 177, 223, 1107, 90, 7, 118, 98],
+        "2": [3730, 2120, 185, 235, 1190, 2190, 179, 212, 1149, 72, 2, 128, 110],
+        "4": [3730, 2047, 177, 218, 1288, 2094, 172, 200, 1264, 48, 1, 139, 114]
+      },
+      "by_kind": {
+        "chain": [1751, 994, 116, 145, 496, 1002, 113, 143, 493, 13, 5, 13, 7],
+        "flat": [1653, 1146, 71, 101, 335, 1221, 64, 78, 290, 77, 2, 105, 91],
+        "unsupported": [326, 0, 0, 2, 324, 0, 0, 2, 324, 0, 0, 0, 0]
+      },
+      "subject": {"n": 3404, "prior": 3013, "ground": 3121, "changed": 126},
+      "first_title": {"E": 1953, "K": 131, "X": 208, "-": 1438},
+      "transitions": {
+        "--": 1095,
+        "-E": 55,
+        "-K": 2,
+        "-X": 3,
+        "E-": 5,
+        "EE": 2133,
+        "EX": 2,
+        "K-": 5,
+        "KE": 7,
+        "KK": 175,
+        "X-": 2,
+        "XE": 28,
+        "XX": 218
+      },
+      "proof_removed": {
+        "n": 2582,
+        "prior": 122,
+        "ground": 90,
+        "new": 2,
+        "transitions": {"--": 2458, "-X": 2, "K-": 6, "KK": 13, "X-": 28, "XX": 75}
+      },
+      "bootstrap_by_subject": {"n": 2926, "exact": [2.39, 3.97], "value": [1.89, 3.36]},
+      "bootstrap_by_path": {"n": 376, "exact": [0.92, 5.58], "value": [0.67, 4.64]},
+      "change_by_fold": [17, 29, 18, 36, 18]
+    },
+    "s": {
+      "by_cost": {
+        "1": [3730, 1893, 185, 353, 1299, 1970, 175, 328, 1257, 82, 5, 112, 92],
+        "2": [3730, 1892, 184, 326, 1328, 1951, 178, 308, 1293, 62, 3, 107, 89],
+        "4": [3730, 1844, 179, 299, 1408, 1884, 174, 284, 1388, 41, 1, 120, 95]
+      },
+      "by_kind": {
+        "chain": [1751, 760, 110, 245, 636, 764, 107, 243, 637, 7, 3, 9, 3],
+        "flat": [1653, 1133, 75, 104, 341, 1206, 68, 81, 298, 75, 2, 103, 89],
+        "unsupported": [326, 0, 0, 4, 322, 0, 0, 4, 322, 0, 0, 0, 0]
+      },
+      "subject": {"n": 3404, "prior": 3013, "ground": 3112, "changed": 117},
+      "first_title": {"E": 1741, "K": 127, "X": 299, "-": 1563},
+      "transitions": {
+        "--": 1245,
+        "-E": 47,
+        "-K": 2,
+        "-X": 5,
+        "E-": 4,
+        "EE": 1888,
+        "EX": 1,
+        "K-": 6,
+        "KE": 6,
+        "KK": 173,
+        "X-": 2,
+        "XE": 29,
+        "XX": 322
+      },
+      "proof_removed": {
+        "n": 2582,
+        "prior": 190,
+        "ground": 156,
+        "new": 2,
+        "transitions": {"--": 2390, "-X": 2, "K-": 6, "KK": 22, "X-": 30, "XX": 132}
+      },
+      "bootstrap_by_subject": {"n": 2926, "exact": [2.26, 3.75], "value": [1.74, 3.16]},
+      "bootstrap_by_path": {"n": 376, "exact": [0.89, 5.44], "value": [0.59, 4.51]},
+      "change_by_fold": [21, 23, 13, 40, 15]
+    }
+  },
+  "transfer_notes": "Only the key is checked for questions* and lessons14*. reg and senses score subject alone. dialogs and lessons14 were reserved for the comparative model. All notebooks are local.",
+  "transfer": {
+    "lessons56": {
+      "scores": [598, 238, 15, 17, 328, 243, 12, 15, 328, 5, 0, 10, 4],
+      "transitions": {"--": 328, "EE": 238, "KE": 3, "KK": 12, "XE": 2, "XX": 15},
+      "bootstrap": {"n": 396, "exact": [0.34, 3.33], "value": [0.0, 1.7]},
+      "subject": {"n": 598, "prior": 542, "ground": 547, "changed": 7},
+      "available": 590,
+      "false_if_missing": 0
+    },
+    "lessons56_novel": {
+      "scores": [291, 100, 6, 8, 177, 102, 5, 7, 177, 2, 0, 4, 2],
+      "transitions": {"--": 177, "EE": 100, "KE": 1, "KK": 5, "XE": 1, "XX": 7},
+      "bootstrap": {"n": 194, "exact": [0.0, 3.51], "value": [0.0, 2.15]},
+      "subject": {"n": 291, "prior": 264, "ground": 265, "changed": 3},
+      "available": 286,
+      "false_if_missing": 0
+    },
+    "questions": {
+      "scores": [1328, 565, 0, 57, 706, 576, 0, 52, 700, 13, 2, 16, 16],
+      "transitions": {"--": 696, "-E": 10, "E-": 2, "EE": 563, "X-": 2, "XE": 3, "XX": 52},
+      "bootstrap": {"n": 1328, "exact": [0.53, 2.03], "value": [0.53, 2.03]}
+    },
+    "questions_novel": {
+      "scores": [1286, 531, 0, 55, 700, 541, 0, 51, 694, 12, 2, 14, 14],
+      "transitions": {"--": 690, "-E": 10, "E-": 2, "EE": 529, "X-": 2, "XE": 2, "XX": 51},
+      "bootstrap": {"n": 1286, "exact": [0.39, 1.87], "value": [0.39, 1.87]}
+    },
+    "dialogs": {
+      "scores": [2293, 1528, 34, 114, 617, 1558, 31, 101, 603, 33, 3, 46, 40],
+      "transitions": {"--": 601, "-E": 16, "E-": 2, "EE": 1525, "EX": 1, "KE": 3, "KK": 31, "XE": 14, "XX": 100},
+      "bootstrap": {"n": 1590, "exact": [1.2, 2.86], "value": [0.97, 2.53]},
+      "subject": {"n": 2293, "prior": 2097, "ground": 2141, "changed": 52},
+      "available": 2271,
+      "false_if_missing": 7
+    },
+    "dialogs_novel": {
+      "scores": [1222, 806, 25, 64, 327, 823, 23, 55, 321, 17, 0, 28, 24],
+      "transitions": {"--": 321, "-E": 6, "EE": 806, "KE": 2, "KK": 23, "XE": 9, "XX": 55},
+      "bootstrap": {"n": 913, "exact": [1.14, 3.57], "value": [0.89, 3.17]},
+      "subject": {"n": 1222, "prior": 1123, "ground": 1146, "changed": 23},
+      "available": 1212,
+      "false_if_missing": 2
+    },
+    "lessons14": {
+      "scores": [677, 367, 0, 36, 274, 373, 0, 32, 272, 9, 3, 10, 10],
+      "transitions": {"--": 269, "-E": 4, "-X": 1, "E-": 3, "EE": 364, "XE": 5, "XX": 31},
+      "bootstrap": {"n": 677, "exact": [0.0, 3.1], "value": [0.0, 3.1]}
+    },
+    "lessons14_novel": {
+      "scores": [607, 318, 0, 34, 255, 323, 0, 31, 253, 8, 3, 8, 8],
+      "transitions": {"--": 250, "-E": 4, "-X": 1, "E-": 3, "EE": 315, "XE": 4, "XX": 30},
+      "bootstrap": {"n": 607, "exact": [-0.16, 2.97], "value": [-0.16, 2.97]}
+    },
+    "reg": {
+      "all": 12084,
+      "evaluated": 12084,
+      "scores": [12084, 12074, 0, 0, 10, 12074, 0, 0, 10, 0, 0, 0, 0],
+      "without_prior": {"-": 11714, "E": 370}
+    },
+    "senses": {
+      "all": 44,
+      "evaluated": 38,
+      "scores": [38, 33, 0, 5, 0, 33, 0, 5, 0, 0, 0, 0, 0],
+      "without_prior": {"-": 38}
+    }
+  },
+  "supplementary_q18": {
+    "total": 112,
+    "missing_title": 4,
+    "counts": {
+      "before.right": 76,
+      "after.right": 76,
+      "prior.right": 76,
+      "prior.exact": 75,
+      "after.exact": 75,
+      "gained": 0,
+      "lost": 0,
+      "accept": 85,
+      "before.wrong": 9,
+      "after.wrong": 9,
+      "prior.wrong": 9,
+      "before.abstain": 23,
+      "after.abstain": 23,
+      "prior.abstain": 23,
+      "no_answer": 23
+    }
+  },
+  "diagnostics": {
+    "all": {
+      "supported": 1197,
+      "misses": 393,
+      "mismatch": {"both_match": 195, "different_plan": 71, "different_subject": 114, "both_different": 13},
+      "both_match": {"empty": 96, "X": 36, "K": 51, "withheld": 12},
+      "existing_ends": {"none_exact": 193, "top_withheld": 2}
+    },
+    "strict": {
+      "supported": 1197,
+      "misses": 431,
+      "mismatch": {"different_plan": 147, "both_match": 156, "both_different": 21, "different_subject": 107},
+      "both_match": {"X": 35, "empty": 80, "K": 40, "withheld": 1},
+      "existing_ends": {"none_exact": 155, "top_withheld": 1}
+    },
+    "dev": {
+      "supported": 184,
+      "misses": 56,
+      "mismatch": {"different_plan": 13, "both_match": 27, "both_different": 5, "different_subject": 11},
+      "both_match": {"empty": 19, "K": 3, "X": 2, "withheld": 3},
+      "existing_ends": {"none_exact": 24, "top_withheld": 3}
+    },
+    "f": {
+      "supported": 3404,
+      "misses": 1181,
+      "mismatch": {"different_plan": 249, "both_match": 649, "different_subject": 250, "both_different": 33},
+      "both_match": {"empty": 377, "K": 118, "X": 117, "withheld": 37},
+      "existing_ends": {"none_exact": 639, "top_withheld": 10}
+    },
+    "s": {
+      "supported": 3404,
+      "misses": 1434,
+      "mismatch": {"different_plan": 630, "both_match": 512, "different_subject": 227, "both_different": 65},
+      "both_match": {"empty": 296, "K": 100, "X": 111, "withheld": 5},
+      "existing_ends": {"none_exact": 511, "top_withheld": 1}
+    }
+  },
+  "coverage_notes": "Within both_match misses. Traverse annotated edges at any score first. A complete path with a weak step is below_threshold. Diagnostic only.",
+  "coverage": {
+    "all": {
+      "missing_destination": 67,
+      "below_threshold": 62,
+      "no_relation": 57,
+      "value_not_matched": 6,
+      "withheld_top": 2,
+      "label_differs": 1
+    },
+    "strict": {
+      "missing_destination": 40,
+      "below_threshold": 57,
+      "no_relation": 51,
+      "value_not_matched": 6,
+      "label_differs": 1,
+      "withheld_top": 1
+    },
+    "dev": {
+      "no_relation": 13,
+      "below_threshold": 5,
+      "missing_destination": 5,
+      "withheld_top": 3,
+      "value_not_matched": 1
+    },
+    "f": {
+      "no_relation": 266,
+      "below_threshold": 159,
+      "missing_destination": 196,
+      "withheld_top": 10,
+      "label_differs": 4,
+      "value_not_matched": 14
+    },
+    "s": {
+      "no_relation": 215,
+      "below_threshold": 128,
+      "missing_destination": 152,
+      "label_differs": 2,
+      "withheld_top": 1,
+      "value_not_matched": 14
+    }
+  },
+  "relaxed_notes": "Post-hoc traversal at 0 versus the selected model at 0.5. Plans, chosen subjects and verifier parameters fixed. Not enabled.",
+  "relaxed": {
+    "all": {
+      "scores": [1294, 804, 96, 57, 337, 820, 101, 64, 309, 16, 0, 4, 14],
+      "transitions": {"--": 309, "-E": 16, "-K": 5, "-X": 7, "EE": 804, "KK": 96, "XX": 57},
+      "unsupported": {"--": 97}
+    },
+    "strict": {
+      "scores": [1294, 766, 84, 66, 378, 781, 89, 74, 350, 15, 0, 2, 12],
+      "transitions": {"--": 350, "-E": 15, "-K": 5, "-X": 8, "EE": 766, "KK": 84, "XX": 66},
+      "unsupported": {"--": 97}
+    },
+    "f": {
+      "scores": [3730, 2223, 177, 223, 1107, 2268, 189, 239, 1034, 45, 0, 17, 41],
+      "transitions": {"--": 1034, "-E": 45, "-K": 12, "-X": 16, "EE": 2223, "KK": 177, "XX": 223},
+      "unsupported": {"--": 324, "XX": 2}
+    }
+  },
+  "registry_variations": {
+    "groups": 1663,
+    "subjects": 993,
+    "variations": {
+      "plain_city": {
+        "n": 1663,
+        "prior_right": 1663,
+        "prior_changes": 0,
+        "alone_skip": 1604,
+        "alone_changes": 0,
+        "combined_right": 1663,
+        "combined_changes": 0,
+        "alone_right": 59
+      },
+      "plain_long": {
+        "n": 1663,
+        "prior_right": 1663,
+        "prior_changes": 0,
+        "alone_skip": 1604,
+        "alone_changes": 0,
+        "combined_right": 1663,
+        "combined_changes": 0,
+        "alone_right": 59
+      },
+      "plain_short": {
+        "n": 1663,
+        "prior_right": 1663,
+        "prior_changes": 0,
+        "alone_skip": 1604,
+        "alone_changes": 0,
+        "combined_right": 1663,
+        "combined_changes": 0,
+        "alone_right": 59
+      },
+      "quoted_city": {
+        "n": 1663,
+        "prior_right": 1663,
+        "prior_changes": 0,
+        "alone_skip": 1592,
+        "alone_changes": 12,
+        "combined_right": 1663,
+        "combined_changes": 0,
+        "alone_right": 71
+      },
+      "quoted_long": {
+        "n": 1663,
+        "prior_right": 1663,
+        "prior_changes": 0,
+        "alone_skip": 1592,
+        "alone_changes": 12,
+        "combined_right": 1663,
+        "combined_changes": 0,
+        "alone_right": 71
+      },
+      "quoted_short": {
+        "n": 1663,
+        "prior_right": 1663,
+        "prior_changes": 0,
+        "alone_skip": 1592,
+        "alone_changes": 12,
+        "combined_right": 1663,
+        "combined_changes": 0,
+        "alone_right": 71
+      }
+    }
+  },
+  "previous": {
+    "route_repair": {
+      "strict": {"n": 1294, "new": {"E": 6, "K": 1}, "extra_when_hidden": {"X": 1}},
+      "all": {"n": 1294, "new": {"E": 1}, "extra_when_hidden": {"K": 1}},
+      "dev": {"n": 200, "new": {"E": 6, "K": 1}, "extra_when_hidden": {"X": 1}},
+      "f": {"n": 3730, "new": {"X": 2, "E": 22, "K": 2}, "extra_when_hidden": {"X": 15, "K": 2}},
+      "s": {"n": 3730, "new": {"E": 58, "K": 6, "X": 7}, "extra_when_hidden": {"X": 12, "K": 2}}
+    },
+    "absolute_name": {
+      "all": {
+        "n": 1294,
+        "prior": {"E": 763, "K": 102, "X": 74, "-": 355},
+        "ground": {"E": 824, "K": 77, "X": 49, "-": 344},
+        "gains": 71,
+        "losses": 10,
+        "delta_exact": 111,
+        "delta_value": 61
+      },
+      "strict": {
+        "n": 1294,
+        "prior": {"E": 725, "K": 90, "X": 81, "-": 398},
+        "ground": {"E": 783, "K": 68, "X": 59, "-": 384},
+        "gains": 65,
+        "losses": 7,
+        "delta_exact": 102,
+        "delta_value": 58
+      },
+      "f": {
+        "n": 3730,
+        "prior": {"E": 2140, "K": 187, "X": 248, "-": 1155},
+        "ground": {"E": 2259, "K": 156, "X": 202, "-": 1113},
+        "gains": 155,
+        "losses": 36,
+        "delta_exact": 196,
+        "delta_value": 134
+      },
+      "questions": {
+        "n": 1328,
+        "prior": {"E": 565, "K": 0, "X": 57, "-": 706},
+        "ground": {"E": 548, "K": 0, "X": 54, "-": 726},
+        "gains": 23,
+        "losses": 40
+      },
+      "lessons56": {
+        "n": 598,
+        "prior": {"E": 238, "K": 15, "X": 17, "-": 328},
+        "ground": {"E": 241, "K": 5, "X": 18, "-": 334},
+        "gains": 15,
+        "losses": 12,
+        "false_if_missing": 117
+      }
+    }
+  },
+  "control": {
+    "teacher_tests": 126,
+    "pour": "pass",
+    "ordinary_focus_unchanged": 9694,
+    "ordinary_output_unchanged": 7,
+    "optional_smoke": 7,
+    "combined_smoke": 7,
+    "store": {
+      "object_rows_sha256": "1375cb38fdd4554c9c3038adb81e52171dce722bb0cd9aba51ed49896c98f2b9",
+      "edges": 11224424,
+      "same_statistics": true
+    },
+    "hash_seeds": {
+      "seeds": [0, 1],
+      "fixed_prior_n": 3730,
+      "shortlists_different_before": 6,
+      "shortlists_different_after": 0,
+      "same_fixed_prior_model": true
+    },
+    "uncached_fit": {
+      "full_training": 3730,
+      "sha256": "29ac520dfc85c575a92ddb2f60f744b88039a0881105ba51ebeffa25c674e52f",
+      "max_weight_difference": 0.0
+    },
+    "timing": {
+      "scope": "Concurrent local runs. Percentiles measure only subject correction, excluding initial retrieval and proof verification.",
+      "wall_seconds_uncached_fit": 2027.07,
+      "wall_seconds_score_all": 624.26,
+      "milliseconds_p50_p90_p99": [2.428, 10.731, 47.239],
+      "n": 1294
+    },
+    "live_cli": "all, 1294 with saved weights and starting subjects computed again. Compare counts and proof gains/losses by kind in check.py."
+  },
+  "archive": {
+    "file": "data/goal-ground-20261213.zip",
+    "sha256": "0fd5594871107d42d6c05862809a1e1f0640dbe3b9050c3270763276a99c987e",
+    "depends_on": "data/goal-contrast-20261213.zip",
+    "prior_sha256": "bb9d8d176c314f2964b6aa08864614833da08e3da9735702885b6e8450ec04ab"
+  }
+}
