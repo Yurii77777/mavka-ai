@@ -22,7 +22,7 @@ def decide(mass, error_cost=1.):
     """Gain one for the intended reading, lose error_cost for a different one."""
     if not math.isfinite(error_cost) or error_cost <= 0:
         raise ValueError("expected a positive finite error cost")
-    if not all(math.isfinite(p) and p >= 0 for p in mass.values()) or not math.isclose(
+    if not all(0 <= p <= 1 for p in mass.values()) or not math.isclose(
             math.fsum(mass.values()), 1.):
         raise ValueError("expected a distribution over readings")
     best = max((p for a, p in mass.items() if a is not None), default=0.)
@@ -35,7 +35,7 @@ def decide(mass, error_cost=1.):
 
 @dataclass(frozen=True)
 class Question:
-    """A categorical attribute, the cost of asking and the chance of a reliable reply."""
+    """A categorical attribute, cost per displayed option and reply reliability."""
     name: str
     values: dict
     cost: float
@@ -55,7 +55,7 @@ class Question:
         groups = {}
         for a, value in known.items():
             groups.setdefault(value, []).append(mass[a])
-        if len(groups) < 2:
+        if len(groups) < 2 or self.reliability == 0:
             return
         total = math.fsum(mass[a] for a in known)
         for value, weights in groups.items():
@@ -70,28 +70,52 @@ class Question:
 @dataclass(frozen=True)
 class Check:
     question: Question
+    choices: tuple
     gain: float
+
+    @property
+    def cost(self):
+        return self.question.cost * len(self.choices)
 
     def observe(self, mass, reply):
         """An unrecognized or missing reply contributes no evidence."""
+        if reply not in self.choices:
+            return mass
         return next((after for value, _, after in self.question.outcomes(mass)
                      if value == reply), mass)
 
 
-def select(mass, questions, error_cost=1.):
-    """One-step value of information relative to the best current action."""
-    now = decide(mass, error_cost).subject
+def select(mass, questions, error_cost=1., *, can_answer=None):
+    """Value one observation relative to the current decision.
 
-    def improvement(after):
-        # Compare actions on the same posterior. A check that never changes
-        # the action has exactly zero benefit, even at a zero query cost.
-        fixed = _value(after[now], error_cost) if now is not None else 0.
-        return decide(after, error_cost).utility - fixed
+    A reading with no proof pays nothing. Its probability stays in the
+    distribution, even when all the other readings have proofs.
+    """
+    def usable(a):
+        return a is not None and (can_answer is None or can_answer(a))
+
+    now = decide(mass, error_cost).subject
+    if not usable(now):
+        now = None
 
     best = None
     for q in questions:
-        gain = math.fsum(p * improvement(after) for _, p, after in q.outcomes(mass)) - q.cost
+        # A reply outside the menu leads to abstention. Each offered reply
+        # therefore pays for itself independently of the other menu entries.
+        choices, improvements = [], []
+        for reply, p, after in q.outcomes(mass):
+            # Compare both actions in the same posterior. Equal actions
+            # must yield exactly zero gain, even with free questions.
+            fixed = _value(after[now], error_cost) if now is not None else 0.
+            action = decide(after, error_cost)
+            net = p * action.utility - q.cost
+            if net > 0 and not usable(action.subject):
+                net = 0.
+            if net > 0:
+                choices.append(reply)
+            improvements.append(max(0., net) - p * fixed)
+        gain = math.fsum(improvements)
         if gain > 0 and (best is None or gain > best.gain or
                          (gain == best.gain and q.name < best.question.name)):
-            best = Check(q, gain)
+            best = Check(q, tuple(choices), gain)
     return best

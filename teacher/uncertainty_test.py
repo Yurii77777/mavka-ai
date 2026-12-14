@@ -25,7 +25,7 @@ class Decisions(unittest.TestCase):
         mass = {None: .1, "a": .3, "b": .4, "c": .2}
         q = Question("district", {"a": 0, "b": 1}, .1)
         check = select(mass, [q])
-        self.assertAlmostEqual(check.gain, .3)
+        self.assertAlmostEqual(check.gain, .2)
         for v in (0, 1):
             after = check.observe(mass, v)
             self.assertEqual((after[None], after["c"]), (.1, .2))
@@ -53,13 +53,34 @@ class Decisions(unittest.TestCase):
                     return sum(pa * pb * (r * payoff(a, plan[q.values[a]]) +
                                           (1-r) * payoff(a, plan[q.values[b]]))
                                for a, pa in prior.items() for b, pb in prior.items())
-                return max(map(expected, itertools.product([None, *prior], repeat=n))) - cost
+                return max(expected(plan) - cost * sum(a is not None for a in plan)
+                           for plan in itertools.product([None, *prior], repeat=n))
 
             best = max(map(worth, questions))
             actual = select(prior, reversed(questions), penalty)
             self.assertAlmostEqual(actual.gain if actual else 0., best)
             if actual:
                 self.assertAlmostEqual(worth(actual.question), best)
+
+    def test_the_menu_need_not_include_the_long_tail(self):
+        mass = {i: .01 for i in range(10)}
+        mass.update({10: .45, 11: .45})
+        check = select(mass, [Question("name", {a: str(a) for a in mass}, .04)])
+        self.assertEqual(set(check.choices), {"10", "11"})
+        self.assertAlmostEqual(check.gain, .82)
+        self.assertAlmostEqual(check.cost, .08)
+        self.assertEqual(check.observe(mass, "1"), mass)
+
+    def test_availability_only_changes_the_value_of_an_observation(self):
+        p = {1: .80, 2: .15, 3: .05}
+        test = Question("symbol", {1: "f", 2: "g", 3: "h"}, .02)
+        self.assertIsNone(select(p, [test], can_answer=lambda a: False))
+        check = select(p, [test], can_answer=lambda a: a == 2)
+        self.assertEqual(check.choices, ("g",))
+        self.assertAlmostEqual(check.gain, .13)
+        self.assertEqual(decide(check.observe(p, "h")).subject, 1)
+        self.assertEqual(decide(check.observe(p, "g")).subject, 2)
+        self.assertEqual(p, {1: .80, 2: .15, 3: .05})
 
     def test_no_question_when_it_cannot_change_the_decision(self):
         mass = {1: .8, 2: .2}
