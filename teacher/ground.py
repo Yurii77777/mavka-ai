@@ -107,12 +107,12 @@ class Choice(NamedTuple):
     probability: float
 
 
-def choose(weights, options, error_cost=1.):
-    """A tie, insufficient support or missing calibration leaves the prior intact."""
-    if not math.isfinite(error_cost) or error_cost <= 0:
-        raise ValueError("error_cost must be positive and finite")
+def probabilities(weights, options):
+    """Conditional logit including the outside option, represented by None."""
+    if None in options:
+        raise ValueError("None is reserved for an unlisted subject")
     if weights is None or not options:
-        return None
+        return {None: 1.}
     x = np.asarray(list(options.values()), dtype=float)
     w = np.asarray(weights, dtype=float)
     if w.shape != (x.shape[1],):
@@ -120,10 +120,25 @@ def choose(weights, options, error_cost=1.):
     scores = x @ w
     if not np.isfinite(scores).all():
         raise ValueError("nonfinite subject score")
-    best = int(scores.argmax())
-    if np.count_nonzero(scores == scores[best]) > 1:
+    peak = max(0., float(scores.max()))
+    mass = {None: math.exp(-peak)}
+    mass.update((a, math.exp(float(s) - peak)) for a, s in zip(options, scores))
+    total = math.fsum(mass.values())
+    return {a: p / total for a, p in mass.items()}
+
+
+def choose(weights, options, error_cost=1.):
+    """A tie, insufficient support or missing calibration leaves the prior intact."""
+    if not math.isfinite(error_cost) or error_cost <= 0:
+        raise ValueError("error_cost must be positive and finite")
+    scores = probabilities(weights, options)
+    del scores[None]
+    if not scores:
         return None
-    p = float(np.exp(scores[best] - np.logaddexp(0., np.logaddexp.reduce(scores))))
+    best = max(scores, key=scores.get)
+    p = scores[best]
+    if sum(s == p for s in scores.values()) > 1:
+        return None
     if p <= (1-p) * error_cost:
         return None
-    return Choice(tuple(options)[best], p)
+    return Choice(best, p)
