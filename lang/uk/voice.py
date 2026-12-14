@@ -1,0 +1,188 @@
+"""Ukrainian realisation of the text game. Invert the bindings for prompts and actions."""
+from lang.uk import utter
+
+
+def sentence(text, end="."):
+    return text[:1].upper() + text[1:] + end
+
+
+PRONOUN = {"@self": "я", "@player": "ти"}
+NUMBER = {"none": "жодного", "one": "одне", "two": "два", "three": "три"}
+MESSAGES = {
+    "missing": "Ще не знаю.",
+    "outside": "Таку кількість я ще не вмію назвати.",
+    "mismatch": "Знаю про предмет, але не знаю, про кого йдеться.",
+    "empty": "У нашій грі поки нічого.",
+    "closed": "Гру завершено. Повертаюся до того, що було до неї.",
+    "locked": "Моє ім’я в цій грі вже визначене.",
+    "blocked": "Зараз я не можу цього зробити.",
+    "partial": "Зміна відбулася, але нове місце мені невідоме.",
+    "rollback": "Не змогла виконати все разом. Нічого не змінила.",
+    "cycle": "Виходить замкнене коло. Перевірмо, що де лежить.",
+    "conflict": "Мої уроки суперечать один одному.",
+    "ambiguous": "Є кілька можливих тлумачень. Скажи інакше, будь ласка.",
+    "full": "У цій грі вже забагато ходів.",
+    "unread": "Я ще не зрозуміла. Скажи інакше, будь ласка.",
+}
+
+
+class Voice:
+    def __init__(self, language, alignment, examples):
+        self.uk = language
+        self.reader = language.reader
+        self.alignment = alignment
+        self.examples = examples
+        self.who = {i for i, text in enumerate(examples) if language.asks_who(text)}
+
+    def fits(self, frame, values):
+        forms = [i for i, _ in self.alignment.forms((frame[0],), frame[1:])]
+        return (not forms or not self.who.issuperset(forms)
+                or all(self.uk.possible_agent(self.noun(v)) for v in values))
+
+    def noun(self, key, case="nomn"):
+        if key in PRONOUN:
+            return self.reader.shape(PRONOUN[key], "NPRO", {case})
+        if " " in key and case != "nomn":
+            words = utter.words(key)
+            parsed = self.reader.noun(words, 0)
+            if parsed and parsed != "other":
+                group, end = parsed
+                marks = group["heads"][0][2] & (set(utter.GENDERS) | {"plur"})
+                mods = [self.reader.shape(v, "ADJF", {case} | marks) for v, *_ in group["mods"]]
+                return " ".join([*mods, self.noun(group["said"], case), *words[end:]])
+        proper = any(v == key and "Name" in g
+                     for v, _, g, _ in self.reader.word(key.capitalize(), False))
+        word = key
+        if case != "nomn":
+            for reading in self.reader.m.parse(key):
+                if (reading.tag.POS == "NOUN" and reading.normal_form == key and "nomn" in reading.tag
+                        and "Surn" not in reading.tag and ("Name" in reading.tag) == proper):
+                    form = reading.inflect({case})
+                    if form:
+                        word = form.word
+                        break
+        return word.capitalize() if proper else word
+
+    def verb(self, key, subject):
+        person = {"@self": "1per", "@player": "2per"}.get(subject, "3per")
+        return self.reader.shape(key, "VERB", {"pres", "sing", person})
+
+    def gender(self, subject):
+        tokens = utter.words(self.noun(subject))
+        forms = self.reader.word(tokens[-1], False)
+        return next((g for _, p, tags, _ in forms if p == "NOUN"
+                     for g in utter.GENDERS if g in tags), "plur")
+
+    def adjective(self, key, subject):
+        return self.reader.shape(key, "ADJF", {self.gender(subject), "nomn"})
+
+    def express(self, event, *, ask=False, past=False, prefer=None):
+        """Inflect the new roles in a demonstrated question or action."""
+        kinds = ("get", "all", "root", "last") if ask else ("do",)
+        forms = self.alignment.forms(kinds, event)
+        choice = min(forms, key=lambda pair: (pair[0] != prefer, pair[0]), default=None)
+        if choice is None:
+            return "Уточни, будь ласка" if ask else "дія"
+        i, pattern = choice
+        tokens = iter(utter.words(self.examples[i]))
+        out = []
+        for slot, word in zip(pattern.slots, pattern.words):
+            if word[0][1][2]:
+                out.append(next(tokens).lower())
+            shown = next(tokens)
+            if shown in (".", "!", "?"):
+                continue
+            if slot is not None:
+                value = event[slot - 1]
+                pos, case, _ = next(tag for k, tag, _ in word if k == pattern.frame[slot])
+                if pos == "NOUN":
+                    shown = self.noun(value, case)
+                elif pos == "VERB":
+                    shown = self.verb(value, event[1])
+                else:
+                    shown = value
+            else:
+                shown = shown.lower()
+                for key, (pos, mood, _), _cost in word:
+                    if pos == "VERB" and mood == "impr":
+                        shown = self.reader.shape(key, pos, {"past", "femn"}) if past else key
+                        break
+                    if pos == "VERB" and mood == "pres":
+                        shown = self.verb(key, event[1])
+                        break
+                    if pos == "VERB" and mood == "past":
+                        shown = self.reader.shape(key, pos, {"past", self.gender(event[1])})
+                        break
+            out.append(shown)
+        return " ".join(out)
+
+    def place(self, value, notes):
+        for note in reversed(notes):
+            for word in self.uk.encode(note.said, mentions=[]):
+                for key, tag, _ in word:
+                    if key == value and tag[2] in self.reader.g["say"] and tag[1] != "gent":
+                        prep, case = self.reader.g["say"][tag[2]]
+                        prefix = prep or tag[2]
+                        return ("у" if prefix == "в" else prefix) + " " + self.noun(value, case)
+        return "У " + self.noun(value, "gent")
+
+    def answer(self, result, notes):
+        mode, rel, x, *_ = result.frame
+        value = result.values[0]
+        if mode == "count":
+            return NUMBER[value]
+        if mode == "all":
+            return ", ".join(map(self.noun, result.values))
+        if mode == "last":
+            if rel == "feel":
+                return "Бо " + value
+            return self.noun(value)
+        if rel == "at":
+            return self.place(value, notes) if mode == "root" else "У " + self.noun(value, "gent")
+        if rel == "name":
+            return self.noun(x, "accs") + " звати " + value.capitalize()
+        if rel == "turn":
+            return {"@player": "твоя черга", "@self": "моя черга"}.get(value, self.noun(value))
+        if rel == "doing":
+            return self.verb(value, x)
+        if rel == "quality":
+            return self.adjective(value, x)
+        if rel == "want":
+            return self.noun(value, "accs")
+        return self.noun(value)
+
+    def render(self, result, scene):
+        status, values, by, frame = result[:4]
+        if status in MESSAGES:
+            return MESSAGES[status]
+        steps = [scene.history[i] for i in by]
+        notes = [note for step in steps for note in step.source or ()]
+        if status == "proof":
+            if not notes:
+                return "Це моє ім’я на початку гри."
+            return "Спираюся на ці репліки — " + " → ".join("«" + n.said.rstrip(".") + "»" for n in notes) + "."
+        if status == "ask":
+            return sentence(self.express(frame[1:], ask=True), "?")
+        if status == "answer":
+            return sentence(self.answer(result, notes))
+        if status == "done":
+            ids = [s.source[-1].example for s in steps if s.source and s.event in values]
+            return " ".join(sentence(self.express(event, past=True, prefer=i))
+                            for event, i in zip(values, ids[-len(values):]))
+        if status == "plans":
+            return sentence(" або ".join(" → ".join(self.express(e) for e in path) for path in values))
+        if status == "comparison":
+            a, b, sign, x, y = values
+            symbol = {-1: "<", 0: "=", 1: ">"}[sign]
+            return sentence(f"{self.noun(a)} ({NUMBER[x]}) {symbol} {self.noun(b)} ({NUMBER[y]})")
+        if status == "groups":
+            return "\n".join(sentence(k + " — " + ", ".join(map(self.noun, group)))
+                             for k, group in values)
+        if status == "clarify":
+            if values:
+                prompt = sentence("що саме, " + " чи ".join(map(self.noun, values)), "?")
+                return prompt + (" Повтори дію з повною назвою." if frame[:1] == ("do",) else "")
+            return "Про кого або про що йдеться?"
+        if status == "noted":
+            return "Запам’ятала для цієї гри."
+        return "Ще не знаю."

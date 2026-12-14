@@ -1,0 +1,3 @@
+[["at", "owl", "stone", "cave"], [], [["at", "stone", "cave"]]]
+[["at", "otter", "leaf", "sand"], [["avoid", "leaf", "bird"]], [["at", "leaf", "sand"]]]
+[["at", "hare", "bead", "bowl"], [["avoid", "bead", "hare"]], null]

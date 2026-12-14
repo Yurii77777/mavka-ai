@@ -1,0 +1,177 @@
+"""A bounded text game in the same conversation hub. No disk-backed user memory."""
+from pathlib import Path
+import json
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "kb"), str(ROOT)]
+
+import pour
+import session
+from alignment import Alignment
+from dynamics import Dynamics, Example
+from episode import Reply, Scale
+from game import Game, VIEW
+from grounding import Grounding, Ambiguity, Note
+from units import Learner
+from lang.uk.play import Ukrainian, RELATIONS
+from lang.uk.voice import Voice
+
+LESSONS = ROOT / "teacher" / "lessons"
+CASES = ROOT / "results" / "play-cases.json"
+TALK = ROOT / "data" / "kb" / "talk.json"
+MAX_TURNS = 256
+MAX_BYTES = 1024
+
+
+def mechanics():
+    def demos(name):
+        with (LESSONS / name).open(encoding="utf-8") as f:
+            for line in f:
+                yield Example.of(*json.loads(line))
+    model = Dynamics(demos("motions.jsonl"), changes=Dynamics(demos("changes.jsonl")))
+    amounts = json.loads((LESSONS / "amounts.json").read_text(encoding="utf-8"))
+    scale = Scale(Learner(3, amounts["samples"]), amounts["smaller"])
+    return model, scale
+
+
+def speech(paths, stage, encode, *, reorder=False, transfer=True):
+    rows = [(origin, row) for origin, row in pour.practice(paths) if row["stage"] == stage]
+    if not rows:
+        raise ValueError(f"no demonstrations for {stage}")
+    inputs = [row["question"] for _, row in rows]
+    lessons = [(encode(row["question"]), tuple(row["key"].split())) for _, row in rows]
+    return Alignment(lessons, reorder=reorder, transfer=transfer), inputs, [o for o, _ in rows]
+
+
+class Course:
+    def __init__(self, name="Мавка", paths=None, talk=TALK):
+        if not name.strip() or name.lstrip().startswith("@") or len(name) > 80:
+            raise ValueError("expected a short display name")
+        self.weights = json.loads(talk.read_text(encoding="utf-8")) if talk and talk.is_file() else None
+        self.uk = Ukrainian(weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
+        self.rules, self.scale = mechanics()
+        self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
+                                                    self.uk.encode, reorder=True)
+        self.voice = Voice(self.uk, self.parser, examples)
+        self.profile = (("name", "@self", name.strip().lower()),)
+        self.allowed = tuple(dict.fromkeys(
+            tuple(v if i == 0 or v.startswith("@") else None for i, v in enumerate(frame[1:]))
+            for _, frame in self.parser.lessons if frame[0] == "do"))
+
+    def game(self):
+        return Game(self.rules, self.scale, self.profile, self.allowed, self.uk.agrees,
+                    fits=self.voice.fits)
+
+    def interpret(self, view, part, options=()):
+        words = self.uk.encode(part)
+        choices = self.parser.read(words)
+        phrases = []
+        if not choices or options:
+            grouped = self.uk.encode(part, mentions=phrases)
+            if len(grouped) < len(words):
+                more = self.parser.read(grouped)
+                replies = [m for m in more if m.frame[0] == "fill" and m.frame[2] in options]
+                if replies or not choices:
+                    words, choices = grouped, replies or more
+        if len(choices) > 1:
+            raise Ambiguity(frames=tuple(m.frame for m in choices))
+        if choices:
+            match = choices[0]
+            frame, reads = view.refer(match.frame)
+            spoken = self.uk.reader.spoken(part) + phrases
+            labels = view.labels(frame, spoken)
+            return (frame,), Note(part, match.lesson, labels, reads)
+        options = self.uk.reader.clause(part)
+        effects = {r for f in self.parser.embedded(words, ("seen", "do"))
+                   for r in self.rules.fields(f[1:])} if options else set()
+        parsed, labels = view.interpret(options, effects)
+        if not parsed:
+            view.mention(self.uk.reader.spoken(part))
+        return parsed, Note(part, None, labels)
+
+    def play(self, game, text, modes=None):
+        view = Grounding(game.context, self.weights, RELATIONS, "name", "at")
+        frames, notes = [], []
+        incomplete = False
+        parts = tuple(self.uk.reader.sentences(text))
+        try:
+            for part in parts:
+                batch, note = self.interpret(view, part.strip(), dict(game.context.options))
+                incomplete |= not batch
+                frames.extend(batch)
+                notes.extend([note] * len(batch))
+        except Ambiguity as exc:
+            if len(parts) != 1:
+                return game.reject(Reply("rollback"))
+            return game.distinguish(exc.frames, Note(text, None), exc.values)
+        if modes is not None and any(f[0] not in modes for f in frames):
+            return game.reject()
+        if incomplete and any(f[0] not in VIEW and f[0] not in ("fact", "seen", "again") for f in frames):
+            return game.reject(Reply("rollback"))
+        return game.play(frames, notes)._replace(incomplete=incomplete and bool(frames))
+
+
+class PlaySession:
+    """Only the text of this game can be replayed, never a supplied state or action."""
+    def __init__(self, course):
+        self.course = course
+        self.game = course.game()
+        self.turns = []
+        self.b = 0
+
+    @property
+    def own(self):
+        return self
+
+    def fresh(self):
+        return PlaySession(self.course)
+
+    def state(self):
+        return self.turns.copy()
+
+    def restore(self, state):
+        if type(state) is not list or len(state) > MAX_TURNS:
+            raise ValueError("invalid play history")
+        trial = self.fresh()
+        for text in state:
+            if type(text) is not str or len(text.encode()) > MAX_BYTES:
+                raise ValueError("invalid play turn")
+            trial.hear(text)
+        self.game, self.turns, self.b = trial.game, trial.turns, trial.b
+        return self
+
+    def holds(self, thing, concept):
+        return self.game.context.scene.facts.get((concept, thing))
+
+    def ask(self, text):
+        return self.hear(text, set(VIEW) | {"again", "why"})
+
+    def tell(self, text):
+        return self.hear(text, {"fact", "seen", "fill"})
+
+    def hear(self, text, modes=None):
+        if len(self.turns) >= MAX_TURNS or len(text.encode()) > MAX_BYTES:
+            result = Reply("full")
+        else:
+            result = self.course.play(self.game, text, modes)
+            saved = "" if result.status in ("ambiguous", "unread", "rollback", "locked") else text
+            self.turns.append(saved)
+            self.b += len(saved.encode()) + 1
+        scene = self.game.context.scene
+        words = self.course.voice.render(result, scene)
+        if result.incomplete:
+            words += " Частину репліки я не зрозуміла."
+        evidence = []
+        for i in result.by:
+            step = scene.history[i]
+            labels = [self.course.origins[n.example][0] for n in step.source or ()
+                      if n.example is not None]
+            evidence.append({"id": i, "event": step.event, "depends": step.by[:-1],
+                             "from": "game" if step.source else "profile", "lessons": labels})
+        return {"from": "play", "status": result.status, "values": result.values,
+                "by": result.by, "incomplete": result.incomplete, "text": words, "evidence": evidence}
+
+
+def hub(name="Мавка"):
+    return session.Hub(lambda: Course(name), PlaySession)

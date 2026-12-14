@@ -302,16 +302,18 @@ class Reader:
             break                                    # the first way: every group after a noun says which thing it is
         return sorted(out, key=lambda m: m["obj"])   # what something was done to is named last of all
 
-    def read(s, text):                               # the words of a turn -> [{"said": a sentence, "alts": its readings, "spoken": the things it speaks of}]
-        out = []; finite = lambda ws: any(any(r[1] == "VERB" and "infn" not in r[2] for r in s.word(w, False)) for w in ws if w[0].isalpha())
+    def sentences(s, text):
+        finite = lambda ws: any(any(r[1] == "VERB" and "infn" not in r[2] for r in s.word(w, False)) for w in ws if w[0].isalpha())
         for x in re.findall(r"[^.!?…]+[.!?…]*", without(text, s.phrases)):
             if not x.strip(" .!?…,"): continue
             T = words(x); end = "?" if x.rstrip().endswith("?") else "."; parts = [x]
             hangs = any(w.lower() in s.g["subordinators"] for w in T)
             for k, t in enumerate(T):                # a sentence of two simple ones ("забрала ручку й поклала на канапу", "Бачу, мій пес у саду"): each is read by itself
                 if (t.lower() in ("і", "й", "та", "а") or (t == "," and not hangs)) and finite(T[:k]) and finite(T[k + 1:]): parts = [" ".join(T[:k]) + ".", " ".join(T[k + 1:]).rstrip(" .?!") + end]; break
-            for y in parts: out.append({"said": y.strip(), "alts": s.clause(y), "spoken": s.spoken(y)})
-        return out
+            yield from parts
+    def read(s, text):                               # the words of a turn -> [{"said": a sentence, "alts": its readings, "spoken": the things it speaks of}]
+        return [{"said": y.strip(), "alts": s.clause(y), "spoken": s.spoken(y)}
+                for y in s.sentences(text)]
     def say(s, concept, value, way=None):            # what holds -> the words of the answer
         if way and PREP.get(way, way) in s.g["say"]:
             prep, case = s.g["say"][PREP.get(way, way)]; prep = prep or way; W = value.split(); k = next((i for i, w in enumerate(W) if i and any(r[1] == "PREP" for r in s.word(w, False))), len(W))     # what says which thing it is stays as it was said

@@ -1,0 +1,241 @@
+"""Transactions over one text-only play session. Inputs are aligned frames."""
+from dataclasses import dataclass, field, replace
+from itertools import product
+from episode import Scene, Reply
+
+VIEW = {
+    "get": lambda s, scale, r, *args: s.project(r, args),
+    "all": lambda s, scale, r, hole, x: s.inventory(r, x),
+    "last": lambda s, scale, r, *args: s.project(r, args, True),
+    "root": lambda s, scale, r, x, hole: s.walk(r, x),
+    "group": lambda s, scale, r: s.group(r),
+    "count": lambda s, scale, r, hole, x: s.quantity(scale, r, x),
+    "compare": lambda s, scale, r, x, y: s.compare(scale, r, x, y),
+}
+
+
+@dataclass
+class Context:
+    scene: Scene = field(default_factory=Scene)
+    focus: tuple = ()
+    previous: tuple = ()
+    evidence: tuple = ()
+    pending: tuple = ()
+    prompt: tuple = ()
+    options: tuple = ()
+    parent: "Context | None" = None
+    alias: tuple = ()
+
+    def copy(self):
+        return replace(self, scene=self.scene.copy())
+
+
+class Game:
+    def __init__(self, model, scale, profile, allowed, agrees, limit=256, fits=None):
+        self.model = model
+        self.scale = scale
+        self.profile = tuple(profile)
+        self.allowed = tuple(allowed)
+        self.agrees = agrees
+        self.fits = fits
+        self.limit = limit
+        self.context = Context()
+        for row in self.profile:
+            self.context.scene.record(row, (row,))
+
+    def resolve(self, c, frame):
+        keys = list(frame)
+        for i, x in enumerate(frame[2:], 2):
+            if isinstance(x, str) and x.startswith("@back:"):
+                matches = [v for v in c.focus if self.agrees(x, v)]
+                if len(matches) != 1:
+                    return Reply("clarify", tuple(matches))
+                keys[i] = matches[0]
+        return tuple(keys)
+
+    def query(self, c, frame):
+        mode, rel, *args = frame
+        c.previous = frame
+        result = VIEW[mode](c.scene, self.scale, rel, *args)
+        if self.fits and result.status == "answer" and not self.fits(frame, result.values):
+            result = Reply("mismatch", by=result.by)
+        if mode == "get" and len(result.values) > 1:
+            return Reply("clarify", result.values)
+        if mode == "all" and result.status == "answer":
+            c.focus = result.values
+        else:
+            c.focus = tuple(dict.fromkeys(x for x in args if x not in ("?", "_")))
+            # With only implicit roles in focus, keep concrete co-participants
+            # from the same observation. Never fall back to an unrelated turn.
+            if result.by and not any(not x.startswith("@") for x in c.focus):
+                last = result.by[-1]
+                c.focus = tuple(dict.fromkeys(x for (_, x), proof in c.scene.sources.items()
+                                              if proof[-1] == last))
+        return result._replace(frame=frame)
+
+    def options(self, objects):
+        for template in self.allowed:
+            for choice in product(objects, repeat=template.count(None)):
+                chosen = iter(choice)
+                yield tuple(next(chosen) if x is None else x for x in template)
+
+    def action(self, c, frame, source, refs=()):
+        mode, *parts = frame
+        event = tuple(parts)
+        scene = c.scene
+        c.previous = ()
+        if mode == "plan":
+            pool = self.options(parts[2:])
+            plans = self.model.plans(scene.facts, event, pool)
+            return Reply("plans" if plans else "blocked", plans, frame=frame)
+
+        # A report can establish a fact even with an incidental role omitted.
+        # An instruction always needs complete arguments and a valid precondition.
+        if "?" in parts:
+            c.pending = frame
+            if mode != "seen":
+                return Reply("ask", frame=frame)
+        lost = ()
+        status = "done" if mode == "do" else "noted"
+        if mode == "fact":
+            writes, reads = (event,), ()
+        else:
+            p = self.model.predict(scene.facts, event, check=mode == "do")
+            if c.pending and (p.status != "ok" or any("?" in w for w in p.writes)):
+                return Reply("ask", frame=frame)
+            if p.status == "missing" and mode == "seen" and p.invalidates:
+                status, lost = "partial", p.invalidates
+            elif p.status != "ok":
+                return Reply(p.status, p.missing, scene.evidence(p.reads), frame)
+            writes, reads = p.writes, p.reads
+        for fixed in self.profile:
+            if fixed[:2] in lost or any(w[:2] == fixed[:2] and w != fixed for w in writes):
+                return Reply("locked", frame=frame)
+        if len(scene.history) >= self.limit:
+            return Reply("full")
+        proof = scene.record(event, writes, (*reads, *refs), lost, source)
+        c.focus = tuple(dict.fromkeys(x for _, x, _ in writes))
+        return Reply("ask" if c.pending else status, writes, proof, frame)
+
+    def accepts(self, c, pending, reply):
+        if not pending or pending.count("?") != 1:
+            return False
+        if reply[1] in ("-", pending[1]):
+            return True
+        if pending[0] == "seen":
+            effect = self.model.predict(c.scene.facts, pending[1:], check=False)
+            return any(rel == reply[1] and "?" in (x, v) for rel, x, v in effect.writes)
+        return False
+
+    def apply(self, c, frame, source):
+        resolved = self.resolve(c, frame)
+        if isinstance(resolved, Reply):
+            return resolved
+        frame = resolved
+        pending, c.pending = c.pending, ()
+        options, c.options = c.options, ()
+        prompt, c.prompt = c.prompt, ()
+        source = (source,) if source is not None else ()
+        if frame[0] == "fill":
+            if options:
+                selected = dict(options).get(frame[2])
+                if not selected:
+                    return Reply("unread")
+                frame = selected
+            elif self.accepts(c, pending, frame):
+                frame = tuple(frame[2] if x == "?" else x for x in pending)
+            else:
+                return Reply("unread")
+            source = prompt + source
+        if frame[0] == "again":
+            if not c.previous:
+                return Reply("clarify")
+            kept = c.previous[2:]
+            if sum(x not in ("?", "_") for x in kept) != 1:
+                return Reply("clarify")
+            frame = c.previous[:2] + tuple(x if x in ("?", "_") else frame[2] for x in kept)
+        mode = frame[0]
+        refs = tuple(k for item in source for k in getattr(item, "reads", ()))
+        if c.alias:
+            label, target, relation = c.alias
+            if frame[1] != relation and label in frame[2:]:
+                frame = (*frame[:2], *(target if x == label else x for x in frame[2:]))
+                refs += ((relation, target),)
+        if mode == "seek":
+            result = self.query(c, ("get", *frame[1:]))
+            if result.status == "missing":
+                c.pending = ("fact", *frame[1:])
+                return Reply("ask", frame=c.pending)
+            return result
+        if mode in VIEW:
+            result = self.query(c, frame)
+            return result._replace(by=tuple(sorted(set(result.by) | set(c.scene.evidence(refs)))))
+        if mode in ("fact", "seen", "do", "plan"):
+            return self.action(c, frame, source, refs)
+        if mode == "why":
+            events = tuple(c.scene.history[i].event for i in c.evidence)
+            return Reply("proof" if events else "missing", events, c.evidence, frame)
+        if mode == "open" and not c.parent:
+            c.parent = c.copy()
+            c.alias = (frame[3], frame[2], frame[1])
+            return self.action(c, ("fact", *frame[1:]), source)
+        if mode == "close" and c.parent:
+            c.scene, c.focus = c.parent.scene.copy(), c.parent.focus
+            c.parent, c.alias, c.previous = None, (), ()
+            return Reply("closed", frame=frame)
+        return Reply("unread")
+
+    def reject(self, result=None):
+        self.context.options = ()
+        self.context.prompt = self.context.pending = self.context.previous = ()
+        self.context.evidence = ()
+        return result or Reply("unread")
+
+    def distinguish(self, frames, source, alternatives=()):
+        """One reply can select one differing role. Never resume a command."""
+        self.reject()
+        if frames and len({len(f) for f in frames}) == 1:
+            changes = [i for i, column in enumerate(zip(*frames)) if len(set(column)) > 1]
+            if len(changes) == 1 and changes[0] >= 2:
+                options = tuple((f[changes[0]], f) for f in frames)
+                if frames[0][0] in VIEW or frames[0][0] in ("fact", "seen"):
+                    self.context.options = options
+                    self.context.prompt = (source,)
+                alternatives = tuple(k for k, _ in options)
+        return Reply("clarify" if alternatives else "ambiguous", alternatives,
+                     frame=frames[0] if frames else ())
+
+    def play(self, frames, sources=None):
+        """Apply the turn privately. No successful prefix survives a failure."""
+        if not frames:
+            return self.reject()
+        c = self.context.copy()
+        actions, support = [], set()
+        if sources is None:
+            sources = [None] * len(frames)
+        for frame, source in zip(frames, sources, strict=True):
+            result = self.apply(c, frame, source)
+            if result.status == "closed":
+                actions.clear()
+                support.clear()
+            elif result.status == "done":
+                actions.append(result.frame[1:])
+                support.update(result.by)
+            elif result.status not in ("noted", "closed", "answer", "groups", "comparison",
+                                       "proof", "plans", "empty", "partial"):
+                if len(frames) > 1:
+                    return self.reject(Reply("rollback"))
+                if result.status == "blocked" and len(result.values) == 1:
+                    rel, x = result.values[0]
+                    c.pending = ("fact", rel, x, "?")
+                    result = Reply("ask", frame=c.pending)
+                elif result.status not in ("ask", "blocked", "missing", "outside", "mismatch"):
+                    return self.reject(result)
+            if c.pending and source is not None:
+                c.prompt = (source,)
+            c.evidence = result.by
+        self.context = c
+        if actions and result.status == "done":
+            c.evidence = tuple(sorted(support))
+            result = result._replace(values=tuple(actions), by=c.evidence)
+        return result

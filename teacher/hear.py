@@ -5,6 +5,7 @@
 #
 # usage: python3 -I teacher/hear.py data/kb data/tok.json "Оля дала Ірі ключ." "Іра поклала його в шухляду." "Де ключ?"
 #        python3 -I teacher/hear.py data/kb data/tok.json            lines from the keyboard, an empty line ends
+#        python3 -I teacher/hear.py --play                            isolated text game, no store
 import argparse
 import sys, os, json
 from pathlib import Path
@@ -39,6 +40,7 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
     return session.Hub(lambda: KB(d, tokp), start)
 def words(r):                                        # what the model did -> a line for the one who talks to it
     if r is None: return "Не знаю."
+    if r.get("from") == "play": return r["text"]
     if r.get("from") == "review": return language.review_words(r)
     if r.get("from") == "explanation": return language.explain(r["evidence"])
     if r.get("research"): return language.render(r)
@@ -51,16 +53,24 @@ def words(r):                                        # what the model did -> a l
     return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("store")
-    parser.add_argument("tokenizer")
+    parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
     parser.add_argument("--user", default="me")
-    parser.add_argument("--no-research", action="store_true")
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--memory", default=DEFAULT)
-    group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
+    if "--play" in sys.argv[1:]:
+        parser.add_argument("--name", default="Мавка")
+    else:
+        parser.add_argument("store")
+        parser.add_argument("tokenizer")
+        parser.add_argument("--no-research", action="store_true")
+        group = parser.add_mutually_exclusive_group()
+        group.add_argument("--memory", default=DEFAULT)
+        group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
     parser.add_argument("lines", nargs="*")
     args = parser.parse_intermixed_args()
-    H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory)
+    if args.play:
+        import playroom
+        H = playroom.hub(args.name)
+    else:
+        H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory)
     try:
         for line in args.lines or sys.stdin:
             line = line.strip()

@@ -1,0 +1,96 @@
+{"id":"play:uk:1","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Як звати дівчинку?","key":"get name дівчинка ?","stage":"play:uk"}}
+{"id":"play:uk:2","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дівчинку звати Ярина.","key":"fact name дівчинка ярина","stage":"play:uk"}}
+{"id":"play:uk:3","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Моє ім’я Орест.","key":"fact name @player орест","stage":"play:uk"}}
+{"id":"play:uk:4","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Яке твоє ім'я?","key":"get name @self ?","stage":"play:uk"}}
+{"id":"play:uk:5","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"А дівчинку?","key":"again - дівчинка","stage":"play:uk"}}
+{"id":"play:uk:6","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"А Марина?","key":"again - марина","stage":"play:uk"}}
+{"id":"play:uk:7","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Де книжка?","key":"root at книжка ?","stage":"play:uk"}}
+{"id":"play:uk:8","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Книжка в гаражі.","key":"fact at книжка гараж","stage":"play:uk"}}
+{"id":"play:uk:9","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Книжка на дивані.","key":"fact at книжка диван","stage":"play:uk"}}
+{"id":"play:uk:10","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Груша лежить у саду.","key":"fact at груша сад","stage":"play:uk"}}
+{"id":"play:uk:11","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Груша лежить на ґанку.","key":"fact at груша ґанок","stage":"play:uk"}}
+{"id":"play:uk:12","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"У Дарини книжка.","key":"fact at книжка дарина","stage":"play:uk"}}
+{"id":"play:uk:13","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина має книжку.","key":"fact at книжка дарина","stage":"play:uk"}}
+{"id":"play:uk:14","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що в гаражі?","key":"all at ? гараж","stage":"play:uk"}}
+{"id":"play:uk:15","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що на дивані?","key":"all at ? диван","stage":"play:uk"}}
+{"id":"play:uk:16","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що в Дарини?","key":"all at ? дарина","stage":"play:uk"}}
+{"id":"play:uk:17","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що має Дарина?","key":"all at ? дарина","stage":"play:uk"}}
+{"id":"play:uk:18","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"У кого книжка?","key":"get at книжка ?","stage":"play:uk"}}
+{"id":"play:uk:19","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто має книжку?","key":"get at книжка ?","stage":"play:uk"}}
+{"id":"play:uk:20","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Скільки речей у гаражі?","key":"count at ? гараж","stage":"play:uk"}}
+{"id":"play:uk:21","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Скільки предметів на дивані?","key":"count at ? диван","stage":"play:uk"}}
+{"id":"play:uk:22","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Скільки речей у Дарини?","key":"count at ? дарина","stage":"play:uk"}}
+{"id":"play:uk:23","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Скільки у Дарини?","key":"count at ? дарина","stage":"play:uk"}}
+{"id":"play:uk:24","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина пішла в школу.","key":"seen travel дарина школа","stage":"play:uk"}}
+{"id":"play:uk:25","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина прийшла до театру.","key":"seen travel дарина театр","stage":"play:uk"}}
+{"id":"play:uk:26","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина перейшла в школу.","key":"seen travel дарина школа","stage":"play:uk"}}
+{"id":"play:uk:27","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина взяла книжку.","key":"seen take дарина книжка","stage":"play:uk"}}
+{"id":"play:uk:28","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина поклала книжку в теку.","key":"seen place дарина книжка тека","stage":"play:uk"}}
+{"id":"play:uk:29","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина поклала книжку на полицю.","key":"seen place дарина книжка полиця","stage":"play:uk"}}
+{"id":"play:uk:30","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина дала Катерині книжку.","key":"seen give дарина книжка катерина","stage":"play:uk"}}
+{"id":"play:uk:31","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина передала книжку Катерині.","key":"seen give дарина книжка катерина","stage":"play:uk"}}
+{"id":"play:uk:32","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина віддала книжку Катерині.","key":"seen give дарина книжка катерина","stage":"play:uk"}}
+{"id":"play:uk:33","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина залишила книжку.","key":"seen leave дарина книжка","stage":"play:uk"}}
+{"id":"play:uk:34","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто взяв книжку?","key":"last take ? книжка","stage":"play:uk"}}
+{"id":"play:uk:35","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто поклав книжку в теку?","key":"last place ? книжка тека","stage":"play:uk"}}
+{"id":"play:uk:36","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто поклав книжку на полицю?","key":"last place ? книжка полиця","stage":"play:uk"}}
+{"id":"play:uk:37","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто дав книжку Катерині?","key":"last give ? книжка катерина","stage":"play:uk"}}
+{"id":"play:uk:38","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Кому Дарина дала книжку?","key":"last give дарина книжка ?","stage":"play:uk"}}
+{"id":"play:uk:39","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що Дарина дала Катерині?","key":"last give дарина ? катерина","stage":"play:uk"}}
+{"id":"play:uk:40","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що дала Дарина?","key":"last give дарина ? _","stage":"play:uk"}}
+{"id":"play:uk:41","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Кому дала книжку Дарина?","key":"last give дарина книжка ?","stage":"play:uk"}}
+{"id":"play:uk:42","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Кому дали книжку?","key":"last give _ книжка ?","stage":"play:uk"}}
+{"id":"play:uk:43","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина сміється.","key":"fact doing дарина сміятися","stage":"play:uk"}}
+{"id":"play:uk:44","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що Дарина робить?","key":"get doing дарина ?","stage":"play:uk"}}
+{"id":"play:uk:45","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто сміється?","key":"all doing ? сміятися","stage":"play:uk"}}
+{"id":"play:uk:46","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Я хочу грушу.","key":"fact want @player груша","stage":"play:uk"}}
+{"id":"play:uk:47","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що хоче Дарина?","key":"get want дарина ?","stage":"play:uk"}}
+{"id":"play:uk:48","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Мені весело.","key":"seen feel @player весело ?","stage":"play:uk"}}
+{"id":"play:uk:49","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Як Катерині?","key":"get feel катерина ?","stage":"play:uk"}}
+{"id":"play:uk:50","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Візьми книжку.","key":"do take @self книжка","stage":"play:uk"}}
+{"id":"play:uk:51","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дай книжку Катерині.","key":"do give @self книжка катерина","stage":"play:uk"}}
+{"id":"play:uk:52","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Віддай книжку Катерині.","key":"do give @self книжка катерина","stage":"play:uk"}}
+{"id":"play:uk:53","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Поклади книжку в теку.","key":"do place @self книжка тека","stage":"play:uk"}}
+{"id":"play:uk:54","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Поклади книжку на полицю.","key":"do place @self книжка полиця","stage":"play:uk"}}
+{"id":"play:uk:55","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Не бери книжку.","key":"fact avoid книжка @self","stage":"play:uk"}}
+{"id":"play:uk:56","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Не чіпай тарілку.","key":"fact avoid тарілка @self","stage":"play:uk"}}
+{"id":"play:uk:57","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Як віддати книжку Катерині?","key":"plan give @self книжка катерина","stage":"play:uk"}}
+{"id":"play:uk:58","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Як покласти книжку в теку?","key":"plan place @self книжка тека","stage":"play:uk"}}
+{"id":"play:uk:59","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чому?","key":"why -","stage":"play:uk"}}
+{"id":"play:uk:60","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Груша солодка.","key":"fact quality груша солодкий","stage":"play:uk"}}
+{"id":"play:uk:61","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Яка груша?","key":"get quality груша ?","stage":"play:uk"}}
+{"id":"play:uk:62","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що солодке?","key":"all quality ? солодкий","stage":"play:uk"}}
+{"id":"play:uk:63","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Груша — це фрукт.","key":"fact kind груша фрукт","stage":"play:uk"}}
+{"id":"play:uk:64","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що таке груша?","key":"get kind груша ?","stage":"play:uk"}}
+{"id":"play:uk:65","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що тут фрукт?","key":"all kind ? фрукт","stage":"play:uk"}}
+{"id":"play:uk:66","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Скільки тут фруктів?","key":"count kind ? фрукт","stage":"play:uk"}}
+{"id":"play:uk:67","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Уявімо, що книжка — міст.","key":"open kind книжка міст","stage":"play:uk"}}
+{"id":"play:uk:68","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Гру завершено.","key":"close -","stage":"play:uk"}}
+{"id":"play:uk:69","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Привіт!","key":"seek name @player ?","stage":"play:uk"}}
+{"id":"play:uk:70","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"У Дарини є книжка.","key":"fact at книжка дарина","stage":"play:uk"}}
+{"id":"play:uk:71","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що є у Дарини?","key":"all at ? дарина","stage":"play:uk"}}
+{"id":"play:uk:72","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чого хоче Катерина?","key":"get want катерина ?","stage":"play:uk"}}
+{"id":"play:uk:73","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хтось стрибає.","key":"fact doing ? стрибати","stage":"play:uk"}}
+{"id":"play:uk:74","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина щось хоче.","key":"fact want дарина ?","stage":"play:uk"}}
+{"id":"play:uk:75","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"У теці щось є.","key":"fact at ? тека","stage":"play:uk"}}
+{"id":"play:uk:76","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина сховала грушу.","key":"seen place дарина груша ?","stage":"play:uk"}}
+{"id":"play:uk:77","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Де більше речей, у гаражі чи в саду?","key":"compare at гараж сад","stage":"play:uk"}}
+{"id":"play:uk:78","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"У кого більше речей, у Дарини чи в Катерини?","key":"compare at дарина катерина","stage":"play:uk"}}
+{"id":"play:uk:79","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Згрупуй за видом.","key":"group kind","stage":"play:uk"}}
+{"id":"play:uk:80","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Згрупуй за ознакою.","key":"group quality","stage":"play:uk"}}
+{"id":"play:uk:81","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина котить кульку Катерині.","key":"seen roll дарина кулька катерина @board","stage":"play:uk"}}
+{"id":"play:uk:82","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Покоти кульку Катерині.","key":"do roll @self кулька катерина @board","stage":"play:uk"}}
+{"id":"play:uk:83","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Моя черга.","key":"fact turn @board @player","stage":"play:uk"}}
+{"id":"play:uk:84","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Твоя черга.","key":"fact turn @board @self","stage":"play:uk"}}
+{"id":"play:uk:85","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чия черга?","key":"get turn @board ?","stage":"play:uk"}}
+{"id":"play:uk:86","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Пограймо разом!","key":"seek turn @board ?","stage":"play:uk"}}
+{"id":"play:uk:87","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Книжка.","key":"fill - книжка","stage":"play:uk"}}
+{"id":"play:uk:88","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"У гаражі.","key":"fill at гараж","stage":"play:uk"}}
+{"id":"play:uk:89","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"На дивані.","key":"fill at диван","stage":"play:uk"}}
+{"id":"play:uk:90","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Моя.","key":"fill turn @player","stage":"play:uk"}}
+{"id":"play:uk:91","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Твоя.","key":"fill turn @self","stage":"play:uk"}}
+{"id":"play:uk:92","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чому Дарині весело?","key":"last feel дарина весело ?","stage":"play:uk"}}
+{"id":"play:uk:93","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Бо дощ.","key":"fill feel дощ","stage":"play:uk"}}
+{"id":"play:uk:94","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Куди Дарина поклала книжку?","key":"last place дарина книжка ?","stage":"play:uk"}}
+{"id":"play:uk:95","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто хоче грушу?","key":"all want ? груша","stage":"play:uk"}}
+{"id":"play:uk:96","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Як покласти книжку на полицю?","key":"plan place @self книжка полиця","stage":"play:uk"}}

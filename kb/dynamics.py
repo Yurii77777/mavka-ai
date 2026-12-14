@@ -155,7 +155,10 @@ class Rule:
 
 
 class Dynamics:
-    def __init__(self, examples):
+    def __init__(self, examples, *, changes=None):
+        # Optional demonstrations at the level of an effect. The first role
+        # of an action is its agent in a course with this convention.
+        self.changes = changes
         groups = defaultdict(set)
         for row in examples:
             groups[row.event[0], len(row.event)].add(row)
@@ -163,7 +166,25 @@ class Dynamics:
 
     def predict(self, state, event, *, check=True):
         rule = self.rules.get((event[0], len(event)))
-        return rule.predict(event[1:], state, check) if rule else Result("unknown")
+        result = rule.predict(event[1:], state, check) if rule else Result("unknown")
+        if not check or not self.changes or result.status != "ok":
+            return result
+        reads = set(result.reads)
+        for rel, subject, value in result.writes:
+            step = (rel, event[1], subject, value)
+            if (rel, len(step)) not in self.changes.rules:
+                continue
+            permit = self.changes.predict(state, step)
+            if permit.status != "ok":
+                return permit._replace(writes=(), invalidates=())
+            if permit.writes != ((rel, subject, value),):
+                return Result("conflict")
+            reads.update(permit.reads)
+        return result._replace(reads=tuple(sorted(reads, key=repr)))
+
+    def fields(self, event):
+        rule = self.rules.get((event[0], len(event)))
+        return {r for effect in rule.effects for r, *_ in effect} if rule else set()
 
     def plans(self, state, goal, options, limit=2):
         """All shortest ways to enable and perform goal, using only offered steps."""

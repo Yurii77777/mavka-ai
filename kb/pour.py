@@ -75,6 +75,24 @@ def journal(d):                                      # what was poured: the stor
     for n, files, ev, at, st in c.execute("select n, files, events, at, state from batch order by n"): print(f"batch {n} ({at}): {ev} events from {files}" + ("" if st == 2 else "  NOT FINISHED: pour its files again"))
     for t, live, ended in c.execute("select coalesce(type, '-'), sum(live = 1), sum(live = 0) from event where op != 'withdraw' group by 1 order by 1"): print(f"  {t}: {live} alive, {ended} ended")
     c.close()
+def practice(paths):
+    """Apply lesson events to a private in-memory world, with normal identity and withdrawal."""
+    def events():
+        for path in paths:
+            for line, event in typed.read(path):
+                if "record" in event and event["record"]["type"] != "lesson":
+                    raise Bad(f"{path}:{line}: expected a lesson")
+                yield event
+
+    school = world.World(":memory:", write=True)
+    try:
+        school.apply(events())
+        rows = school.c.execute("select ev, body from other where type='lesson' order by ev")
+        return tuple((school.origin(ev), json.loads(body)) for ev, body in rows)
+    finally:
+        school.c.close()
+
+
 class Store:
     def __init__(s, d, tokp): s.d = d; s.tokp = tokp; s.W = None; s.ids = None; s.tk = None; s.whole = {}      # nothing is opened here: pour() looks at the store first (check), then opens it to write (open)
     def check(s):                                    # may this store be written into? It is opened to read; nothing is written and no file is made. Bad: it may not
