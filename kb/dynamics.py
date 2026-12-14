@@ -28,6 +28,7 @@ class Result(NamedTuple):
     writes: tuple = ()
     reads: tuple = ()
     missing: tuple = ()
+    invalidates: tuple = ()
 
 
 def table(rows):
@@ -111,33 +112,46 @@ class Rule:
                 if not all(unmet):
                     return Result("ambiguous")
                 shared = set.intersection(*unmet)
+                evidence = {(r, args[i]) for (r, i, _), _ in shared
+                            if (r, args[i]) in state}
+                if evidence:
+                    return Result("blocked", reads=tuple(sorted(evidence, key=repr)))
                 gaps = {(r, args[i]) for (r, i, _), val in shared
                         if val and (r, args[i]) not in state}
                 return Result("blocked", missing=tuple(sorted(gaps, key=repr)))
-        patch, reads, missing = {}, set(), set()
+        patch, reads, missing, invalidates = {}, set(), set(), set()
         if check:
             reads.update((r, args[i]) for guard in self.guards
                          for (r, i, _), val in guard if val)
         for choices in self.effects:
-            outcomes = set()
+            targets = {(rel, args[i]) for rel, i, _, _ in choices}
+            if len(targets) != 1:
+                return Result("ambiguous")
+            target = targets.pop()
+            outcomes, gaps = set(), set()
             for rel, i, j, via in choices:
                 value = args[j]
                 if via is not None:
                     key = via, value
                     if key not in state:
-                        missing.add(key)
+                        gaps.add(key)
                         continue
                     reads.add(key)
                     value = state[key]
-                outcomes.add((rel, args[i], value))
-            if missing:
-                return Result("missing", missing=tuple(sorted(missing, key=repr)))
-            if len(outcomes) != 1:
+                outcomes.add(value)
+            if len(outcomes) > 1:
                 return Result("ambiguous")
-            rel, subject, value = outcomes.pop()
-            if patch.setdefault((rel, subject), value) != value:
-                return Result("conflict")
-        return Result("ok", tuple((r, x, v) for (r, x), v in patch.items()), tuple(sorted(reads, key=repr)))
+            if gaps:
+                # An observed change supersedes the old value, even when its
+                # replacement depends on an unobserved fact. Never execute it.
+                missing.update(gaps)
+                invalidates.add(target)
+            else:
+                patch[target] = outcomes.pop()
+        return Result("missing" if missing else "ok",
+                      tuple((r, x, v) for (r, x), v in patch.items()),
+                      tuple(sorted(reads, key=repr)), tuple(sorted(missing, key=repr)),
+                      tuple(sorted(invalidates, key=repr)))
 
 
 class Dynamics:

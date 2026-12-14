@@ -1,4 +1,4 @@
-"""Learn which observations refer to the same unit, and what to say on each transition.
+"""Learn which observations refer to the same unit and what to say on each transition.
 
 A scene is a sequence of tuples of opaque, hashable values. A candidate
 follows one feature and sees only two events, first encounter and repetition.

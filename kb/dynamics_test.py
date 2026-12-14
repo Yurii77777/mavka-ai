@@ -46,6 +46,19 @@ class Transitions(unittest.TestCase):
         r = model.predict({("p", 8): 10}, ("f", 8, 9))
         self.assertEqual((r.writes, r.reads), ((("p", 9, 10),), (("p", 8),)))
         self.assertEqual(model.predict({}, ("f", 8, 9)).missing, (("p", 8),))
+        result = model.predict({("p", 9): 8}, ("f", 8, 9), check=False)
+        self.assertEqual((result.status, result.invalidates), ("missing", (("p", 9),)))
+        self.assertFalse(result.writes)
+
+    def test_existing_objection_takes_priority_over_an_information_gap(self):
+        x = Example(("f", 1, 2), (("p", 1, 3),), (("p", 1, 2),))
+        y = x._replace(before=x.before + (("q", 1, 4),))
+        fail = x._replace(writes=None)
+        model = Dynamics([x, y, fail._replace(before=()),
+                          fail._replace(before=x.before + (("q", 1, 2),))])
+        self.assertEqual(model.predict({}, x.event).missing, (("p", 1),))
+        r = model.predict({("q", 1): 2}, x.event)
+        self.assertEqual((r.status, r.reads, r.missing), ("blocked", (("q", 1),), ()))
 
     def test_all_shortest_plans_stay_in_the_permitted_pool(self):
         rows = [Example((op, 1, 2), (), (("p", 2, 1),)) for op in "ab"]
