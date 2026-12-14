@@ -1,0 +1,367 @@
+{
+  "revision": "2e0d92e5ed717acc47f49ba4322fffb65182fd8a",
+  "base": "f354c92",
+  "date": "2026-12-14",
+  "mode": "--play",
+  "default": false,
+  "manifest": {
+    "files": 118,
+    "talk": "774446eafee61078f06a5db09c4b8bcacef6a330e7c1998165e62c4e963afa83",
+    "benchmark": "f9ca3a6c530736093b168c50dbf2e6e2d9ff38f60aaf6c834b1bfc9d81452fdd",
+    "compare": "5928661e42f4a66c6e9857c1e565b778bf7e4a55295ec35a5414bf9fb592c6cb",
+    "sha256_original_with_local_paths": "056f0ea5fa2d91077fab688ae8b6cdb7ad41235ef8a3e6d6d8236bbb28505ee9"
+  },
+  "local_archive": {"path": "data/play-20261214.zip", "sha256": "c14bbb11f38f2c9b6e0a15eeab2afaaf8e15cdbf5030f309538dca289beb87d5"},
+  "ordinary": {
+    "inputs": "8b48f5b6e6ffd004b4031ea8e5f51d9fe0e4822c503f0b4c84a6faf2ea3a88eb",
+    "keys": "497be7a3d4ce0e73302f4a607249f20bc93a2e755af9488fffeb4ac08b87eb43",
+    "answers": "11cb4d303ccab254ae5c7b485f6b65777e3914c58caf8cb098a26d9779a0a0dd",
+    "sources": {
+      "questions20.tsv": "75703463980585a8661fef01a880dd86785ae034ef2323d2b6f72430086b33cb",
+      "questions19.tsv": "20bbb82eb9d3c840ff693f09f4d65123c75ae071392a319e656b3d15ca10f084",
+      "questions18.tsv": "7e4d399a686aebfcd20601e93e44973a13d05bb71922ee6e3f7239148f54e0a3",
+      "compose-spent7.tsv": "075ded9536fd0627ac61bb4f5b1f5d57f5ae9cac4c6ae2bf0b5769cf267ab022",
+      "compose-spent6.tsv": "f325eea9ae53cd0df25c13553fa520a3158e966969324753d456a51992d97d25",
+      "dialogs-exam6.tsv": "ff3e1add3553d6216c7d62dc9a6736e55533299f79511edeb8470404e6a4a177",
+      "compose-dev.jsonl": "5667b727905e40c83b24ca49f0a31074de12a9f7561e820b8809549d1bf479cd",
+      "lessons2.jsonl": "78ec3f1e7f3c37c80fd495a978b34e2464914decad96f13fdb3d8070fc5c15f4"
+    },
+    "total": {
+      "n": 2622,
+      "different_key": 0,
+      "different_words": 0,
+      "different_response": 0,
+      "different_state": 0,
+      "scored": 2525,
+      "seen": 656,
+      "right_correct": 1540,
+      "right_wrong": 556,
+      "right_abstained": 429
+    }
+  },
+  "uk_talk": {
+    "totals": {
+      "statements": 1596,
+      "statement modified": 1203,
+      "play right": 1011,
+      "old right": 1039,
+      "old wrong": 36,
+      "gain": 4,
+      "play declined": 112,
+      "loss": 32,
+      "play wrong": 45,
+      "old declined": 93
+    },
+    "old_by_play": {"right/right": 1007, "wrong/right": 4, "right/declined": 19, "wrong/wrong": 32, "right/wrong": 13, "declined/declined": 93},
+    "changed_to": {"gain": {"answer": 4}, "loss": {"missing": 19, "answer": 13}},
+    "dialogs": {"gain": 4, "loss": 27},
+    "tags_not_disjoint": {
+      "gain": {"name": 3, "mine": 4, "state": 1, "pronoun": 1},
+      "loss": {"pronoun": 4, "state": 18, "mine": 3, "age": 6, "speaker": 7, "name": 4, "unknown": 1, "two": 2, "askback": 1, "omitted": 1}
+    },
+    "splits": {
+      "dev": {
+        "sha256": "4d852a944d2d93156f1be7af78833c08490e96465832079f5912c5cb0e8cbeec",
+        "result": {
+          "statements": 372,
+          "statement modified": 314,
+          "play right": 280,
+          "old right": 287,
+          "old wrong": 8,
+          "gain": 1,
+          "play declined": 7,
+          "loss": 8,
+          "play wrong": 9,
+          "old declined": 1
+        }
+      },
+      "spent1": {
+        "sha256": "fd91979ca4383b52980801e3f423a11b5664994b659e65390f4122ed5fae8735",
+        "result": {
+          "statements": 607,
+          "statement modified": 477,
+          "play right": 418,
+          "old right": 428,
+          "play wrong": 17,
+          "old wrong": 15,
+          "play declined": 37,
+          "old declined": 29,
+          "loss": 11,
+          "gain": 1
+        }
+      },
+      "spent2": {
+        "sha256": "1ed22bc15b484935040a271c7e1250189c1039208370ed834ff42b857c23cb52",
+        "result": {
+          "statements": 617,
+          "statement modified": 412,
+          "play right": 313,
+          "old right": 324,
+          "play declined": 68,
+          "old declined": 63,
+          "play wrong": 19,
+          "loss": 13,
+          "old wrong": 13,
+          "gain": 2
+        }
+      }
+    },
+    "use": "Reused open notebooks. Statements in context, question scores only."
+  },
+  "babi": {
+    "use": "bAbI en, synthetic, train constructions seen, test opened after freeze. Sets, 1000 questions per task.",
+    "url": "https://s3.amazonaws.com/text-datasets/babi_tasks_1-20_v1-2.tar.gz",
+    "train": {
+      "split": "train",
+      "source": "84f5296ab9a1ad0dc9464e08c491d65cd08830fca3acae9ab86f75e0fb81573c",
+      "inputs": "46254b731dcc4436d0b36aab108309d4fcfdabd66306dc00a7cccf4785929267",
+      "predictions": {
+        "full": "e80e5ccaf4d23dc0758597b81bc938986a8e62861379aa85c681e94f924a067b",
+        "forget": "36c703a0e16e24edfc0feb19cbdc7fa586e46a8b33f1792ce455cb3f3691983a",
+        "literal": "a7a717df0c31c00f3610b594cf0f0d4d6664c434fa93dca78a13d377ad4041fc",
+        "direct": "32d20536620391f6facbade48534ee7e132b3665834626e4f729a634819b5670"
+      },
+      "totals": {
+        "statements": 16648,
+        "statement_noted": 16222,
+        "questions": 5000,
+        "full_correct": 4998,
+        "forget_declined": 5000,
+        "literal_correct": 4926,
+        "direct_correct": 4703,
+        "frequent_wrong": 3610,
+        "forget_gained": 4998,
+        "forget_lost": 0,
+        "literal_gained": 72,
+        "literal_lost": 0,
+        "direct_gained": 295,
+        "direct_lost": 0,
+        "frequent_gained": 3608,
+        "frequent_lost": 0,
+        "repeated_correct": 4998,
+        "after_unread": 0,
+        "after_partial": 1135,
+        "support_recalled": 4541,
+        "support_exact": 4152,
+        "frequent_correct": 1390,
+        "direct_wrong": 297,
+        "statement_partial": 426,
+        "after_partial_correct": 1135,
+        "literal_wrong": 74,
+        "full_wrong": 2,
+        "repeated_wrong": 2
+      }
+    },
+    "test": {
+      "split": "test",
+      "source": "84f5296ab9a1ad0dc9464e08c491d65cd08830fca3acae9ab86f75e0fb81573c",
+      "inputs": "5d9885ff27e15eb40081c31fa28f02a3eb3f895e2ca9b5dbbee667ae6f452f97",
+      "predictions": {
+        "full": "68474ce310c93ab58819196e98ee6342709fd56bbb0a2d52d3ad3b8f01a2add9",
+        "forget": "ad9350a6d571e96acae020460d405d6b2a3b9f32e26433994785abcc60bdf774",
+        "literal": "239edd7fb184a5e0a743d1656c80da97ac6b85512512abd1453dea9c878377e5",
+        "direct": "d0de72e0ca8643efcdfca97ae62379395b394f07175d1d24b013975f57102ffe"
+      },
+      "tasks": {
+        "1": {
+          "full_correct": 1000,
+          "full_wrong": 0,
+          "full_declined": 0,
+          "frequent_correct": 187,
+          "forget_correct": 0,
+          "direct_correct": 1000,
+          "literal_correct": 1000,
+          "support_exact": 1000,
+          "support_recalled": 1000,
+          "statement_partial": 0,
+          "after_partial": 0
+        },
+        "2": {
+          "full_correct": 1000,
+          "full_wrong": 0,
+          "full_declined": 0,
+          "frequent_correct": 187,
+          "forget_correct": 0,
+          "direct_correct": 676,
+          "literal_correct": 992,
+          "support_exact": 1000,
+          "support_recalled": 1000,
+          "statement_partial": 108,
+          "after_partial": 360
+        },
+        "5": {
+          "full_correct": 998,
+          "full_wrong": 2,
+          "full_declined": 0,
+          "frequent_correct": 189,
+          "forget_correct": 0,
+          "direct_correct": 998,
+          "literal_correct": 998,
+          "support_exact": 998,
+          "support_recalled": 998,
+          "statement_partial": 98,
+          "after_partial": 274
+        },
+        "7": {
+          "full_correct": 1000,
+          "full_wrong": 0,
+          "full_declined": 0,
+          "frequent_correct": 488,
+          "forget_correct": 0,
+          "direct_correct": 1000,
+          "literal_correct": 977,
+          "support_exact": 597,
+          "support_recalled": 735,
+          "statement_partial": 110,
+          "after_partial": 291
+        },
+        "8": {
+          "full_correct": 1000,
+          "full_wrong": 0,
+          "full_declined": 0,
+          "frequent_correct": 336,
+          "forget_correct": 0,
+          "direct_correct": 1000,
+          "literal_correct": 967,
+          "support_exact": 596,
+          "support_recalled": 838,
+          "statement_partial": 96,
+          "after_partial": 216
+        }
+      },
+      "totals": {
+        "statements": 16868,
+        "statement_noted": 16456,
+        "questions": 5000,
+        "full_correct": 4998,
+        "forget_declined": 5000,
+        "literal_correct": 4934,
+        "direct_correct": 4674,
+        "frequent_wrong": 3613,
+        "forget_gained": 4998,
+        "forget_lost": 0,
+        "literal_gained": 64,
+        "literal_lost": 0,
+        "direct_gained": 324,
+        "direct_lost": 0,
+        "frequent_gained": 3611,
+        "frequent_lost": 0,
+        "novel_correct": 4995,
+        "after_unread": 0,
+        "after_partial": 1141,
+        "support_recalled": 4571,
+        "support_exact": 4191,
+        "frequent_correct": 1387,
+        "repeated_correct": 3,
+        "direct_wrong": 326,
+        "statement_partial": 412,
+        "after_partial_correct": 1141,
+        "literal_wrong": 66,
+        "full_wrong": 2,
+        "novel_wrong": 2
+      }
+    },
+    "audit": {
+      "checks": "all questions, streams, modes, raw data, support and summaries",
+      "metrics_sha256": "588547c0f5a64a50ee1c76dfe9167357b181a5dfbd0054e14afe2afda6509b9a",
+      "stories": 1000,
+      "correct_and_exact": 4191,
+      "correct_but_missing_support": 427,
+      "strict_superset": 380,
+      "no_citations": 0
+    }
+  },
+  "uk_cases": {
+    "sha256": {
+      "train": "f7282b32c72a2c6f304f1df13572b7dd9bff370d3da0abf726da00f6a15d1b14",
+      "dev": "fc68644aeb86766935f1c3aa0e8baf42cc6325690803631e81e17ed8db79f436",
+      "test": "5538dec31c89b0cd0e5141d8a9c6bdc0099103eab3c5c6b9078ab95e67be1286"
+    },
+    "source": "https://github.com/UniversalDependencies/UD_Ukrainian-IU/tree/r2.17",
+    "weights": 325,
+    "exact_refit": true,
+    "max_absolute_weight_error": 0.0,
+    "dev": {
+      "tokens": 3668,
+      "reachable": 3508,
+      "ambiguous": 2315,
+      "first": 1250,
+      "weighted": 1575,
+      "gain": 650,
+      "loss": 325,
+      "unseen_ambiguous": 527,
+      "unseen_first": 327,
+      "unseen_weighted": 369,
+      "unseen_gain": 127,
+      "unseen_loss": 85
+    },
+    "test": {
+      "tokens": 5162,
+      "reachable": 4898,
+      "ambiguous": 3198,
+      "first": 1655,
+      "weighted": 2242,
+      "gain": 944,
+      "loss": 357,
+      "unseen_ambiguous": 648,
+      "unseen_first": 352,
+      "unseen_weighted": 433,
+      "unseen_gain": 168,
+      "unseen_loss": 87
+    },
+    "train_ambiguous": 14555,
+    "train_candidates": 44083,
+    "use": "Previously inspected splits. First vs weighted reading of ambiguous reachable nouns. Unseen by gold noun lemma."
+  },
+  "open_controls": {
+    "use": "Generated by the implementer. Repeated constructions. Not an independent language examination.",
+    "ua_dialogues": {"turns": 5770, "ok": 5746, "dialogs": 1002, "complete": 978},
+    "ua_breakdown": {
+      "names": {"turns": 32, "ok": 32, "dialogs": 8, "complete": 8},
+      "agent": {"turns": 320, "ok": 320, "dialogs": 80, "complete": 80},
+      "reason": {"turns": 24, "ok": 24, "dialogs": 8, "complete": 8},
+      "execute": {"turns": 2160, "ok": 2160, "dialogs": 360, "complete": 360},
+      "prohibition": {"turns": 2160, "ok": 2160, "dialogs": 360, "complete": 360},
+      "where": {"turns": 288, "ok": 288, "dialogs": 72, "complete": 72},
+      "pretend": {"turns": 504, "ok": 504, "dialogs": 72, "complete": 72},
+      "turn": {"turns": 42, "ok": 42, "dialogs": 6, "complete": 6},
+      "quantity": {"turns": 120, "ok": 120, "dialogs": 12, "complete": 12},
+      "paraphrase": {"turns": 120, "ok": 96, "dialogs": 24, "complete": 0}
+    },
+    "alignment": {
+      "permutations": {
+        "full": {"correct": 2688},
+        "fixed_order": {"correct": 896, "declined": 1708, "wrong": 84},
+        "no_weights": {"correct": 2520, "declined": 114, "wrong": 54},
+        "no_transfer": {"correct": 2688}
+      },
+      "transfer_questions": {
+        "full": {"correct": 4488, "wrong": 264},
+        "fixed_order": {"correct": 3036, "wrong": 165, "declined": 1551},
+        "no_weights": {"correct": 4202, "declined": 528, "wrong": 22},
+        "no_transfer": {"declined": 4752}
+      },
+      "all_roles_including_negative_controls": {
+        "full": {"correct": 9240, "wrong": 528},
+        "fixed_order": {"correct": 6336, "wrong": 297, "declined": 3135},
+        "no_weights": {"correct": 8646, "declined": 1097, "wrong": 25},
+        "no_transfer": {"correct": 4752, "wrong": 264, "declined": 4752}
+      }
+    },
+    "discrepancies": {"n": 9768, "wrong": {"fact": 132, "order": 132, "what": 132, "who": 132}, "differences": [[[[4, "пані", "паня"]], 528]]},
+    "negative_controls": {"reject": 2808, "deny": 1584, "unread": 4392, "history_changes": 0},
+    "action_schemas": {
+      "prior exact": 2160,
+      "after exact": 2880,
+      "send": 2880,
+      "leave": 2880,
+      "plan 0": 1200,
+      "plan 1": 720,
+      "prior uncertain": 720,
+      "plan 2": 960,
+      "rotations": 1200
+    },
+    "constraint": {"prior valid": 1920, "shared valid": 2520, "prior executed despite ban": 600}
+  },
+  "note": "Counts unless stated otherwise. An absent event in a count table means zero."
+}
