@@ -90,6 +90,10 @@ class KB:
         Ordered queries break frequency ties by first mention. The ordinary
         reader keeps its existing set traversal and floating-point sums.
         """
+        got, coverage = s.title_scores(terms, ordered=ordered)
+        return sorted(got, key=lambda a: -got[a])[:8], coverage
+    def title_scores(s, terms, *, ordered=True):
+        """Preserve equal evidence independently of the index traversal order."""
         idx, tst, npass = s.titleindex()
         if ordered:
             terms = tuple(dict.fromkeys(terms))
@@ -105,7 +109,7 @@ class KB:
                     weight = total(s.idf(x) for x in hit)
                     got[a] = weight - 2.0 * len(ts - T) + 0.8 * math.log(1 + npass[a])
                     coverage[a] = weight / tot
-        return sorted(got, key=lambda a: -got[a])[:8], coverage
+        return got, coverage
     def focus(s, terms):
         s._wide, s._cov = s.title_candidates(terms, ordered=False)
         return s._wide[:3]

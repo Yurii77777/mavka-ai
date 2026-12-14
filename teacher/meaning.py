@@ -39,7 +39,7 @@ def fit(lessons):
     def describe(action, options, leave_out=None):
         held = set(options[leave_out].marks()) if leave_out in options else set()
         remove = int(leave_out in options)
-        base = (roles[action] + 1 - remove) / (total + 1 - remove)
+        base = (roles[action] - remove) / max(1, total - remove)
 
         def lift(mark):
             observed = joint[action, mark] - (mark in held)

@@ -82,6 +82,32 @@ class Decisions(unittest.TestCase):
         self.assertEqual(decide(check.observe(p, "g")).subject, 2)
         self.assertEqual(p, {1: .80, 2: .15, 3: .05})
 
+    def test_corrupted_replies_cannot_make_the_estimated_gain_optimistic(self):
+        # Exhaust all deterministic channels, including silence. Mixtures
+        # of the channels cannot be worse than the minimum.
+        p = {1: .45, 2: .4, 3: .15}
+        test = Question("code", {a: a for a in p}, .03)
+        check = select(p, [test], corruption=.2)
+        self.assertEqual(set(check.choices), {1, 2})
+        for replies in itertools.product([None, *p], repeat=len(p)):
+            def value(a, b):
+                return 0 if b not in check.choices else 1 if b == a else -1
+            actual = sum(p[a]*(.8*value(a, a) + .2*value(a, reply))
+                         for a, reply in zip(p, replies)) - check.cost
+            self.assertLessEqual(check.gain, actual + 1e-14)
+        self.assertIsNone(select(p, [test], corruption=1.))
+        self.assertIsNone(select(p, [test], error_cost=4., corruption=.2))
+        for risk in (-.2, 1.1, math.nan):
+            with self.assertRaises(ValueError):
+                select(p, [test], corruption=risk)
+
+    def test_rare_reply_and_roundoff(self):
+        p = {1: .9999999999999795, 2: 1.7251256817695293e-15,
+             3: 1.8840849917844993e-14, 4: 8.086632276244745e-17}
+        for value, _, after in Question("code", {a: a for a in p}, 0.).outcomes(p):
+            self.assertEqual(decide(after).subject, value)
+            self.assertAlmostEqual(after[value], 1.)
+
     def test_no_question_when_it_cannot_change_the_decision(self):
         mass = {1: .8, 2: .2}
         never = [Question("same", {1: 0, 2: 0}, 0.),

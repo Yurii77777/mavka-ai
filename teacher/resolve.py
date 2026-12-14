@@ -8,23 +8,33 @@ from typed import IS
 import uncertainty
 
 
+def shortlist(ranked):
+    """Drop a tied group if it straddles the retrieval budget."""
+    if len(ranked) <= compose.POOL:
+        return ranked
+    cutoff = ranked[compose.POOL][1]
+    return [(a, score) for a, score in ranked[:compose.POOL] if score > cutoff]
+
+
 def mentions(question, lookup):
     """Use the store's tokenizer and name index. Keep the strongest mention per ID."""
-    matches = list(compose.TOK.finditer(question))
-    words = [m[0] for m in matches]
-    quotes = {(m.start() + 1, m.end() - 1) for m in compose.QUOTED.finditer(question)}
+    words, low, memo = compose.name_tokens(question)
+    quotes = memo["quoted"]
     capitals = [bool(i and word[:1].isupper()) for i, word in enumerate(words)]
     best = {}
+    inside = {k for begin, end in quotes.items() for k in range(begin+1, end)}
     for i in range(len(words)):
-        for j in range(min(len(words), i + compose.POOL), i, -1):
-            quoted = (matches[i].start(), matches[j-1].end()) in quotes
-            if not quoted and not any(capitals[i:j]):
+        if i in inside:
+            continue
+        quoted = i in quotes
+        for j, name in compose.name_spans(low, i, quotes.get(i)):
+            if not quoted and (not any(capitals[i:j]) or any(k in quotes for k in range(i, j))):
                 continue
-            entries = lookup(" ".join(words[i:j]).lower())
+            entries = lookup(name)
             if not entries:
                 continue
             total = sum(n for _, n in entries)
-            for a, n in entries[:compose.POOL]:
+            for a, n in shortlist(entries):
                 signals = (quoted, j-i, n / total, math.log1p(n), math.log1p(total), sum(capitals[i:j]))
                 best[a] = max(best.get(a, ()), signals)
             break
@@ -34,19 +44,19 @@ def mentions(question, lookup):
 def index(kb, describe):
     """Only the name book, titles, kinds and descriptor marks. Never follow an answer edge."""
     def lookup(name):
-        # One extra item records competition at the edge of the shortlist.
         return kb.names().execute("select art,n from name where name=? and n>0 "
-                                  "order by n desc,art limit ?", (name, compose.POOL+1)).fetchall()
+                                  "order by n desc,art", (name,)).fetchall()
 
     def options(q):
-        titles, coverage = kb.title_candidates(kb.qterms(q))
+        scores, coverage = kb.title_scores(kb.qterms(q))
+        titles = dict(shortlist(sorted(scores.items(), key=lambda x: -x[1])))
         alias = mentions(q, lookup)
         names = {a: (kb.name(a), kb.label(a)) for a in [*titles, *alias]}
         features = describe(q, names)
         words = set(common.stems(q))
         result = {}
         for a, (_, label) in names.items():
-            rank = 1 / (1 + titles.index(a)) if a in titles else 0.
+            rank = 1 / (1 + sum(s > titles[a] for s in titles.values())) if a in titles else 0.
             kind = (kb.referent(a) or ("",))[0] or ""
             marks = frozenset(x for x, in kb.graph().execute(
                 "select key from edge where src=? and concept=? and p is null", (a, IS)))
@@ -59,7 +69,7 @@ def index(kb, describe):
     return options
 
 
-def resolver(kb, describe, items, labels, error_cost, ask_cost=None, reliability=1.):
+def resolver(kb, describe, items, labels, error_cost, ask_cost=None, reliability=1., corruption=0.):
     options = index(kb, describe)
     roles = {q: path[0] for q, path, _ in items if path}
     rank = meaning.fit((roles[q], options(q), a) for q, a in labels if q in roles)
@@ -74,21 +84,21 @@ def resolver(kb, describe, items, labels, error_cost, ask_cost=None, reliability
         if ask_cost is not None:
             questions = (uncertainty.Question(name, values, ask_cost, reliability)
                          for name, values in fields.items())
-            check = uncertainty.select(mass, questions, error_cost, can_answer=can_answer)
+            check = uncertainty.select(mass, questions, error_cost, can_answer=can_answer,
+                                       corruption=corruption)
         request = None
         if check:
             test = check.question
-            updated = check.observe(mass, reply)
-            request = dict(field=test.name, choices=sorted(check.choices),
-                           gain=check.gain, cost=check.cost, answered=reply in check.choices)
-            mass = updated
-        choice = uncertainty.decide(mass, error_cost)
+            request = dict(field=test.name, choices=sorted(check.choices), gain=check.gain,
+                           cost=check.cost, corruption=corruption, answered=reply in check.support,
+                           min_support=check.support.get(reply))
         hypotheses = [dict(subject=a, name=fields["title"][a], weight=mass.get(a, 0.))
                       for a in sorted(pool, key=lambda a: -mass.get(a, 0.))]
         detail = dict(hypotheses=hypotheses, outside=mass[None], clarification=request)
         if request and not request["answered"]:
             return None, detail
-        return choice.subject, detail
+        posterior = check.observe(mass, reply) if check else mass
+        return uncertainty.decide(posterior, error_cost).subject, detail
 
     return read
 

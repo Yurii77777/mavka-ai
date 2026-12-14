@@ -317,11 +317,13 @@ def score(kb, folder, predictions, *, current=False, error_cost=1.0, changes=Non
 
 
 def train(kb, subset=None, *, error_cost=1.0, changes=None, ground_subject=False, subject_weights=None,
-          resolve_subject=False, ask_cost=None, reliability=1.):
+          resolve_subject=False, ask_cost=None, reliability=1., corruption=0.):
     if resolve_subject and (ground_subject or subject_weights is not None):
         raise ValueError("incompatible subject models")
     if ask_cost is not None and not (resolve_subject and 0 <= ask_cost < float("inf") and 0 <= reliability <= 1):
         raise ValueError("clarification requires resolution, a finite nonnegative price and reliability in [0,1]")
+    if corruption and (ask_cost is None or not 0 <= corruption <= 1):
+        raise ValueError("corruption requires clarification and a fraction in [0,1]")
     reader = exam.utter.Reader()
     items = lessons(kb, subset)
     policy, preference = policies(kb, reader, items, changes)
@@ -330,7 +332,7 @@ def train(kb, subset=None, *, error_cost=1.0, changes=None, ground_subject=False
               if ground_subject or subject_weights is not None else None)
 
     interpret = (resolve.resolver(kb, descriptions(reader), items, subjects(kb, items), error_cost,
-                                  ask_cost, reliability) if resolve_subject else None)
+                                  ask_cost, reliability, corruption) if resolve_subject else None)
 
     def ask(q, *, reply=None):
         text = exam.encode(q, reader)
@@ -386,6 +388,8 @@ if __name__ == "__main__":
     parser.add_argument("--ground-model", type=Path, help="reuse --fit-ground output (implies --ground)")
     parser.add_argument("--resolve", action="store_true", help="estimate subject before reading answer edges")
     parser.add_argument("--ask-cost", type=float, help="allow a clarification at this cost per offered option")
+    parser.add_argument("--reply-risk", type=float, default=0.,
+                        help="allow this fraction of arbitrary replies when valuing clarification")
     parser.add_argument("--reply", help="reply to a clarification for the single question on this command line")
     parser.add_argument("--contrast", action="store_true", help="challenge coincident results by hiding one fact")
     parser.add_argument("--error-cost", type=float, default=1.0,
@@ -397,6 +401,8 @@ if __name__ == "__main__":
         parser.error("choose either --resolve or a ground model")
     if args.ask_cost is not None and (not args.resolve or args.score or not 0 <= args.ask_cost < float("inf")):
         parser.error("--ask-cost requires --resolve, a finite nonnegative cost and ordinary questions")
+    if args.reply_risk and (args.ask_cost is None or not 0 <= args.reply_risk <= 1):
+        parser.error("--reply-risk requires --ask-cost and a fraction in [0,1]")
     if args.reply is not None and (args.ask_cost is None or len(args.questions) != 1):
         parser.error("--reply requires --ask-cost and one question")
     if (args.score and (args.train or args.questions)) or (args.current and not args.score):
@@ -427,7 +433,8 @@ if __name__ == "__main__":
                           changes=changes, **settings)
             print(json.dumps(stats))
             sys.exit()
-        ask = train(kb, subset, changes=changes, ask_cost=args.ask_cost, **settings)
+        ask = train(kb, subset, changes=changes, ask_cost=args.ask_cost,
+                    corruption=args.reply_risk, **settings)
         for q in args.questions or sys.stdin:
             if q.strip():
                 print(json.dumps(ask(q.strip(), reply=args.reply), ensure_ascii=False), flush=True)

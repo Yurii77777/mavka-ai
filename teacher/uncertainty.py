@@ -55,67 +55,84 @@ class Question:
         groups = {}
         for a, value in known.items():
             groups.setdefault(value, []).append(mass[a])
-        if len(groups) < 2 or self.reliability == 0:
+        if len(groups) < 2:
             return
         total = math.fsum(mass[a] for a in known)
         for value, weights in groups.items():
-            prior = math.fsum(weights) / total
+            subtotal = math.fsum(weights)
             updated = dict(mass)
             for a, label in known.items():
-                informative = mass[a] / prior if label == value else 0.
-                updated[a] += self.reliability * (informative - mass[a])
-            yield value, prior, updated
+                # Compute the share first. Dividing by a rounded prior
+                # can put a singleton just above one for a very rare reply.
+                share = mass[a] / subtotal if label == value else 0.
+                updated[a] = ((1. - self.reliability) * mass[a]
+                              + self.reliability * min(1., total) * share)
+            yield value, subtotal / total, updated
 
 
 @dataclass(frozen=True)
 class Check:
     question: Question
-    choices: tuple
+    support: dict
     gain: float
 
     @property
+    def choices(self):
+        return tuple(self.support)
+
+    @property
     def cost(self):
-        return self.question.cost * len(self.choices)
+        return self.question.cost * len(self.support)
 
     def observe(self, mass, reply):
         """An unrecognized or missing reply contributes no evidence."""
-        if reply not in self.choices:
+        if reply not in self.support:
             return mass
         return next((after for value, _, after in self.question.outcomes(mass)
                      if value == reply), mass)
 
 
-def select(mass, questions, error_cost=1., *, can_answer=None):
+def select(mass, questions, error_cost=1., *, can_answer=None, corruption=0.):
     """Value one observation relative to the current decision.
 
     A reading with no proof pays nothing. Its probability stays in the
-    distribution, even when all the other readings have proofs.
+    distribution, even when all the other readings have proofs. For each
+    reply allow an arbitrary channel on a 'corruption' fraction of inputs.
+    Charge every other state for possibly sending this reply. Summing
+    these local bounds is conservative when several options are offered.
     """
+    if not 0 <= corruption <= 1:
+        raise ValueError("expected a corruption fraction in [0,1]")
+
     def usable(a):
         return a is not None and (can_answer is None or can_answer(a))
 
-    now = decide(mass, error_cost).subject
-    if not usable(now):
-        now = None
+    now = decide(mass, error_cost)
+    if not usable(now.subject):
+        now = Decision(None, 0.)
 
     best = None
     for q in questions:
         # A reply outside the menu leads to abstention. Each offered reply
         # therefore pays for itself independently of the other menu entries.
-        choices, improvements = [], []
+        support, improvements = {}, []
         for reply, p, after in q.outcomes(mass):
             # Compare both actions in the same posterior. Equal actions
             # must yield exactly zero gain, even with free questions.
-            fixed = _value(after[now], error_cost) if now is not None else 0.
+            fixed = _value(after[now.subject], error_cost) if now.subject is not None else 0.
             action = decide(after, error_cost)
-            net = p * action.utility - q.cost
+            weight = (1. - corruption) * p
+            misleading = corruption * (1. - mass.get(action.subject, 0.))
+            net = weight * action.utility - error_cost * misleading - q.cost
             if net > 0 and not usable(action.subject):
                 net = 0.
             if net > 0:
-                choices.append(reply)
-            improvements.append(max(0., net) - p * fixed)
-        gain = math.fsum(improvements)
-        if gain > 0 and (best is None or gain > best.gain or
+                # Least posterior support when all other states can send
+                # this reply and the intended state can stay silent.
+                support[reply] = weight * after[action.subject] / (weight + misleading)
+            improvements.append(max(0., net) - weight * fixed)
+        gain = math.fsum(improvements) - corruption * now.utility
+        if support and gain > 0 and (best is None or gain > best.gain or
                          (gain == best.gain and q.name < best.question.name)):
-            best = Check(q, tuple(choices), gain)
+            best = Check(q, support, gain)
     return best

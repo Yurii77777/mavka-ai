@@ -42,7 +42,7 @@ class ReadingTest(unittest.TestCase):
                                      (3,'g',null,'v','v',1,1,1), (4,'g',null,'v','v',1,1,1);
         """)
         self.kb = SimpleNamespace(graph=lambda: db, names=lambda: db, qterms=str,
-                                  title_candidates=lambda terms: ([], {}), concept_types=dict,
+                                  title_scores=lambda terms: ({}, {}), concept_types=dict,
                                   name=lambda a: f"Луна {a}", label=lambda a: "Луна",
                                   referent=lambda a: None)
         self.q = "Де Луна?"
@@ -122,6 +122,27 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(set(after), {2})
         self.assertEqual(after[2].descriptors, frozenset(["u"]))
         self.assertNotEqual(after[2].features, before[2].features)
+
+    def test_title_index_order_does_not_break_ties(self):
+        scores = {1: 2., 2: 2.}
+        self.kb.title_scores = lambda terms: (scores, {})
+        search = resolve.index(self.kb, run.descriptions(self.reader))
+        first = search(self.q)
+        scores = {2: 2., 1: 2.}
+        self.assertEqual(first, search(self.q))
+        self.assertEqual(first[1], first[2])
+        tied = [(i, 1.) for i in range(run.exam.compose.POOL + 1)]
+        self.assertEqual(resolve.shortlist(tied), [])
+        self.assertEqual(resolve.shortlist([("lead", 2.)] + tied), [("lead", 2.)])
+
+    def test_a_quoted_mention_uses_the_whole_name(self):
+        seen = []
+        def lookup(name):
+            seen.append(name)
+            return [(7, 1)]
+        phrase = "А Б В Г Д Е Є Ж З"
+        self.assertIn(7, resolve.mentions(f"де «{phrase}»?", lookup))
+        self.assertEqual(seen, [phrase.lower()])
 
 
 if __name__ == "__main__":
