@@ -106,7 +106,7 @@ class Ukrainian:
         return tuple((k, tag, penalty.get((k, tag[1]), 0) if tag[0] == "NOUN" else 0)
                      for k, tag in found)
 
-    def encode(self, text, *, mentions=None):
+    def encode(self, text, *, mentions=None, detached=None):
         pieces = utter.words(text)
         if pieces and pieces[-1] in (".", "!"):
             pieces.pop()
@@ -114,9 +114,9 @@ class Ukrainian:
         # text cannot be interpreted as a command or a separate assertion.
         if len(pieces) > 1 and pieces[0].lower() in self.reader.g["subordinators"] and "?" not in pieces:
             return self.sequence(pieces[:1]) + (((" ".join(pieces[1:]), ("CLAUSE", "", ""), 0),),)
-        return self.sequence(pieces, mentions=mentions)
+        return self.sequence(pieces, mentions=mentions, detached=detached)
 
-    def sequence(self, pieces, *, mentions=None):
+    def sequence(self, pieces, *, mentions=None, detached=None):
         parts, forms = [], []
         prep, until = "", 0
         for i, t in enumerate(pieces):
@@ -132,7 +132,8 @@ class Ukrainian:
                 prep = prefix
                 continue
             readings = self.reader.word(t, i == 0)
-            group = self.reader.noun(pieces, i) if mentions is not None else None
+            grouped = mentions is not None and not (detached and detached(variants))
+            group = self.reader.noun(pieces, i) if grouped else None
             if group and group != "other" and group[0].get("mods"):
                 noun, until = group
                 mention = self.reader.mention(noun, None)
@@ -148,7 +149,9 @@ class Ukrainian:
             forms.append([])
             parts.append(((prep, ("PREP", "", ""), 0),))
         verbs = [[x for x in word if x[1] == "VERB"] for word in forms]
-        governors = [readings for readings in verbs if readings]
+        # A separately interpreted modifier cannot govern the arguments
+        # of the remaining clause. Keep its token for full coverage.
+        governors = [v for word, v in zip(parts, verbs) if v and not (detached and detached(word))]
         if len(governors) != 1 or "," in pieces:
             return tuple(parts)
         verbs = governors[0]

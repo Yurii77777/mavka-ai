@@ -12,6 +12,7 @@ import session
 import turn
 from reading import Reader, utter
 from alignment import Alignment
+from contextual import Follow, NOW
 from dynamics import Dynamics, Example
 from episode import Reply, Scale
 from game import Game, VIEW
@@ -48,7 +49,7 @@ def speech(paths, stage, encode, *, reorder=False, transfer=True):
 
 
 class Course:
-    def __init__(self, *, paths=None, talk=TALK):
+    def __init__(self, *, paths=None, talk=TALK, demonstrations=None):
         self.weights = json.loads(talk.read_text(encoding="utf-8")) if talk and talk.is_file() else None
         self.uk = Ukrainian(reader=Reader(), weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
         self.rules, self.scale = mechanics()
@@ -58,8 +59,35 @@ class Course:
         self.allowed = tuple(dict.fromkeys(
             tuple(v if i == 0 or v.startswith("@") else None for i, v in enumerate(frame[1:]))
             for _, frame in self.parser.lessons if frame[0] == "do"))
+        self.follow = None
         self.intro = introduce.Introduction(self.uk.reader, self.weights, "game", self.trial,
                                             grammar=self.uk.weights)
+        if demonstrations is None:
+            # A custom set of alignment lessons need not contain the base
+            # questions used to ground the bundled follow-up demonstrations.
+            demonstrations = () if paths else json.loads((LESSONS / "follow.json").read_text(encoding="utf-8"))
+        self.follow = Follow(self.parser, VIEW, self.demonstrate(demonstrations))
+
+    def demonstrate(self, episodes):
+        """Use the original reader and a fresh game for each observed transition."""
+        for row in episodes:
+            game = self.game()
+            for text in row["setup"]:
+                if self.play(game, text).status != "noted":
+                    raise ValueError("could not ground demonstration")
+            match, = self.parser.read(self.uk.encode(row["question"]))
+            before = self.play(game, row["question"])
+            change = self.play(game, row["change"])
+            if (before.status not in ("answer", "empty") or match.frame[0] not in VIEW
+                    or change.status not in ("done", "noted") or change.incomplete):
+                raise ValueError("unresolved question or change in demonstration")
+            scope = game.context.scope
+            after = game.play([before.frame])
+            if after.status not in ("answer", "empty"):
+                raise ValueError("unobservable result in demonstration")
+            for text, expected in row["observations"]:
+                yield (match.lesson, self.uk.encode(text), before.frame, scope.sides,
+                       (before.values, after.values), tuple(expected))
 
     def trial(self, lines):
         game = Game(self.rules, self.scale, (), self.allowed, self.uk.agrees, fits=self.voice.fits)
@@ -114,21 +142,37 @@ class Course:
         frames, notes = [], []
         incomplete = False
         parts = tuple(self.uk.reader.sentences(text))
+        moment = NOW
         try:
             for part in parts:
                 batch, note = self.interpret(view, part.strip(), options)
                 incomplete |= not batch
                 frames.extend(batch)
                 notes.extend([note] * len(batch))
+            # A shorter reading can recover a single query. It must never
+            # make a partly understood command executable.
+            reading = None
+            if (self.follow and len(parts) == 1 and (modes is None or not VIEW.keys().isdisjoint(modes))
+                    and all(f[0] in VIEW or f[0] == "again" for f in frames)):
+                words = self.uk.encode(text, mentions=[], detached=self.follow.marked)
+                reading = self.follow.read(words, game.context.scope, frames)
+            if reading is not None:
+                choices, moment = reading
+                if not choices:
+                    return game.reject(Reply("ambiguous" if moment is None else "clarify"))
+                if len(choices) > 1:
+                    raise Ambiguity(frames=choices)
+                frame, reads = view.refer(choices[0])
+                frames, notes, incomplete = [frame], [Note(text, None, reads=reads)], False
         except Ambiguity as exc:
             if len(parts) != 1:
                 return game.reject(Reply("rollback"))
-            return game.distinguish(exc.frames, Note(text, None), exc.values)
+            return game.distinguish(exc.frames, Note(text, None), exc.values, moment=moment)
         if modes is not None and any(f[0] not in modes for f in frames):
             return game.reject()
         if incomplete and any(f[0] not in VIEW and f[0] not in ("fact", "seen", "again") for f in frames):
             return game.reject(Reply("rollback"))
-        return game.play(frames, notes)._replace(incomplete=incomplete and bool(frames))
+        return game.play(frames, notes, moment=moment)._replace(incomplete=incomplete and bool(frames))
 
 
 class PlaySession:

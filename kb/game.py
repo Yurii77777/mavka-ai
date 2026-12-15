@@ -3,6 +3,7 @@ from dataclasses import dataclass, field, replace
 from itertools import product
 from episode import Scene, Reply
 from working import Question
+from contextual import Scope, NOW
 
 VIEW = {
     "get": lambda s, scale, r, *args: s.project(r, args),
@@ -20,6 +21,7 @@ class Context:
     scene: Scene = field(default_factory=Scene)
     focus: tuple = ()
     previous: tuple = ()
+    scope: Scope = Scope()
     evidence: tuple = ()
     pending: tuple = ()
     prompt: tuple = ()
@@ -56,10 +58,14 @@ class Game:
                 keys[i] = matches[0]
         return tuple(keys)
 
-    def query(self, c, frame):
-        mode, rel, *args = frame
+    def query(self, c, frame, moment=NOW):
+        scene = (c.scope.earlier, c.scene)[moment]
+        c.scope = replace(c.scope, goal=frame, moment=moment)
         c.previous = frame
-        result = VIEW[mode](c.scene, self.scale, rel, *args)
+        if scene is None:
+            return Reply("missing", frame=frame)
+        mode, rel, *args = frame
+        result = VIEW[mode](scene, self.scale, rel, *args)
         if self.fits and result.status == "answer" and not self.fits(frame, result.values):
             result = Reply("mismatch", by=result.by)
         if mode == "get" and len(result.values) > 1:
@@ -72,7 +78,7 @@ class Game:
             # from the same observation. Never fall back to an unrelated turn.
             if result.by and not any(not x.startswith("@") for x in c.focus):
                 last = result.by[-1]
-                c.focus = tuple(dict.fromkeys(x for (_, x), proof in c.scene.sources.items()
+                c.focus = tuple(dict.fromkeys(x for (_, x), proof in scene.sources.items()
                                               if proof[-1] == last))
         return result._replace(frame=frame)
 
@@ -130,7 +136,7 @@ class Game:
             return any(rel == reply[1] and "?" in (x, v) for rel, x, v in effect.writes)
         return False
 
-    def apply(self, c, frame, source):
+    def apply(self, c, frame, source, moment):
         question, c.question = c.question, None
         resolved = self.resolve(c, frame)
         if isinstance(resolved, Reply):
@@ -144,7 +150,7 @@ class Game:
                 selected = question.fill(frame[2])
                 if not selected:
                     return Reply("unread")
-                frame = selected
+                frame, moment = selected, c.scope.moment
             elif self.accepts(c, pending, frame):
                 frame = tuple(frame[2] if x == "?" else x for x in pending)
             else:
@@ -153,6 +159,7 @@ class Game:
         if frame[0] == "again":
             if not c.previous:
                 return Reply("clarify")
+            moment = c.scope.moment
             kept = c.previous[2:]
             if sum(x not in ("?", "_") for x in kept) != 1:
                 return Reply("clarify")
@@ -171,7 +178,7 @@ class Game:
                 return Reply("ask", frame=c.pending)
             return result
         if mode in VIEW:
-            result = self.query(c, frame)
+            result = self.query(c, frame, moment)
             return result._replace(by=tuple(sorted(set(result.by) | set(c.scene.evidence(refs)))))
         if mode in ("fact", "seen", "do", "plan"):
             return self.action(c, frame, source, refs)
@@ -191,18 +198,22 @@ class Game:
         return Reply("unread")
 
     def reject(self, result=None):
+        # An interruption ends implicit reference. It is not a scene change.
+        self.context.scope = Scope(earlier=self.context.scope.earlier)
         self.context.question = None
         self.context.prompt = self.context.pending = self.context.previous = ()
         self.context.evidence = ()
         return result or Reply("unread")
 
-    def distinguish(self, frames, source, alternatives=()):
+    def distinguish(self, frames, source, alternatives=(), *, moment=NOW):
         """One reply can select one differing role. Never resume a command."""
+        scope = self.context.scope
         self.reject()
         question = Question.between(frames)
         if question:
             alternatives = question.live
             if question.goal[0] in VIEW or question.goal[0] in ("fact", "seen"):
+                self.context.scope = replace(scope, goal=question.goal, moment=moment)
                 self.context.question = question
                 self.context.prompt = (source,)
         return Reply("clarify" if alternatives else "ambiguous", alternatives,
@@ -221,12 +232,12 @@ class Game:
             return Reply("clarify", question.live)
         key, = question.live
         frame = question.fill(key)
-        result = self.play([frame], [view.reference(key, question.used)])
+        result = self.play([frame], [view.reference(key, question.used)], moment=self.context.scope.moment)
         if self.context.previous:  # a committed query, including a missing answer
             self.context.question = question
         return result
 
-    def play(self, frames, sources=None):
+    def play(self, frames, sources=None, *, moment=NOW):
         """Apply the turn privately. No successful prefix survives a failure."""
         if not frames:
             return self.reject()
@@ -235,7 +246,7 @@ class Game:
         if sources is None:
             sources = [None] * len(frames)
         for frame, source in zip(frames, sources, strict=True):
-            result = self.apply(c, frame, source)
+            result = self.apply(c, frame, source, moment)
             if result.status == "closed":
                 actions.clear()
                 support.clear()
@@ -247,6 +258,7 @@ class Game:
                 if len(frames) > 1:
                     return self.reject(Reply("rollback"))
                 if result.status == "clarify" and c.question:
+                    c.scope = replace(c.scope, goal=c.question.goal, moment=moment)
                     c.pending = c.previous = c.prompt = ()
                 elif result.status == "blocked" and len(result.values) == 1:
                     rel, x = result.values[0]
@@ -257,6 +269,7 @@ class Game:
             if c.pending and source is not None:
                 c.prompt = (source,)
             c.evidence = result.by
+        c.scope = c.scope.advance(self.context, c)
         self.context = c
         if actions and result.status == "done":
             c.evidence = tuple(sorted(support))
