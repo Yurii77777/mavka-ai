@@ -23,3 +23,5 @@
 [["feel", "bear", "sad", "rain"], [], [["feel", "bear", "sad"]]]
 [["roll", "kit", "ball", "cub", "floor"], [["at", "ball", "kit"]], null]
 [["roll", "kit", "ball", "cub", "floor"], [["turn", "floor", "kit"]], null]
+[["imitate", "bird", "bear"], [["doing", "bird", "hop"], ["want", "bird", "play"], ["doing", "bear", "hop"]], [["doing", "bird", "hop"]]]
+[["imitate", "frog", "crab"], [["doing", "frog", "sit"], ["want", "frog", "sing"], ["doing", "crab", "sing"]], [["doing", "frog", "sing"]]]

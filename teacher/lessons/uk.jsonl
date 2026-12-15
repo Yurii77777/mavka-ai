@@ -94,3 +94,5 @@
 {"id":"play:uk:94","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Куди Дарина поклала книжку?","key":"last place дарина книжка ?","stage":"play:uk"}}
 {"id":"play:uk:95","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто хоче грушу?","key":"all want ? груша","stage":"play:uk"}}
 {"id":"play:uk:96","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Як покласти книжку на полицю?","key":"plan place @self книжка полиця","stage":"play:uk"}}
+{"id":"play:uk:97","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Дарина повторила за Катериною.","key":"seen imitate дарина катерина","stage":"play:uk"}}
+{"id":"play:uk:98","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Повтори за Дариною.","key":"do imitate @self дарина","stage":"play:uk"}}
