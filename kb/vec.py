@@ -15,6 +15,19 @@ from common import WORD, L
 import disk
 A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
+
+def _neighbors(scores, k, tau):
+    """Filter before ranking. Preserve the full sort's tie order, including the cutoff."""
+    eligible = np.flatnonzero(scores >= tau)
+    if 0 <= k and len(eligible) < len(scores):
+        # Reserve one place for the word itself and inspect the first excluded
+        # score. NumPy's default sort can order equals differently on a subset.
+        head = eligible[np.argsort(-scores[eligible])[:k + 2]]
+        values = scores[head]
+        if not np.any(values[1:] == values[:-1]):
+            return head[:k + 1]
+    return np.argsort(-scores)[:k + 1]
+
 def whole(d):                                        # the two tables of the word vectors are read as a pair, or not at all: asked by pair(), before it opens them and after
     left = [f for f in ("wv.f32.old", "ng.f32.old") if os.path.lexists(d + "/" + f)]      # the second names of the pair that was there, while a new pair is put in place (kb/vec.c): the two tables may be of two runs
     if os.path.lexists(d + "/ng.f32.new") and not os.path.lexists(d + "/wv.f32.new"): left.append("ng.f32.new")      # the new words took their place and the new pieces did not: so a first pair, with no old one beside, is stopped
@@ -76,8 +89,10 @@ class Vec:
             if len(got) >= k or n < kk: return got[:k]
             kk *= 2
     def close(s, w, k=8, tau=0.72, top=300000):          # the common words nearest in meaning to w: [(word, cosine)]
-        if not hasattr(s, "_M"): s._M = disk.unit_rows(s.d, s.wv, top, unit)      # the common words as unit vectors: a file made once and read in place
-        x, _ = s.word(w); c = s._M @ x; o = np.argsort(-c)[:k + 1]
+        if not hasattr(s, "_M") or s._top != top:
+            s._M = disk.unit_rows(s.d, s.wv, top, unit)
+            s._top = top
+        x, _ = s.word(w); c = s._M @ x; o = _neighbors(c, k, tau)
         return [(s.words[i], float(c[i])) for i in o if c[i] >= tau and s.words[i] != w.lower()][:k]
 
 def sums(x, st, ln):                                    # the rows of the words of a block, where every passage starts among them and how long it is -> the sum of each passage; a passage of no word is nothing
