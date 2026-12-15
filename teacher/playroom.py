@@ -13,6 +13,7 @@ import turn
 from reading import Reader, utter
 from alignment import Alignment
 from contextual import Follow, NOW
+from dispatch import Attempt
 from dynamics import Dynamics, Example
 from episode import Reply, Scale
 from game import Game, VIEW
@@ -26,6 +27,7 @@ CASES = ROOT / "results" / "play-cases.json"
 TALK = ROOT / "data" / "kb" / "talk.json"
 MAX_TURNS = 256
 MAX_BYTES = 1024
+REJECTED = frozenset({"ambiguous", "unread", "rollback", "locked"})
 
 
 def mechanics():
@@ -49,9 +51,9 @@ def speech(paths, stage, encode, *, reorder=False, transfer=True):
 
 
 class Course:
-    def __init__(self, *, paths=None, talk=TALK, demonstrations=None):
+    def __init__(self, *, paths=None, talk=TALK, demonstrations=None, reader=None):
         self.weights = json.loads(talk.read_text(encoding="utf-8")) if talk and talk.is_file() else None
-        self.uk = Ukrainian(reader=Reader(), weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
+        self.uk = Ukrainian(reader=reader or Reader(), weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
         self.rules, self.scale = mechanics()
         self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
                                                     self.uk.encode, reorder=True)
@@ -132,12 +134,16 @@ class Course:
         return Grounding(game.context, self.weights, RELATIONS, "name", "at")
 
     def play(self, game, text, modes=None):
+        return self.attempt(game, text, modes).reply
+
+    def attempt(self, game, text, modes=None):
+        # Keep the intended operation even when execution requests a missing fact.
         view = self.view(game)
         question = game.context.question
         if question and (modes is None or question.goal[0] in modes):
             result = game.resume(self.uk.reader.fragment(text), view)
             if result:
-                return result
+                return Attempt(result, (question.goal,), True)
         options = question.live if question and not question.resolved else ()
         frames, notes = [], []
         incomplete = False
@@ -159,20 +165,25 @@ class Course:
             if reading is not None:
                 choices, moment = reading
                 if not choices:
-                    return game.reject(Reply("ambiguous" if moment is None else "clarify"))
+                    return Attempt(game.reject(Reply("ambiguous" if moment is None else "clarify")))
                 if len(choices) > 1:
                     raise Ambiguity(frames=choices)
                 frame, reads = view.refer(choices[0])
                 frames, notes, incomplete = [frame], [Note(text, None, reads=reads)], False
         except Ambiguity as exc:
+            if modes is not None and any(f[0] not in modes for f in exc.frames):
+                return Attempt(game.reject())
             if len(parts) != 1:
-                return game.reject(Reply("rollback"))
-            return game.distinguish(exc.frames, Note(text, None), exc.values, moment=moment)
+                return Attempt(game.reject(Reply("rollback")), tuple(frames))
+            reply = game.distinguish(exc.frames, Note(text, None), exc.values, moment=moment)
+            return Attempt(reply, exc.frames)
         if modes is not None and any(f[0] not in modes for f in frames):
-            return game.reject()
+            return Attempt(game.reject())
         if incomplete and any(f[0] not in VIEW and f[0] not in ("fact", "seen", "again") for f in frames):
-            return game.reject(Reply("rollback"))
-        return game.play(frames, notes, moment=moment)._replace(incomplete=incomplete and bool(frames))
+            return Attempt(game.reject(Reply("rollback")), tuple(frames))
+        reply = game.play(frames, notes, moment=moment)._replace(incomplete=incomplete and bool(frames))
+        aligned = reading is not None or bool(notes) and all(n.example is not None for n in notes)
+        return Attempt(reply, tuple(frames), aligned)
 
 
 class PlaySession:
@@ -236,9 +247,12 @@ class PlaySession:
             result = self.course.play(self.game, text, modes)
             if result.frame[1:3] == ("name", "@player") and result.status in ("answer", "noted"):
                 self.topic = "speaker"
-            saved = "" if result.status in ("ambiguous", "unread", "rollback", "locked") else text
+            saved = "" if result.status in REJECTED else text
             self.turns.append(saved)
             self.b += len(saved.encode()) + 1
+        return self.render(result)
+
+    def render(self, result):
         scene = self.game.context.scene
         words = self.course.voice.render(result, scene)
         question = self.game.context.question

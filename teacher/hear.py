@@ -17,21 +17,61 @@ from lang.uk import inquiry as language
 from dialog_research import Investigator
 from critical import Critical
 from learning import Journal
+from interaction import Stage, evaluate, restore_context
+from episode import Reply
+from game import VIEW
+from playroom import Course
 
 DEFAULT = object()
 
 class Conversation(session.Session):
-    """Private follow-up to a public, read-only description. Never restore it from a client."""
+    """One dialogue, with separate personal, public and imaginary evidence."""
     topic = None
     handling = None
+    seed = ()
+
+    @property
+    def b(self):
+        return self.own.b + self.stage.b + sum(1 + len(t.encode()) for t, _ in self.seed)
 
     def fresh(self):
         state = super().fresh()
         state.topic = state.handling = None
+        state.seed = ()
+        state.stage = Stage(self.stage.course)
         return state
 
-    def address(self, text, reading):
+    def independent(self, text):
+        """Can the public reader justify a topic switch without an earlier subject?"""
+        alone = session.Alone(self.kb, text)
+        answer = alone.r or {}
+        return bool(alone.context.get("complete") or answer.get("bond") or answer.get("level") == "sure"
+                    or alone.named is not None and answer.get("clarify"))
+
+    def compete(self, text, modes, profile, clauses):
+        q = self.talk.question
+        hint = self.reader.fragment(text) if q else None
+        if hint and (q.goal[0] == "public" or q.refine(hint, self.talk.describe)):
+            return None, ()
+        if self.investigator and self.investigator.memory and not text.rstrip().endswith("?") and (
+                language.control(text)[0] or language.assertion(self.reader, self.kb.concept_types(), text)):
+            return None, ()
+        return evaluate(self.talk, clauses, profile, self.stage, text, modes, self.seed,
+                        self.independent)
+
+    def address(self, text, reading, clauses, modes=None):
         reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker", reading=reading)
+        if self.stage.imagined:
+            move = None if reply else self.stage.offer(text, modes)
+            if not reply and move is None:
+                return self.stage.render(Reply("full"))
+        else:
+            move, self.seed = self.compete(text, modes, reply, clauses)
+        if move:
+            self.stage, response = move.commit(self.stage)
+            self.topic = self.explanation = self.talk.question = None
+            return response
+        self.stage.pause()
         if reply:
             if reply["topic"] != "evidence":
                 self.topic = reply["topic"]
@@ -45,15 +85,19 @@ class Conversation(session.Session):
         if self.topic == "welcome":
             text = introduce.uk.complete_name(self.reader, text)
         reading = self.intro.topics.words(text)
-        reply = self.address(text, reading)
+        clauses = () if self.stage.imagined else self.reader.read(text)
+        reply = self.address(text, reading, clauses)
         if reply:
             return reply
         self.topic = None
         self.handling = reading
         try:
-            result = super().hear(text)
+            result = super().hear(text, clauses=clauses)
         finally:
             self.handling = None
+        if self.seed and not (result and result.get("from") == "talk" and not result.get("unread")
+                              and not result.get("conflict") and (result.get("told") or result.get("key"))):
+            self.seed = ()
         if result and result.get("clarify") and result.get("from") == "talk" and self.talk.question:
             pair = self.reader.contrast(self.talk.question, self.talk.things)
             if pair:
@@ -65,8 +109,9 @@ class Conversation(session.Session):
     @turn.scoped
     def ask(self, q, *args, **kw):
         reading = self.handling or self.intro.topics.words(q)
-        if not self.handling:
-            reply = self.address(q, reading)
+        if self.handling is None:
+            clauses = () if self.stage.imagined else self.reader.read(q)
+            reply = self.address(q, reading, clauses, set(VIEW) | {"again", "why"})
             if reply:
                 return reply
             self.topic = None
@@ -79,14 +124,34 @@ class Conversation(session.Session):
                     "level": "none", "text": introduce.uk.CLARIFY}
         return super().ask(q, *args, **kw)
 
+    def state(self):
+        data = super().state()
+        parts = {}
+        if self.stage.turns:
+            parts["scene"] = self.stage.state()
+        if self.seed:
+            parts["context"] = [text for text, _ in self.seed]
+        return {"v": 2, "chat": data, **parts} if parts else data
+
     def restore(self, state):
+        stage, seed = Stage(self.stage.course), ()
+        if type(state) is dict and state.get("v") == 2:
+            if "chat" not in state or set(state) - {"v", "chat", "scene", "context"}:
+                raise ValueError("invalid conversation")
+            if "scene" in state:
+                stage = Stage.replay(stage.course, state["scene"])
+            if "context" in state:
+                seed = restore_context(stage, state["context"])
+            state = state["chat"]
         super().restore(state)
-        self.topic = None
+        self.stage, self.topic, self.seed = stage, None, seed
         return self
 
     def tell(self, events):
-        self.topic = None
-        return super().tell(events)
+        result = super().tell(events)
+        self.stage.pause()
+        self.topic, self.seed = None, ()
+        return result
 
 
 def hub(d, tokp, research=True, memory=DEFAULT, families=None):
@@ -111,6 +176,7 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
         mode = "chat"
         if research and memory is not None:
             mode = "session" if memory == ":memory:" else "journal"
+        state.stage = Stage(Course(talk=Path(path), reader=reader))
         state.intro = introduce.Introduction(reader, weights, mode, trial, inventory=kb.counts)
         if research:
             state.investigator = (Investigator(language) if memory is None

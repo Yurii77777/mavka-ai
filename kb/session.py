@@ -173,7 +173,7 @@ class Session:
         if r.get("key"):
             s.keep(left(s.kb, r["thing"], r["concept"], r))
         return r
-    def hear(s, text):                               # what a user typed: a fact of their own is kept, a question about it is answered from the talk, any other question goes to the store (ask)
+    def hear(s, text, *, clauses=None):              # an adapter may already have read the clauses while assessing the turn
         if s.investigator and s.investigator.asks_why(text):
             s.talk.question = None
             return {"from": "explanation", "evidence": copy.deepcopy(s.explanation)}
@@ -194,7 +194,8 @@ class Session:
                 return review
         checking = asks and s.investigator is not None and s.investigator.memory is not None
         if not r:
-            clauses = s.reader.read(text) if s.reader else []
+            if clauses is None:
+                clauses = s.reader.read(text) if s.reader else []
             keep = s.talk.mark() if asks else None
             r = s.talk.hear(clauses, keep)
         did = r["did"]
@@ -427,7 +428,8 @@ class Hub:                                           # many users, one model: a 
                 return
             user, what, arg, done = job; now = time.monotonic()
             try:
-                size = lambda S: getattr(getattr(S, "own", None), "b", 0); drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
+                size = lambda S: getattr(S, "b", getattr(getattr(S, "own", None), "b", 0))
+                drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
                 for u in [u for u, (_, at) in s.users.items() if now - at > s.idle]: drop(u)             # a talk left alone is forgotten
                 present = user in s.users
                 if present:

@@ -1,9 +1,13 @@
 """Transactions over one text-only play session. Inputs are aligned frames."""
+from copy import copy
 from dataclasses import dataclass, field, replace
 from itertools import product
 from episode import Scene, Reply
 from working import Question
 from contextual import Scope, NOW
+
+COMPLETED = frozenset({"noted", "closed", "answer", "groups", "comparison",
+                       "proof", "plans", "empty", "partial", "done"})
 
 VIEW = {
     "get": lambda s, scale, r, *args: s.project(r, args),
@@ -45,6 +49,13 @@ class Game:
         self.context = Context()
         for row in self.profile:
             self.context.scene.record(row, (row,))
+
+    def fork(self):
+        # play() already copies the scene for changes. Rejection and
+        # clarification may also change fields on the context itself.
+        other = copy(self)
+        other.context = replace(self.context)
+        return other
 
     def resolve(self, c, frame):
         keys = list(frame)
@@ -253,8 +264,7 @@ class Game:
             elif result.status == "done":
                 actions.append(result.frame[1:])
                 support.update(result.by)
-            elif result.status not in ("noted", "closed", "answer", "groups", "comparison",
-                                       "proof", "plans", "empty", "partial"):
+            elif result.status not in COMPLETED:
                 if len(frames) > 1:
                     return self.reject(Reply("rollback"))
                 if result.status == "clarify" and c.question:
