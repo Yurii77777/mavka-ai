@@ -9,6 +9,8 @@ sys.path[:0] = [str(ROOT / "kb"), str(ROOT / "teacher"), str(ROOT)]
 import introduce
 import pour
 import session
+import turn
+from reading import Reader
 from alignment import Alignment
 from dynamics import Dynamics, Example
 from episode import Reply, Scale
@@ -48,7 +50,7 @@ def speech(paths, stage, encode, *, reorder=False, transfer=True):
 class Course:
     def __init__(self, *, paths=None, talk=TALK):
         self.weights = json.loads(talk.read_text(encoding="utf-8")) if talk and talk.is_file() else None
-        self.uk = Ukrainian(weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
+        self.uk = Ukrainian(reader=Reader(), weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
         self.rules, self.scale = mechanics()
         self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
                                                     self.uk.encode, reorder=True)
@@ -159,6 +161,7 @@ class PlaySession:
     def tell(self, text):
         return self.hear(text, {"fact", "seen", "fill"})
 
+    @turn.scoped
     def hear(self, text, modes=None):
         if len(self.turns) >= MAX_TURNS or len(text.encode()) > MAX_BYTES:
             result = Reply("full")

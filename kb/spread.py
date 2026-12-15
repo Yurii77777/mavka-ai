@@ -25,11 +25,44 @@
 #
 # usage: python3 -I kb/spread.py data/kb data/tok.json think "Яка річка протікає через Париж?"
 import sys, os, re, math, sqlite3
+from copy import deepcopy
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import stem
 import disk
+import kernels
+import turn
 SEEN = 5; SPAN = 4; TINY = 0.001
+
+
+class _Projection:
+    """Both passes visit the same vertices, possibly in a different order."""
+    def __init__(self, graph, src, more):
+        vertices = dict.fromkeys(a for group in src for a, _ in group[4])
+        edges = {a: graph.step(a) for a in vertices}
+        extra = list(more) if src else []
+        dtype = np.int32 if not extra or 0 <= min(extra) <= max(extra) <= np.iinfo(np.int32).max else np.int64
+        ids = np.concatenate([x for x, _ in edges.values()] + [np.asarray(extra, dtype)])
+        self.cols, positions = kernels.columns(ids)
+        self.steps = {}
+        start = 0
+        for a, (_, weights) in edges.items():
+            end = start + len(weights)
+            self.steps[a] = positions[start:end], weights
+            start = end
+        self.extra = positions[start:]
+
+    def light(self, src):
+        values = np.zeros((len(src), len(self.cols)))
+        # Reuse positions, never the sums. In particular a repeated destination
+        # receives each contribution in the original order of this pass.
+        for i, group in enumerate(src):
+            for a, p in group[4]:
+                indices, weights = self.steps[a]
+                np.add.at(values[i], indices, p * weights)
+        return self.cols, values
+
+
 class Spread:
     def __init__(s, kb):                             # every array is a file read in place (kb/disk.py makes the derived ones): nothing as large as the store is held in memory
         d = kb.d + "/links"; s.kb = kb; s.names = kb.names(); disk.links(d); M = lambda f, t: disk.mm(d + "/" + f, t)
@@ -65,28 +98,26 @@ class Spread:
         wo = wo / wo.sum() if len(wo) else wo; wi = wi / wi.sum() if len(wi) else wi; h = 0.5 if len(wo) and len(wi) else 1.0
         return np.concatenate([to, fr]), np.concatenate([wo * h, wi * h]) * s.N
     def light(s, src, more=()):                      # for every source: how many times more likely than a blind guess its light reaches each thing
-        # Only the things the light reaches have a column (and those named in `more`): cols are their numbers in rising order.
-        # The numbers in a column are added in the very order they were added when every thing of the store had one.
-        P = [[(x, p * w) for a, p in x_[4] for x, w in (s.step(a),)] for x_ in src]
-        cols = np.unique(np.concatenate([x for ps in P for x, _ in ps] + [np.asarray(list(more), np.int64)]).astype(np.int64)) if src else np.zeros(0, np.int64)
-        L = np.zeros((len(src), len(cols)))
-        for i, ps in enumerate(P):
-            for x, v in ps: np.add.at(L[i], np.searchsorted(cols, x), v)
-        return cols, L
+        return _Projection(s, src, more).light(src)
+    @turn.reuse(deepcopy, connection=lambda s: s.kb.t)
     def think(s, q, top=10):
         src = s.sources(q)
         if not src: return {"sources": [], "senses": [], "things": []}
-        k = np.array([x_[3] for x_ in src]); named = [a for x_ in src for a, _ in x_[4]]; cols, L = s.light(src, named); at = {int(a): j for j, a in enumerate(cols.tolist())}; senses = []
+        k = np.array([x_[3] for x_ in src]); named = [a for x_ in src for a, _ in x_[4]]
+        projection = _Projection(s, src, named)
+        cols, L = projection.light(src)
+        at = dict(zip(named, projection.extra.tolist()))
+        senses = []
         for j, (i, m, span, kj, ss) in enumerate(src):      # the sense in context: what people mean by the name, times how well the other sources reach the thing
             oth = [o for o in range(len(src)) if o != j]; ko = sum(k[o] for o in oth) or 1.0
             sc = [(p * math.exp(sum(k[o] * math.log(L[o, at[a]] + 1.0) for o in oth) / ko), a, p) for a, p in ss]; z = sum(x[0] for x in sc) or 1.0
             senses.append((span, kj, sorted(((v / z, a, p) for v, a, p in sc), reverse=True)))
         src2 = [x_[:4] + ([(a, v) for v, a, _ in ss],) for x_, (_, _, ss) in zip(src, senses)]
-        cols, L = s.light(src2, named)                # the light again, from the senses the context chose
+        cols, L = projection.light(src2)             # the light again, from the senses the context chose
         # The meeting: the chances of the sources are multiplied, each to the power of its weight. Where a source does not
         # reach, the thing keeps the chance of a blind guess (the 1 under the logarithm: the light is counted against it).
         score = (k[:, None] * np.log(L + 1.0)).sum(0) / k.sum(); hit = (L > 0).sum(0)
-        hit[np.searchsorted(cols, np.asarray(named, np.int64))] = 0      # a thing the question names itself is not the answer
+        hit[projection.extra] = 0                    # a thing the question names itself is not the answer
         cand = np.nonzero(hit)[0]; o = cand[np.argsort(-score[cand])][:top]
         return {"sources": src2, "senses": senses, "things": [(int(cols[a]), float(score[a]), int(hit[a])) for a in o]}
 if __name__ == "__main__":

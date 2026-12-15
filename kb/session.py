@@ -68,6 +68,7 @@ import sys, os, json, time, collections, statistics, sqlite3, threading, queue, 
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
+import turn
 from typed import IS
 os.environ.setdefault("LIVE", "1")
 Frame = collections.namedtuple("Frame", "subject concept answer level firm p time", defaults=(1.0, None)); DEPTH = 3      # p: how sure the reading was that left the frame       # firm: 1 - the answer is a thing the bond led to; 0.5 - a thing read from the word of the answer
@@ -239,6 +240,7 @@ class Session:
             k = next((i for i, r in enumerate(R) if r["kind"] == "thing"), 0) if s.rule == "thing" and A.named is None else 0; return R[k], 1.0, 1.0
         p = probs(s.w, np.array([r["x"] for r in R])); o = np.argsort(-p); lead = float(p[o[0]] - (p[o[1]] if len(o) > 1 else 0.0))
         s.pask = float(p[-1]) if R[-1]["kind"] == "ask back" else 0.0; return R[o[0]], float(p[o[0]]), lead
+    @turn.scoped
     def ask(s, q, A=None, commit=True, *, require=None):              # -> the answer (kb/kb.py), with "reading", "lead"; {"clarify": True, ...} when the model asks back; None - it does not know
         import choose
         if s.investigator and s.investigator.asks_why(q):

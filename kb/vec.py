@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import WORD, L
 import disk
+import turn
 A = 1e-3; LAM = 0.7; NC = 4096; DEAD = 0xFFFFFFFF
 def unit(x): return x / (np.linalg.norm(x, axis=-1, keepdims=True) + 1e-9)
 
@@ -88,6 +89,7 @@ class Vec:
             got = [(int(idx[i]), float(sc[i]) / 1000 / float(s.meta["scale"])) for i in range(n) if art[idx[i]] != DEAD]
             if len(got) >= k or n < kk: return got[:k]
             kk *= 2
+    @turn.reuse()
     def close(s, w, k=8, tau=0.72, top=300000):          # the common words nearest in meaning to w: [(word, cosine)]
         if not hasattr(s, "_M") or s._top != top:
             s._M = disk.unit_rows(s.d, s.wv, top, unit)

@@ -11,6 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import Tok, stems, stem, WORD, language, tokenizer
 import disk
+import kernels
+import turn
 from typed import SORTS, IS
 from common import L
 from near import Near
@@ -23,6 +25,27 @@ def spread_on():                                       # association (kb/spread.
     v = os.environ.get("SPREAD"); return v != "0" and bool(v or os.environ.get("LIVE"))
 def liked(F, mu, sd, w):                               # the learned reader on the signs of the candidates -> (the probability of each, their numbers from the most liked on)
     z = ((F - mu) / sd) @ w; pr = np.exp(z - z.max()); pr /= pr.sum(); return pr, np.argsort(-pr)      # of candidates liked alike the first of this order answers: the trainer judges by the same call (kb/reader_train.py)
+
+def _title_match(shared, other):
+    """Same policy for a single title and a batch of packed sets."""
+    return (other == 0) | ((shared >= 2) & (other <= 1))
+
+
+def _title_ids(index, titles, term, terms):
+    # Only disk.make_titles guarantees distinct NUL-separated stems.
+    limit = 200000
+    if type(index) is disk.Post and type(titles) is disk.Stems and all(type(x) is str for x in terms):
+        rows = index.rows(term)
+        if rows is None:
+            return ()
+        rows = rows[:limit]
+        keys = {x.encode("utf-8") for x in terms}
+        counts = kernels.overlaps(rows, titles.off, titles.has, titles.b, keys)
+        if counts is not None:
+            return rows[_title_match(*counts.T)].tolist()
+    return index.get(term, ())[:limit]
+
+
 class KB:
     def __init__(s, d, tokp):
         language(d); tokenizer(d, tokp); s.d = d; s.c = disk.ro(d + "/kb.sqlite")     # the store is read, not written: one connection to each of its books, a small cache of its own, the files mapped (kb/disk.py)
@@ -76,10 +99,18 @@ class KB:
         if require: q = " AND ".join(f'"{t}"' for t in require) + (f" AND ({q})" if terms else "")
         elif not terms: return []
         if col: q = f"{col} : ({q})"
-        try: return [(r[0] - 1, -r[1]) for r in s.t.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]
+        # An unavailable search is not evidence of an empty result. A second
+        # attempt within this turn must still reach SQLite.
+        try: return s._search(q, n)
         except sqlite3.OperationalError: return []
+    @turn.reuse(connection=lambda s: s.t)
+    def _search(s, q, n):
+        return [(r[0] - 1, -r[1]) for r in s.t.execute("select rowid, bm25(f, 4.0, 1.0) from f where f match ? order by 2 limit ?", (q, n))]
     def count(s, terms, limit=50):                                      # passages that hold all the terms
         q = " AND ".join(f'"{t}"' for t in terms)
+        return s._count(q, limit)
+    @turn.reuse(connection=lambda s: s.t)
+    def _count(s, q, limit):
         return [r[0] - 1 for r in s.t.execute("select rowid from f where f match ? limit ?", (q, limit))]
     def titleindex(s):                                  # (stem of a title word -> the articles whose title has it, article -> the stems of its title, article -> its passages): tables on the disk, read in place (kb/disk.py)
         if not hasattr(s, "_ti"): s._tc, *t = disk.titles(s.d); s._ti = tuple(t)
@@ -102,16 +133,19 @@ class KB:
         tot = total(s.idf(t) for t in T) or 1
         got, coverage = {}, {}
         for t in sorted(terms if ordered else T, key=idx.n)[:3]:
-            for a in idx.get(t, ())[:200000]:
+            for a in _title_ids(idx, tst, t, T):
                 if a in got: continue
                 ts = set(tst[a]); hit = ts & T
-                if ts <= T or (len(hit) >= 2 and len(ts - T) <= 1):
+                if _title_match(len(hit), len(ts) - len(hit)):
                     weight = total(s.idf(x) for x in hit)
-                    got[a] = weight - 2.0 * len(ts - T) + 0.8 * math.log(1 + npass[a])
+                    got[a] = weight - 2.0 * (len(ts) - len(hit)) + 0.8 * math.log(1 + npass[a])
                     coverage[a] = weight / tot
         return got, coverage
+    @turn.reuse(lambda pair: (pair[0].copy(), pair[1].copy()), connection=lambda s: s.t)
+    def _focus(s, terms):
+        return s.title_candidates(terms, ordered=False)
     def focus(s, terms):
-        s._wide, s._cov = s.title_candidates(terms, ordered=False)
+        s._wide, s._cov = s._focus(tuple(terms))
         return s._wide[:3]
     def thing(s, fa, rk, pr, tstems):                   # the answer is a thing, not a word: the words the reader likes are names of the things the subject links to
         A = getattr(s, "_as", None) if getattr(s, "_aq", None) is not None and spread_on() else None; lit = {a: v for a, v, _ in A["things"]} if A else {}

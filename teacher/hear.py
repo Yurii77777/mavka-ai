@@ -10,8 +10,8 @@ import argparse
 import sys, os, json
 from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
-import own, session, utter, introduce
+import own, session, introduce, turn
+from reading import Reader, utter
 from kb import KB
 from lang.uk import inquiry as language
 from dialog_research import Investigator
@@ -34,6 +34,7 @@ class Conversation(session.Session):
             self.frames = []
         return reply
 
+    @turn.scoped
     def hear(self, text):
         if self.topic == "welcome":
             text = introduce.uk.complete_name(self.reader, text)
@@ -51,6 +52,7 @@ class Conversation(session.Session):
             self.topic = "speaker"
         return result
 
+    @turn.scoped
     def ask(self, q, *args, **kw):
         reading = self.handling or self.intro.topics.words(q)
         if not self.handling:
@@ -80,7 +82,7 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
     if memory is DEFAULT:
         folder = Path(d).resolve()
         memory = folder.with_name(folder.name + ".learning.sqlite")
-    reader = utter.Reader()
+    reader = Reader()
     weights = None
     path = os.path.join(d, "talk.json")
     if os.path.exists(path):
