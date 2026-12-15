@@ -55,9 +55,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
     parser.add_argument("--user", default="me")
-    if "--play" in sys.argv[1:]:
-        parser.add_argument("--name", default="Мавка")
-    else:
+    if "--play" not in sys.argv[1:]:
         parser.add_argument("store")
         parser.add_argument("tokenizer")
         parser.add_argument("--no-research", action="store_true")
@@ -68,7 +66,7 @@ if __name__ == "__main__":
     args = parser.parse_intermixed_args()
     if args.play:
         import playroom
-        H = playroom.hub(args.name)
+        H = playroom.hub()
     else:
         H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory)
     try:

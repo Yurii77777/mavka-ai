@@ -109,7 +109,7 @@ class Game:
                 return Reply(p.status, p.missing, scene.evidence(p.reads), frame)
             writes, reads = p.writes, p.reads
         for fixed in self.profile:
-            if fixed[:2] in lost or any(w[:2] == fixed[:2] and w != fixed for w in writes):
+            if fixed[:2] in lost or any(w[:2] == fixed[:2] for w in writes):
                 return Reply("locked", frame=frame)
         if len(scene.history) >= self.limit:
             return Reply("full")
@@ -176,6 +176,8 @@ class Game:
             events = tuple(c.scene.history[i].event for i in c.evidence)
             return Reply("proof" if events else "missing", events, c.evidence, frame)
         if mode == "open" and not c.parent:
+            if any(subject in frame[2:] for _, subject, _ in self.profile):
+                return Reply("locked", frame=frame)
             c.parent = c.copy()
             c.alias = (frame[3], frame[2], frame[1])
             return self.action(c, ("fact", *frame[1:]), source)

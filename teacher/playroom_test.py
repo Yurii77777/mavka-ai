@@ -13,7 +13,7 @@ import typed
 class Play(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.course = playroom.Course(name="Лада", talk=None)
+        cls.course = playroom.Course(talk=None)
 
     def setUp(self):
         self.s = playroom.PlaySession(self.course)
@@ -24,10 +24,10 @@ class Play(unittest.TestCase):
         return result
 
     def test_actor_roles_and_indirect_reference(self):
-        self.assertEqual(self.say("Як тебе звати?")["values"], ("лада",))
+        self.assertEqual(self.say("Як тебе звати?")["values"], ("мавка",))
         self.assertEqual(self.say("Тебе звати Дарина.")["status"], "locked")
         self.assertEqual(self.say("Мене звати Петро.", "Як мене звати?")["values"], ("петро",))
-        self.assertEqual(self.say("А тебе?")["values"], ("лада",))
+        self.assertEqual(self.say("А тебе?")["values"], ("мавка",))
         self.assertEqual(self.say("Петро малює.", "Що я роблю?")["text"], "Малюєш.")
         self.assertEqual(self.say("Чому?")["by"], (1, 2))
         self.assertEqual(self.say("Хто малює?")["values"], ("@player",))

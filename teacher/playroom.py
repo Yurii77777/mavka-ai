@@ -13,6 +13,7 @@ from dynamics import Dynamics, Example
 from episode import Reply, Scale
 from game import Game, VIEW
 from grounding import Grounding, Ambiguity, Note
+from portrait import Portrait
 from units import Learner
 from lang.uk.play import Ukrainian, RELATIONS
 from lang.uk.voice import Voice
@@ -45,16 +46,15 @@ def speech(paths, stage, encode, *, reorder=False, transfer=True):
 
 
 class Course:
-    def __init__(self, name="Мавка", paths=None, talk=TALK):
-        if not name.strip() or name.lstrip().startswith("@") or len(name) > 80:
-            raise ValueError("expected a short display name")
+    def __init__(self, *, paths=None, talk=TALK):
+        self.portrait = Portrait([LESSONS / "profile.jsonl"])
         self.weights = json.loads(talk.read_text(encoding="utf-8")) if talk and talk.is_file() else None
         self.uk = Ukrainian(weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
         self.rules, self.scale = mechanics()
         self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
                                                     self.uk.encode, reorder=True)
         self.voice = Voice(self.uk, self.parser, examples)
-        self.profile = (("name", "@self", name.strip().lower()),)
+        self.profile = (("name", "@self", self.portrait.one("name").lower()),)
         self.allowed = tuple(dict.fromkeys(
             tuple(v if i == 0 or v.startswith("@") else None for i, v in enumerate(frame[1:]))
             for _, frame in self.parser.lessons if frame[0] == "do"))
@@ -173,5 +173,5 @@ class PlaySession:
                 "by": result.by, "incomplete": result.incomplete, "text": words, "evidence": evidence}
 
 
-def hub(name="Мавка"):
-    return session.Hub(lambda: Course(name), PlaySession)
+def hub():
+    return session.Hub(Course, PlaySession)
