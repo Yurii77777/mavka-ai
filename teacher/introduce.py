@@ -35,12 +35,16 @@ class Topics:
             self.vocabulary[label].update(content)
             self.support[roles].append((label, frozenset(x), content - roles, origin))
         self.labels = labels
+        self.terms = set().union(*(v for k, v in self.vocabulary.items() if k != "outside"))
         self.score = intent.softmax(rows, targets)
         self.prior = .5 * np.log(np.bincount(targets))
         self.parameters = len(set().union(*rows)) * len(labels)
 
     def read(self, text):
-        features, content, roles, arguments = self.words(text)
+        return self.classify(self.words(text))
+
+    def classify(self, reading):
+        features, content, roles, arguments = reading
         if not content:
             return None
         observed, best = set(features), {}
@@ -86,7 +90,9 @@ class Introduction:
         self.reader, self.mode, self.clock = reader, mode, clock
         self.inventory = inventory
         self.profile = Portrait([LESSONS / "profile.jsonl"])
-        self.topics = Topics(uk.Words(reader, self.profile), pour.practice([LESSONS / "intro.jsonl"]),
+        examples = pour.practice([LESSONS / "intro.jsonl"])
+        openings = [row["question"] for _, row in examples if row["key"] == "welcome"]
+        self.topics = Topics(uk.Words(reader, self.profile, openings), examples,
                              pour.practice([LESSONS / "uk.jsonl"]))
         self.offer = invitation(trial)
         self.parameters = {"topics": self.topics.parameters}
@@ -95,8 +101,8 @@ class Introduction:
         if weights:
             self.parameters["talk"] = len(weights["w"]) + int("b" in weights)
 
-    def answer(self, text, previous=None, *, after_name=False):
-        match = self.topics.read(text)
+    def answer(self, text, previous=None, *, after_name=False, reading=None):
+        match = self.topics.classify(reading or self.topics.words(text))
         if not match:
             return None
         topic, lesson = match

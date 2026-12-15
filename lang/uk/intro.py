@@ -1,6 +1,7 @@
 """Ukrainian readings for the self-description lessons. Share the conversation dictionary."""
 from typing import NamedTuple
 
+from .. import QUOTED
 from . import utter
 
 
@@ -12,16 +13,24 @@ class Reading(NamedTuple):
 
 
 class Words:
-    def __init__(self, reader, portrait):
+    def __init__(self, reader, portrait, openings=()):
         self.reader = reader
         self.roles = {portrait.one("author.name").casefold(): "@maker",
                       portrait.one("name").casefold(): "@self", portrait.one("latin").casefold(): "@self",
                       "ти": "@self", "твій": "@self", "ви": "@self", "ваш": "@self",
                       "я": "@player", "мій": "@player"}
         self.address = {x.casefold() for x in portrait.read("address").items}
+        self.openings = {tuple(utter.words(t.casefold().rstrip(" .!?…"))) for t in openings}
+        self.longest = max(map(len, self.openings), default=0)
 
     def __call__(self, text):
         tokens = utter.words(utter.without(text, self.reader.phrases).rstrip(" .!?…"))
+        for i, token in enumerate(tokens[:self.longest + 1]):
+            if token in (",", "!", ".") and tuple(t.casefold() for t in tokens[:i]) in self.openings:
+                rest = tokens[i+1:]
+                if any(t.casefold() not in self.address for t in rest):
+                    tokens = rest
+                break
         sequence, content, syntax, roles, arguments = [], set(), [], set(), set()
         for i, token in enumerate(tokens):
             if token in (",", "—", "-", "–"):
@@ -74,7 +83,7 @@ PHRASES = {
     "purpose": "Моя мета — {purpose}. Уже можу {utility}.",
     "audience": "Мене створили для {audience}.",
     "offer": "{$offer}",
-    "whyname": "Так мене назвав {author.name}, мій {author.role}. Ім’я походить з {roots}. {symbol}",
+    "whyname": "Так мене назвав {author.name}, мій {author.role}. Ім’я походить з {roots}. {symbol} {life}",
     "roots": "Моє ім’я походить з {roots}. Про зв’язок із конкретним твором не знаю.",
     "address": "Можеш звертатись до мене «{address}». Мене звати {name}.",
     "rename": "Мене звати {name}. {fixed}",
@@ -90,7 +99,7 @@ PHRASES = {
     "alive": "{life} Я вчуся {purpose}.",
     "age": "{$age} Мене створили {$birthday}.",
     "created": "Мене створили {$birthday}.",
-    "level": "Мій автор {author.name} порівнює мої знання зі знаннями дитини у віці {level} років. {child}",
+    "level": "Мій автор {author.name} порівнює мої знання зі знаннями дитини, якій {level}. {child}",
     "subjects": STORE,
     "capabilities": "Я можу {utility}. " + STORE,
     "source": "Серед моїх джерел — {source}.",
@@ -102,7 +111,7 @@ PHRASES = {
     "trait": "Мені важливі {trait}.",
     "language": "Моя основна мова — {language}. Нею я поки найкраще спілкуюся.",
     "remember": "{remember} {$memory}",
-    "vision": "{author.name} мріє, {vision} Це наша мета.",
+    "vision": "{author.name} мріє, {vision}. Це наша мета.",
     "message": "{author.name} просив передати ось що. «{author.message}»",
 }
 PLAY = {
@@ -166,7 +175,7 @@ def size(counts):
 
 
 MEMORY = {
-    "game": "{play_memory}",
+    "session": "Можу записати твої слова й перевірити їх. У цій сесії журнал тимчасовий.",
     "chat": "Можу використати сказане в нашій теперішній розмові.",
     "journal": "Розпізнані твердження можу записувати як твої слова в локальний журнал і перевіряти їх. Це не змінює спільну базу знань.",
 }
@@ -181,11 +190,39 @@ EXPLAIN = {
 
 
 FALLBACK = "Можеш запитати, чому мене так звати."
+CLARIFY = "Поки не маю певної відповіді про себе чи свого автора. Уточни, будь ласка, що саме тебе цікавить."
+
+
+def personal(text, reading, reader, terms):
+    """A public title or an additional subject can disambiguate a namesake."""
+    participants = reading.content & {"@self", "@maker"}
+    if not participants or "@person" in reading.roles or QUOTED.search(text):
+        return False
+    tokens = utter.words(text)
+    groups, _ = reader.groups(tokens, (True, True, True))
+    # The first variant attaches agreed names to their heads. A named
+    # work and a question about the speaker's name have different heads.
+    attached, _ = next(reader.variants(groups))
+    for group in attached:
+        if group[0] == "np" and "called" in group[1]:
+            return any(w in reader.g["naming_nouns"] for w, *_ in group[1]["heads"])
+    other = reading.arguments - terms
+    if other:
+        # The first dictionary reading alone is not evidence of another subject.
+        for i, token in enumerate(tokens):
+            variants = reader.word(token, i == 0)
+            if variants and any(key in terms for key, *_ in variants):
+                other = other - {variants[0][0]}
+    return not other
 
 
 def reply(topic, previous, mode, read, observation):
     from string import Formatter
     if topic == "evidence":
+        if previous == "size" and mode == "game":
+            return "У цій грі маю доступ лише до уроків і нашої розмови. Спільну базу сюди не підключено."
+        if previous in ("age", "created"):
+            read("created")
         return EXPLAIN.get(previous) or f"Про це розповів мій автор {read('author.name')[0]}."
     template = PHRASES.get(topic, "{" + topic + "}")
     if mode == "game":
@@ -198,6 +235,8 @@ def reply(topic, previous, mode, read, observation):
                 line.append(observation(key[1:]))
             elif key == "address":
                 line.append("» або «".join(read(key)))
+            elif key == "level":
+                line.append(cardinal(int(read(key)[0]), "рік", "роки", "років"))
             else:
                 line.append(joined(read(key), "та" if key == "tool" else "і"))
     return "".join(line)

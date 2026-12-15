@@ -23,10 +23,10 @@ DEFAULT = object()
 class Conversation(session.Session):
     """Private follow-up to a public, read-only description. Never restore it from a client."""
     topic = None
-    handling = False
+    handling = None
 
-    def address(self, text):
-        reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker")
+    def address(self, text, reading):
+        reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker", reading=reading)
         if reply:
             if reply["topic"] != "evidence":
                 self.topic = reply["topic"]
@@ -37,25 +37,33 @@ class Conversation(session.Session):
     def hear(self, text):
         if self.topic == "welcome":
             text = introduce.uk.complete_name(self.reader, text)
-        reply = self.address(text)
+        reading = self.intro.topics.words(text)
+        reply = self.address(text, reading)
         if reply:
             return reply
         self.topic = None
-        self.handling = True
+        self.handling = reading
         try:
             result = super().hear(text)
         finally:
-            self.handling = False
+            self.handling = None
         if result and result.get("from") == "talk" and introduce.uk.named(self.talk, result):
             self.topic = "speaker"
         return result
 
     def ask(self, q, *args, **kw):
+        reading = self.handling or self.intro.topics.words(q)
         if not self.handling:
-            reply = self.address(q)
+            reply = self.address(q, reading)
             if reply:
                 return reply
             self.topic = None
+        # At this point neither the profile nor the current conversation
+        # resolved the question. A public namesake is not a substitute.
+        if introduce.uk.personal(q, reading, self.reader, self.intro.topics.terms):
+            self.explanation = None
+            return {"from": "profile", "status": "clarify", "clarify": True, "key": "",
+                    "level": "none", "text": introduce.uk.CLARIFY}
         return super().ask(q, *args, **kw)
 
     def restore(self, state):
@@ -87,7 +95,9 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
                 r = scratch.hear(line)
             if r and r.get("from") == "talk" and r.get("level") == "sure":
                 return r.get("key")
-        mode = "journal" if research and memory is not None else "chat"
+        mode = "chat"
+        if research and memory is not None:
+            mode = "session" if memory == ":memory:" else "journal"
         state.intro = introduce.Introduction(reader, weights, mode, trial, inventory=kb.counts)
         if research:
             state.investigator = (Investigator(language) if memory is None

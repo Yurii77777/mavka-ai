@@ -12,6 +12,7 @@ import hear
 import introduce
 import playroom
 import pour
+import typed
 
 
 class Introduction(unittest.TestCase):
@@ -50,9 +51,27 @@ class Introduction(unittest.TestCase):
             self.assertIn("2 грудня 2026", r["text"])
             self.assertNotIn("3 роки", r["text"])
         level = self.intro.answer("Який у тебе рівень знань?")
-        self.assertIn("3 років", level["text"])
+        self.assertIn("3 роки", level["text"])
         self.assertNotIn("today", level["observed"])
         self.assertTrue(set(r["by"]).isdisjoint(level["by"]))
+
+    def test_same_reader_projects_a_revised_fact_without_relearning_questions(self):
+        src = introduce.LESSONS / "profile.jsonl"
+        question = "Як написати Юрію?"
+        before = self.intro.answer(question)
+        records = {row["id"]: row["record"] for row in map(json.loads, src.read_text().splitlines())}
+        target, = (k for k in before["by"] if records[k].get("concept") == "telegram")
+        replacement = dict(records[target], value={"text": "changed"}, key="changed")
+        with TemporaryDirectory() as directory:
+            update = Path(directory) / "revision"
+            update.write_text(typed.event("revision", "lab", replacement, op="replace", target=target))
+            self.intro.profile = introduce.Portrait([src, update])
+        after = self.intro.answer(question)
+        self.assertEqual(before["lesson"], after["lesson"])
+        self.assertIn("changed", after["text"])
+        self.assertNotIn(target, after["by"])
+        self.assertIn("revision", after["by"])
+        self.assertEqual(self.course.intro.answer(question), before)
 
     def test_renaming_does_not_create_an_alias_even_across_replay(self):
         for sentence in ["Тебе звати Лада.", "Тепер ти Настя.", "Чи можна її перейменувати?",
@@ -63,7 +82,7 @@ class Introduction(unittest.TestCase):
         trial = self.game.fresh().restore(json.loads(json.dumps(self.game.state())))
         self.assertEqual(trial.holds("@self", "name"), self.game.fresh().holds("@self", "name"))
         self.assertIn("українського фольклору", trial.hear("Чому?")["text"])
-        self.assertIsNone(trial.game.context.alias or None)
+        self.assertFalse(trial.game.context.alias)
 
     def test_invitation_depends_on_a_trial_and_creates_no_game_facts(self):
         self.assertIsNone(self.game.holds("ключ", "at"))
@@ -113,6 +132,62 @@ class Introduction(unittest.TestCase):
                 self.assertNotIn("{", r["text"])
                 self.assertTrue(r["lesson"].startswith("intro:"))
         self.assertEqual(seen | {"outside"}, set(self.intro.topics.labels))
+
+    def test_unresolved_participant_or_public_title(self):
+        model = self.intro.topics
+        for question, expected in [
+            ("Скільки людей взяло участь у твоєму створенні?", True),
+            ("Яке питання цікавило твого творця?", True),
+            ("Ким створений мультфільм Мавка?", False),
+            ("Хто написав «Мавка»?", False),
+            ("У якому році народився Юрій Гагарін?", False),
+        ]:
+            with self.subTest(question):
+                self.assertEqual(introduce.uk.personal(question, model.words(question),
+                                                       self.intro.reader, model.terms), expected)
+
+    def test_a_trial_does_not_claim_a_disconnected_store(self):
+        self.assertIn("Мавка", self.game.hear("Привіт! Як тебе звати?")["text"])
+        self.assertIn("фольклору", self.game.hear("Чому?")["text"])
+        self.game.hear("Скільки в тебе знань?")
+        self.assertIn("не підключено", self.game.hear("Чому?")["text"])
+        self.assertEqual(self.game.hear("Пограймо разом!")["text"], "Чия черга?")
+
+
+STORE = playroom.ROOT / "data" / "kb"
+TOKENIZER = STORE.parent / "tok.json"
+
+
+@unittest.skipUnless((STORE / "kb.sqlite").is_file() and TOKENIZER.is_file(), "local KB required")
+class Ordinary(unittest.TestCase):
+    def setUp(self):
+        self.hub = hear.hub(str(STORE), str(TOKENIZER), memory=":memory:")
+        self.addCleanup(self.hub.close)
+
+    def test_no_entry_in_operator_memory_or_cross_user_explanation(self):
+        hub = self.hub
+        before = hub.knowledge("a")
+        self.assertEqual(hub.ask("a", "Хто автор Мавки?")["topic"], "author")
+        self.assertIn("@yu_dev01", hear.words(hub.hear("a", "Як з ним зв’язатися?")))
+        self.assertIsNone(hub.hear("b", "Чому?")["evidence"])
+        self.assertEqual(hub.hear("a", "Тебе звати Дарина.")["status"], "locked")
+        self.assertEqual(hub.knowledge("a"), before)
+        self.assertEqual(hub.state("a"), [])
+        hub.restore("a", [])
+        self.assertIsNone(hub.hear("a", "Чому?")["evidence"])
+        self.assertIn("Мавка", hear.words(hub.hear("a", "Як тебе звати?")))
+
+    def test_private_speaker_and_unresolved_personal_question(self):
+        hub = self.hub
+        hub.hear("a", "Привіт!")
+        self.assertEqual(hub.hear("a", "Юрій.")["told"], 1)
+        self.assertEqual(hub.hear("a", "А тебе?")["topic"], "name")
+        self.assertEqual(hub.hear("a", "Як мене звати?")["key"], "Юрій")
+        self.assertEqual(hub.hear("a", "Я твій автор?")["topic"], "identify")
+        q = "Скільки людей взяло участь у твоєму створенні?"
+        r = hub.hear("b", q)
+        self.assertTrue(r.get("clarify") or r.get("topic") == "author")
+        self.assertEqual(r["from"], "profile")
 
 
 if __name__ == "__main__":
