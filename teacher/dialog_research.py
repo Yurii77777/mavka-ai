@@ -190,13 +190,17 @@ class Investigator:
             return dict(source=r["source"], quote=(r.get("answer") or "")[:400])
         return None
 
+    @staticmethod
+    def understood(probability, lead, plan):
+        return probability >= .6 and lead >= .2 and plan >= .7
+
     def review(self, kb, q, alone, best, probability, lead, original):
         # Only search for a missing step in a complete, unambiguous plan.
         r = original or {}
         stop = r.get("stopped")
         if (r.get("key") or r.get("cannot") or r.get("clarify") or not stop
-                or best["kind"] != "alone" or probability < .6 or lead < .2
-                or r.get("pr", 0) < .7 or stop["why"] not in ("missing bond", "unlinked value")):
+                or best["kind"] != "alone" or not self.understood(probability, lead, r.get("pr", 0))
+                or stop["why"] not in ("missing bond", "unlinked value")):
             return original
         a = (stop["trace"] or [stop])[0]["thing"]
         if (not grounded(kb, alone.context, a)
@@ -230,6 +234,8 @@ class Investigator:
                 if f is None:
                     f = self.requested(kb, outer, a)
                     if not f:
+                        if original is None:
+                            raise Stop("relation")
                         return original
                 dst = search.resolve(a, f, last)
             except (Stop, sqlite3.OperationalError) as exc:

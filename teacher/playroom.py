@@ -10,7 +10,7 @@ import introduce
 import pour
 import session
 import turn
-from reading import Reader
+from reading import Reader, utter
 from alignment import Alignment
 from dynamics import Dynamics, Example
 from episode import Reply, Scale
@@ -100,14 +100,23 @@ class Course:
             view.mention(self.uk.reader.spoken(part))
         return parsed, Note(part, None, labels)
 
+    def view(self, game):
+        return Grounding(game.context, self.weights, RELATIONS, "name", "at")
+
     def play(self, game, text, modes=None):
-        view = Grounding(game.context, self.weights, RELATIONS, "name", "at")
+        view = self.view(game)
+        question = game.context.question
+        if question and (modes is None or question.goal[0] in modes):
+            result = game.resume(self.uk.reader.fragment(text), view)
+            if result:
+                return result
+        options = question.live if question and not question.resolved else ()
         frames, notes = [], []
         incomplete = False
         parts = tuple(self.uk.reader.sentences(text))
         try:
             for part in parts:
-                batch, note = self.interpret(view, part.strip(), dict(game.context.options))
+                batch, note = self.interpret(view, part.strip(), options)
                 incomplete |= not batch
                 frames.extend(batch)
                 notes.extend([note] * len(batch))
@@ -188,6 +197,13 @@ class PlaySession:
             self.b += len(saved.encode()) + 1
         scene = self.game.context.scene
         words = self.course.voice.render(result, scene)
+        question = self.game.context.question
+        if result.status == "clarify" and question and question.goal[0] in VIEW:
+            if len(question.live) > 2:
+                pair = self.course.uk.reader.contrast(question, self.course.view(self.game).things)
+                if pair:
+                    words = utter.contrast(pair)
+            words = utter.clarification(question.issue) + words
         if result.incomplete:
             words += " Частину репліки я не зрозуміла."
         evidence = []

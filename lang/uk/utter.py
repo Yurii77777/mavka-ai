@@ -39,6 +39,12 @@ CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); GENDERS = {"masc": "m"
 ME = ("я", "ми"); THEY = ("він", "вона", "воно", "вони"); MINE = ("мій", "наш"); ASK = ("де", "куди", "як", "скільки", "який")
 PREP = {"із": "з", "зі": "з", "у": "в", "ув": "в"}     # one preposition written in several ways
 words = lambda text: [re.sub("[’ʼ`]", "'", t) for t in TOK.findall(text)]
+def clarification(issue):
+    return {"unmatched": "Не впізнала такий варіант. ",
+            "ambiguous": "Я зрозуміла це по-різному. Назви одну ознаку. ",
+            "incompatible": "Це не збігається з попереднім уточненням. "}.get(issue, "")
+def contrast(pair):
+    return " чи ".join(pair).capitalize() + "?"
 def without(text, phrases):                          # the sentence without the phrases that say nothing ("до речі")
     for p in phrases: text = re.sub(r"(?i)\b" + re.escape(p) + r"\b,?", " ", text)
     return text
@@ -67,6 +73,62 @@ class Reader:
         return R
     def m_all(s, t):                                 # every reading of a word, the capital letter not looked at
         return [(p.normal_form, p.tag.POS, frozenset(p.tag.grammemes) | ({"nomn"} if p.tag.POS == "NOUN" and not set(p.tag.grammemes) & set(CASES) else set()), False) for p in s.m.parse(t) if "voct" not in p.tag.grammemes]
+    def description(s, title):
+        """The same lexical readings for offered names and a user's selection."""
+        tokens = words(title)
+        return {w for t in tokens for w, _, _, _ in s.word(t, True)} | {t.lower() for t in tokens}
+    def new_subject(s, text):
+        """A request about another named subject or a personal object stands alone."""
+        return (s.needs_speaker(text)
+                or any(m.get("proper") or m.get("mine") for m in s.spoken(text))
+                or any(r["act"] == "ask" and r["subject"]["how"] in ("noun", "speaker")
+                       for r in s.clause(text)))
+    def contrast(s, question, things):
+        forms = {}
+        def modifiers(key):
+            thing = things.get(key, {})
+            for token in words(thing.get("label", "")):
+                for w, pos, _, _ in s.word(token, False):
+                    if pos == "ADJF" and w in thing.get("mods", ()):
+                        forms.setdefault(w, token)
+                        yield w
+        return tuple(forms[w] for w in question.split(modifiers))
+    def selectors(s, text):
+        """Return nominal descriptions and the markers separating them.
+
+        Preserve the grammatical position of each marker, without assigning
+        it a meaning. Use the same readings for private names and public titles.
+        """
+        parts = tuple(s.sentences(text))
+        if len(parts) != 1:
+            return None
+        out, terms, cue, prep = [], [], None, ""
+        for token in words(parts[0]):
+            if not token[0].isalnum():
+                continue
+            low = token.lower()
+            readings = s.word(token, True)
+            pos = {p for _, p, *_ in readings}
+            if "PREP" in pos:
+                if prep:
+                    return None
+                prep = PREP.get(low, low) + " "
+            elif pos & {"PRCL", "CONJ"}:
+                if prep or (cue and not terms):
+                    return None
+                if terms:
+                    out.append(((bool(out), cue), tuple(terms)))
+                cue, terms = low, []
+            else:
+                forms = frozenset(prep + w for w, p, *_ in readings
+                                  if str(p) in ("NOUN", "ADJF", "?", "NUMR"))
+                if not forms:
+                    return None
+                terms.append(forms)
+                prep = ""
+        if terms and not prep:
+            out.append(((bool(out), cue), tuple(terms)))
+            return tuple(out)
     def noun(s, T, i):                               # a noun with what stands by it, from the word i -> (the group, the word after it), or None
         mine = False; mods = []; first = i == 0
         while i < len(T) and any(r[0] in MINE or r[0] == "свій" for r in s.word(T[i], first) if r[1] == "NPRO"): mine = mine or any(r[0] in MINE for r in s.word(T[i], first)); i += 1

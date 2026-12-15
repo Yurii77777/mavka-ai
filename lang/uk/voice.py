@@ -120,6 +120,10 @@ class Voice:
         for note in reversed(notes):
             for word in self.uk.encode(note.said, mentions=[]):
                 for key, tag, _ in word:
+                    # A possessor in the genitive stays a possessor when
+                    # speaker and addressee switch, not a locative container.
+                    if key == value and key in PRONOUN and tag[1:] == ("gent", "в"):
+                        return "У " + self.noun(value, "gent")
                     if key == value and tag[2] in self.reader.g["say"] and tag[1] != "gent":
                         prep, case = self.reader.g["say"][tag[2]]
                         prefix = prep or tag[2]

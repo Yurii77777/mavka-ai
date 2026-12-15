@@ -25,6 +25,11 @@ class Conversation(session.Session):
     topic = None
     handling = None
 
+    def fresh(self):
+        state = super().fresh()
+        state.topic = state.handling = None
+        return state
+
     def address(self, text, reading):
         reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker", reading=reading)
         if reply:
@@ -32,6 +37,7 @@ class Conversation(session.Session):
                 self.topic = reply["topic"]
             self.explanation = None
             self.frames = []
+            self.talk.question = None
         return reply
 
     @turn.scoped
@@ -48,6 +54,10 @@ class Conversation(session.Session):
             result = super().hear(text)
         finally:
             self.handling = None
+        if result and result.get("clarify") and result.get("from") == "talk" and self.talk.question:
+            pair = self.reader.contrast(self.talk.question, self.talk.things)
+            if pair:
+                result["contrast"] = pair
         if result and result.get("from") == "talk" and introduce.uk.named(self.talk, result):
             self.topic = "speaker"
         return result
@@ -63,6 +73,7 @@ class Conversation(session.Session):
         # At this point neither the profile nor the current conversation
         # resolved the question. A public namesake is not a substitute.
         if introduce.uk.personal(q, reading, self.reader, self.intro.topics.terms):
+            self.talk.question = None
             self.explanation = None
             return {"from": "profile", "status": "clarify", "clarify": True, "key": "",
                     "level": "none", "text": introduce.uk.CLARIFY}
@@ -114,7 +125,10 @@ def words(r):                                        # what the model did -> a l
     if r.get("research"): return language.render(r)
     if r.get("clarify") and r.get("from") == "talk" and "of" not in r:
         return "Уточни, будь ласка, про кого або про що з нашої розмови йдеться."
-    if r.get("clarify"): return "Про що саме: " + (" чи ".join(r["of"]) + "?" if r.get("of") else "уточни, будь ласка.")
+    if r.get("clarify"):
+        prefix = utter.clarification(r.get("issue"))
+        if r.get("contrast"): return prefix + utter.contrast(r["contrast"])
+        return prefix + "Про що саме: " + (" чи ".join(r["of"]) + "?" if r.get("of") else "уточни, будь ласка.")
     if "told" in r: return ("Запам'ятала." if r["told"] else "Не зрозуміла, що запам'ятати.") + (f" (не прочитала речень: {r['unread']})" if r["told"] and r.get("unread") else "")
     if r.get("cannot"): return "На це не відповім: у базі немає часу."
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
@@ -123,6 +137,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
     parser.add_argument("--user", default="me")
+    parser.add_argument("--session-id", help="isolate this conversation within --user")
     if "--play" not in sys.argv[1:]:
         parser.add_argument("store")
         parser.add_argument("tokenizer")
@@ -141,6 +156,6 @@ if __name__ == "__main__":
         for line in args.lines or sys.stdin:
             line = line.strip()
             if not line: break
-            print(f"> {line}\n  {words(H.hear(args.user, line))}", flush=True)
+            print(f"> {line}\n  {words(H.hear(args.user, line, session_id=args.session_id))}", flush=True)
     finally:
         H.close()

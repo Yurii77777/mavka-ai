@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field, replace
 from itertools import product
 from episode import Scene, Reply
+from working import Question
 
 VIEW = {
     "get": lambda s, scale, r, *args: s.project(r, args),
@@ -22,7 +23,7 @@ class Context:
     evidence: tuple = ()
     pending: tuple = ()
     prompt: tuple = ()
-    options: tuple = ()
+    question: Question | None = None
     parent: "Context | None" = None
     alias: tuple = ()
 
@@ -49,6 +50,8 @@ class Game:
             if isinstance(x, str) and x.startswith("@back:"):
                 matches = [v for v in c.focus if self.agrees(x, v)]
                 if len(matches) != 1:
+                    if matches and frame[0] in VIEW:
+                        c.question = Question.open((*keys[:i], None, *keys[i+1:]), matches)
                     return Reply("clarify", tuple(matches))
                 keys[i] = matches[0]
         return tuple(keys)
@@ -118,7 +121,7 @@ class Game:
         return Reply("ask" if c.pending else status, writes, proof, frame)
 
     def accepts(self, c, pending, reply):
-        if not pending or pending.count("?") != 1:
+        if not pending or pending[0] not in ("fact", "seen") or pending.count("?") != 1:
             return False
         if reply[1] in ("-", pending[1]):
             return True
@@ -128,17 +131,17 @@ class Game:
         return False
 
     def apply(self, c, frame, source):
+        question, c.question = c.question, None
         resolved = self.resolve(c, frame)
         if isinstance(resolved, Reply):
             return resolved
         frame = resolved
         pending, c.pending = c.pending, ()
-        options, c.options = c.options, ()
         prompt, c.prompt = c.prompt, ()
         source = (source,) if source is not None else ()
         if frame[0] == "fill":
-            if options:
-                selected = dict(options).get(frame[2])
+            if question and not question.resolved:
+                selected = question.fill(frame[2])
                 if not selected:
                     return Reply("unread")
                 frame = selected
@@ -188,7 +191,7 @@ class Game:
         return Reply("unread")
 
     def reject(self, result=None):
-        self.context.options = ()
+        self.context.question = None
         self.context.prompt = self.context.pending = self.context.previous = ()
         self.context.evidence = ()
         return result or Reply("unread")
@@ -196,16 +199,32 @@ class Game:
     def distinguish(self, frames, source, alternatives=()):
         """One reply can select one differing role. Never resume a command."""
         self.reject()
-        if frames and len({len(f) for f in frames}) == 1:
-            changes = [i for i, column in enumerate(zip(*frames)) if len(set(column)) > 1]
-            if len(changes) == 1 and changes[0] >= 2:
-                options = tuple((f[changes[0]], f) for f in frames)
-                if frames[0][0] in VIEW or frames[0][0] in ("fact", "seen"):
-                    self.context.options = options
-                    self.context.prompt = (source,)
-                alternatives = tuple(k for k, _ in options)
+        question = Question.between(frames)
+        if question:
+            alternatives = question.live
+            if question.goal[0] in VIEW or question.goal[0] in ("fact", "seen"):
+                self.context.question = question
+                self.context.prompt = (source,)
         return Reply("clarify" if alternatives else "ambiguous", alternatives,
                      frame=frames[0] if frames else ())
+
+    def resume(self, hint, view):
+        """Only queries admit partial descriptions. Writes still need an exact fill."""
+        active = self.context.question
+        if not active or active.goal[0] not in VIEW:
+            return None
+        question = active.refine(hint, view.describe)
+        if not question:
+            return None
+        if not question.resolved:
+            self.context.question = question
+            return Reply("clarify", question.live)
+        key, = question.live
+        frame = question.fill(key)
+        result = self.play([frame], [view.reference(key, question.used)])
+        if self.context.previous:  # a committed query, including a missing answer
+            self.context.question = question
+        return result
 
     def play(self, frames, sources=None):
         """Apply the turn privately. No successful prefix survives a failure."""
@@ -227,7 +246,9 @@ class Game:
                                        "proof", "plans", "empty", "partial"):
                 if len(frames) > 1:
                     return self.reject(Reply("rollback"))
-                if result.status == "blocked" and len(result.values) == 1:
+                if result.status == "clarify" and c.question:
+                    c.pending = c.previous = c.prompt = ()
+                elif result.status == "blocked" and len(result.values) == 1:
                     rel, x = result.values[0]
                     c.pending = ("fact", rel, x, "?")
                     result = Reply("ask", frame=c.pending)

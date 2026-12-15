@@ -304,6 +304,8 @@ def answer(kb, q, w=None, flat=None, reader=None, *, context=None):             
             possible = matches or [a for a in selected["anchors"] if class_score(kb, a, context["cls"]) >= 0]
             if matches is None or len(matches) > 1 or not possible:
                 options = [kb.name(a) for a in matches] if matches and len(matches) <= 4 else []
+                if options:
+                    context["choice"] = (tuple(matches), tuple(selected["hops"]), float(p[k]))
                 return dict(clarify=True, key="", level="none", of=options)
             selected = dict(selected, anchors=possible)
     r = chain(kb, selected, reader=READER if reader is None else reader); r["pr"] = float(p[k]); r["lead"] = lead; r["plan"] = R[k]["plan"]

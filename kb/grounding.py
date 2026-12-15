@@ -29,7 +29,7 @@ class Grounding(Talk):
         super().__init__(None, w=weights)
         self.relations = relations
         self.identity, self.place = identity, place
-        scene = context.scene
+        self.scene = scene = context.scene
         for i, step in enumerate(scene.history):
             for note in step.source or ():
                 for key, mention in note.mentions:
@@ -45,6 +45,10 @@ class Grounding(Talk):
             self.focus = context.focus[0]
             if self.focus in self.things:
                 self.things[self.focus]["seen"] = len(scene.history)
+
+    def reference(self, key, used):
+        if self.scene.facts.get((self.identity, key)) in used:
+            return Note("", None, reads=((self.identity, key),))
 
     def key(self, mention):
         if mention["how"] == "speaker":
@@ -96,12 +100,18 @@ class Grounding(Talk):
         a, _ = choice
         r = self.relations.get(a.get("concept"))
         m = a["subject"]
-        x = self.key(m)
+        def query(x):
+            return ("root" if r == self.place else "get", r, x, "?") if r else ("again", "-", x)
+        try:
+            x = self.key(m)
+        except Ambiguity as exc:
+            if a["act"] != "ask" or not r:
+                raise
+            raise Ambiguity(exc.values, tuple(map(query, exc.values))) from None
         if not x:
             return (), ()
         if a["act"] == "ask":
-            query = ("root" if r == self.place else "get", r, x, "?") if r else ("again", "-", x)
-            return (query,), ()
+            return (query(x),), ()
         labels = [(x, m)] if m["how"] == "noun" else []
         frames = []
         if m.get("called"):

@@ -62,8 +62,11 @@ def encode(obj):
 def identity(user):
     # An authenticated caller chooses this identifier. A display name in a
     # sentence cannot become the identity of an independent witness.
-    if type(user) not in (str, int):
-        raise TypeError("persistent conversations need a string or integer user id")
+    # JSON arrays preserve type and boundaries, even for ids containing quotes
+    # or separators. Existing JSON string and integer owners stay unchanged.
+    if type(user) not in (str, int) and not (type(user) is tuple and len(user) == 2
+                                             and all(type(v) in (str, int) for v in user)):
+        raise TypeError("invalid conversation owner")
     return encode(user)
 
 
