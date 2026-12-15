@@ -1,0 +1,119 @@
+"""Authored facts, runtime measurements and lessons must stay separate."""
+from copy import copy
+from datetime import date
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hear
+import introduce
+import playroom
+import pour
+
+
+class Introduction(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.course = playroom.Course(talk=None)
+
+    def setUp(self):
+        self.intro = copy(self.course.intro)
+        self.game = playroom.PlaySession(self.course)
+
+    def test_profile_answers_have_origins_but_no_user_claims(self):
+        reply = self.game.hear("Хто автор Мавки?")
+        self.assertIn("єдиний автор і розробник", reply["text"])
+        self.assertIn("Юрій", reply["text"])
+        self.assertIn("@yu_dev01", reply["text"])
+        self.assertNotIn("Вікіпедія", reply["text"])
+        self.assertIn("profile:maker", reply["by"])
+        self.assertIn("profile:claim:author:1", reply["by"])
+        self.assertTrue(all(row["origin"]["source"] == "Юрій" for row in reply["evidence"]))
+        self.assertIn("@yu_dev01", self.game.hear("А його телеграм?")["text"])
+        other = self.game.hear("Чи допомагав інший штучний інтелект?")
+        self.assertIn("Codex та Claude", other["text"])
+        self.assertIn("єдиний автор", other["text"])
+        self.assertEqual(len(self.game.game.context.scene.history), 1)
+
+    def test_age_uses_todays_date_and_knowledge_level_does_not(self):
+        for day, expected in [
+            ((2026, 12, 2), "перший день"), ((2026, 12, 13), "11 днів"),
+            ((2026, 12, 24), "22 дні"), ((2027, 1, 3), "1 місяць і 1 день"),
+            ((2028, 1, 15), "1 рік, 1 місяць і 13 днів")]:
+            self.intro.clock = lambda: date(*day)
+            r = self.intro.answer("Скільки років тобі зараз?")
+            self.assertIn(expected, r["text"])
+            self.assertEqual(r["observed"]["today"], date(*day).isoformat())
+            self.assertIn("2 грудня 2026", r["text"])
+            self.assertNotIn("3 роки", r["text"])
+        level = self.intro.answer("Який у тебе рівень знань?")
+        self.assertIn("3 років", level["text"])
+        self.assertNotIn("today", level["observed"])
+        self.assertTrue(set(r["by"]).isdisjoint(level["by"]))
+
+    def test_renaming_does_not_create_an_alias_even_across_replay(self):
+        for sentence in ["Тебе звати Лада.", "Тепер ти Настя.", "Чи можна її перейменувати?",
+                         "Уявімо, що тебе звати Леся.", "У цій грі ти будеш Олена."]:
+            with self.subTest(sentence):
+                self.assertEqual(self.game.hear(sentence)["status"], "locked")
+                self.assertEqual(self.game.hear("Як тебе звати?")["values"], ("мавка",))
+        trial = self.game.fresh().restore(json.loads(json.dumps(self.game.state())))
+        self.assertEqual(trial.holds("@self", "name"), self.game.fresh().holds("@self", "name"))
+        self.assertIn("українського фольклору", trial.hear("Чому?")["text"])
+        self.assertIsNone(trial.game.context.alias or None)
+
+    def test_invitation_depends_on_a_trial_and_creates_no_game_facts(self):
+        self.assertIsNone(self.game.holds("ключ", "at"))
+        self.assertIn("хованки", self.game.hear("Привіт!")["text"])
+        self.assertIsNone(self.game.holds("ключ", "at"))
+        with TemporaryDirectory() as d:
+            path = Path(d) / "tasks.json"
+            path.write_text(json.dumps([dict(field=k, turns=[k], answer="ok") for k in ("new", "old")]))
+            self.assertEqual(introduce.invitation(lambda t: "ok" if t == ["old"] else "", path), "old")
+            self.assertEqual(introduce.invitation(lambda t: "ok", path), "new")
+            self.assertIsNone(introduce.invitation(lambda t: "", path))
+
+    def test_namesake_is_not_an_author_and_users_do_not_share_a_topic(self):
+        self.game.hear("Привіт!")
+        self.game.hear("Юрій.")
+        self.assertEqual(self.game.hear("А тебе?")["values"], ("мавка",))
+        self.assertIn("не можу", self.game.hear("Я твій автор?")["text"])
+        self.assertIn("Юрій", self.game.hear("Як мене звати?")["text"])
+        self.assertEqual(self.game.hear("Хто такий Юрій?")["topic"], "maker")
+        self.assertNotIn("@yu_dev01", self.game.fresh().hear("А його телеграм?")["text"])
+
+    def test_measure_only_available_weights_and_count_the_store_on_demand(self):
+        calls = []
+        self.intro.inventory = lambda: calls.append(1) or (102, 3511, 14)
+        a = self.intro.answer("Скільки в Мавки параметрів?")
+        params = a["observed"]["parameters"]
+        self.assertEqual(params["grammar"], len(self.course.uk.weights))
+        self.assertNotIn("talk", params)
+        self.assertIn(str(sum(params.values())), a["text"].replace(" ", ""))
+        self.assertFalse(calls)
+        r = self.intro.answer("Скільки фактів ти знаєш?")
+        self.assertIn("102 об’єкти", r["text"])
+        self.assertIn("3 511 зв’язків", r["text"])
+        self.assertEqual(calls, [1])
+        self.assertIn("не підключено", self.game.hear("Скільки в тебе знань?")["text"])
+
+    def test_all_declared_topics_have_projections_and_a_receipt(self):
+        seen = set()
+        for _, row in pour.practice([introduce.LESSONS / "intro.jsonl"]):
+            label = row["key"]
+            if label in seen or label == "outside":
+                continue
+            seen.add(label)
+            with self.subTest(label):
+                r = self.intro.answer(row["question"], "author", after_name=True)
+                self.assertTrue(r["by"] or r["observed"])
+                self.assertNotIn("{", r["text"])
+                self.assertTrue(r["lesson"].startswith("intro:"))
+        self.assertEqual(seen | {"outside"}, set(self.intro.topics.labels))
+
+
+if __name__ == "__main__":
+    unittest.main()

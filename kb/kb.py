@@ -143,6 +143,17 @@ class KB:
         if not hasattr(s, "_gr"):
             f = s.d + "/graph.sqlite"; s._gr = disk.ro(f, 2048) if os.path.exists(f) else None
         return s._gr
+    def counts(s):
+        """Count once per open version, only if the reader asks for the inventory."""
+        graph = s.graph()
+        key = tuple(db.execute("pragma data_version").fetchone()[0] for db in (s.c, graph) if db is not None)
+        if getattr(s, "_count_version", None) != key:
+            objects, = s.c.execute("select count(*) from art").fetchone()
+            links, facts = ((None, None) if graph is None else
+                            graph.execute("select count(*), coalesce(sum(fact),0) from edge").fetchone())
+            s._inventory = objects, links, facts
+            s._count_version = key
+        return s._inventory
     def felt(s):                                        # experience (kb/exp.py): how the shared links of an answer were judged
         # Two kinds of links, both shared by many questions:
         #   word - a word of the question -> a concept. Every different question that agreed moves the link up by a fifth, every one

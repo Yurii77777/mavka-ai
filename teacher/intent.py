@@ -79,8 +79,8 @@ def linear(rows, width, objective, rate, penalty, epochs=30):
     return float(loss), predict
 
 
-def classify(rows, targets):
-    """A softmax classifier on the whole question."""
+def softmax(rows, targets):
+    """Train on whole questions. The caller can restrict the eligible labels."""
     scale = np.sqrt(np.array(list(map(len, rows)), dtype=np.float32))[:, None]
 
     def objective(scores):
@@ -95,6 +95,11 @@ def classify(rows, targets):
         return loss, p / scale
 
     _, score = linear(rows, max(targets) + 1, objective, 0.2, 0.1)
+    return score
+
+
+def classify(rows, targets):
+    score = softmax(rows, targets)
     return lambda row: int(score(row).argmax())
 
 

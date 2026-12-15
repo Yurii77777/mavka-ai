@@ -4,8 +4,9 @@ import json
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "kb"), str(ROOT)]
+sys.path[:0] = [str(ROOT / "kb"), str(ROOT / "teacher"), str(ROOT)]
 
+import introduce
 import pour
 import session
 from alignment import Alignment
@@ -13,7 +14,6 @@ from dynamics import Dynamics, Example
 from episode import Reply, Scale
 from game import Game, VIEW
 from grounding import Grounding, Ambiguity, Note
-from portrait import Portrait
 from units import Learner
 from lang.uk.play import Ukrainian, RELATIONS
 from lang.uk.voice import Voice
@@ -47,20 +47,28 @@ def speech(paths, stage, encode, *, reorder=False, transfer=True):
 
 class Course:
     def __init__(self, *, paths=None, talk=TALK):
-        self.portrait = Portrait([LESSONS / "profile.jsonl"])
         self.weights = json.loads(talk.read_text(encoding="utf-8")) if talk and talk.is_file() else None
         self.uk = Ukrainian(weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
         self.rules, self.scale = mechanics()
         self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
                                                     self.uk.encode, reorder=True)
         self.voice = Voice(self.uk, self.parser, examples)
-        self.profile = (("name", "@self", self.portrait.one("name").lower()),)
         self.allowed = tuple(dict.fromkeys(
             tuple(v if i == 0 or v.startswith("@") else None for i, v in enumerate(frame[1:]))
             for _, frame in self.parser.lessons if frame[0] == "do"))
+        self.intro = introduce.Introduction(self.uk.reader, self.weights, "game", self.trial,
+                                            grammar=self.uk.weights)
+
+    def trial(self, lines):
+        game = Game(self.rules, self.scale, (), self.allowed, self.uk.agrees, fits=self.voice.fits)
+        for text in lines:
+            result = self.play(game, text)
+        if result.status == "answer":
+            return self.voice.render(result, game.context.scene).rstrip(".")
 
     def game(self):
-        return Game(self.rules, self.scale, self.profile, self.allowed, self.uk.agrees,
+        profile = (("name", "@self", self.intro.profile.one("name").lower()),)
+        return Game(self.rules, self.scale, profile, self.allowed, self.uk.agrees,
                     fits=self.voice.fits)
 
     def interpret(self, view, part, options=()):
@@ -119,6 +127,7 @@ class PlaySession:
         self.game = course.game()
         self.turns = []
         self.b = 0
+        self.topic = None
 
     @property
     def own(self):
@@ -138,7 +147,7 @@ class PlaySession:
             if type(text) is not str or len(text.encode()) > MAX_BYTES:
                 raise ValueError("invalid play turn")
             trial.hear(text)
-        self.game, self.turns, self.b = trial.game, trial.turns, trial.b
+        self.game, self.turns, self.b, self.topic = trial.game, trial.turns, trial.b, trial.topic
         return self
 
     def holds(self, thing, concept):
@@ -154,7 +163,23 @@ class PlaySession:
         if len(self.turns) >= MAX_TURNS or len(text.encode()) > MAX_BYTES:
             result = Reply("full")
         else:
+            previous, self.topic = self.topic, None
+            reply = None
+            if modes is None or "get" in modes:
+                spoken = introduce.uk.complete_name(self.course.uk.reader, text) if previous == "welcome" else text
+                reply = self.course.intro.answer(spoken, previous, after_name=previous == "speaker")
+            if reply:
+                self.game.reject()
+                self.topic = previous if reply["topic"] == "evidence" else reply["topic"]
+                if reply["topic"] == "welcome":
+                    self.game.play([("seek", "name", "@player", "?")])
+                    reply["status"] = "ask"
+                self.turns.append(text)
+                self.b += len(text.encode()) + 1
+                return reply
             result = self.course.play(self.game, text, modes)
+            if result.frame[1:3] == ("name", "@player") and result.status in ("answer", "noted"):
+                self.topic = "speaker"
             saved = "" if result.status in ("ambiguous", "unread", "rollback", "locked") else text
             self.turns.append(saved)
             self.b += len(saved.encode()) + 1

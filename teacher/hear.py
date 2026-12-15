@@ -11,7 +11,7 @@ import sys, os, json
 from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
-import own, session, utter
+import own, session, utter, introduce
 from kb import KB
 from lang.uk import inquiry as language
 from dialog_research import Investigator
@@ -19,6 +19,54 @@ from critical import Critical
 from learning import Journal
 
 DEFAULT = object()
+
+class Conversation(session.Session):
+    """Private follow-up to a public, read-only description. Never restore it from a client."""
+    topic = None
+    handling = False
+
+    def address(self, text):
+        reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker")
+        if reply:
+            if reply["topic"] != "evidence":
+                self.topic = reply["topic"]
+            self.explanation = None
+            self.frames = []
+        return reply
+
+    def hear(self, text):
+        if self.topic == "welcome":
+            text = introduce.uk.complete_name(self.reader, text)
+        reply = self.address(text)
+        if reply:
+            return reply
+        self.topic = None
+        self.handling = True
+        try:
+            result = super().hear(text)
+        finally:
+            self.handling = False
+        if result and result.get("from") == "talk" and introduce.uk.named(self.talk, result):
+            self.topic = "speaker"
+        return result
+
+    def ask(self, q, *args, **kw):
+        if not self.handling:
+            reply = self.address(q)
+            if reply:
+                return reply
+            self.topic = None
+        return super().ask(q, *args, **kw)
+
+    def restore(self, state):
+        super().restore(state)
+        self.topic = None
+        return self
+
+    def tell(self, events):
+        self.topic = None
+        return super().tell(events)
+
 
 def hub(d, tokp, research=True, memory=DEFAULT, families=None):
     if memory is DEFAULT:
@@ -32,7 +80,15 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
             weights = json.load(source)
     concepts = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))
     def start(kb):
-        state = session.Session(kb, concepts=concepts, reader=reader, weights=weights)
+        state = Conversation(kb, concepts=concepts, reader=reader, weights=weights)
+        def trial(lines):
+            scratch = session.Session(kb, concepts=concepts, reader=reader, weights=weights)
+            for line in lines:
+                r = scratch.hear(line)
+            if r and r.get("from") == "talk" and r.get("level") == "sure":
+                return r.get("key")
+        mode = "journal" if research and memory is not None else "chat"
+        state.intro = introduce.Introduction(reader, weights, mode, trial, inventory=kb.counts)
         if research:
             state.investigator = (Investigator(language) if memory is None
                                   else Critical(language, Journal(memory, families), reader))
@@ -40,7 +96,7 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
     return session.Hub(lambda: KB(d, tokp), start)
 def words(r):                                        # what the model did -> a line for the one who talks to it
     if r is None: return "Не знаю."
-    if r.get("from") == "play": return r["text"]
+    if r.get("from") in ("play", "profile"): return r["text"]
     if r.get("from") == "review": return language.review_words(r)
     if r.get("from") == "explanation": return language.explain(r["evidence"])
     if r.get("research"): return language.render(r)
