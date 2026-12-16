@@ -31,7 +31,7 @@ MESSAGES = {
 BASIS = {
     "assertion": "лише твердження джерела",
     "context": "є зв’язок між статтями, який сам собою цього не доводить",
-    "citation": "джерело наводить посилання",
+    "citation": "є посилання на документ",
     "definition": "зі словникового значення",
 }
 
@@ -51,7 +51,9 @@ def reference(reading, proof, local=None):
                 else "У довіднику немає достатніх даних для відповіді." + statement)
     if proof:
         lines = []
-        for claim in reading.claims or reading.alternatives:
+        if reading.premises:
+            lines.append(" → ".join((reading.term, *(c.label for c in reading.evidence))))
+        for claim in reading.evidence or reading.alternatives:
             origin = dict(claim.origin)
             place = " · ".join(x for x in (origin.get("doc", claim.id), origin.get("at")) if x)
             lines.append(f"«{claim.label}» — {origin['source']} · {BASIS[claim.basis]} · {place}")

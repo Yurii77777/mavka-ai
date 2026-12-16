@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hear
 import playroom
-from reference import Reference, Statement, select
+from reference import Reference, Statement, chains, select
 import typed
 
 
@@ -60,7 +60,7 @@ class Reading(unittest.TestCase):
                   "Мило на столі. Що таке мило?", "Поклади мило у коробку."):
             with self.subTest(q=q):
                 self.assertIsNone(book.read(q))
-        for q in ("З чого зроблений стіл?", "Що таке песик?", "Що таке пірамідка?"):
+        for q in ("З чого зроблений стіл?", "Що таке кубик?", "Що таке пірамідка?"):
             with self.subTest(q=q):
                 self.assertEqual(book.read(q).status, "missing")
                 self.assertFalse(book.read(q).claims)
@@ -77,6 +77,53 @@ class Reading(unittest.TestCase):
         both = select("s", "r", (), "", copies + (cited, weak._replace(id="third", basis="context")))
         self.assertEqual((both.status, set(both.values)), ("tentative", {"A", "B"}))
         self.assertTrue(typed.record(dict(type="witness", witness="books", of="library", basis="rumour")))
+
+    def test_one_shared_path_with_changing_subjects_and_results(self):
+        cells = {}
+
+        def link(s, rel, t, basis="citation"):
+            cells.setdefault((s, rel), []).append(Statement(f"{s}/{rel}/{t}", t, t, (), basis, s, rel))
+
+        for i in "abc":
+            link(i, "r7", i + "1")
+            link(i + "1", "r3", i + "2")
+            link(i + "1", "r9", i)  # cycle
+        observations = [("r5", "a", "a2", "first"), ("r5", "b", "b2", "second")]
+
+        def infer():
+            return dict(chains(cells, observations)).get(("c", "r5"))
+
+        self.assertFalse(dict(chains(cells, observations[:1] * 10)))
+        self.assertEqual([step.target for step in infer()[1]], ["c1", "c2"])
+        link("c1", "r3", "other")
+        self.assertIsNone(infer())
+        cells.pop(("c1", "r3"))
+        link("c1", "r3", "c2", "context")
+        self.assertIsNone(infer())
+        link("c1", "r3", "c2")
+        self.assertTrue(infer())
+        link("a", "r8", "a1")
+        link("b", "r8", "b1")
+        self.assertIsNone(infer())
+
+    def test_taxonomy_is_a_conclusion_and_requires_live_evidence(self):
+        book = self.course.reference
+        question = "Що таке ведмідь?"
+        answer = book.read(question)
+        self.assertEqual(book.direct(question).status, "missing")
+        self.assertEqual([c.label for c in answer.evidence], ["ведмедеві", "ссавці"])
+        self.assertEqual(answer.evidence[0].target, answer.evidence[1].subject)
+        self.assertEqual(book.read("Що таке голуб?").values, ("птахи",))
+        self.assertEqual(book.read("Що таке кішка?").values, ("ссавці",))
+        self.assertEqual(book.read("Що таке песик?").evidence, book.read("Що таке собака?").evidence)
+        self.assertEqual(book.read("До якої родини належить ромашка?").values, ("айстрові",))
+        self.assertEqual(book.read("Що таке ромашка?").status, "missing")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "remove.jsonl"
+            for target in [c.id for c in answer.evidence] + list(answer.lessons[-2:]):
+                with self.subTest(target=target):
+                    path.write_text(typed.event("drop", "fixture", op="withdraw", target=target), encoding="utf8")
+                    self.assertEqual(self.fit(path).read(question).status, "missing")
 
     def test_an_application_alone_does_not_describe_intended_purpose(self):
         book = self.course.reference
@@ -197,8 +244,10 @@ class Dialogue(unittest.TestCase):
             self.assertNotIn("scene", say("Що таке лялька?", "b"))
             say("Ведмідь — це тварина.")
             local = say("Що таке ведмідь?")
-            self.assertFalse(local["key"] or local["by"])
+            self.assertEqual(local["values"], ("ссавці",))
+            self.assertEqual(len(local["by"]), 2)
             self.assertEqual(local["scene"]["value"], "тварина")
+            self.assertIn("ведмідь → ведмедеві → ссавці", say("Чому?")["text"])
             self.assertNotIn("тварина", say("Що таке ведмідь?", "b")["text"])
             self.assertEqual(say("Як тебе звати?")["from"], "profile")
             self.assertNotEqual(say("Чому?")["from"], "reference")
