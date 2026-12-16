@@ -1,0 +1,42 @@
+{
+  "exclusive": {
+    "course_sha256": "e39c15e00fe6239f288552932aaf2deeec4705c0f461c744017d1c8715ed1061",
+    "path": [
+      "family",
+      "class"
+    ],
+    "rank_ids": {
+      "Q5113": "8782",
+      "Q7377": "40674"
+    },
+    "relation": "kind",
+    "rev": "2026-12-16",
+    "source": "NCBI Taxonomy"
+  },
+  "held_out": [
+    "Q168658",
+    "Q183361",
+    "Q200822",
+    "Q2741056",
+    "Q3203538",
+    "Q43193",
+    "Q43365",
+    "Q46076",
+    "Q483634",
+    "Q498993",
+    "Q7802",
+    "Q8075",
+    "Q848532",
+    "Q862454",
+    "Q99895",
+    "term/корова",
+    "term/мотузка",
+    "term/скринька"
+  ],
+  "relations": [
+    "kind",
+    "purpose",
+    "part",
+    "material"
+  ]
+}

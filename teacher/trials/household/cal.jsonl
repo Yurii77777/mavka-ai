@@ -1,0 +1,400 @@
+{"text":"як отримати користь від пірамідки?","key":["get","term/пірамідка","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"Як найкраще узагальнити назву «олівець»?","key":["get","Q14674","kind","",0],"family":"cal-get-kind-3"}
+{"text":"Що може бути звичним матеріалом для паперу?","key":["get","Q11472","material","",0],"family":"cal-get-material-3"}
+{"text":"А в мене от літак, то як?","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"Пересунь посуд до дверей.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"Структура пральної машини включає дверцята?","key":["check","Q124441","part","sum11/part/дверцята",1],"family":"cal-check-part-2"}
+{"text":"зозулю визнають ссавцем?","key":["check","Q18845","kind","Q7377",1],"family":"cal-check-kind-5"}
+{"text":"Чи реально з фаянсу виготовити чашку?","key":["check","Q81707","material","sum11/material/фаянс",1],"family":"cal-check-material-4"}
+{"text":"Про призначення олівця маю думку, що це малювання, ти згодна?","key":["check","Q14674","purpose","sum11/purpose/малювання",1],"family":"cal-check-purpose-4"}
+{"text":"Зі чого скомпоновано трактор, які деталі там є?","key":["get","Q39495","part","",0],"family":"cal-get-part-5"}
+{"text":"У переліку складових газової плити буде пальник?","key":["check","Q1667685","part","Q901410",1],"family":"cal-check-part-1"}
+{"text":"Чи знайдеться для носіння на ногах такий засіб, як взуття?","key":["check","Q161928","purpose","sum11/purpose/носіння на ногах",1],"family":"cal-check-purpose-2"}
+{"text":"Олівець для чого заведено брати?","key":["get","Q14674","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"Шукаю місце, куди поставити кубик.","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"А ми ще про кошик, чи вже ні?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"З якого матеріалу люди навчилися робити плаття?","key":["get","Q200539","material","",0],"family":"cal-get-material-1"}
+{"text":"Чи цілком правильно, що собака не є ссавцем?","key":["check","Q144","kind","Q7377",-1],"family":"cal-check-kind-2"}
+{"text":"У будові ложки що треба виділити?","key":["get","Q81895","part","",0],"family":"cal-get-part-2"}
+{"text":"Чи із пластмас прийнято робити стілець?","key":["check","Q15026","material","Q11474",1],"family":"cal-check-material-4"}
+{"text":"потрібне узагальнення для тістечка, знаєш таке","key":["get","term/тістечко","kind","",0],"family":"cal-get-kind-3"}
+{"text":"Ножиці — представник якого типу?","key":["get","Q40847","kind","",0],"family":"cal-get-kind-2"}
+{"text":"я вірно добираю коробку для зберігання харчів?","key":["check","term/коробка","purpose","sum11/purpose/зберігання харчів",1],"family":"cal-check-purpose-1"}
+{"text":"Про гараж б трохи?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"Яку дію виконують за допомогою трактора","key":["get","Q39495","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"Від кого тобі дісталися такі речі, як сорочка?","key":["pass","","","",0],"family":"cal-pass-1"}
+{"text":"З якого матеріалу люди навчилися робити гойдалку?","key":["get","Q188688","material","",0],"family":"cal-get-material-1"}
+{"text":"А серед деталей, що утворюють потяг, є вікно?","key":["check","term/потяг","part","Q35473",1],"family":"cal-check-part-3"}
+{"text":"Посуд часто можна виготовляти з глини?","key":["check","Q851782","material","sum11/material/глина",1],"family":"cal-check-material-1"}
+{"text":"Штани визнають одягом?","key":["check","Q39908","kind","Q11460",1],"family":"cal-check-kind-5"}
+{"text":"зі чого скомпоновано літак, які деталі там є","key":["get","Q197","part","",0],"family":"cal-get-part-5"}
+{"text":"правильно, якщо я підпишу грушу словом «фрукт»?","key":["check","Q13099586","kind","Q3314483",1],"family":"cal-check-kind-3"}
+{"text":"Зі чого скомпоновано кільце, які деталі там є?","key":["get","term/кільце","part","",0],"family":"cal-get-part-5"}
+{"text":"сорочку для чого заведено брати?","key":["get","Q76768","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"Чи взуття роблять, використовуючи гуму?","key":["check","Q161928","material","Q13211745",1],"family":"cal-check-material-5"}
+{"text":"Можеш принести кубик на кухню?","key":["pass","","","",0],"family":"cal-pass-1"}
+{"text":"Ведмідь — представник якого типу?","key":["get","Q243359","kind","",0],"family":"cal-get-kind-2"}
+{"text":"Про призначення стола маю думку, що це розміщення предметів, ти згодна?","key":["check","Q14748","purpose","sum11/purpose/розміщення предметів",1],"family":"cal-check-purpose-4"}
+{"text":"А з приводу молотка можна запитати?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"з матеріалів що варто взяти, якщо робиш одяг?","key":["get","Q11460","material","",0],"family":"cal-get-material-5"}
+{"text":"якщо розібрати газову плиту, знайду клапан","key":["check","Q1667685","part","Q208443",1],"family":"cal-check-part-4"}
+{"text":"Матеріал, з якого м'яч, — не гума?","key":["check","Q18545","material","Q13211745",-1],"family":"cal-check-material-3"}
+{"text":"За що відповідає приймач в побуті?","key":["get","Q131149284","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"Пересунь чашку до дверей.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"структура трамвая включає вікно?","key":["check","Q3407658","part","Q35473",1],"family":"cal-check-part-2"}
+{"text":"Чи знайдеться для малювання такий засіб, як стіл?","key":["check","Q14748","purpose","sum11/purpose/малювання",1],"family":"cal-check-purpose-2"}
+{"text":"Який тип має ложка у загальній класифікації?","key":["get","Q81895","kind","",0],"family":"cal-get-kind-2"}
+{"text":"З якого матеріалу люди навчилися робити цукерку?","key":["get","Q185583","material","",0],"family":"cal-get-material-1"}
+{"text":"а ми ще про коробку, чи вже ні?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"А в термінах категорій лисиця — це не ссавець?","key":["check","Q185194","kind","Q7377",-1],"family":"cal-check-kind-3"}
+{"text":"на які деталі розпадається комп'ютер?","key":["get","Q68","part","",0],"family":"cal-get-part-1"}
+{"text":"у будові пірамідки що треба виділити","key":["get","term/пірамідка","part","",0],"family":"cal-get-part-2"}
+{"text":"А з приводу автомобіля можна запитати?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"хочу дізнатись, чи шкіра є матеріалом чобіт?","key":["check","Q190868","material","Q286",1],"family":"cal-check-material-2"}
+{"text":"Взуття я вже бачив.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"Як пояснити малечі, що означає «шапка»","key":["get","Q6147804","kind","",0],"family":"cal-get-kind-4"}
+{"text":"з матеріалів що варто взяти, якщо робиш лопату","key":["get","Q7220961","material","",0],"family":"cal-get-material-5"}
+{"text":"Курку визнають птахом?","key":["check","Q780","kind","Q5113",1],"family":"cal-check-kind-5"}
+{"text":"Для яких потреб зроблено літак?","key":["get","Q197","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Покривання тіла — причина, з якої нам треба сорочку?","key":["check","Q76768","purpose","sum11/purpose/покривання тіла",1],"family":"cal-check-purpose-3"}
+{"text":"Чи є в трамвая елемент з назвою «двері»?","key":["check","Q3407658","part","Q36794",1],"family":"cal-check-part-2"}
+{"text":"Чоботи для чого заведено брати?","key":["get","Q190868","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"На які деталі розпадається стілець?","key":["get","Q15026","part","",0],"family":"cal-get-part-1"}
+{"text":"У переліку складових літака не буде колесо?","key":["check","Q197","part","Q446",-1],"family":"cal-check-part-1"}
+{"text":"Що за речовину використовують, коли роблять чоботи?","key":["get","Q190868","material","",0],"family":"cal-get-material-4"}
+{"text":"Як пояснити малечі, що означає «півень»","key":["get","Q2216236","kind","",0],"family":"cal-get-kind-4"}
+{"text":"Можеш принести мило на кухню?","key":["pass","","","",0],"family":"cal-pass-1"}
+{"text":"це саме для покривання тіла чи для чогось іншого беруть одяг?","key":["check","Q11460","purpose","sum11/purpose/покривання тіла",1],"family":"cal-check-purpose-1"}
+{"text":"Хочу дізнатись, чи метал є матеріалом ножиць?","key":["check","Q40847","material","Q11426",1],"family":"cal-check-material-2"}
+{"text":"маю сумнів, чи насправді ластівка — не птах","key":["check","Q28135","kind","Q5113",-1],"family":"cal-check-kind-2"}
+{"text":"Про лисицю тут доречно спитати?","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"Погодься або запереч, посуд — це кухонне начиння?","key":["check","Q851782","kind","Q1521410",1],"family":"cal-check-kind-4"}
+{"text":"зі чого скомпоновано стілець, які деталі там є?","key":["get","Q15026","part","",0],"family":"cal-get-part-5"}
+{"text":"В описі будови пральної машини дверцята не значаться серед деталей?","key":["check","Q124441","part","sum11/part/дверцята",-1],"family":"cal-check-part-5"}
+{"text":"це саме для зберігання харчів чи для чогось іншого беруть посуд?","key":["check","Q851782","purpose","sum11/purpose/зберігання харчів",1],"family":"cal-check-purpose-1"}
+{"text":"Про голуб в цьому випадку теж чи як?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"Кільце має якусь функцію, яку саме?","key":["get","term/кільце","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"Одяг часто можна виготовляти зі шкіри?","key":["check","Q11460","material","Q286",1],"family":"cal-check-material-1"}
+{"text":"Що може бути звичним матеріалом для тканини?","key":["get","Q1314278","material","",0],"family":"cal-get-material-3"}
+{"text":"Як одним поняттям означити газову плиту?","key":["get","Q1667685","kind","",0],"family":"cal-get-kind-1"}
+{"text":"Ти можеш поміняти взуття на коробку?","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"чи реально з металу виготовити гребінець?","key":["check","Q23834","material","Q11426",1],"family":"cal-check-material-4"}
+{"text":"Як щодо такого визначення кішки — птах?","key":["check","Q146","kind","Q5113",1],"family":"cal-check-kind-1"}
+{"text":"Заради чого треба мати рушник?","key":["get","term/рушник","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Зі чого складається ціле, якщо це меблі?","key":["get","Q14745","part","",0],"family":"cal-get-part-3"}
+{"text":"Який матеріал обрали для виготовлення стрічки?","key":["get","term/стрічка","material","",0],"family":"cal-get-material-1"}
+{"text":"Пересунь рушник до дверей.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"Про пляшку в цьому випадку теж чи як?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"Який клас описує метро найкраще?","key":["get","term/метро","kind","",0],"family":"cal-get-kind-5"}
+{"text":"Якщо розібрати пляшку, знайду шийку?","key":["check","Q80228","part","sum11/part/шийка",1],"family":"cal-check-part-4"}
+{"text":"Про призначення кришки маю думку, що це закривання отвору, ти згодна?","key":["check","Q2488579","purpose","sum11/purpose/закривання отвору",1],"family":"cal-check-purpose-4"}
+{"text":"Коли роблять молоток, чи не використовують як матеріал метал?","key":["check","Q25294","material","Q11426",-1],"family":"cal-check-material-1"}
+{"text":"кошик залучають до зберігання харчів","key":["check","Q201097","purpose","sum11/purpose/зберігання харчів",1],"family":"cal-check-purpose-5"}
+{"text":"Правильно, якщо я підпишу стіл словом «меблі»?","key":["check","Q14748","kind","Q14745",1],"family":"cal-check-kind-3"}
+{"text":"Гальмо — один з елементів будови трамвая?","key":["check","Q3407658","part","Q1534839",1],"family":"cal-check-part-5"}
+{"text":"Машина має якусь функцію, яку саме?","key":["get","term/машина","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"Навіщо ти взяла папір?","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"Як найкраще узагальнити назву «морква»?","key":["get","Q81","kind","",0],"family":"cal-get-kind-3"}
+{"text":"про ведмедя б трохи?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"Для меблів що годиться як сировина?","key":["get","Q14745","material","",0],"family":"cal-get-material-5"}
+{"text":"Які деталі порадиш перелічити в описі пляшки","key":["get","Q80228","part","",0],"family":"cal-get-part-4"}
+{"text":"Для малювання комп'ютер послужить?","key":["check","Q68","purpose","sum11/purpose/малювання",1],"family":"cal-check-purpose-2"}
+{"text":"Про стіл тут доречно спитати?","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"Маю сумнів, чи насправді м'яч — не іграшка?","key":["check","Q18545","kind","Q11422",-1],"family":"cal-check-kind-2"}
+{"text":"Що об'єдналося в одне ціле в потягові?","key":["get","term/потяг","part","",0],"family":"cal-get-part-3"}
+{"text":"Який матеріал характерний для іграшки?","key":["get","Q11422","material","",0],"family":"cal-get-material-3"}
+{"text":"Матеріал, з якого одяг, — не папір?","key":["check","Q11460","material","Q11472",-1],"family":"cal-check-material-3"}
+{"text":"Пірамідку я вже бачив.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"Який тип має собака у загальній класифікації?","key":["get","Q144","kind","",0],"family":"cal-get-kind-2"}
+{"text":"в чому полягає призначення такого предмета як іграшка?","key":["get","Q11422","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"В описі будови гребінця зубці не значаться серед деталей","key":["check","Q23834","part","sum11/part/зубці",-1],"family":"cal-check-part-5"}
+{"text":"Чи підпадають ножиці під назву «різальний інструмент»","key":["check","Q40847","kind","Q1760958",1],"family":"cal-check-kind-4"}
+{"text":"чи не для сидіння однієї людини зазвичай тримають стілець?","key":["check","Q15026","purpose","sum11/purpose/сидіння однієї людини",-1],"family":"cal-check-purpose-3"}
+{"text":"Як дати означення для стрічки?","key":["get","term/стрічка","kind","",0],"family":"cal-get-kind-1"}
+{"text":"А в мене от вовк, то як?","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"Які деталі порадиш перелічити в описі дзвіночка?","key":["get","term/дзвіночок","part","",0],"family":"cal-get-part-4"}
+{"text":"ти можеш поміняти рушник на кошик","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"А серед деталей, що утворюють автомобіль, є двері?","key":["check","Q1420","part","Q36794",1],"family":"cal-check-part-3"}
+{"text":"Речовина, з якої виготовлено стілець, як називається","key":["get","Q15026","material","",0],"family":"cal-get-material-4"}
+{"text":"Хочу дізнатись, чи деревина є матеріалом молотка?","key":["check","Q25294","material","Q287",1],"family":"cal-check-material-2"}
+{"text":"Яку дію виконують за допомогою ложки?","key":["get","Q81895","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"Речовина, з якої виготовлено молоток, як називається?","key":["get","Q25294","material","",0],"family":"cal-get-material-4"}
+{"text":"Для письма олівець не послужить?","key":["check","Q14674","purpose","sum11/purpose/письмо",-1],"family":"cal-check-purpose-2"}
+{"text":"Коли роблять рушник, чи використовують як матеріал тканину?","key":["check","term/рушник","material","Q1314278",1],"family":"cal-check-material-1"}
+{"text":"за що відповідає взуття в побуті","key":["get","Q161928","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"Про сороку тут доречно спитати?","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"навіщо ти взяла плаття?","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"як щодо такого визначення сорочки — одяг","key":["check","Q76768","kind","Q11460",1],"family":"cal-check-kind-1"}
+{"text":"Машина з якого класу речей?","key":["get","term/машина","kind","",0],"family":"cal-get-kind-5"}
+{"text":"яку частину згадати, коли описуєш іграшку?","key":["get","Q11422","part","",0],"family":"cal-get-part-4"}
+{"text":"чи кермо належить до складових літака","key":["check","Q197","part","Q679300",1],"family":"cal-check-part-3"}
+{"text":"Чи кузов знайдеться поміж деталей автомобіля?","key":["check","Q1420","part","Q1588072",1],"family":"cal-check-part-4"}
+{"text":"Гойдалка — представник якого типу?","key":["get","Q188688","kind","",0],"family":"cal-get-kind-2"}
+{"text":"Для стола що годиться як сировина?","key":["get","Q14748","material","",0],"family":"cal-get-material-5"}
+{"text":"Маю сумнів, чи насправді електрична плита — кухонна плита?","key":["check","Q1211746","kind","Q182995",1],"family":"cal-check-kind-2"}
+{"text":"Яку потребу задовольняє дзвіночок?","key":["get","term/дзвіночок","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Стілець часто можна виготовляти з деревини","key":["check","Q15026","material","Q287",1],"family":"cal-check-material-1"}
+{"text":"Чи знайдеться для вміщення рідин такий засіб, як пляшка?","key":["check","Q80228","purpose","sum11/purpose/вміщення рідин",1],"family":"cal-check-purpose-2"}
+{"text":"Щодо яблука щось підкажеш чи ні?","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"Де в описі чашки перелік складових, можеш назвати?","key":["get","Q81707","part","",0],"family":"cal-get-part-5"}
+{"text":"Пересунь іграшку до дверей.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"Чи беруть люди лавку, коли займаються сидінням?","key":["check","Q204776","purpose","sum11/purpose/сидіння",1],"family":"cal-check-purpose-5"}
+{"text":"як дати означення для пральної машини?","key":["get","Q124441","kind","",0],"family":"cal-get-kind-1"}
+{"text":"Метал не беруть як сировину, коли виробляють посуд?","key":["check","Q851782","material","Q11426",-1],"family":"cal-check-material-5"}
+{"text":"Речовина, з якої виготовлено пляшку, як називається?","key":["get","Q80228","material","",0],"family":"cal-get-material-4"}
+{"text":"А чи є зараз у нас кошик","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"Структура трактора включає двигун?","key":["check","Q39495","part","Q44167",1],"family":"cal-check-part-2"}
+{"text":"Для чого взагалі варто брати одяг?","key":["get","Q11460","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Щодо ложки щось підкажеш чи ні?","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"У будові трамвая що треба виділити?","key":["get","Q3407658","part","",0],"family":"cal-get-part-2"}
+{"text":"Чи цілком правильно, що молоток не є інструментом?","key":["check","Q25294","kind","Q39546",-1],"family":"cal-check-kind-2"}
+{"text":"На які елементи ділиться стіл?","key":["get","Q14748","part","",0],"family":"cal-get-part-1"}
+{"text":"щодо іграшки щось підкажеш чи ні?","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"чи шасі не знайдеться поміж деталей автомобіля","key":["check","Q1420","part","Q731988",-1],"family":"cal-check-part-4"}
+{"text":"Якщо хочемо виготовити ножиці, якої сировини потребуємо?","key":["get","Q40847","material","",0],"family":"cal-get-material-2"}
+{"text":"Чи не для миття зазвичай тримають мило?","key":["check","Q34396","purpose","sum11/purpose/миття",-1],"family":"cal-check-purpose-3"}
+{"text":"Іграшку отримують з гуми як із сировини?","key":["check","Q11422","material","Q13211745",1],"family":"cal-check-material-3"}
+{"text":"Кажу про ромашку, що це їжа, погоджуєшся?","key":["check","Q27618","kind","Q2095",1],"family":"cal-check-kind-5"}
+{"text":"Що відповісти дитині на запитання «що таке електрична плита»?","key":["get","Q1211746","kind","",0],"family":"cal-get-kind-4"}
+{"text":"в чому полягає призначення такого предмета як кошик?","key":["get","Q201097","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"Від кого тобі дісталися такі речі, як ложка?","key":["pass","","","",0],"family":"cal-pass-1"}
+{"text":"Що за речовину використовують, коли роблять морозиво?","key":["get","Q13233","material","",0],"family":"cal-get-material-4"}
+{"text":"Для чого взагалі варто брати лопату?","key":["get","Q7220961","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Кажу про пральну машину, що це не побутова техніка, погоджуєшся?","key":["check","Q124441","kind","Q212920",-1],"family":"cal-check-kind-5"}
+{"text":"А ми ще про ластівку, чи вже ні?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"Сирник — представник якого типу?","key":["get","term/сирник","kind","",0],"family":"cal-get-kind-2"}
+{"text":"кошик отримують з металу як із сировини?","key":["check","Q201097","material","Q11426",1],"family":"cal-check-material-3"}
+{"text":"Навіщо ти взяла стрічку?","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"які деталі порадиш перелічити в описі комп'ютера?","key":["get","Q68","part","",0],"family":"cal-get-part-4"}
+{"text":"Про призначення іграшки маю думку, що це дитяча гра, ти згодна?","key":["check","Q11422","purpose","sum11/purpose/дитяча гра",1],"family":"cal-check-purpose-4"}
+{"text":"Чи можу я записати рукоятку у перелік деталей молотка?","key":["check","Q25294","part","Q200266",1],"family":"cal-check-part-1"}
+{"text":"Що ж тоді скажеш мені за одяг?","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"Потрібне узагальнення для груші, знаєш таке?","key":["get","Q13099586","kind","",0],"family":"cal-get-kind-3"}
+{"text":"Що йде на сорочку у вигляді сировини","key":["get","Q76768","material","",0],"family":"cal-get-material-2"}
+{"text":"Дах — один з елементів будови будинку?","key":["check","term/будинок","part","Q83180",1],"family":"cal-check-part-5"}
+{"text":"Де в описі взуття перелік складових, можеш назвати?","key":["get","Q161928","part","",0],"family":"cal-get-part-5"}
+{"text":"Де мені поставити дзвіночок?","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"Чи знайдеться для стоянки машин такий засіб, як гараж?","key":["check","Q22733","purpose","sum11/purpose/стоянка машин",1],"family":"cal-check-purpose-2"}
+{"text":"Одяг часто можна виготовляти з текстилю","key":["check","Q11460","material","Q28823",1],"family":"cal-check-material-1"}
+{"text":"Чи підпадає сорока під назву «птах»?","key":["check","Q25307","kind","Q5113",1],"family":"cal-check-kind-4"}
+{"text":"Для яких потреб зроблено м'яч?","key":["get","Q18545","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Погодься або запереч, голуб — це ссавець","key":["check","Q209239","kind","Q7377",1],"family":"cal-check-kind-4"}
+{"text":"Заради чого треба мати гойдалку?","key":["get","Q188688","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Що об'єдналося в одне ціле в гойдалці","key":["get","Q188688","part","",0],"family":"cal-get-part-3"}
+{"text":"чи рукоятка не належить до складових гребінця","key":["check","Q23834","part","Q200266",-1],"family":"cal-check-part-3"}
+{"text":"я вірно добираю кришку для закривання отвору","key":["check","Q2488579","purpose","sum11/purpose/закривання отвору",1],"family":"cal-check-purpose-1"}
+{"text":"коли роблять взуття, чи не використовують як матеріал парусину","key":["check","Q161928","material","sum11/material/парусина",-1],"family":"cal-check-material-1"}
+{"text":"Який тип має молоток у загальній класифікації?","key":["get","Q25294","kind","",0],"family":"cal-get-kind-2"}
+{"text":"Який матеріал обрали для виготовлення будинку?","key":["get","term/будинок","material","",0],"family":"cal-get-material-1"}
+{"text":"Де мені поставити м'яч?","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"Про тролейбус в цьому випадку теж чи як?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"Що ж тоді скажеш мені за огірок?","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"Обслуговування машин — причина, з якої нам треба гараж?","key":["check","Q22733","purpose","sum11/purpose/обслуговування машин",1],"family":"cal-check-purpose-3"}
+{"text":"правильно, якщо я підпишу одяг словом «інструмент»?","key":["check","Q11460","kind","Q39546",1],"family":"cal-check-kind-3"}
+{"text":"Деревина годиться на матеріал для лопати?","key":["check","Q7220961","material","Q287",1],"family":"cal-check-material-2"}
+{"text":"А чи є зараз у нас плаття?","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"де в описі молотка перелік складових, можеш назвати","key":["get","Q25294","part","",0],"family":"cal-get-part-5"}
+{"text":"Що відповісти дитині на запитання «що таке кубик»?","key":["get","term/кубик","kind","",0],"family":"cal-get-kind-4"}
+{"text":"Чи кабіна машиніста не належить до складових трамвая?","key":["check","Q3407658","part","Q1418299",-1],"family":"cal-check-part-3"}
+{"text":"Що за речовину використовують, коли роблять кільце?","key":["get","term/кільце","material","",0],"family":"cal-get-material-4"}
+{"text":"Як отримати користь від гаража?","key":["get","Q22733","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"потрібне узагальнення для м'яча, знаєш таке","key":["get","Q18545","kind","",0],"family":"cal-get-kind-3"}
+{"text":"Чи реально з тканини виготовити штани?","key":["check","Q39908","material","Q1314278",1],"family":"cal-check-material-4"}
+{"text":"Ну і що це дає, коли йдеться про кашу","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"у будові газової плити що треба виділити?","key":["get","Q1667685","part","",0],"family":"cal-get-part-2"}
+{"text":"Це саме для гойдання для розваги чи для чогось іншого беруть гойдалку?","key":["check","Q188688","purpose","sum11/purpose/гойдання для розваги",1],"family":"cal-check-purpose-1"}
+{"text":"А в термінах категорій плаття — це не одяг?","key":["check","Q200539","kind","Q11460",-1],"family":"cal-check-kind-3"}
+{"text":"А серед деталей, що утворюють гараж, є двері?","key":["check","Q22733","part","Q36794",1],"family":"cal-check-part-3"}
+{"text":"пральну машину для чого заведено брати","key":["get","Q124441","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"що йде на коробку у вигляді сировини?","key":["get","term/коробка","material","",0],"family":"cal-get-material-2"}
+{"text":"Шукаю місце, куди поставити кошик.","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"Де мені поставити кільце","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"а серед деталей, що утворюють машину, є двигун?","key":["check","term/машина","part","Q44167",1],"family":"cal-check-part-3"}
+{"text":"Що може бути звичним матеріалом для ложки?","key":["get","Q81895","material","",0],"family":"cal-get-material-3"}
+{"text":"Ну як це пов’язано з козою?","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"Чи влучно сказано про качку, що це ссавець?","key":["check","Q214264","kind","Q7377",1],"family":"cal-check-kind-1"}
+{"text":"Стілець з якого класу речей?","key":["get","Q15026","kind","",0],"family":"cal-get-kind-5"}
+{"text":"Миття є однією з функцій рушника?","key":["check","term/рушник","purpose","sum11/purpose/миття",1],"family":"cal-check-purpose-4"}
+{"text":"Яку потребу задовольняє молоток?","key":["get","Q25294","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Яку частину згадати, коли описуєш машину?","key":["get","term/машина","part","",0],"family":"cal-get-part-4"}
+{"text":"Кераміку не беруть як сировину, коли виробляють пляшку?","key":["check","Q80228","material","Q45621",-1],"family":"cal-check-material-5"}
+{"text":"На які деталі розпадається пральна машина?","key":["get","Q124441","part","",0],"family":"cal-get-part-1"}
+{"text":"Який тип має ромашка у загальній класифікації?","key":["get","Q27618","kind","",0],"family":"cal-get-kind-2"}
+{"text":"де мені поставити спідницю?","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"Чи цілком правильно, що шапка є одягом?","key":["check","Q6147804","kind","Q11460",1],"family":"cal-check-kind-2"}
+{"text":"Чи панель приладів не знайдеться поміж деталей автомобіля?","key":["check","Q1420","part","Q1417134",-1],"family":"cal-check-part-4"}
+{"text":"Чи не із скла прийнято робити пляшку?","key":["check","Q80228","material","Q11469",-1],"family":"cal-check-material-4"}
+{"text":"Для рушника що годиться як сировина?","key":["get","term/рушник","material","",0],"family":"cal-get-material-5"}
+{"text":"Чи для прання зазвичай тримають мило","key":["check","Q34396","purpose","sum11/purpose/прання",1],"family":"cal-check-purpose-3"}
+{"text":"Спідниця має якусь функцію, яку саме?","key":["get","Q2160801","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"а з приводу гойдалки можна запитати?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"зі чого ти взяла, що є гребінець?","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"Для яких потреб зроблено стрічку","key":["get","term/стрічка","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Погодься або запереч, мило — це мийний засіб?","key":["check","Q34396","kind","Q334637",1],"family":"cal-check-kind-4"}
+{"text":"А ми ще про кубик, чи вже ні?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"Як дати означення для морозива?","key":["get","Q13233","kind","",0],"family":"cal-get-kind-1"}
+{"text":"В описі будови автомобіля повітряний фільтр значиться серед деталей?","key":["check","Q1420","part","Q583488",1],"family":"cal-check-part-5"}
+{"text":"Скло не беруть як сировину, коли виробляють кришку?","key":["check","Q2488579","material","Q11469",-1],"family":"cal-check-material-5"}
+{"text":"причісування є однією з функцій гребінця?","key":["check","Q23834","purpose","sum11/purpose/причісування",1],"family":"cal-check-purpose-4"}
+{"text":"Які частини автомобіля варто згадати?","key":["get","Q1420","part","",0],"family":"cal-get-part-2"}
+{"text":"Якщо хочемо виготовити штани, якої сировини потребуємо","key":["get","Q39908","material","",0],"family":"cal-get-material-2"}
+{"text":"метал беруть як сировину, коли виробляють лопату?","key":["check","Q7220961","material","Q11426",1],"family":"cal-check-material-5"}
+{"text":"Про кільце б трохи?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"Для взуття що годиться як сировина?","key":["get","Q161928","material","",0],"family":"cal-get-material-5"}
+{"text":"Чи є в автомобіля елемент з назвою «зчеплення»?","key":["check","Q1420","part","Q194302",1],"family":"cal-check-part-2"}
+{"text":"Правильно, якщо я підпишу газову плиту словом «кухонна плита»","key":["check","Q1667685","kind","Q182995",1],"family":"cal-check-kind-3"}
+{"text":"Можеш принести стрічку на кухню?","key":["pass","","","",0],"family":"cal-pass-1"}
+{"text":"що об'єдналося в одне ціле в приймачеві?","key":["get","Q131149284","part","",0],"family":"cal-get-part-3"}
+{"text":"Яку потребу задовольняє будинок?","key":["get","term/будинок","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Креслення — причина, з якої нам треба олівець?","key":["check","Q14674","purpose","sum11/purpose/креслення",1],"family":"cal-check-purpose-3"}
+{"text":"Як одним поняттям означити кришку?","key":["get","Q2488579","kind","",0],"family":"cal-get-kind-1"}
+{"text":"Пляшку отримують з металу як із сировини","key":["check","Q80228","material","Q11426",1],"family":"cal-check-material-3"}
+{"text":"Маю сумнів, чи насправді стілець — не меблі?","key":["check","Q15026","kind","Q14745",-1],"family":"cal-check-kind-2"}
+{"text":"Ну і що це дає, коли йдеться про комп'ютер","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"За що відповідає газова плита в побуті?","key":["get","Q1667685","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"трамвай з якого класу речей?","key":["get","Q3407658","kind","",0],"family":"cal-get-kind-5"}
+{"text":"Зі чого ти взяла, що є кришка?","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"На які елементи ділиться гараж?","key":["get","Q22733","part","",0],"family":"cal-get-part-1"}
+{"text":"Стрічку не залучають до прикрашання зачіски?","key":["check","term/стрічка","purpose","sum11/purpose/прикрашання зачіски",-1],"family":"cal-check-purpose-5"}
+{"text":"Що йде на дзвіночок у вигляді сировини?","key":["get","term/дзвіночок","material","",0],"family":"cal-get-material-2"}
+{"text":"Кермо — один з елементів будови трактора?","key":["check","Q39495","part","Q679300",1],"family":"cal-check-part-5"}
+{"text":"чи можу я записати колесо у перелік деталей автомобіля","key":["check","Q1420","part","Q446",1],"family":"cal-check-part-1"}
+{"text":"Зі чого складається ціле, якщо це коробка?","key":["get","term/коробка","part","",0],"family":"cal-get-part-3"}
+{"text":"що йде на шапку у вигляді сировини","key":["get","Q6147804","material","",0],"family":"cal-get-material-2"}
+{"text":"Миття є однією з функцій гребінця?","key":["check","Q23834","purpose","sum11/purpose/миття",1],"family":"cal-check-purpose-4"}
+{"text":"В чому полягає призначення такого предмета як пляшка?","key":["get","Q80228","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"Погодься або запереч, каша — це страва?","key":["check","Q186817","kind","Q746549",1],"family":"cal-check-kind-4"}
+{"text":"Коли роблять стілець, чи не використовують як матеріал тканину?","key":["check","Q15026","material","Q1314278",-1],"family":"cal-check-material-1"}
+{"text":"Як пояснити малечі, що означає «дзвіночок»?","key":["get","term/дзвіночок","kind","",0],"family":"cal-get-kind-4"}
+{"text":"А в мене от папір, то як?","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"навіщо ти взяла посуд","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"Чи підпадає гараж під назву «приміщення»?","key":["check","Q22733","kind","sum11/kind/приміщення",1],"family":"cal-check-kind-4"}
+{"text":"Зі чого складається ціле, якщо це тролейбус?","key":["get","Q5639","part","",0],"family":"cal-get-part-3"}
+{"text":"А в мене от приймач, то як?","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"Який матеріал характерний для кубика","key":["get","term/кубик","material","",0],"family":"cal-get-material-3"}
+{"text":"Як пояснити малечі, що означає «лопата»?","key":["get","Q7220961","kind","",0],"family":"cal-get-kind-4"}
+{"text":"Заради чого треба мати комп'ютер?","key":["get","Q68","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Чи держак не знайдеться поміж деталей лопати?","key":["check","Q7220961","part","sum11/part/держак",-1],"family":"cal-check-part-4"}
+{"text":"Від кого тобі дісталися такі речі, як мило?","key":["pass","","","",0],"family":"cal-pass-1"}
+{"text":"Я вірно добираю гребінець для закріплення волосся?","key":["check","Q23834","purpose","sum11/purpose/закріплення волосся",1],"family":"cal-check-purpose-1"}
+{"text":"матеріал, з якого ложка, — не метал?","key":["check","Q81895","material","Q11426",-1],"family":"cal-check-material-3"}
+{"text":"чи беруть люди гойдалку, коли займаються гойданням для розваги?","key":["check","Q188688","purpose","sum11/purpose/гойдання для розваги",1],"family":"cal-check-purpose-5"}
+{"text":"чи папір роблять, використовуючи лляне волокно?","key":["check","Q11472","material","Q47089651",1],"family":"cal-check-material-5"}
+{"text":"Щодо шапки щось підкажеш чи ні?","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"З матеріалів що варто взяти, якщо робиш приймач?","key":["get","Q131149284","material","",0],"family":"cal-get-material-5"}
+{"text":"Кажу про взуття, що це не одяг, погоджуєшся?","key":["check","Q161928","kind","Q11460",-1],"family":"cal-check-kind-5"}
+{"text":"Як дати означення для ковбаси","key":["get","Q131419","kind","",0],"family":"cal-get-kind-1"}
+{"text":"Папір я вже бачив.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"якщо розібрати електричну плиту, знайду дверцята?","key":["check","Q1211746","part","sum11/part/дверцята",1],"family":"cal-check-part-4"}
+{"text":"Кубик має якусь функцію, яку саме?","key":["get","term/кубик","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"які частини гребінця варто згадати?","key":["get","Q23834","part","",0],"family":"cal-get-part-2"}
+{"text":"Який клас описує будинок найкраще?","key":["get","term/будинок","kind","",0],"family":"cal-get-kind-5"}
+{"text":"А чи є зараз у нас іграшка?","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"У переліку складових автомобіля не буде капот?","key":["check","Q1420","part","Q27206",-1],"family":"cal-check-part-1"}
+{"text":"Якщо хочемо виготовити олівець, якої сировини потребуємо?","key":["get","Q14674","material","",0],"family":"cal-get-material-2"}
+{"text":"Для чого взагалі варто брати стіл?","key":["get","Q14748","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Деревина годиться на матеріал для гребінця?","key":["check","Q23834","material","Q287",1],"family":"cal-check-material-2"}
+{"text":"Це саме для прикрашання зачіски чи для чогось іншого беруть гребінець?","key":["check","Q23834","purpose","sum11/purpose/прикрашання зачіски",1],"family":"cal-check-purpose-1"}
+{"text":"А в термінах категорій суп — це страва?","key":["check","Q41415","kind","Q746549",1],"family":"cal-check-kind-3"}
+{"text":"На які елементи ділиться трамвай?","key":["get","Q3407658","part","",0],"family":"cal-get-part-1"}
+{"text":"ну і що це дає, коли йдеться про трамвай?","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"В чому полягає призначення такого предмета як шапка?","key":["get","Q6147804","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"Яку частину згадати, коли описуєш ножиці?","key":["get","Q40847","part","",0],"family":"cal-get-part-4"}
+{"text":"Що може бути звичним матеріалом для пірамідки?","key":["get","term/пірамідка","material","",0],"family":"cal-get-material-3"}
+{"text":"Шукаю місце, куди поставити шапку.","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"Як одним поняттям означити курку?","key":["get","Q780","kind","",0],"family":"cal-get-kind-1"}
+{"text":"А з приводу сорочки можна запитати?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"Чи не для малювання зазвичай тримають папір?","key":["check","Q11472","purpose","sum11/purpose/малювання",-1],"family":"cal-check-purpose-3"}
+{"text":"гума годиться на матеріал для чобіт?","key":["check","Q190868","material","Q13211745",1],"family":"cal-check-material-2"}
+{"text":"Чи цілком правильно, що лопата не є інструментом?","key":["check","Q7220961","kind","Q39546",-1],"family":"cal-check-kind-2"}
+{"text":"Якщо розібрати трамвай, знайду кузов?","key":["check","Q3407658","part","Q1588072",1],"family":"cal-check-part-4"}
+{"text":"а в термінах категорій вовк — це не ссавець","key":["check","Q18498","kind","Q7377",-1],"family":"cal-check-kind-3"}
+{"text":"Як отримати користь від гребінця?","key":["get","Q23834","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"А чи є зараз у нас чоботи?","key":["pass","","","",0],"family":"cal-pass-3"}
+{"text":"Чашку отримують з фарфору як із сировини?","key":["check","Q81707","material","sum11/material/фарфор",1],"family":"cal-check-material-3"}
+{"text":"Яку частину згадати, коли описуєш лавку?","key":["get","Q204776","part","",0],"family":"cal-get-part-4"}
+{"text":"який матеріал обрали для виготовлення гребінця?","key":["get","Q23834","material","",0],"family":"cal-get-material-1"}
+{"text":"Ножиці не залучають до різання?","key":["check","Q40847","purpose","sum11/purpose/різання",-1],"family":"cal-check-purpose-5"}
+{"text":"Про носову хустинку тут доречно спитати?","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"Чи є в гаража елемент з назвою «дах»?","key":["check","Q22733","part","Q83180",1],"family":"cal-check-part-2"}
+{"text":"потрібне узагальнення для гаража, знаєш таке","key":["get","Q22733","kind","",0],"family":"cal-get-kind-3"}
+{"text":"Пляшку визнають посудом?","key":["check","Q80228","kind","Q96952903",1],"family":"cal-check-kind-5"}
+{"text":"Я вірно добираю пральну машину для прання?","key":["check","Q124441","purpose","sum11/purpose/прання",1],"family":"cal-check-purpose-1"}
+{"text":"яку потребу задовольняє коробка","key":["get","term/коробка","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Як одним поняттям означити ластівку?","key":["get","Q28135","kind","",0],"family":"cal-get-kind-1"}
+{"text":"Чи не із деревини прийнято робити олівець?","key":["check","Q14674","material","Q287",-1],"family":"cal-check-material-4"}
+{"text":"Шапку я вже бачив.","key":["pass","","","",0],"family":"cal-pass-5"}
+{"text":"які частини кришки варто згадати?","key":["get","Q2488579","part","",0],"family":"cal-get-part-2"}
+{"text":"що за речовину використовують, коли роблять кошик?","key":["get","Q201097","material","",0],"family":"cal-get-material-4"}
+{"text":"Чи можу я записати вісь у перелік деталей автомобіля?","key":["check","Q1420","part","Q188209",1],"family":"cal-check-part-1"}
+{"text":"Ну як це пов’язано з пірамідкою?","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"Зі чого ти взяла, що є чашка?","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"Що відповісти дитині на запитання «що таке чашка»?","key":["get","Q81707","kind","",0],"family":"cal-get-kind-4"}
+{"text":"на які деталі розпадаються чоботи?","key":["get","Q190868","part","",0],"family":"cal-get-part-1"}
+{"text":"заради чого треба мати папір?","key":["get","Q11472","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Якщо хочемо виготовити гараж, якої сировини потребуємо?","key":["get","Q22733","material","",0],"family":"cal-get-material-2"}
+{"text":"Чи влучно сказано про ведмедя, що це не птах?","key":["check","Q243359","kind","Q5113",-1],"family":"cal-check-kind-1"}
+{"text":"чи беруть люди папір, коли займаються кресленням?","key":["check","Q11472","purpose","sum11/purpose/креслення",1],"family":"cal-check-purpose-5"}
+{"text":"Хочу дізнатись, чи тканина є матеріалом взуття","key":["check","Q161928","material","Q1314278",1],"family":"cal-check-material-2"}
+{"text":"Про морозиво б трохи?","key":["clarify","","","",0],"family":"cal-clarify-1"}
+{"text":"чи центральний процесор не належить до складових комп'ютера?","key":["check","Q68","part","Q5300",-1],"family":"cal-check-part-3"}
+{"text":"Розпушування ґрунту — причина, з якої нам треба лопату?","key":["check","Q7220961","purpose","sum11/purpose/розпушування ґрунту",1],"family":"cal-check-purpose-3"}
+{"text":"Який матеріал характерний для автомобіля?","key":["get","Q1420","material","",0],"family":"cal-get-material-3"}
+{"text":"Чи влучно сказано про спідницю, що це не одяг?","key":["check","Q2160801","kind","Q11460",-1],"family":"cal-check-kind-1"}
+{"text":"Шукаю місце, куди поставити коробку.","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"Про зозулю в цьому випадку теж чи як?","key":["clarify","","","",0],"family":"cal-clarify-2"}
+{"text":"Як отримати користь від ножиць?","key":["get","Q40847","purpose","",0],"family":"cal-get-purpose-5"}
+{"text":"Як найкраще узагальнити назву «тролейбус»?","key":["get","Q5639","kind","",0],"family":"cal-get-kind-3"}
+{"text":"Глина годиться на матеріал для чашки?","key":["check","Q81707","material","sum11/material/глина",1],"family":"cal-check-material-2"}
+{"text":"На які елементи ділиться олівець?","key":["get","Q14674","part","",0],"family":"cal-get-part-1"}
+{"text":"у переліку складових трамвая не буде шасі?","key":["check","Q3407658","part","Q731988",-1],"family":"cal-check-part-1"}
+{"text":"Який матеріал обрали для виготовлення спідниці?","key":["get","Q2160801","material","",0],"family":"cal-get-material-1"}
+{"text":"кажу про печиво, що це не страва, погоджуєшся?","key":["check","Q13266","kind","Q746549",-1],"family":"cal-check-kind-5"}
+{"text":"як найкраще узагальнити назву «кошик»?","key":["get","Q201097","kind","",0],"family":"cal-get-kind-3"}
+{"text":"Ну і що це дає, коли йдеться про тканину","key":["clarify","","","",0],"family":"cal-clarify-5"}
+{"text":"Чи можу я записати кришку у перелік деталей коробки?","key":["check","term/коробка","part","Q2488579",1],"family":"cal-check-part-1"}
+{"text":"Матеріал, з якого лопата, — пластмаси?","key":["check","Q7220961","material","Q11474",1],"family":"cal-check-material-3"}
+{"text":"Для покривання тіла сорочка не послужить?","key":["check","Q76768","purpose","sum11/purpose/покривання тіла",-1],"family":"cal-check-purpose-2"}
+{"text":"Зі чого складається ціле, якщо це кошик?","key":["get","Q201097","part","",0],"family":"cal-get-part-3"}
+{"text":"від кого тобі дісталися такі речі, як олівець","key":["pass","","","",0],"family":"cal-pass-1"}
+{"text":"Для чого взагалі варто брати меблі?","key":["get","Q14745","purpose","",0],"family":"cal-get-purpose-3"}
+{"text":"Що ж тоді скажеш мені за тістечко","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"Речовина, з якої виготовлено чашку, як називається?","key":["get","Q81707","material","",0],"family":"cal-get-material-4"}
+{"text":"Як щодо такого визначення цукерки — їжа?","key":["check","Q185583","kind","Q2095",1],"family":"cal-check-kind-1"}
+{"text":"Зі чого ти взяла, що є чоботи?","key":["pass","","","",0],"family":"cal-pass-2"}
+{"text":"які деталі порадиш перелічити в описі електричної плити","key":["get","Q1211746","part","",0],"family":"cal-get-part-4"}
+{"text":"Що відповісти дитині на запитання «що таке сорочка»?","key":["get","Q76768","kind","",0],"family":"cal-get-kind-4"}
+{"text":"Для покривання тіла одяг не послужить?","key":["check","Q11460","purpose","sum11/purpose/покривання тіла",-1],"family":"cal-check-purpose-2"}
+{"text":"Яку дію виконують за допомогою тканини?","key":["get","Q1314278","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"В описі будови трамвая електродвигун не значиться серед деталей?","key":["check","Q3407658","part","Q72313",-1],"family":"cal-check-part-5"}
+{"text":"Чи реально з деревини виготовити стіл?","key":["check","Q14748","material","Q287",1],"family":"cal-check-material-4"}
+{"text":"Чи кришку роблять, використовуючи деревину?","key":["check","Q2488579","material","Q287",1],"family":"cal-check-material-5"}
+{"text":"Чи влучно сказано про морозиво, що це не їжа?","key":["check","Q13233","kind","Q2095",-1],"family":"cal-check-kind-1"}
+{"text":"структура автомобіля включає кермо?","key":["check","Q1420","part","Q679300",1],"family":"cal-check-part-2"}
+{"text":"Які частини лопати варто згадати?","key":["get","Q7220961","part","",0],"family":"cal-get-part-2"}
+{"text":"З матеріалів що варто взяти, якщо робиш посуд?","key":["get","Q851782","material","",0],"family":"cal-get-material-5"}
+{"text":"Який клас описує гребінець найкраще?","key":["get","Q23834","kind","",0],"family":"cal-get-kind-5"}
+{"text":"Яку дію виконують за допомогою електричної плити?","key":["get","Q1211746","purpose","",0],"family":"cal-get-purpose-2"}
+{"text":"чи беруть люди ножиці, коли займаються стриженням?","key":["check","Q40847","purpose","sum11/purpose/стриження",1],"family":"cal-check-purpose-5"}
+{"text":"Що ж тоді скажеш мені за кришку?","key":["clarify","","","",0],"family":"cal-clarify-4"}
+{"text":"Ти можеш поміняти гребінець на взуття?","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"з якого матеріалу люди навчилися робити мило","key":["get","Q34396","material","",0],"family":"cal-get-material-1"}
+{"text":"за що відповідає мило в побуті?","key":["get","Q34396","purpose","",0],"family":"cal-get-purpose-4"}
+{"text":"Що об'єдналося в одне ціле в м'ячеві?","key":["get","Q18545","part","",0],"family":"cal-get-part-3"}
+{"text":"Двигун — один з елементів будови автомобіля?","key":["check","Q1420","part","Q44167",1],"family":"cal-check-part-5"}
+{"text":"Ти можеш поміняти коробку на ложку?","key":["pass","","","",0],"family":"cal-pass-4"}
+{"text":"Ну як це пов’язано з метро?","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"Який клас описує кішку найкраще?","key":["get","Q146","kind","",0],"family":"cal-get-kind-5"}
+{"text":"Як щодо такого визначення огірка — фрукт?","key":["check","Q2735883","kind","Q3314483",1],"family":"cal-check-kind-1"}
+{"text":"Чи не із тканини прийнято робити сорочку?","key":["check","Q76768","material","Q1314278",-1],"family":"cal-check-material-4"}
+{"text":"Покривання тіла є однією з функцій плаття?","key":["check","Q200539","purpose","sum11/purpose/покривання тіла",1],"family":"cal-check-purpose-4"}
+{"text":"Каша з якого класу речей?","key":["get","Q186817","kind","",0],"family":"cal-get-kind-5"}
+{"text":"чи олівець роблять, використовуючи графіт","key":["check","Q14674","material","Q5309",1],"family":"cal-check-material-5"}
+{"text":"чи є в будинку елемент з назвою «вікно»?","key":["check","term/будинок","part","Q35473",1],"family":"cal-check-part-2"}
+{"text":"ну як це пов’язано з борщем","key":["clarify","","","",0],"family":"cal-clarify-3"}
+{"text":"Чи підпадає морква під назву «коренеплоди»?","key":["check","Q81","kind","Q20136",1],"family":"cal-check-kind-4"}
+{"text":"Де в описі будинку перелік складових, можеш назвати?","key":["get","term/будинок","part","",0],"family":"cal-get-part-5"}
+{"text":"Для яких потреб зроблено тролейбус?","key":["get","Q5639","purpose","",0],"family":"cal-get-purpose-1"}
+{"text":"Рушник не залучають до миття?","key":["check","term/рушник","purpose","sum11/purpose/миття",-1],"family":"cal-check-purpose-5"}
+{"text":"Який матеріал характерний для м'яча?","key":["get","Q18545","material","",0],"family":"cal-get-material-3"}
+{"text":"можеш принести спідницю на кухню?","key":["pass","","","",0],"family":"cal-pass-1"}
