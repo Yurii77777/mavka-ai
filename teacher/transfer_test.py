@@ -20,6 +20,11 @@ class Transfer(unittest.TestCase):
         for row in json.loads((LESSONS / "follow.json").read_text(encoding="utf-8")):
             taught.update(map(normalized, [*row["setup"], row["question"], row["change"]]))
             taught.update(normalized(text) for text, _ in row["observations"])
+        questions = json.loads((LESSONS / "ability.json").read_text(encoding="utf-8"))
+        taught.update(normalized(text) for pair in questions["pairs"] for text in pair)
+        taught.update(normalized(text) for text, _ in questions["skills"])
+        for activity in json.loads((LESSONS / "offers.json").read_text(encoding="utf-8")):
+            taught.update(normalized(t) for _, lines, _ in activity["trials"] for t in lines)
         exams = list((ROOT / "results").glob("transfer-*.jsonl"))
         self.assertTrue(exams)
         for path in exams:

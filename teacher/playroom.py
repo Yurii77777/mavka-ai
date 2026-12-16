@@ -11,6 +11,7 @@ import pour
 import session
 import turn
 from reading import Reader, utter
+from ability import preview
 from alignment import Alignment
 from contextual import Follow, NOW
 from dispatch import Attempt
@@ -18,6 +19,7 @@ from dynamics import Dynamics, Example
 from episode import Reply, Scale
 from game import Game, VIEW
 from grounding import Grounding, Ambiguity, Note
+from reflect import Questions
 from units import Learner
 from lang.uk.play import Ukrainian, RELATIONS
 from lang.uk.voice import Voice
@@ -62,13 +64,15 @@ class Course:
             tuple(v if i == 0 or v.startswith("@") else None for i, v in enumerate(frame[1:]))
             for _, frame in self.parser.lessons if frame[0] == "do"))
         self.follow = None
-        self.intro = introduce.Introduction(self.uk.reader, self.weights, "game", self.trial,
+        self.intro = introduce.Introduction(self.uk.reader, self.weights, "game",
                                             grammar=self.uk.weights)
+        self.intro.questions = Questions(self.uk, self.parser, self.intro)
         if demonstrations is None:
             # A custom set of alignment lessons need not contain the base
             # questions used to ground the bundled follow-up demonstrations.
             demonstrations = () if paths else json.loads((LESSONS / "follow.json").read_text(encoding="utf-8"))
         self.follow = Follow(self.parser, VIEW, self.demonstrate(demonstrations))
+        self.intro.verify(lambda: PlaySession(self))
 
     def demonstrate(self, episodes):
         """Use the original reader and a fresh game for each observed transition."""
@@ -91,17 +95,15 @@ class Course:
                 yield (match.lesson, self.uk.encode(text), before.frame, scope.sides,
                        (before.values, after.values), tuple(expected))
 
-    def trial(self, lines):
-        game = Game(self.rules, self.scale, (), self.allowed, self.uk.agrees, fits=self.voice.fits)
-        for text in lines:
-            result = self.play(game, text)
-        if result.status == "answer":
-            return self.voice.render(result, game.context.scene).rstrip(".")
-
     def game(self):
         profile = (("name", "@self", self.intro.profile.one("name").lower()),)
         return Game(self.rules, self.scale, profile, self.allowed, self.uk.agrees,
                     fits=self.voice.fits)
+
+    def bind(self, view, text, match, phrases):
+        frame, reads = view.refer(match.frame)
+        labels = view.labels(frame, (*self.uk.reader.spoken(text), *phrases))
+        return frame, Note(text, match.lesson, labels, reads)
 
     def interpret(self, view, part, options=()):
         words = self.uk.encode(part)
@@ -117,11 +119,8 @@ class Course:
         if len(choices) > 1:
             raise Ambiguity(frames=tuple(m.frame for m in choices))
         if choices:
-            match = choices[0]
-            frame, reads = view.refer(match.frame)
-            spoken = self.uk.reader.spoken(part) + phrases
-            labels = view.labels(frame, spoken)
-            return (frame,), Note(part, match.lesson, labels, reads)
+            frame, note = self.bind(view, part, choices[0], phrases)
+            return (frame,), note
         options = self.uk.reader.clause(part)
         effects = {r for f in self.parser.embedded(words, ("seen", "do"))
                    for r in self.rules.fields(f[1:])} if options else set()
@@ -136,8 +135,43 @@ class Course:
     def play(self, game, text, modes=None):
         return self.attempt(game, text, modes).reply
 
+    def assess(self, game, text, kind, task):
+        view = self.view(game)
+        try:
+            if kind == "retry":
+                frame, source = task
+                note = source or Note(text, None)
+            elif kind == "query":
+                batch, note = self.interpret(view, task)
+                if len(batch) != 1 or batch[0][0] not in VIEW:
+                    return None
+                frame, = batch
+                # The ordinary clause reader can return a useful partial
+                # reading. A self-assessment must cover every named argument.
+                if note.example is None and any(view.key(m) not in frame[2:]
+                                                for m in self.uk.reader.spoken(task)):
+                    return Attempt(game.reject())
+                note = note._replace(said=text)
+            else:
+                matches, phrases = task
+                if len(matches) != 1:
+                    raise Ambiguity(frames=tuple(m.frame for m in matches))
+                frame, note = self.bind(view, text, matches[0], phrases)
+            result = preview(game, frame, note, self.parser)
+            frames = (frame,)
+        except Ambiguity as exc:
+            frames = exc.frames
+            result = game.distinguish(frames, Note(text, None), exc.values)
+        return Attempt(result, tuple(("probe", *f[1:]) for f in frames), True)
+
     def attempt(self, game, text, modes=None):
         # Keep the intended operation even when execution requests a missing fact.
+        if modes is None or "get" in modes:
+            q = self.intro.questions.in_context(text, game.context)
+            if q and q[0] in {"scene", "query", "retry"}:
+                check = self.assess(game, text, *q)
+                if check:
+                    return check
         view = self.view(game)
         question = game.context.question
         if question and (modes is None or question.goal[0] in modes):
@@ -181,7 +215,10 @@ class Course:
             return Attempt(game.reject())
         if incomplete and any(f[0] not in VIEW and f[0] not in ("fact", "seen", "again") for f in frames):
             return Attempt(game.reject(Reply("rollback")), tuple(frames))
+        waiting = game.context.preview
         reply = game.play(frames, notes, moment=moment)._replace(incomplete=incomplete and bool(frames))
+        if waiting and len(frames) == 1 and waiting.answered(reply):
+            reply = preview(game, waiting.goal, waiting.source, self.parser)
         aligned = reading is not None or bool(notes) and all(n.example is not None for n in notes)
         return Attempt(reply, tuple(frames), aligned)
 
@@ -234,7 +271,8 @@ class PlaySession:
             reply = None
             if modes is None or "get" in modes:
                 spoken = introduce.uk.complete_name(self.course.uk.reader, text) if previous == "welcome" else text
-                reply = self.course.intro.answer(spoken, previous, after_name=previous == "speaker")
+                reply = self.course.intro.answer(spoken, previous, after_name=previous == "speaker",
+                                                  context=self.game.context)
             if reply:
                 self.game.reject()
                 self.topic = previous if reply["topic"] == "evidence" else reply["topic"]
@@ -254,7 +292,12 @@ class PlaySession:
 
     def render(self, result):
         scene = self.game.context.scene
-        words = self.course.voice.render(result, scene)
+        check = self.game.context.preview
+        if check and (result == check.result or result.status == "proof"):
+            words = self.course.voice.assessment(check, scene, result.status == "proof")
+        else:
+            check = None
+            words = self.course.voice.render(result, scene)
         question = self.game.context.question
         if result.status == "clarify" and question and question.goal[0] in VIEW:
             if len(question.live) > 2:
@@ -271,7 +314,9 @@ class PlaySession:
                       if n.example is not None]
             evidence.append({"id": i, "event": step.event, "depends": step.by[:-1],
                              "from": "game" if step.source else "profile", "lessons": labels})
+        observed = {"goal": check.goal, "result": check.result.status} if check else None
         return {"from": "play", "status": result.status, "values": result.values,
+                **({"observed": observed} if observed else {}),
                 "by": result.by, "incomplete": result.incomplete, "text": words, "evidence": evidence}
 
 

@@ -47,15 +47,21 @@ class Voice:
             parsed = self.reader.noun(words, 0)
             if parsed and parsed != "other":
                 group, end = parsed
-                marks = group["heads"][0][2] & (set(utter.GENDERS) | {"plur"})
-                mods = [self.reader.shape(v, "ADJF", {case} | marks) for v, *_ in group["mods"]]
+                head = group["heads"][0][2]
+                marks = head & (set(utter.GENDERS) | {"plur"})
+                # Both adjective accusatives share one dictionary tag. The
+                # head's animacy distinguishes them for masculine and plural.
+                inanimate = "inan" in head and marks & {"masc", "plur"}
+                modifier = "nomn" if case == "accs" and inanimate else case
+                mods = [self.reader.shape(v, "ADJF", {modifier} | marks) for v, *_ in group["mods"]]
                 return " ".join([*mods, self.noun(group["said"], case), *words[end:]])
         proper = any(v == key and "Name" in g
                      for v, _, g, _ in self.reader.word(key.capitalize(), False))
         word = key
         if case != "nomn":
             for reading in self.reader.m.parse(key):
-                if (reading.tag.POS == "NOUN" and reading.normal_form == key and "nomn" in reading.tag
+                # As in Reader.word, the dictionary can omit the case of a lemma.
+                if (reading.tag.POS == "NOUN" and reading.normal_form == key and reading.tag.case in (None, "nomn")
                         and "Surn" not in reading.tag and ("Name" in reading.tag) == proper):
                     form = reading.inflect({case})
                     if form:
@@ -154,6 +160,25 @@ class Voice:
         if rel == "want":
             return self.noun(value, "accs")
         return self.noun(value)
+
+    def assessment(self, check, scene, explain):
+        result, status = check.result, check.result.status
+        if explain and result.by:
+            return self.render(result._replace(status="proof"), scene)
+        if status == "ask":
+            prompt = sentence(self.express(result.frame[1:], ask=True, prefer=check.source.example), "?")
+            if explain:
+                return "Мені бракує відповіді на запитання «" + prompt + "»"
+            return "Ще не знаю. Можу запитати в тебе. " + prompt
+        if explain:
+            return "Я спробувала це на копії нашої гри."
+        if status == "ready":
+            return "Так, я можу " + self.express(result.values[0]) + "."
+        if status == "plans":
+            return "Не одразу. Ось як можна це зробити. " + self.render(result, scene)
+        if status in {"unknown", "missing"}:
+            return "Мені ще бракує знань для цього завдання."
+        return self.render(result, scene)
 
     def render(self, result, scene):
         status, values, by, frame = result[:4]

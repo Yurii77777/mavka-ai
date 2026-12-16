@@ -4,6 +4,7 @@ from typing import NamedTuple
 
 from dispatch import Attempt, Bid, connected, dialogue
 from episode import Reply
+from game import VIEW
 from lang.uk import inquiry
 from playroom import MAX_BYTES, MAX_TURNS, PlaySession, REJECTED
 from talk import Talk
@@ -148,6 +149,12 @@ def evaluate(talk, clauses, profile, stage, text, modes, pending, independent=No
                 offers.append(local.offer(text, modes, tentative=True))
     valid = (o for o in offers if o.bid and o.bid > chat.bid)
     best = max(valid, key=lambda o: o.bid, default=None)
+    if best and "probe" in best.attempt.kinds and not best.bid.grounded:
+        check = best.stage.game.context.preview
+        if check and check.goal[0] in VIEW and (chat.bid.feasible or any(
+                m.get("proper") and best.attempt.roles.intersection(m.get("names", ()))
+                for c in clauses for m in c.get("spoken", ()))):
+            return None, ()
     # An unresolved follow-up has no warrant for borrowing a public
     # namesake or a previous public subject. Ask only for an independent
     # reading, and keep the scene's abstention if none is supported.

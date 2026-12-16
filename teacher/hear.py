@@ -41,9 +41,11 @@ class Conversation(session.Session):
         state.stage = Stage(self.stage.course)
         return state
 
-    def independent(self, text):
+    def independent(self, text, *, named=False):
         """Can the public reader justify a topic switch without an earlier subject?"""
         alone = session.Alone(self.kb, text)
+        if named and alone.named is None and not alone.context.get("complete"):
+            return False
         answer = alone.r or {}
         return bool(alone.context.get("complete") or answer.get("bond") or answer.get("level") == "sure"
                     or alone.named is not None and answer.get("clarify"))
@@ -60,7 +62,11 @@ class Conversation(session.Session):
                         self.independent)
 
     def address(self, text, reading, clauses, modes=None):
-        reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker", reading=reading)
+        reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker", reading=reading,
+                                  context=self.stage.game.context)
+        if (reply and reply["topic"] == "skill:unknown" and clauses and reading.arguments
+                and self.independent(text, named=True)):
+            reply = None
         if self.stage.imagined:
             move = None if reply else self.stage.offer(text, modes)
             if not reply and move is None:
@@ -122,6 +128,11 @@ class Conversation(session.Session):
             self.explanation = None
             return {"from": "profile", "status": "clarify", "clarify": True, "key": "",
                     "level": "none", "text": introduce.uk.CLARIFY}
+        fragment = self.intro.questions.fragment(q, reading)
+        if fragment and (fragment == "task" or not self.independent(q, named=True)):
+            self.talk.question = None
+            self.explanation = None
+            return self.stage.render(Reply("unread"))
         return super().ask(q, *args, **kw)
 
     def state(self):
@@ -167,17 +178,13 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
     concepts = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))
     def start(kb):
         state = Conversation(kb, concepts=concepts, reader=reader, weights=weights)
-        def trial(lines):
-            scratch = session.Session(kb, concepts=concepts, reader=reader, weights=weights)
-            for line in lines:
-                r = scratch.hear(line)
-            if r and r.get("from") == "talk" and r.get("level") == "sure":
-                return r.get("key")
         mode = "chat"
         if research and memory is not None:
             mode = "session" if memory == ":memory:" else "journal"
         state.stage = Stage(Course(talk=Path(path), reader=reader))
-        state.intro = introduce.Introduction(reader, weights, mode, trial, inventory=kb.counts)
+        state.intro = introduce.Introduction(reader, weights, mode, inventory=kb.counts)
+        state.intro.questions = state.stage.course.intro.questions
+        state.intro.verify(state.fresh)
         if research:
             state.investigator = (Investigator(language) if memory is None
                                   else Critical(language, Journal(memory, families), reader))

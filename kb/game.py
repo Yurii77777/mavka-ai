@@ -5,6 +5,7 @@ from itertools import product
 from episode import Scene, Reply
 from working import Question
 from contextual import Scope, NOW
+from ability import Preview
 
 COMPLETED = frozenset({"noted", "closed", "answer", "groups", "comparison",
                        "proof", "plans", "empty", "partial", "done"})
@@ -30,11 +31,15 @@ class Context:
     pending: tuple = ()
     prompt: tuple = ()
     question: Question | None = None
+    preview: Preview | None = None
     parent: "Context | None" = None
     alias: tuple = ()
 
     def copy(self):
         return replace(self, scene=self.scene.copy())
+
+    def attend(self, roles):
+        self.focus = tuple(dict.fromkeys(x for x in roles if x not in ("?", "_")))
 
 
 class Game:
@@ -84,7 +89,7 @@ class Game:
         if mode == "all" and result.status == "answer":
             c.focus = result.values
         else:
-            c.focus = tuple(dict.fromkeys(x for x in args if x not in ("?", "_")))
+            c.attend(args)
             # With only implicit roles in focus, keep concrete co-participants
             # from the same observation. Never fall back to an unrelated turn.
             if result.by and not any(not x.startswith("@") for x in c.focus):
@@ -212,6 +217,7 @@ class Game:
         # An interruption ends implicit reference. It is not a scene change.
         self.context.scope = Scope(earlier=self.context.scope.earlier)
         self.context.question = None
+        self.context.preview = None
         self.context.prompt = self.context.pending = self.context.previous = ()
         self.context.evidence = ()
         return result or Reply("unread")
@@ -252,7 +258,11 @@ class Game:
         """Apply the turn privately. No successful prefix survives a failure."""
         if not frames:
             return self.reject()
+        if len(frames) == 1 and frames[0][0] == "why" and self.context.preview:
+            # An explanation of an open question keeps the factual slot alive.
+            return Reply("proof", by=self.context.evidence, frame=frames[0])
         c = self.context.copy()
+        c.preview = None
         actions, support = [], set()
         if sources is None:
             sources = [None] * len(frames)

@@ -51,13 +51,14 @@ class Attempt(NamedTuple):
         if not kinds.intersection(VIEW):
             arguments = {x for x in arguments if not x.startswith("@")}
         related = any(step.source and arguments.intersection(step.event[1:]) for step in scene.history)
-        fulfilled = r.status in COMPLETED
+        fulfilled = r.status in COMPLETED or r.status == "ready"
         changed = len(after.scene.history) > len(scene.history)
-        continuing = active and (kinds.intersection({"why", "fill"}) or after.question)
+        continuing = active and (kinds.intersection({"why", "fill"}) or after.question or after.preview)
         historical = bool(kinds.intersection(VIEW)) and after.scope.moment == BEFORE and related
-        direct = bool(kinds.intersection({"do", "plan", "open", "close"}) or continuing or historical)
+        direct = bool(kinds.intersection({"do", "plan", "open", "close", "probe"}) or continuing or historical)
         if tentative and (kinds.intersection({"open", "close", "why"})
-                          or not fulfilled and not historical and r.status != "clarify"):
+                          or not fulfilled and not historical and r.status != "clarify"
+                          and not ("probe" in kinds and proof)):
             return None
         # A shared name can support a question. For a new write the
         # operation itself must also be grounded in a demonstration.

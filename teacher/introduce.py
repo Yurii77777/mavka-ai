@@ -1,14 +1,17 @@
 """Interpret a question about the addressee independently of the user's memory."""
 from collections import defaultdict
 from datetime import date, datetime
+import json
 from math import sqrt
 from pathlib import Path
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 import numpy as np
 
 import intent
 import pour
+from ability import Check, verified
 from portrait import Portrait, elapsed
 from lang.uk import intro as uk
 
@@ -76,17 +79,58 @@ def today():
     return datetime.now(ZoneInfo("Europe/Kyiv")).date()
 
 
+class Skill(NamedTuple):
+    name: str
+    say: str
+    offer: str | None
+    limit: int
+    checks: tuple
+
+    def report(self):
+        return {"limit": self.limit, "checks": self.checks}
+
+
+def activities(path=LESSONS / "offers.json"):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def measure(trial, tasks):
+    for task in tasks:
+        tests = task["trials"] if "trials" in task else [(1, task["turns"], task["answer"])]
+        checks = tuple(Check(level, answer, trial(lines)) for level, lines, answer in tests)
+        yield Skill(task.get("skill") or task["field"], task.get("say", ""), task.get("field"),
+                    verified(checks), checks)
+
+
+def proposed(skills):
+    return next((s.offer for s in skills if s.offer and s.limit), None)
+
+
 def invitation(trial, path=LESSONS / "offers.json"):
-    """Try the most advanced activity first, on a disposable conversation."""
-    import json
-    for task in json.loads(path.read_text(encoding="utf-8")):
-        if trial(task["turns"]) == task["answer"]:
-            return task["field"]
-    return None
+    return proposed(measure(trial, activities(path)))
+
+
+def rehearse(fresh, lines):
+    """Use the actual dialogue path. Only a complete, local result counts."""
+    scratch = fresh()
+    if not lines:
+        return None
+    for text in lines:
+        r = scratch.hear(text) or {}
+        if (r.get("from") == "talk" and not r.get("unread") and not r.get("conflict")
+                and (r.get("level") == "sure" or r.get("told"))):
+            continue
+        if (r.get("from") != "play" or r.get("incomplete")
+                or r.get("status") not in {"noted", "done", "ask", "answer", "comparison"}):
+            return None
+    if r.get("from") == "talk":
+        return r.get("key")
+    if r["status"] in {"answer", "comparison"}:
+        return r["text"].rstrip(".")
 
 
 class Introduction:
-    def __init__(self, reader, weights, mode, trial, *, grammar=None, inventory=None, clock=today):
+    def __init__(self, reader, weights, mode, *, grammar=None, inventory=None, clock=today):
         self.reader, self.mode, self.clock = reader, mode, clock
         self.inventory = inventory
         self.profile = Portrait([LESSONS / "profile.jsonl"])
@@ -94,16 +138,31 @@ class Introduction:
         openings = [row["question"] for _, row in examples if row["key"] == "welcome"]
         self.topics = Topics(uk.Words(reader, self.profile, openings), examples,
                              pour.practice([LESSONS / "uk.jsonl"]))
-        self.offer = invitation(trial)
+        self.questions = None
+        self.activities = activities()
+        self.skills = ()
         self.parameters = {"topics": self.topics.parameters}
         if grammar is not None:
             self.parameters["grammar"] = len(grammar)
         if weights:
             self.parameters["talk"] = len(weights["w"]) + int("b" in weights)
 
-    def answer(self, text, previous=None, *, after_name=False, reading=None):
+    def verify(self, fresh):
+        self.skills = tuple(measure(lambda lines: rehearse(fresh, lines), self.activities))
+
+    @property
+    def offer(self):
+        return proposed(self.skills)
+
+    def answer(self, text, previous=None, *, after_name=False, reading=None, context=None):
+        question = self.questions and self.questions.in_context(text, context)
+        if question and question[0] == "retry":
+            return None  # A concrete open goal takes precedence over a general topic.
         match = self.topics.classify(reading or self.topics.words(text))
         if not match:
+            if question and question[0] in {"skill", "unknown"}:
+                choices = question[1]
+                return self.assess(choices[0] if choices else None)
             return None
         topic, lesson = match
         if topic == "second":
@@ -117,6 +176,8 @@ class Introduction:
         if topic == "evidence":
             if previous in (None, "speaker"):
                 return None
+            if previous.startswith("skill:"):
+                return self.assess(None, explain=previous)
             if previous in ("welcome", "name", "latin", "nature", "address"):
                 topic = "whyname"
 
@@ -128,6 +189,9 @@ class Introduction:
             return value.items
 
         def observation(field):
+            if field == "skills":
+                measurements[field] = {s.name: s.report() for s in self.skills}
+                return uk.skills(self.reader, self.skills)
             if field == "offer":
                 measurements[field] = self.offer
                 return read(self.offer)[0] if self.offer else uk.FALLBACK
@@ -157,3 +221,21 @@ class Introduction:
                 "evidence": evidence, "observed": measurements, "lesson": lesson,
                 "status": status, "values": (self.profile.one("name").casefold(),) if topic == "name" else (),
                 "by": tuple(by), "incomplete": False}
+
+    def assess(self, match, *, explain=None):
+        name = match.frame[1] if match else "unknown"
+        if explain:
+            name = explain.partition(":")[2]
+        skill = next((s for s in self.skills if s.name == name), None)
+        goal = match.frame[2:] if match else ()
+        target = int(goal[0]) if goal and goal[0].isdecimal() else None
+        supported = bool(skill and skill.limit and (target is None or target <= skill.limit))
+        words = uk.assessment(self.reader, skill, target, bool(explain))
+        observed = {name: skill.report()} if skill else {}
+        known = supported or explain
+        return {"from": "profile", "topic": "evidence" if explain else "skill:" + name,
+                "text": words, "key": words if known else "", "level": "sure" if known else "none",
+                "evidence": [], "observed": {"skills": observed, "target": target},
+                "lesson": f"ability:{match.lesson}" if match else None,
+                "status": "answer" if known else "unverified", "values": (),
+                "by": (), "incomplete": False}

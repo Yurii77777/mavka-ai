@@ -80,7 +80,7 @@ PHRASES = {
     "name": "Мене звати {name}. Латинкою — {latin}.",
     "latin": "Латинкою моє ім’я пишеться {latin}.",
     "nature": "Я {name}, {nature}. Я вчуся {purpose}.",
-    "purpose": "Моя мета — {purpose}. Уже можу {utility}.",
+    "purpose": "Моя мета — {purpose}. {$skills}",
     "audience": "Мене створили для {audience}.",
     "offer": "{$offer}",
     "whyname": "Так мене назвав {author.name}, мій {author.role}. Ім’я походить з {roots}. {symbol} {life}",
@@ -101,7 +101,7 @@ PHRASES = {
     "created": "Мене створили {$birthday}.",
     "level": "Мій автор {author.name} порівнює мої знання зі знаннями дитини, якій {level}. {child}",
     "subjects": STORE,
-    "capabilities": "Я можу {utility}. " + STORE,
+    "capabilities": "{$skills}",
     "source": "Серед моїх джерел — {source}.",
     "teach": "Можеш навести приклад. {$memory}",
     "technology": "Я поєдную {technology}. Працюю на {processor}.",
@@ -115,10 +115,8 @@ PHRASES = {
     "message": "{author.name} просив передати ось що. «{author.message}»",
 }
 PLAY = {
-    "subjects": "У грі я вмію {game}. Спільна база тут не підключена.",
-    "capabilities": "У цій грі можу {game}.",
+    "subjects": "{$skills} Спільна база тут не підключена.",
     "source": "У грі я спираюся на навчальні приклади й те, що ти розповідаєш. {play_memory}",
-    "purpose": "Я вчуся {purpose}. У грі можу {game}.",
 }
 
 
@@ -126,6 +124,37 @@ def joined(values, joiner="і"):
     if len(values) == 1:
         return values[0]
     return ", ".join(values[:-1]) + " " + joiner + " " + values[-1]
+
+
+def skill_name(reader, skill):
+    numeral = next((w for w, n in reader.num.items() if n == skill.limit), str(skill.limit))
+    return skill.say.format(limit=reader.shape(numeral, "NUMR", {"gent"}))
+
+
+def skills(reader, measured):
+    names = [skill_name(reader, s) for s in measured if s.limit]
+    if not names:
+        return "Поки не можу підтвердити свої вміння в грі."
+    return "У словесній грі я вмію " + joined(names, "і") + "."
+
+
+def assessment(reader, skill, target, explain):
+    if not skill or not skill.limit:
+        return ("У мене немає успішної перевірки такого вміння." if explain
+                else "Мені ще бракує знань для цього завдання.")
+    if explain:
+        correct = dict.fromkeys("«" + c.observed + "»" for c in skill.checks if c.level <= skill.limit)
+        reason = "У пробних завданнях я правильно відповіла " + joined(list(correct)) + "."
+        if any(c.level == skill.limit + 1 and c.observed != c.expected for c in skill.checks):
+            reason += " З наступним завданням я ще не впоралася."
+        return reason
+    statement = "Я вмію " + skill_name(reader, skill) + "."
+    if target is None:
+        return statement
+    if target <= skill.limit:
+        return "Так. " + statement
+    tested = any(c.level == target and c.observed != c.expected for c in skill.checks)
+    return ("Поки не виходить. " if tested else "Цього ще не можу підтвердити. ") + statement
 
 
 def cardinal(n, *forms):
@@ -185,6 +214,7 @@ EXPLAIN = {
     "size": "Я порахувала об’єкти, зв’язки й позначки фактів у підключених таблицях.",
     "parameters": "Я порахувала ваги завантажених мовних компонентів. Записи про світ до них не входять.",
     "offer": "Я пропоную те, що вдалося виконати у пробній розмові.",
+    "capabilities": "Я перевірила свої вміння на завданнях в окремих розмовах.",
     "remember": "Це залежить від того, яку пам’ять підключено у цій розмові.",
 }
 
@@ -223,6 +253,8 @@ def reply(topic, previous, mode, read, observation):
             return "У цій грі маю доступ лише до уроків і нашої розмови. Спільну базу сюди не підключено."
         if previous in ("age", "created"):
             read("created")
+        if previous == "capabilities":
+            observation("skills")
         return EXPLAIN.get(previous) or f"Про це розповів мій автор {read('author.name')[0]}."
     template = PHRASES.get(topic, "{" + topic + "}")
     if mode == "game":
