@@ -12,6 +12,8 @@ import playroom
 from reference import Reference, Statement, chains, select
 import typed
 
+WITHOUT_LANGUAGE = tuple(p for p in playroom.REFERENCE if p.name != "object-language.jsonl")
+
 
 class Reading(unittest.TestCase):
     @classmethod
@@ -141,13 +143,54 @@ class Reading(unittest.TestCase):
         self.assertIn("деревина", {c.label for c in chair.alternatives})
 
     def test_a_mention_in_an_oblique_case_does_not_authorize_an_answer(self):
-        book = self.course.reference
-        for q in ("Яке призначення мила?", "Які частини є у комп’ютера?", "З чого роблять пляшку?"):
+        book = Reference(WITHOUT_LANGUAGE, self.course.uk.terms, "objects:uk",
+                         self.course.uk.questions(self.course.intro.examples))
+        for q, rel, key in (("Яке призначення мила?", "purpose", "миття"),
+                            ("Які частини є у комп’ютера?", "part", "центральний процесор"),
+                            ("З чого роблять пляшку?", "material", "скло")):
             with self.subTest(q=q):
                 self.assertIsNone(book.read(q))
                 self.assertEqual(book.unresolved(q).status, "unread")
+                answer = self.course.reference.read(q)
+                self.assertEqual(answer.concept, rel)
+                self.assertIn(key, answer.values)
+                self.assertTrue(answer.evidence)
         self.assertIsNone(book.unresolved("Коли народився Альберт Ейнштейн?"))
         self.assertEqual(book.unresolved("З чого зроблені ложка і чашка?").status, "ambiguous")
+
+    def test_crossed_forms_require_all_the_demonstrations(self):
+        book = self.course.reference
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "omit.jsonl"
+            for q, key, donors in (("Навіщо нам гойдалка?", "гойдання для розваги", (1, 2)),
+                                   ("З чого роблять рушник?", "тканина", (8, 9, 10))):
+                answer = book.read(q)
+                self.assertEqual(answer.values, (key,))
+                for n in donors:
+                    with self.subTest(q=q, n=n):
+                        lesson = f"reading/language/{n}"
+                        self.assertIn(lesson, answer.lessons)
+                        path.write_text(typed.event("omit", "fixture", op="withdraw", target=lesson), encoding="utf8")
+                        self.assertIsNone(self.fit(path).read(q))
+        for q in ("Що таке нам гойдалка?", "Для чого мені нам потрібна гойдалка?",
+                  "Навіщо не гойдалка?", "З чого не роблять рушник?", "З чого роблять рушник і чашку?"):
+            self.assertIsNone(book.read(q), q)
+
+    def test_check_binds_both_roles_and_only_the_requested_relation(self):
+        book = self.course.reference
+        for q, key in (("Стіл — це меблі?", "меблі"), ("Чи має лопата держак?", "держак"),
+                       ("Чи є кішка ссавцем?", "ссавці"), ("Чи належить сукня до одягу?", "одяг")):
+            with self.subTest(q=q):
+                answer = book.read(q)
+                self.assertEqual(answer.values, (key,))
+                self.assertEqual(answer.proposed, answer.claims[0].target)
+        for q in ("Меблі — це стіл?", "Лопата — це держак?", "Чи є кішка птахом?"):
+            with self.subTest(q=q):
+                answer = book.read(q)
+                self.assertEqual(answer.status, "missing")
+                self.assertFalse(answer.evidence or answer.values)
+        for q in ("Стіл — це меблі.", "Стіл — це меблі", "Стіл — це не меблі?", "Стіл і шафа — це меблі?"):
+            self.assertIsNone(book.read(q), q)
 
     def test_all_words_of_a_name_can_change_number_together(self):
         book = self.course.reference
@@ -181,11 +224,16 @@ class Reading(unittest.TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "fixture.jsonl"
 
-            def read():
+            def read(text="Що позначає бета?"):
                 path.write_text("".join(batch), encoding="utf8")
-                return Reference([path, path], self.course.uk.terms, "demo").read("Що позначає бета?")
+                return Reference([path, path], self.course.uk.terms, "demo").read(text)
 
             self.assertEqual(read().values, ("ліс",))
+            self.assertIsNone(read("Чи позначає бета ліс?"))
+            batch.append(row("check", "lesson", question="Чи позначає альфа море?", key="море", stage="demo"))
+            self.assertEqual(read("Чи позначає бета ліс?").values, ("ліс",))
+            self.assertEqual(read("Чи позначає бета море?").status, "missing")
+            batch.pop()
             batch.append(typed.event("downgrade", "fixture",
                                      dict(type="witness", witness="fixture", of="demo", basis="assertion"),
                                      op="replace", target="source"))
@@ -233,6 +281,14 @@ class Dialogue(unittest.TestCase):
             self.assertEqual(proof["by"], multi["by"])
             self.assertEqual(say("Що таке ложка?")["values"], ("столові прибори",))
             self.assertNotIn("столові прибори", say("Що в тебе є?")["text"])
+            unknown = say("Лялька — це фрукт?")
+            self.assertEqual(unknown["status"], "missing")
+            self.assertFalse(unknown["by"] or unknown["key"])
+            self.assertNotIn("scene", say("Що таке лялька?"))
+            fact = say("Чи є кішка ссавцем?")
+            self.assertEqual(fact["proposed"], fact["evidence"][-1]["target"])
+            self.assertEqual(len(fact["by"]), 2)
+            self.assertEqual(say("Чому?")["by"], fact["by"])
             say("Уявімо, що лялька — фрукт.")
             self.assertEqual(say("Що таке лялька?")["values"], ("фрукт",))
             self.assertEqual(say("Що таке лялька?", "b")["values"], ("іграшка",))
@@ -261,21 +317,27 @@ class Dialogue(unittest.TestCase):
 
     @unittest.skipUnless(Path("data/kb/compose.npz").is_file(), "needs the fitted Ukrainian store")
     def test_unsupported_guess_cannot_leave_a_public_answer_in_history(self):
-        with TemporaryDirectory() as folder:
-            journal = Path(folder) / "memory.sqlite"
-            with closing(hear.hub("data/kb", "data/tok.json", memory=journal)) as hub:
-                self.check_history(hub, journal)
+        for paths in (WITHOUT_LANGUAGE, playroom.REFERENCE):
+            with TemporaryDirectory() as folder:
+                journal = Path(folder) / "memory.sqlite"
+                with closing(hear.hub("data/kb", "data/tok.json", memory=journal, reference=paths)) as hub:
+                    self.check_history(hub, journal, paths != WITHOUT_LANGUAGE)
 
-    def check_history(self, hub, journal):
+    def check_history(self, hub, journal, language):
         with closing(sqlite3.connect(journal.as_uri() + "?mode=ro", uri=True)) as db:
             def counts():
                 return db.execute("select (select count(*) from proof), (select count(*) from inference)").fetchone()
 
-            for q in ("Що їсть песик?", "Яке призначення мила?", "З чого складається автомобіль?",
-                      "Скільки людей купили мило?"):
+            for q, key in (("Що їсть песик?", ""), ("Яке призначення мила?", "миття"),
+                           ("З чого складається автомобіль?", "колесо"), ("Скільки людей купили мило?", ""),
+                           ("Чи ведмідь — це птах?", "")):
                 with self.subTest(q=q):
                     reply = hub.hear("one", q)
-                    self.assertFalse(reply.get("key") or reply.get("by"))
+                    if language and key:
+                        self.assertIn(key, reply["values"])
+                        self.assertTrue(reply["by"])
+                    else:
+                        self.assertFalse(reply.get("key") or reply.get("by"))
                     self.assertEqual(hub.state("one"), [])
                     self.assertEqual(counts(), (0, 0))
             self.assertEqual(hub.hear("one", "Хто виробляє автомобіль «Таврія»?")["key"], "ЗАЗ")

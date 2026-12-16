@@ -1,6 +1,7 @@
 """Ukrainian features for grounded speech. Reuse the existing analyser."""
 from collections import defaultdict
 from functools import lru_cache
+import unicodedata
 from lang.uk import utter
 
 RELATIONS = {"місце": "at", "ім'я": "name", "вік": "age"}
@@ -113,11 +114,17 @@ class Ukrainian:
         predicate. Leave those cases visible to the alignment learner.
         """
         pieces = utter.words(normalize(text))
-        if pieces and pieces[-1] == "?":
+        if pieces and pieces[-1] in ("?", ".", "!"):
             pieces.pop()
+            pieces = [w for w in pieces if len(w) != 1 or unicodedata.category(w) != "Pd"]
         tokens = []
         for i, word in enumerate(pieces):
             forms = self.forms(word, first=i == 0)
+            # Preserve the grammatical class of a personal pronoun alongside
+            # its conversational identity. Other noun phrases stay lexical.
+            cases = {case for _, pos, tags, _ in self.reader.word(word, i == 0)
+                     if pos == "NPRO" and "pers" in tags for case in utter.CASES if case in tags}
+            forms += tuple(("@person", ("NPRO", case, "pers"), 0) for case in sorted(cases))
             keys = (word, *((k, tag[0]) for k, tag, _ in forms
                             if tag[0] in ("NOUN", "ADJF") and (any_case or tag[1] == "nomn")))
             tokens.append((tuple(dict.fromkeys(keys)), forms))

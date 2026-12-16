@@ -30,6 +30,7 @@ from lang.uk.voice import Voice
 LESSONS = ROOT / "teacher" / "lessons"
 REFERENCE = tuple(LESSONS / name for name in (
     "objects.jsonl", "objects-uk.jsonl", "object-evidence.jsonl", "object-senses.jsonl", "object-taxa.jsonl",
+    "object-language.jsonl",
 ))
 CASES = ROOT / "results" / "play-cases.json"
 MAX_TURNS = 256
@@ -355,6 +356,7 @@ class PlaySession:
             local = {"value": scene.facts[slot], "by": scene.sources[slot]}
         return {"from": "reference", "status": "proof" if proof and reading.claims else reading.status,
                 "subject": reading.subject, "concept": reading.concept, "lessons": reading.lessons,
+                **({"proposed": reading.proposed} if reading.proposed else {}),
                 "key": ", ".join(reading.values), "values": reading.values,
                 "text": voice.reference(reading, proof, local.get("value")),
                 **({"scene": local} if local else {}),

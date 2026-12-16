@@ -43,6 +43,8 @@ def reference(reading, proof, local=None):
     if reading.status == "unverified" and not proof:
         return "Маю лише непідтверджені записи. Можу показати джерело." + statement
     if not reading.claims and not reading.alternatives:
+        if reading.proposed:
+            return "У мене замало даних, щоб це підтвердити чи спростувати." + statement
         if reading.status == "unread":
             if proof:
                 return f"Я впізнала «{reading.term}», але не зрозуміла, що саме треба з’ясувати."
@@ -66,7 +68,12 @@ def reference(reading, proof, local=None):
         facts = list(group)
         names = dict.fromkeys(dict(c.origin)["source"] for c in facts)
         values = ", ".join(c.label for c in facts)
-        if uncertain:
+        if reading.proposed and reading.premises:
+            lines.append("Так. " + " → ".join((reading.term, *(c.label for c in reading.evidence))) + ".")
+        elif reading.proposed:
+            caution = " Я не певна, що це правильно." if uncertain else ""
+            lines.append(f"Так зазначено у {', '.join(names)} — «{values}»." + caution)
+        elif uncertain:
             lines.append(f"Можливо, {values} ({', '.join(names)}). Тут я не певна.")
         else:
             lines.append(f"За даними {' і '.join(names)} — {values}.")

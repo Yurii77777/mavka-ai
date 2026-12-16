@@ -49,10 +49,10 @@ def bind(words, frame):
     yield from assign(list(variables))
 
 
-def substitutions(patterns):
-    """A minimal pair can license a new anchor in another use of the same relation."""
-    groups = defaultdict(set)
-    for _, p in patterns:
+def contrasts(patterns):
+    """Witnesses for a change of anchor with the same role and grammatical tag."""
+    groups = defaultdict(dict)
+    for index, p in patterns:
         shape = tuple(None if i in p.slots else v for i, v in enumerate(p.frame))
         fixed = [frozenset((k, t) for k, t, _ in w)
                  for w, j in zip(p.words, p.slots) if j is None]
@@ -60,11 +60,19 @@ def substitutions(patterns):
             others = tuple(fixed[:i] + fixed[i + 1:])
             for key, tag in word:
                 if len({v for v, t in word if t == tag}) == 1:
-                    groups[shape, others, i, tag].add(key)
+                    groups[shape, others, i, tag].setdefault(key, index)
+    for (shape, _, _, tag), shown in groups.items():
+        for key, first in shown.items():
+            for other, second in shown.items():
+                if other != key:
+                    yield shape[:2], (key, tag), other, (first, second)
+
+
+def substitutions(patterns):
+    """A minimal pair can license a new anchor in another use of the same relation."""
     pairs = defaultdict(set)
-    for (shape, *_), keys in groups.items():
-        for key in keys:
-            pairs[shape[1], key].update(keys - {key})
+    for (_, rel), (key, _), other, _ in contrasts(patterns):
+        pairs[rel, key].add(other)
     return pairs
 
 

@@ -9,7 +9,7 @@ import json
 from types import MappingProxyType
 from typing import NamedTuple
 
-from alignment import Alignment
+from alignment import Alignment, contrasts
 import pour
 import typed
 
@@ -43,6 +43,7 @@ class Reading(NamedTuple):
     basis: str = ""
     alternatives: tuple = ()
     premises: tuple = ()
+    proposed: str = ""
 
     @property
     def evidence(self):
@@ -124,6 +125,54 @@ def role(sid):
     return ((sid, ("term",), 0),)
 
 
+def vocabulary(rows, encode):
+    index = defaultdict(list)
+    for name, sid in rows:
+        parts = tuple(keys for keys, _ in encode(name))
+        if not parts:
+            raise ValueError("empty reference name")
+        term = " ".join(keys[0] for keys in parts)
+        pattern = tuple(map(frozenset, parts))
+        for key in parts[0]:
+            index[key].append((term, sid, pattern))
+    return MappingProxyType({k: tuple(v) for k, v in index.items()})
+
+
+def mentions(index, tokens):
+    for i, (keys, _) in enumerate(tokens):
+        options = dict.fromkeys(entry for k in keys for entry in index.get(k, ()))
+        for term, sid, parts in options:
+            j = i + len(parts)
+            if j <= len(tokens) and all(not w.isdisjoint(tokens[n][0]) for n, w in enumerate(parts, i)):
+                yield i, j, sid, term
+
+
+def edits(parser):
+    """Learn one reversible substitution or one optional modifier per reading.
+
+    Require a short reading and two different expansions before treating
+    a shared grammatical feature as optional. Repetitions add no evidence.
+    """
+    learned = defaultdict(dict)
+    patterns = (item for bucket in parser.patterns.values() for item in bucket)
+    for goal, symbol, other, pair in contrasts(patterns):
+        learned[symbol].setdefault((goal, other), pair)
+    expansions = defaultdict(dict)
+    for n, (words, frame) in enumerate(parser.lessons):
+        for i, word in enumerate(words):
+            shorter = parser.read(words[:i] + words[i+1:])
+            if len(shorter) != 1 or shorter[0].frame != frame:
+                continue
+            forms = frozenset((key, tag) for key, tag, _ in word)
+            for symbol in forms:
+                expansions[shorter[0].lesson, symbol].setdefault(forms, n)
+    for (short, symbol), variants in expansions.items():
+        if len(variants) > 1:
+            goal = parser.lessons[short][1][:2]
+            learned[symbol].setdefault((goal, None), (short, *variants.values()))
+    return {k: tuple(v.items()) for k, v in learned.items()}
+
+
 def transfer(parser, lessons, questions):
     """Join two courses by a shared full reading, never by topic names.
 
@@ -152,16 +201,9 @@ class Reference:
     """
     def __init__(self, paths, encode, stage, questions=()):
         self.encode = encode
-        names, predicates, cells = defaultdict(list), defaultdict(set), defaultdict(list)
+        predicates, cells = defaultdict(set), defaultdict(list)
         with pour.classroom(paths, {"thing", "names", "concept", "witness", "claim", "lesson", "field"}) as school:
-            for name, sid in school.c.execute("select distinct name,thing from alias order by name,thing"):
-                parts = tuple(keys for keys, _ in encode(name))
-                if not parts:
-                    raise ValueError("empty reference name")
-                term = " ".join(keys[0] for keys in parts)
-                pattern = tuple(map(frozenset, parts))
-                for key in parts[0]:
-                    names[key].append((term, sid, pattern))
+            aliases = list(school.c.execute("select distinct name,thing from alias order by name,thing"))
             # Uninterpreted fields are retained in the course but cannot train a
             # question or serve as an unconditional assertion.
             bases = {w: json.loads(body).get("basis", "assertion")
@@ -180,10 +222,12 @@ class Reference:
                 basis = bases.get(witness, "assertion")
                 group.append(Statement(key, obj, label, tuple(origin.items()), basis, sid, rel))
                 if basis != "assertion":
-                    predicates[sid, label].add(rel)
+                    predicates[sid, label].add((rel, obj))
             lessons = [(school.origin(ev)[0], json.loads(body)) for ev, body in
                        school.c.execute("select ev,body from other where type='lesson' order by ev")]
-        self.names = MappingProxyType({k: tuple(v) for k, v in names.items()})
+        self.names = vocabulary(aliases, encode)
+        labels = {(c.label, c.target) for facts in cells.values() for c in facts}
+        self.targets = vocabulary(sorted(labels.union(aliases)), encode)
         self.cells = MappingProxyType({k: tuple(v) for k, v in cells.items()})
         sources, examples, indirect = [], [], []
         for key, row in lessons:
@@ -191,20 +235,30 @@ class Reference:
                 continue
             # The key alone is never evidence. Recompute the candidates
             # after every replacement or withdrawal in the input batch.
-            matches = {(words, ("get", rel, sid, "?"))
-                       for sid, _, words in self.bindings(row["question"])
-                       for rel in predicates.get((sid, row["key"]), ())}
+            matches = {(words, ("get" if value == "?" else "check", rel, sid, value))
+                       for sid, _, value, words in self.bindings(row["question"])
+                       for rel, obj in predicates.get((sid, row["key"]), ())
+                       if value == "?" or value == ("target", obj)}
+            # If the answer occurs in the question, bind it as an argument.
+            # It must not become a fixed word in an open question.
+            matches = {m for m in matches if m[1][0] == "check"} or matches
             if len(matches) == 1:
                 sources.append((key,))
                 examples.extend(matches)
             elif not matches:
                 indirect.append((key, row))
         direct = Alignment(examples, reorder=True, transfer=False)
+        self.edits = MappingProxyType(edits(direct))
         for by, example in transfer(direct, sources, questions):
             sources.append(by)
             examples.append(example)
         self.lessons = tuple(sources)
         self.parser = Alignment(examples, reorder=True, transfer=False)
+        # At most two names collapse to roles, and one modifier can be extra.
+        # Skip impossible lengths before forming a product of mentions.
+        spans = (max((len(p) for rows in index.values() for _, _, p in rows), default=1)
+                 for index in (self.names, self.targets))
+        self.limit = max(self.parser.patterns, default=0) + sum(spans) - 1
         self.inferred = MappingProxyType(dict(chains(self.cells, self.observations(indirect))))
 
     def observations(self, lessons):
@@ -213,29 +267,58 @@ class Reference:
             if answer and answer.status == "missing":
                 yield answer.concept, answer.subject, row["key"], key
 
-    def bindings(self, text, *, any_case=False):
-        """Collapse exactly one complete name. Keep every other word."""
-        tokens = self.encode(text, any_case=any_case)
+    def bindings(self, text, limit=None):
+        """Try one subject and, in an explicit question, one disjoint proposed value."""
+        tokens = self.encode(text, any_case=True)
+        if limit is not None and len(tokens) > limit:
+            return
         words = tuple(forms for _, forms in tokens)
-        for i, (keys, _) in enumerate(tokens):
-            options = dict.fromkeys(entry for k in keys for entry in self.names.get(k, ()))
-            for term, sid, parts in options:
-                j = i + len(parts)
-                if j <= len(tokens) and all(not w.isdisjoint(tokens[n][0]) for n, w in enumerate(parts, i)):
-                    yield sid, term, words[:i] + (role(sid),) + words[j:]
+        targets = None
+        for i, j, sid, term in mentions(self.names, tokens):
+            yield sid, term, "?", words[:i] + (role(sid),) + words[j:]
+            if targets is None:
+                targets = tuple(mentions(self.targets, tokens)) if text.rstrip().endswith("?") else ()
+            for start, end, obj, _ in targets:
+                if start < j and end > i:
+                    continue
+                value = ("target", obj)
+                first, last = sorted(((i, j, sid), (start, end, value)))
+                yield sid, term, value, (words[:first[0]] + (role(first[2]),) + words[first[1]:last[0]]
+                                         + (role(last[2]),) + words[last[1]:])
+
+    def align(self, words):
+        direct = self.parser.read(words)
+        if direct:
+            for match in direct:
+                yield match, self.lessons[match.lesson]
+            return
+        for i, word in enumerate(words):
+            for key, tag, cost in word:
+                for (shape, other), pair in self.edits.get((key, tag), ()):
+                    if other is None and any(k == key for j, w in enumerate(words) if j != i for k, _, _ in w):
+                        continue
+                    replacement = () if other is None else (((other, tag, cost),),)
+                    for match in self.parser.read(words[:i] + replacement + words[i+1:]):
+                        if match.frame[:2] == shape:
+                            by = dict.fromkeys(k for n in (match.lesson, *pair) for k in self.lessons[n])
+                            yield match, tuple(by)
 
     def direct(self, text):
         candidates = {}
-        for _, term, words in self.bindings(text):
-            for match in self.parser.read(words):
-                candidates.setdefault(match.frame, (term, match.lesson))
+        for sid, term, value, words in self.bindings(text, self.limit):
+            for match, by in self.align(words):
+                if match.frame[2:] == (sid, value):
+                    candidates.setdefault(match.frame, (term, by))
         if not candidates:
             return None
         if len(candidates) != 1:
             return Reading("ambiguous")
-        (_, rel, sid, _), (term, lesson) = next(iter(candidates.items()))
+        (mode, rel, sid, value), (term, by) = next(iter(candidates.items()))
         claims = self.cells.get((sid, rel), ())
-        return select(sid, rel, self.lessons[lesson], term, claims)
+        proposed = value[1] if mode == "check" else ""
+        if proposed:
+            claims = tuple(c for c in claims if c.target == proposed)
+        return select(sid, rel, by, term, claims)._replace(proposed=proposed)
 
     def read(self, text):
         answer = self.direct(text)
@@ -245,12 +328,14 @@ class Reference:
         if not chain:
             return answer
         by, path = chain
+        if answer.proposed and path[-1].target != answer.proposed:
+            return answer
         return answer._replace(status="answer", lessons=answer.lessons + by, claims=path[-1:],
                                premises=path[:-1], basis=min(path, key=lambda c: c.strength).basis)
 
     def unresolved(self, text):
-        """An oblique mention can signal a gap, never authorize a claim."""
-        subjects = {sid: term for sid, term, _ in self.bindings(text, any_case=True)}
+        """A mention alone can signal a gap, never authorize a claim."""
+        subjects = {sid: term for _, _, sid, term in mentions(self.names, self.encode(text, any_case=True))}
         if len(subjects) == 1:
             sid, term = subjects.popitem()
             return Reading("unread", sid, term=term)
