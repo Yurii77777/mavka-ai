@@ -1,13 +1,13 @@
 # hear.py - a talk with the model as a user has it: every line is said to it, and what it does is shown.
 # A fact of the user's own is kept for that user (kb/own.py), a question about it is answered from the talk, any
 # other question goes to the store. The reader of the words (lang/uk/utter.py) and the weights of its marks
-# (data/kb/talk.json) are given to the core here: the core itself knows no word.
+# (a local fit or the weights shipped with the reader) are given to the core here.
 #
 # usage: python3 -I teacher/hear.py data/kb data/tok.json "Оля дала Ірі ключ." "Іра поклала його в шухляду." "Де ключ?"
 #        python3 -I teacher/hear.py data/kb data/tok.json            lines from the keyboard, an empty line ends
 #        python3 -I teacher/hear.py --play                            isolated text game, no store
 import argparse
-import sys, os, json
+import sys, os
 from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
 import own, session, introduce, turn
@@ -170,20 +170,16 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
         folder = Path(d).resolve()
         memory = folder.with_name(folder.name + ".learning.sqlite")
     reader = Reader()
-    weights = None
-    path = os.path.join(d, "talk.json")
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as source:
-            weights = json.load(source)
     concepts = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))
     def start(kb):
-        state = Conversation(kb, concepts=concepts, reader=reader, weights=weights)
+        course = Course(talk=Path(d) / "talk.json", reader=reader)
+        state = Conversation(kb, concepts=concepts, reader=reader, weights=course.weights)
         mode = "chat"
         if research and memory is not None:
             mode = "session" if memory == ":memory:" else "journal"
-        state.stage = Stage(Course(talk=Path(path), reader=reader))
-        state.intro = introduce.Introduction(reader, weights, mode, inventory=kb.counts)
-        state.intro.questions = state.stage.course.intro.questions
+        state.stage = Stage(course)
+        state.intro = introduce.Introduction(reader, course.weights, mode, inventory=kb.counts)
+        state.intro.questions = course.intro.questions
         state.intro.verify(state.fresh)
         if research:
             state.investigator = (Investigator(language) if memory is None

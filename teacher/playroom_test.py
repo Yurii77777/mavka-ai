@@ -8,6 +8,28 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import playroom
 import typed
+from reading import BUNDLED_TALK, talk_weights
+
+
+class ReaderWeights(unittest.TestCase):
+    def test_clean_checkout_and_unweighted_control_are_distinct(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "kb" / "talk.json"
+            course = playroom.Course(talk=path)
+            self.assertFalse(path.parent.exists())
+        self.assertEqual(course.weights, json.loads(BUNDLED_TALK.read_text(encoding="utf-8")))
+        self.assertEqual(course.intro.parameters["talk"], 1 + len(course.weights["w"]))
+        self.assertNotIn("talk", playroom.Course(talk=None).intro.parameters)
+
+    def test_local_weights_take_precedence_and_errors_are_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "talk.json"
+            fit = {"b": 0.5, "w": {"marker": 2.0}}
+            path.write_text(json.dumps(fit), encoding="utf-8")
+            self.assertEqual(talk_weights(path), fit)
+            path.write_text("{", encoding="utf-8")
+            with self.assertRaises(json.JSONDecodeError):
+                talk_weights(path)
 
 
 class Play(unittest.TestCase):

@@ -7,6 +7,20 @@ from lang.uk import utter
 import turn
 from working import Hint, learn
 
+LOCAL_TALK = Path(__file__).resolve().parents[1] / "data" / "kb" / "talk.json"
+BUNDLED_TALK = Path(__file__).resolve().with_name("weights") / "talk.json"
+
+
+def talk_weights(path=LOCAL_TALK):
+    """Prefer the store's fit. None explicitly selects the unweighted control."""
+    if path is None:
+        return None
+    try:
+        data = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        data = BUNDLED_TALK.read_text(encoding="utf-8")
+    return json.loads(data)
+
 
 class Reader(utter.Reader):
     word = turn.reuse()(utter.Reader.word)

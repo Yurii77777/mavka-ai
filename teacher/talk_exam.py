@@ -10,13 +10,13 @@
 # by the fact it added itself - kept what was said; kept nothing where nothing was to keep; kept nothing where a
 # fact was said; kept a wrong fact.
 #
-# usage: python3 -I teacher/talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      show: the turns that are not right; w: the fitted weights (data/kb/talk.json when it is there)
+# usage: python3 -I teacher/talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      w overrides the local or bundled fit
 import sys, os, json, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
 import mark, own, talk, utter
+from reading import LOCAL_TALK, talk_weights
 CONCEPTS = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))      # what the teacher declares for a talk (docs/talk.md)
-WEIGHTS = os.path.join(HERE, "..", "data", "kb", "talk.json")
 def same(model, gold):                               # is the state of the model the state the examiner wrote? one triple for one
     if len(model) != len(gold): return False
     fit = [[i for i, (a, b, x) in enumerate(model) if b == c and mark.right(a, t) and mark.right(str(x), str(v))] for t, c, v in gold]; of = {}
@@ -67,7 +67,8 @@ if __name__ == "__main__":
     if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1]) or odd or len({a.split("=")[0] for a in sys.argv[2:]}) != len(sys.argv[2:]): sys.exit("usage: talk_exam.py FILE [show] [from=N] [to=N] [w=FILE]      FILE: a notebook of dialogs, a dialog a line")
     f = sys.argv[1]; arg = lambda k, d: next((a[len(k) + 1:] for a in sys.argv if a.startswith(k + "=")), d); wf = arg("w", None)
     if wf and not os.path.isfile(wf): sys.exit(f"no file {wf}: weights that are named must be there")
-    D = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; D = D[int(arg("from", 0)):int(arg("to", len(D)))]; wf = wf or WEIGHTS; w = json.load(open(wf, encoding="utf-8")) if os.path.exists(wf) else None
+    D = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]; D = D[int(arg("from", 0)):int(arg("to", len(D)))]
+    w = talk_weights(wf or LOCAL_TALK)
     none = [d.get("dialog") for d in D if not d.get("turns")]
     if not D or none: sys.exit(f"{f}: " + (f"the dialog {none[0]} has no turn" if none else "no dialog"))
     if w is None: print("no fitted weights: no reading of the reader is believed")

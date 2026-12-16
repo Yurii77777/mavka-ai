@@ -10,7 +10,7 @@ import introduce
 import pour
 import session
 import turn
-from reading import Reader, utter
+from reading import LOCAL_TALK, Reader, talk_weights, utter
 from ability import preview
 from alignment import Alignment
 from contextual import Follow, NOW
@@ -26,7 +26,6 @@ from lang.uk.voice import Voice
 
 LESSONS = ROOT / "teacher" / "lessons"
 CASES = ROOT / "results" / "play-cases.json"
-TALK = ROOT / "data" / "kb" / "talk.json"
 MAX_TURNS = 256
 MAX_BYTES = 1024
 REJECTED = frozenset({"ambiguous", "unread", "rollback", "locked"})
@@ -53,8 +52,8 @@ def speech(paths, stage, encode, *, reorder=False, transfer=True):
 
 
 class Course:
-    def __init__(self, *, paths=None, talk=TALK, demonstrations=None, reader=None):
-        self.weights = json.loads(talk.read_text(encoding="utf-8")) if talk and talk.is_file() else None
+    def __init__(self, *, paths=None, talk=LOCAL_TALK, demonstrations=None, reader=None):
+        self.weights = talk_weights(talk)
         self.uk = Ukrainian(reader=reader or Reader(), weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
         self.rules, self.scale = mechanics()
         self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
