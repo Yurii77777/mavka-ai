@@ -28,7 +28,9 @@ from lang.uk.scope import plural
 from lang.uk.voice import Voice
 
 LESSONS = ROOT / "teacher" / "lessons"
-REFERENCE = (LESSONS / "objects.jsonl", LESSONS / "objects-uk.jsonl")
+REFERENCE = tuple(LESSONS / name for name in (
+    "objects.jsonl", "objects-uk.jsonl", "object-evidence.jsonl", "object-senses.jsonl",
+))
 CASES = ROOT / "results" / "play-cases.json"
 MAX_TURNS = 256
 MAX_BYTES = 1024
@@ -356,9 +358,9 @@ class PlaySession:
                 "key": ", ".join(reading.values), "values": reading.values,
                 "text": voice.reference(reading, proof, local.get("value")),
                 **({"scene": local} if local else {}),
-                "by": tuple(c.id for c in reading.claims),
-                "evidence": [{"id": c.id, "target": c.target, "value": c.label, "origin": dict(c.origin)}
-                             for c in reading.claims]}
+                "basis": reading.basis, "by": tuple(c.id for c in reading.claims),
+                "evidence": [c.report() for c in reading.claims],
+                "alternatives": [c.report() for c in reading.alternatives]}
 
     @turn.scoped
     def hear(self, text, modes=None):

@@ -36,6 +36,7 @@
 #            the concept; the loader (kb/pour.py) refuses such a concept: its store holds no order of sayings.
 #   witness  {"type": "witness", "witness": "card", "of": "card", ...}
 #            who says the claims, and what it is made of ("of": the origin: two witnesses of one origin read one text).
+#            Optional "basis" records how the assertion is supported. It does not supply a probability or another vote.
 #            How it is believed is one of:
 #              "p": 0.9            declared (1 = certain)
 #              "reference": true   the witness the others are measured against; itself measured by the exact ways
@@ -88,6 +89,7 @@ import mark
 from common import WORD, L
 SCHEMA = 1; OPS = ("assert", "replace", "withdraw"); KINDS = ("year", "num", "name", "word"); IS = L.MARK       # the name of the mark concept: the language pack says it (lang/)
 TYPES = ("thing", "text", "names", "links", "concept", "witness", "claim", "lesson", "form", "referent", "dialog", "construction", "composition", "field", "means"); MEASURES = ("ways", "lines", "marks")
+BASES = ("assertion", "context", "citation", "definition")
 ORIGIN = ("source", "doc", "rev", "at", "by", "ver", "derived_from")
 ITEM = ("said", "thing", "date", "number", "range")          # what an item of a field may carry
 MOST = 2 ** 63 - 1                                   # the largest whole number a store holds (SQLite): a count and the number of a passage end here
@@ -187,8 +189,9 @@ def record(r):                                       # -> what is wrong with a r
         bad = only(r, ("concept", "kind"), ("many", "changes")) or (None if text(r["concept"], 80) and r["concept"] != IS and r["kind"] in KINDS and isinstance(r.get("many", False), bool) and isinstance(r.get("changes", False), bool) else f"a concept has a name and a kind, one of: {', '.join(KINDS)}")
         return bad or ("a concept that holds several values at once does not change by succession: many or changes, not both" if r.get("many") and r.get("changes") else None)
     if t == "witness":
-        bad = only(r, ("witness", "of"), ("p", "reference", "measure", "exact", "how"))
+        bad = only(r, ("witness", "of"), ("p", "reference", "measure", "exact", "how", "basis"))
         if bad: return bad
+        if "basis" in r and r["basis"] not in BASES: return "unknown basis for a witness"
         if not text(r["witness"], 60) or ":" in r["witness"] or not text(r["of"], 60): return "a witness and its origin are short names; a witness has no «:» in it"
         if sum(k in r for k in ("p", "reference", "measure")) > 1: return "a witness is believed in one way: p, reference or measure"
         if r["witness"] in OWN: return f"the witness «{r['witness']}» is the model's own: every store knows it, and no event declares it"

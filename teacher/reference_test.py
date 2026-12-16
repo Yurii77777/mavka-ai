@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hear
 import playroom
-from reference import Reference
+from reference import Reference, Statement, select
 import typed
 
 
@@ -26,7 +26,7 @@ class Reading(unittest.TestCase):
     def test_transfer_depends_on_both_language_examples_and_the_actual_edge(self):
         query = "Навіщо мило?"
         answer = self.course.reference.read(query)
-        self.assertEqual(answer.values, ("умивання рук",))
+        self.assertEqual(answer.values, ("миття", "прання"))
         direct, shared, short = answer.lessons
         self.assertEqual(self.course.reference.read("Для чого потрібне мило?").lessons, (direct,))
         self.assertIsNone(self.fit(omit=[shared]).read(query))
@@ -37,10 +37,13 @@ class Reading(unittest.TestCase):
             file = Path(folder) / "withdraw.jsonl"
             file.write_text(typed.event("withdraw-use", "fixture", op="withdraw",
                                         target=answer.claims[0].id), encoding="utf8")
+            self.assertEqual(self.fit(file).read(query).values, ("прання",))
+            with file.open("a", encoding="utf8") as f:
+                f.write(typed.event("withdraw-rest", "fixture", op="withdraw", target=answer.claims[1].id))
             trial = self.fit(file)
             self.assertEqual(trial.read(query).status, "missing")
             self.assertEqual(trial.read("Що таке мило?").values, ("мийний засіб",))
-            self.assertEqual(trial.read("Навіщо праска?").values, ("прасування",))
+            self.assertEqual(trial.read("Навіщо праска?").values, ("прасування одягу й тканин",))
 
     def test_ambiguity_in_the_other_course_blocks_only_that_transfer(self):
         examples = [*self.course.intro.examples,
@@ -61,6 +64,34 @@ class Reading(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertEqual(book.read(q).status, "missing")
                 self.assertFalse(book.read(q).claims)
+
+    def test_duplicate_weak_reports_cannot_train_or_win_a_vote(self):
+        weak = Statement("first", "x", "A", (), "assertion")
+        copies = tuple(weak._replace(id=str(i)) for i in range(10))
+        only = select("s", "r", (), "", copies)
+        self.assertEqual((only.status, only.values, only.alternatives), ("unverified", (), copies))
+        cited = Statement("second", "y", "B", (), "citation")
+        two = select("s", "r", (), "", copies + (cited,))
+        self.assertEqual((two.basis, two.values, two.alternatives), ("citation", ("B",), copies))
+        # A new basis for A changes only that target. B remains supported.
+        both = select("s", "r", (), "", copies + (cited, weak._replace(id="third", basis="context")))
+        self.assertEqual((both.status, set(both.values)), ("tentative", {"A", "B"}))
+        self.assertTrue(typed.record(dict(type="witness", witness="books", of="library", basis="rumour")))
+
+    def test_an_application_alone_does_not_describe_intended_purpose(self):
+        book = self.course.reference
+        for word, expected in (("автомобіль", ("перевезення людей і вантажів",)),
+                               ("шафа", ("зберігання одягу, білизни, книжок або посуду",)),
+                               ("півень", ())):
+            with self.subTest(word=word):
+                reply = book.read(f"Навіщо {word}?")
+                self.assertEqual(reply.values, expected)
+                self.assertTrue(book.cells[reply.subject, "use"])
+                self.assertNotEqual(reply.concept, "use")
+        self.assertEqual(book.read("Що таке шафа?").values, ("меблі",))
+        self.assertEqual(book.read("Що таке ножиці?").values, ("різальний інструмент",))
+        chair = book.read("З чого зроблений стілець?")
+        self.assertIn("деревина", {c.label for c in chair.alternatives})
 
     def test_a_mention_in_an_oblique_case_does_not_authorize_an_answer(self):
         book = self.course.reference
@@ -90,14 +121,15 @@ class Reading(unittest.TestCase):
         def row(event_id, record_type, **kw):
             return typed.event(event_id, "fixture", dict(type=record_type, **kw))
 
-        batch = [row("r", "concept", concept="r17", kind="name", many=True)]
+        batch = [row("r", "concept", concept="r17", kind="name", many=True),
+                 row("source", "witness", witness="fixture", of="demo", basis="citation")]
         for i, name in enumerate(("один", "два", "море", "ліс")):
             batch.append(row(f"n{i}", "thing", thing=f"id{i}", title=name))
         for i, term in enumerate(("альфа", "бета")):
             batch.append(row(f"a{i}", "names", thing=f"id{i}", names={term: 1}))
             batch.append(row(f"f{i}", "claim", thing=f"id{i}", concept="r17",
                              value={"thing": f"id{i+2}"}, key=("море", "ліс")[i],
-                             stage="demo", witness="teacher"))
+                             stage="demo", witness="fixture"))
         batch.append(row("show", "lesson", question="Що позначає альфа?", key="море", stage="demo"))
         with TemporaryDirectory() as folder:
             path = Path(folder) / "fixture.jsonl"
@@ -107,6 +139,11 @@ class Reading(unittest.TestCase):
                 return Reference([path, path], self.course.uk.terms, "demo").read("Що позначає бета?")
 
             self.assertEqual(read().values, ("ліс",))
+            batch.append(typed.event("downgrade", "fixture",
+                                     dict(type="witness", witness="fixture", of="demo", basis="assertion"),
+                                     op="replace", target="source"))
+            self.assertIsNone(read())
+            batch.pop()
             batch.append(row("alias", "names", thing="id0", names={"бета": 1}))
             self.assertEqual(read().status, "ambiguous")
             batch.append(typed.event("remove", "fixture", op="withdraw", target="alias"))
@@ -115,7 +152,7 @@ class Reading(unittest.TestCase):
             # still has just one edge, so guessing from its degree would pass.
             batch.append(row("s", "concept", concept="r18", kind="name", many=True))
             batch.append(row("extra", "claim", thing="id0", concept="r18",
-                             value={"thing": "id2"}, key="море", stage="demo", witness="teacher"))
+                             value={"thing": "id2"}, key="море", stage="demo", witness="fixture"))
             self.assertIsNone(read())
             batch.append(typed.event("resolve", "fixture", op="withdraw", target="extra"))
             self.assertEqual(read().values, ("ліс",))
@@ -131,9 +168,15 @@ class Dialogue(unittest.TestCase):
 
             cup = say("Що таке чашка?")
             self.assertEqual(say("Що таке філіжанка?")["by"], cup["by"])
+            pending = say("З яких частин складається ложка?")
+            self.assertEqual(pending["status"], "unverified")
+            self.assertFalse(pending["key"] or pending["by"] or pending["evidence"])
+            self.assertTrue(pending["alternatives"])
+            self.assertIn(pending["alternatives"][0]["origin"]["doc"], say("Чому?")["text"])
             self.assertEqual(say("Навіщо пральна машина?")["values"], ("прання",))
             multi = say("З чого зроблене морозиво?")
-            self.assertEqual(set(multi["values"]), {"вершки", "молоко", "цукор"})
+            self.assertEqual(set(multi["values"]), {"вершки", "молоко", "цукор", "ароматизатор"})
+            self.assertEqual(multi["status"], "tentative")
             self.assertEqual(set(multi["by"]), {row["id"] for row in multi["evidence"]})
             self.assertNotEqual((say("Чому?", "b") or {}).get("from"), "reference")
             source = multi["evidence"][0]["origin"]["doc"]

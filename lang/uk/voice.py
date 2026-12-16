@@ -28,11 +28,21 @@ MESSAGES = {
 }
 
 
+BASIS = {
+    "assertion": "лише твердження джерела",
+    "context": "є зв’язок між статтями, який сам собою цього не доводить",
+    "citation": "джерело наводить посилання",
+    "definition": "зі словникового значення",
+}
+
+
 def reference(reading, proof, local=None):
     statement = ""
     if local:
         statement = f" Для гри я запам’ятала «{reading.term} — {local}»."
-    if not reading.claims:
+    if reading.status == "unverified" and not proof:
+        return "Маю лише непідтверджені записи. Можу показати джерело." + statement
+    if not reading.claims and not reading.alternatives:
         if reading.status == "unread":
             if proof:
                 return f"Я впізнала «{reading.term}», але не зрозуміла, що саме треба з’ясувати."
@@ -41,13 +51,24 @@ def reference(reading, proof, local=None):
                 else "У довіднику немає достатніх даних для відповіді." + statement)
     if proof:
         lines = []
-        for claim in reading.claims:
+        for claim in reading.claims or reading.alternatives:
             origin = dict(claim.origin)
-            doc = origin.get("doc", claim.id)
-            lines.append(f"«{claim.label}» — {origin['source']} · {doc}")
+            place = " · ".join(x for x in (origin.get("doc", claim.id), origin.get("at")) if x)
+            lines.append(f"«{claim.label}» — {origin['source']} · {BASIS[claim.basis]} · {place}")
         return "\n".join(lines) + ("\n" + statement.strip() if statement else "")
-    sources = dict.fromkeys(dict(c.origin)["source"] for c in reading.claims)
-    return f"За даними {', '.join(sources)} — {', '.join(reading.values)}." + statement
+    strongest = {}
+    for claim in sorted(reading.claims, key=lambda c: -c.strength):
+        strongest.setdefault(claim.label, claim)
+    lines = []
+    for uncertain, group in groupby(strongest.values(), lambda c: c.basis == "context"):
+        facts = list(group)
+        names = dict.fromkeys(dict(c.origin)["source"] for c in facts)
+        values = ", ".join(c.label for c in facts)
+        if uncertain:
+            lines.append(f"Можливо, {values} ({', '.join(names)}). Тут я не певна.")
+        else:
+            lines.append(f"За даними {' і '.join(names)} — {values}.")
+    return " ".join(lines) + statement
 
 
 class Voice:
