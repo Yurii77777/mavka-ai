@@ -134,7 +134,7 @@ class Introduction:
         self.reader, self.mode, self.clock = reader, mode, clock
         self.inventory = inventory
         self.profile = Portrait([LESSONS / "profile.jsonl"])
-        examples = pour.practice([LESSONS / "intro.jsonl"])
+        self.examples = examples = pour.practice([LESSONS / "intro.jsonl"])
         openings = [row["question"] for _, row in examples if row["key"] == "welcome"]
         self.topics = Topics(uk.Words(reader, self.profile, openings), examples,
                              pour.practice([LESSONS / "uk.jsonl"]))

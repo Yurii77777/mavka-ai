@@ -20,7 +20,7 @@ from learning import Journal
 from interaction import Stage, evaluate, restore_context
 from episode import Reply
 from game import VIEW
-from playroom import Course
+from playroom import Course, REFERENCE
 
 DEFAULT = object()
 
@@ -62,6 +62,13 @@ class Conversation(session.Session):
                         self.independent)
 
     def address(self, text, reading, clauses, modes=None):
+        answer = self.stage.consult(text, modes)
+        if answer:
+            self.stage.pause()
+            self.topic = self.explanation = self.talk.question = None
+            self.seed = ()
+            self.frames = []
+            return answer
         reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker", reading=reading,
                                   context=self.stage.game.context)
         if (reply and reply["topic"] == "skill:unknown" and clauses and reading.arguments
@@ -141,6 +148,11 @@ class Conversation(session.Session):
             return self.stage.render(Reply("unread"))
         return super().ask(q, *args, **kw)
 
+    def ungrounded(self, q, *, commit):
+        book = self.stage.course.reference
+        gap = book.unresolved(q) if book else None
+        return self.stage.report(gap, remember=commit) if gap else None
+
     def state(self):
         data = super().state()
         parts = {}
@@ -167,18 +179,19 @@ class Conversation(session.Session):
     def tell(self, events):
         result = super().tell(events)
         self.stage.pause()
+        self.stage.receipt = None
         self.topic, self.seed = None, ()
         return result
 
 
-def hub(d, tokp, research=True, memory=DEFAULT, families=None):
+def hub(d, tokp, research=True, memory=DEFAULT, families=None, *, reference=REFERENCE):
     if memory is DEFAULT:
         folder = Path(d).resolve()
         memory = folder.with_name(folder.name + ".learning.sqlite")
     reader = Reader()
     concepts = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))
     def start(kb):
-        course = Course(talk=Path(d) / "talk.json", reader=reader)
+        course = Course(talk=Path(d) / "talk.json", reader=reader, reference=reference)
         state = Conversation(kb, concepts=concepts, reader=reader, weights=course.weights)
         mode = "chat"
         if research and memory is not None:
@@ -194,7 +207,7 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
     return session.Hub(lambda: KB(d, tokp), start)
 def words(r):                                        # what the model did -> a line for the one who talks to it
     if r is None: return "Не знаю."
-    if r.get("from") in ("play", "profile"): return r["text"]
+    if r.get("from") in ("play", "profile", "reference"): return r["text"]
     if r.get("from") == "review": return language.review_words(r)
     if r.get("from") == "explanation": return language.explain(r["evidence"])
     if r.get("research"): return language.render(r)
@@ -211,6 +224,9 @@ def words(r):                                        # what the model did -> a l
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
+    refs = parser.add_mutually_exclusive_group()
+    refs.add_argument("--reference", action="append", type=Path, help="use these event files instead of the bundled reference")
+    refs.add_argument("--no-reference", dest="reference", action="store_const", const=())
     parser.add_argument("--user", default="me")
     parser.add_argument("--session-id", help="isolate this conversation within --user")
     if "--play" not in sys.argv[1:]:
@@ -222,11 +238,13 @@ if __name__ == "__main__":
         group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
     parser.add_argument("lines", nargs="*")
     args = parser.parse_intermixed_args()
+    reference = REFERENCE if args.reference is None else args.reference
     if args.play:
         import playroom
-        H = playroom.hub()
+        H = playroom.hub(reference=reference)
     else:
-        H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory)
+        H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory,
+                reference=reference)
     try:
         for line in args.lines or sys.stdin:
             line = line.strip()

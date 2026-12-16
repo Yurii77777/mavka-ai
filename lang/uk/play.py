@@ -106,6 +106,38 @@ class Ukrainian:
         return tuple((k, tag, penalty.get((k, tag[1]), 0) if tag[0] == "NOUN" else 0)
                      for k, tag in found)
 
+    def terms(self, text, *, any_case=False):
+        """Nominal spellings and anchors before applying verb government.
+
+        A fixed phrase can contain its own genitive, independent of the
+        predicate. Leave those cases visible to the alignment learner.
+        """
+        pieces = utter.words(normalize(text))
+        if pieces and pieces[-1] == "?":
+            pieces.pop()
+        tokens = []
+        for i, word in enumerate(pieces):
+            forms = self.forms(word, first=i == 0)
+            keys = (word, *((k, tag[0]) for k, tag, _ in forms
+                            if tag[0] in ("NOUN", "ADJF") and (any_case or tag[1] == "nomn")))
+            tokens.append((tuple(dict.fromkeys(keys)), forms))
+        return tokens
+
+    def questions(self, examples):
+        """Expose the opening interrogative and the nominative participant.
+        Every topic competes for the same opening, even if it has no slot.
+        """
+        for (key, _), row in examples:
+            words = tuple(forms for _, forms in self.terms(row["question"]))
+            i = next((n for n, w in enumerate(words) if not any(
+                tag[0] == "PREP" for _, tag, _ in w)), len(words))
+            if i == len(words) or not any(tag[0] == "NPRO" for _, tag, _ in words[i]):
+                continue
+            cue = tuple(tuple(x for x in w if x[1][0] in ("PREP", "NPRO")) for w in words[:i+1])
+            slots = [n for n, w in enumerate(words) if any(
+                k.startswith("@") and tag[:2] == ("NOUN", "nomn") for k, tag, _ in w)]
+            yield key, row["key"], cue, words, slots[0] if len(slots) == 1 else None
+
     def encode(self, text, *, mentions=None, detached=None):
         pieces = utter.words(text)
         if pieces and pieces[-1] in (".", "!"):

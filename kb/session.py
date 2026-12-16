@@ -133,6 +133,9 @@ class Session:
     @property
     def frame(s): return s.frames[0] if s.frames else None
     def keep(s, F): s.frames = [F] + s.frames[:DEPTH - 1]
+    def ungrounded(s, q, *, commit):
+        """An adapter may recognize a gap before a weak guess leaves any evidence."""
+        return None
     def known(s, sid): return s.kb.t.execute("select 1 from art where sid = ?", (sid,)).fetchone() is not None    # is it a thing of the shared store, by its name there?
     def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
         import own
@@ -374,6 +377,14 @@ class Session:
                    s.pask, float(bool(r.get("bond"))), float(best["kind"] == "thing"), float(best["kind"] == "answer"), float(best["kind"] == "concept"), float(best["x"][N["the words name a concept"]]),
                    float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
         if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
+        # A retrieved article alone does not identify the requested subject.
+        # Resolve competing readings before writing either the journal or the frame.
+        if (not require and best["kind"] == "alone" and r.get("key") and r.get("level") != "sure"
+                and A.named is None and not A.context.get("complete")):
+            gap = s.ungrounded(q, commit=commit)
+            if gap is not None:
+                if commit: s.frames = []
+                return gap
         if commit and s.investigator:
             receipt = s.investigator.commit(kb, q, r, A.context) if s.investigator.memory else s.investigator.receipt(kb, r)
             status = (receipt or {}).get("status")

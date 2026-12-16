@@ -28,6 +28,28 @@ MESSAGES = {
 }
 
 
+def reference(reading, proof, local=None):
+    statement = ""
+    if local:
+        statement = f" Для гри я запам’ятала «{reading.term} — {local}»."
+    if not reading.claims:
+        if reading.status == "unread":
+            if proof:
+                return f"Я впізнала «{reading.term}», але не зрозуміла, що саме треба з’ясувати."
+            return "Впізнала назву, але не знаю, як відповісти. Запитай інакше, будь ласка."
+        return (MESSAGES["ambiguous"] if reading.status == "ambiguous"
+                else "У довіднику немає достатніх даних для відповіді." + statement)
+    if proof:
+        lines = []
+        for claim in reading.claims:
+            origin = dict(claim.origin)
+            doc = origin.get("doc", claim.id)
+            lines.append(f"«{claim.label}» — {origin['source']} · {doc}")
+        return "\n".join(lines) + ("\n" + statement.strip() if statement else "")
+    sources = dict.fromkeys(dict(c.origin)["source"] for c in reading.claims)
+    return f"За даними {', '.join(sources)} — {', '.join(reading.values)}." + statement
+
+
 class Voice:
     def __init__(self, language, alignment, examples):
         self.uk = language

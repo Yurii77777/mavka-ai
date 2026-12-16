@@ -19,13 +19,16 @@ from dynamics import Dynamics, Example
 from episode import Reply, Scale
 from game import Game, VIEW
 from grounding import Grounding, Ambiguity, Note
+from reference import Reference
 from reflect import Questions
 from units import Learner
+from lang.uk import inquiry, voice
 from lang.uk.play import Ukrainian, RELATIONS
 from lang.uk.scope import plural
 from lang.uk.voice import Voice
 
 LESSONS = ROOT / "teacher" / "lessons"
+REFERENCE = (LESSONS / "objects.jsonl", LESSONS / "objects-uk.jsonl")
 CASES = ROOT / "results" / "play-cases.json"
 MAX_TURNS = 256
 MAX_BYTES = 1024
@@ -67,7 +70,8 @@ def restrictions(parser):
 
 
 class Course:
-    def __init__(self, *, paths=None, talk=LOCAL_TALK, demonstrations=None, reader=None):
+    def __init__(self, *, paths=None, talk=LOCAL_TALK, demonstrations=None, reader=None,
+                 reference=REFERENCE):
         self.weights = talk_weights(talk)
         self.uk = Ukrainian(reader=reader or Reader(), weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
         self.rules, self.scale = mechanics()
@@ -83,6 +87,8 @@ class Course:
         self.follow = None
         self.intro = introduce.Introduction(self.uk.reader, self.weights, "game",
                                             grammar=self.uk.weights)
+        self.reference = (Reference(reference, self.uk.terms, "objects:uk", self.uk.questions(self.intro.examples))
+                          if reference else None)
         self.intro.questions = Questions(self.uk, self.parser, self.intro)
         if demonstrations is None:
             # A custom set of alignment lessons need not contain the base
@@ -290,6 +296,7 @@ class PlaySession:
         self.turns = []
         self.b = 0
         self.topic = None
+        self.receipt = None
 
     @property
     def own(self):
@@ -310,6 +317,7 @@ class PlaySession:
                 raise ValueError("invalid play turn")
             trial.hear(text)
         self.game, self.turns, self.b, self.topic = trial.game, trial.turns, trial.b, trial.topic
+        self.receipt = trial.receipt
         return self
 
     def holds(self, thing, concept):
@@ -321,21 +329,52 @@ class PlaySession:
     def tell(self, text):
         return self.hear(text, {"fact", "deny", "seen", "fill"})
 
+    def consult(self, text, modes):
+        """Read-only questions about a named subject, outside a hypothetical world."""
+        previous, self.receipt = self.receipt, None
+        if (not self.course.reference or self.game.context.parent is not None
+                or modes is not None and "get" not in modes or len(text.encode()) > MAX_BYTES):
+            return None
+        proof = previous is not None and inquiry.asks_why(text)
+        reading = previous if proof else self.course.reference.read(text)
+        if reading is None:
+            return None
+        return self.report(reading, proof)
+
+    def report(self, reading, proof=False, *, remember=True):
+        if remember:
+            self.receipt = reading
+        # The same surface term may have a local description. Keep it out
+        # of both the public answer key and the public proof.
+        local = {}
+        scene = self.game.context.scene
+        slot = reading.concept, reading.term
+        if slot in scene.facts:
+            local = {"value": scene.facts[slot], "by": scene.sources[slot]}
+        return {"from": "reference", "status": "proof" if proof and reading.claims else reading.status,
+                "subject": reading.subject, "concept": reading.concept, "lessons": reading.lessons,
+                "key": ", ".join(reading.values), "values": reading.values,
+                "text": voice.reference(reading, proof, local.get("value")),
+                **({"scene": local} if local else {}),
+                "by": tuple(c.id for c in reading.claims),
+                "evidence": [{"id": c.id, "target": c.target, "value": c.label, "origin": dict(c.origin)}
+                             for c in reading.claims]}
+
     @turn.scoped
     def hear(self, text, modes=None):
         if len(self.turns) >= MAX_TURNS or len(text.encode()) > MAX_BYTES:
             result = Reply("full")
         else:
             previous, self.topic = self.topic, None
-            reply = None
-            if modes is None or "get" in modes:
+            reply = self.consult(text, modes)
+            if not reply and (modes is None or "get" in modes):
                 spoken = introduce.uk.complete_name(self.course.uk.reader, text) if previous == "welcome" else text
                 reply = self.course.intro.answer(spoken, previous, after_name=previous == "speaker",
                                                   context=self.game.context)
             if reply:
                 self.game.reject()
-                self.topic = previous if reply["topic"] == "evidence" else reply["topic"]
-                if reply["topic"] == "welcome":
+                self.topic = previous if reply.get("topic") == "evidence" else reply.get("topic")
+                if reply.get("topic") == "welcome":
                     self.game.play([("seek", "name", "@player", "?")])
                     reply["status"] = "ask"
                 self.turns.append(text)
@@ -379,5 +418,5 @@ class PlaySession:
                 "by": result.by, "incomplete": result.incomplete, "text": words, "evidence": evidence}
 
 
-def hub():
-    return session.Hub(Course, PlaySession)
+def hub(*, reference=REFERENCE):
+    return session.Hub(lambda: Course(reference=reference), PlaySession)
