@@ -3,15 +3,54 @@ from itertools import product
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from intro_eval import normalized
 from playroom import Course, Dynamics, Example, LESSONS, PlaySession, ROOT
-from transfer_exam import fingerprint, pairs, predict, score
+from transfer_exam import fingerprint, outcome, pairs, predict, score
 
 
 class Transfer(unittest.TestCase):
+    def test_live_grading_distinguishes_source_and_hides_private_details(self):
+        row = {"id": "private", "change": "question",
+               "turns": ["У коробці дві груші і слива.", ["Скільки груш у коробці?",
+                                                           "Скільки слив у коробці?"]],
+               "expect": [["play.noted play.answer", "Два.", [1]],
+                          ["play.noted play.answer", "Одне.", [2]]],
+               "expect_chat": [["talk.told play.answer", "Два.", [1]],
+                               ["talk.told play.answer", "Одне.", [2]]]}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "cases.jsonl"
+            path.write_text(json.dumps(row), encoding="utf-8")
+            game, chat = list(pairs(path)), list(pairs(path, chat=True))
+        prompts = [json.dumps(story) for _, pair in game for story, _ in pair]
+        actual = list(predict(ROOT, prompts, live=True))
+        self.assertEqual(score(game, actual, summary=True)["pairs"], [1, 1])
+        report = score(chat, actual, summary=True)
+        self.assertEqual(report, {"pairs": [0, 1], "stories": [0, 2],
+                                  "text_only": [2, 2], "final": [2, 2]})
+        self.assertEqual(outcome({"from": "talk", "told": 1, "unread": 1}), "talk.incomplete")
+        self.assertEqual(outcome({"key": "Два."}), "public.answer")
+        self.assertEqual(outcome(None), "none")
+
+    def test_wording_pair_keeps_the_target_and_checks_personal_evidence(self):
+        row = {"id": "private", "change": "wording",
+               "turns": [["A", "B"], "?"], "expect_chat": [["talk.told talk.answer", "C", ["e3"]]] * 2}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "cases.jsonl"
+            path.write_text(json.dumps(row), encoding="utf-8")
+            exam = list(pairs(path, chat=True))
+            outputs = [[fingerprint(story), *key] for _, pair in exam for story, key in pair]
+            self.assertEqual(score(exam, outputs)["pairs"], [1, 1])
+            outputs[1][-1] = ["e2"]
+            self.assertEqual(score(exam, outputs)["pairs"], [0, 1])
+            del row["change"]
+            path.write_text(json.dumps(row), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                list(pairs(path, chat=True))
+
     def test_each_exam_has_transfer_outside_the_lessons(self):
         taught = {normalized(json.loads(line)["record"]["question"])
                   for line in (LESSONS / "uk.jsonl").read_text(encoding="utf-8").splitlines()}
