@@ -8,7 +8,7 @@ build/libvs.dylib: kb/vs.c ; @mkdir -p build ; $(CC) $(CFLAGS) -shared -o $@ $<
 build/libmavka.dylib: kb/kernels.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -std=c11 -fPIC -shared -o $@ $<
-check: check-kernels
+check: check-kernels build/libvs.dylib
 	$(PYTHON) -I lang/guard.py
 	@set -e; for test in kb/session.py kb/own.py kb/talk.py lang/uk/utter.py kb/compose.py \
 	    kb/alignment_test.py kb/dynamics_test.py kb/game_test.py kb/portrait_test.py; do \

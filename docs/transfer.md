@@ -204,7 +204,8 @@ cp teacher/lessons/motions.jsonl teacher/lessons/uk.jsonl "$d/teacher/lessons/"
 
 Екзаменатор запускає команди з кореня потрібної версії. Змінна
 `CASES` вказує на приватний файл одного розділу. Для останнього
-прогону потрібні база й токенайзер.
+прогону потрібні база, токенайзер і бібліотека векторного пошуку.
+Команда `make` збирає її в тій копії, з якої запускається модель.
 
 ```sh
 set -eo pipefail
@@ -215,6 +216,7 @@ shasum -a 256 "$CASES"
 "$p" -I "$exam" inputs "$CASES" |
   "$p" -I "$exam" predict --live |
   "$p" -I "$exam" score "$CASES" --summary
+make
 "$p" -I "$exam" inputs "$CASES" --chat |
   "$p" -I "$exam" predict --live --chat data/kb data/tok.json |
   "$p" -I "$exam" score "$CASES" --chat --summary
