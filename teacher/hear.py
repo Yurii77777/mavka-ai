@@ -91,7 +91,7 @@ class Conversation(session.Session):
         if self.topic == "welcome":
             text = introduce.uk.complete_name(self.reader, text)
         reading = self.intro.topics.words(text)
-        clauses = () if self.stage.imagined else self.reader.read(text)
+        clauses = () if self.stage.imagined else self.stage.course.read(text)
         reply = self.address(text, reading, clauses)
         if reply:
             return reply
@@ -101,9 +101,15 @@ class Conversation(session.Session):
             result = super().hear(text, clauses=clauses)
         finally:
             self.handling = None
-        if self.seed and not (result and result.get("from") == "talk" and not result.get("unread")
-                              and not result.get("conflict") and (result.get("told") or result.get("key"))):
-            self.seed = ()
+        if self.seed:
+            if not result or result.get("from") != "talk" or result.get("unread") or result.get("conflict"):
+                self.seed = ()
+            elif not (result.get("told") or result.get("key")):
+                # An unanswered lookup adds no evidence. Keep the preceding
+                # observations only when the lookup referred back to them.
+                *before, (_, roles) = self.seed
+                self.seed = (tuple(before) if "key" in result and not result.get("clarify")
+                             and any(roles & args for _, args in before) else ())
         if result and result.get("clarify") and result.get("from") == "talk" and self.talk.question:
             pair = self.reader.contrast(self.talk.question, self.talk.things)
             if pair:
@@ -116,7 +122,7 @@ class Conversation(session.Session):
     def ask(self, q, *args, **kw):
         reading = self.handling or self.intro.topics.words(q)
         if self.handling is None:
-            clauses = () if self.stage.imagined else self.reader.read(q)
+            clauses = () if self.stage.imagined else self.stage.course.read(q)
             reply = self.address(q, reading, clauses, set(VIEW) | {"again", "why"})
             if reply:
                 return reply

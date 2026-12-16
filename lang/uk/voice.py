@@ -1,4 +1,6 @@
 """Ukrainian realisation of the text game. Invert the bindings for prompts and actions."""
+from itertools import groupby
+
 from lang.uk import utter
 
 
@@ -142,7 +144,8 @@ class Voice:
         if mode == "count":
             return NUMBER[value]
         if mode == "all":
-            return ", ".join(map(self.noun, result.values))
+            phrases = {n.quantity[0]: n.quantity[2] for n in notes if n.quantity}
+            return ", ".join(phrases.get(v) or self.noun(v) for v in result.values)
         if mode == "last":
             if rel == "feel":
                 return "Бо " + value
@@ -189,7 +192,8 @@ class Voice:
         if status == "proof":
             if not notes:
                 return "Це моє ім’я на початку гри."
-            return "Спираюся на ці репліки — " + " → ".join("«" + n.said.rstrip(".") + "»" for n in notes) + "."
+            quotes = (q for q, _ in groupby(n.said.rstrip(".") for n in notes))
+            return "Спираюся на ці репліки — " + " → ".join("«" + q + "»" for q in quotes) + "."
         if status == "ask":
             return sentence(self.express(frame[1:], ask=True), "?")
         if status == "answer":

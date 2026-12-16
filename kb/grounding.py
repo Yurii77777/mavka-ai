@@ -8,6 +8,7 @@ class Note(NamedTuple):
     example: int | None
     mentions: tuple = ()
     reads: tuple = ()
+    quantity: tuple = ()  # subject, cardinality and original phrase
 
 
 class Ambiguity(Exception):
@@ -127,5 +128,5 @@ class Grounding(Talk):
                     labels.append((y, dest))
             else:
                 y = (value.get("text") or value["number"]).lower()
-            frames.append(("fact", r, x, y))
+            frames.append(("deny" if a.get("sign") == -1 else "fact", r, x, y))
         return tuple(frames), tuple(labels)

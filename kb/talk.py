@@ -65,7 +65,10 @@ class Talk:
     def rank(s, A):                                  # how well the mentions of a reading find things of the talk: 0 - all are there; 100 and more - a mention points at a thing and none is there
         return sum({"one": 0, "new": 1, "many": 2}.get(s.bind(m)[0], 100) for m in [A["subject"]] + ([A["value"]["thing"]] if "thing" in (A.get("value") or {}) else []))
     def choose(s, c):                                # the reading of a sentence that is taken -> (the reading, how likely it is), or None: the sentence is not read
-        ask = [A for A in c["alts"] if A["act"] == "ask"]; tell = [A for A in c["alts"] if A["act"] != "ask"]
+        ask = [A for A in c["alts"] if A["act"] == "ask"]
+        # A plausible relation does not establish the scope of a negation.
+        tell = [A for A in c["alts"] if A["act"] != "ask" and
+                ("deny" not in A.get("marks", ()) or A.get("sign") == -1)]
         if ask: return min(ask, key=s.rank), 1.0     # of the ways to ask, the one whose thing is in the talk
         best = max(((s.prob(A), -s.rank(A), -i, A) for i, A in enumerate(tell)), key=lambda x: x[:3], default=None)
         return (best[3], best[0]) if best and best[0] >= TAU and best[1] > -100 else None
@@ -122,14 +125,19 @@ class Talk:
             if E and not s.own.tell(E)["taken"]: s.back(keep); return {"did": "lost", "why": "the talk is full"}
             s.see(sub); s.focus = sub; return {"did": "noted"}
         V = A["value"]; way = A.get("way")
+        sign = A.get("sign", 1)
         if "thing" in V:
             val, why = s.thing(V["thing"], E, taken=(sub,), said=c["said"])
             if why: s.back(keep); return {k: v for k, v in why.items() if k != "ids"}
             s.things[val]["place"] = True; s.see(val); V = {"thing": val}; key = s.things[val]["label"]
         else:
             key = V.get("text") or V.get("number")
-            if "text" in V and V["text"].lower() not in s.things[sub]["names"]: s.things[sub]["names"].append(V["text"].lower())      # a thing is pointed at by what it is called, too
-        E.append(s.event({"type": "claim", "thing": sub, "concept": concept, "value": V, "key": key, "witness": "user", "stage": "talk", "said": c["said"], "p": max(0.001, round(p, 3)), **({"way": way} if way else {})}))
+            if sign > 0 and "text" in V and V["text"].lower() not in s.things[sub]["names"]:
+                s.things[sub]["names"].append(V["text"].lower())
+        E.append(s.event({"type": "claim", "thing": sub, "concept": concept, "value": V,
+                          "key": key, "witness": "user", "stage": "talk", "said": c["said"],
+                          "p": max(0.001, round(p, 3)), **({"sign": sign} if sign < 0 else {}),
+                          **({"way": way} if way else {})}))
         r = s.own.tell(E)
         if not r["taken"]: s.back(keep); return {"did": "lost", "why": r["why"]}
         s.see(sub); s.focus = sub; s.things[sub]["unread"] = False; return {"did": "told"}
@@ -142,6 +150,9 @@ class Talk:
         try:
             for c in clauses:
                 got = s.choose(c) if c["alts"] else None
+                if got is None and c.get("joint"):
+                    s.back(keep)
+                    return {"did": "lost", "why": "incomplete assertion", "told": 0, "unread": 1}
                 if got is None: s.unread(c); unread += 1; continue
                 r = s.one(c, *got, single=len(clauses) == 1)
                 if r["did"] in ("lost", "ask back") and got[0]["act"] != "ask": s.back(keep); return r        # a mention has no thing, or two fit: nothing of the turn is kept; the turn was one turn all the same

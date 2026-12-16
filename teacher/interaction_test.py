@@ -60,6 +60,54 @@ class Chat(unittest.TestCase):
             result = self.h.hear(self.user, line)
         return result
 
+    def test_signed_and_counted_facts_have_local_evidence_in_both_channels(self):
+        self.say("М’яч на столі.", "М’яч не в коробці.")
+        self.assertEqual(self.say("Де м’яч?")["key"], "На столі")
+        self.say("М’яч не на столі.")
+        self.assertFalse(self.say("Де м’яч?")["key"])
+        self.assertEqual(self.say("Скільки речей на столі?")["values"], ("none",))
+        self.say("Гру завершено.", "У кошику чашка і ложка.")
+        reply = self.say("Де ложка?")
+        self.assertEqual(reply["from"], "talk")
+        self.assertIn(reply["key"].lower(), ("у кошику", "у кошикові"))
+        reply = self.say("Скільки предметів у кошику?")
+        self.assertEqual((reply["from"], reply["values"]), ("play", ("two",)))
+        self.assertEqual(len(reply["by"]), 2)
+
+    def test_count_is_recomputed_from_each_session_even_after_restore(self):
+        def say(sid, text):
+            return self.h.hear(self.user, text, session_id=sid)
+        say("first", "На столі два яблука і слива.")
+        saved = self.h.state(self.user, session_id="first")
+        say("second", "На столі одне яблуко.")
+        self.h.restore(self.user, json.loads(json.dumps(saved)), session_id="first")
+        for sid, n, total in [("second", "one", "one"), ("first", "two", "three")]:
+            reply = say(sid, "Скільки яблук на столі?")
+            self.assertEqual((reply["from"], reply["values"]), ("play", (n,)))
+            self.assertEqual(say(sid, "Скільки предметів на столі?")["values"], (total,))
+            self.assertFalse(self.h.knowledge(self.user, session_id=sid)["observations"])
+
+    def test_a_grounded_limit_is_not_a_reason_to_look_up_an_unrelated_number(self):
+        for statement, status in [("На столі яблука.", "missing"),
+                                  ("На столі чотири яблука.", "outside")]:
+            self.h.forget(self.user)
+            answer = self.say(statement, "Скільки предметів на столі?")
+            self.assertEqual((answer["from"], answer["status"]), ("play", status))
+            self.assertTrue(answer["by"])
+            self.assertFalse(self.h.knowledge(self.user)["observations"])
+
+    def test_a_revoked_scene_answer_cannot_fall_back_to_an_older_private_fact(self):
+        self.say("На столі два яблука і слива.")
+        original = self.h.state(self.user)["chat"]
+        self.assertEqual(self.say("Скільки предметів на столі?")["values"], ("three",))
+        self.say("Слива не на столі.")
+        self.assertEqual(self.say("Скільки речей на столі?")["values"], ("two",))
+        self.h.restore(self.user, self.h.state(self.user))
+        answer = self.say("Де слива?")
+        self.assertEqual((answer["from"], answer["status"]), ("play", "missing"))
+        self.assertEqual(self.h.state(self.user)["chat"], original)
+        self.assertEqual(self.say("Гру завершено.", "Де слива?")["key"], "На столі")
+
     def test_plan_action_and_public_answer_have_different_sources(self):
         self.say("Ключ у шафі.", "Печиво на столі.")
         private = self.h.state(self.user)["chat"]

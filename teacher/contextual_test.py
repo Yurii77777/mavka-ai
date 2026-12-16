@@ -129,8 +129,10 @@ class Contextual(unittest.TestCase):
                         # Executing a command requires proof of possession.
                         if who and giver[-1] == "@self":
                             ids.insert(0, 1)
+                    # Observations still support a refusal when the group
+                    # exceeds the taught range. No number is asserted.
                     expected = (("answer", (counts[count],), tuple(ids)) if count < len(counts)
-                                else ("outside", (), ()))
+                                else ("outside", (), tuple(ids)))
                     self.assertEqual((reply["status"], reply["values"], reply["by"]), expected, (scene, q))
                     self.assertEqual(self.s.game.context.previous, ("count", "at", "?", focus[-1]))
                     self.assertEqual(live, self.s.game.context.scene)

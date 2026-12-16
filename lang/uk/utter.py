@@ -65,7 +65,12 @@ class Reader:
             if p.tag.POS == "NOUN" and not g & set(CASES): g.add("nomn")          # the dictionary leaves the case out of some first forms ("ключ")
             R.append((p.normal_form, p.tag.POS or ("NUMR" if "NUMR" in g else "?"), frozenset(g), bool(g & {"Name", "Surn", "Patr"})))
         closed = [r for r in R if r[1] in CLOSED]
-        if closed: return closed                     # "мені" is the pronoun, not a form of a rare noun; "три" is the number
+        if closed:
+            # Where the only alternative to a conjunction is a noun,
+            # keep both readings available until the clause is aligned.
+            if all(r[1] in ("CONJ", "NOUN") for r in R):
+                closed.extend(r for r in R if r[1] == "NOUN" and not r[3])
+            return closed
         if t[0].isupper() and not first:             # a capital inside a sentence: a name
             R = [r for r in R if r[1] == "NOUN"] or R; R.sort(key=lambda r: (not r[3], "Surn" in r[2]))
         elif not t[0].isupper(): R = [r for r in R if not r[3] and "Abbr" not in r[2]] or R
@@ -144,11 +149,12 @@ class Reader:
         heads = [r for r in R if r[1] == "NOUN"]
         if not heads: return None
         return {"how": "noun", "heads": heads, "said": T[i], "mods": mods, "mine": mine, "cap": T[i][0].isupper() and (i > 0 or any(r[3] for r in heads)), "pps": []}, i + 1
-    def groups(s, T, pick):                          # the words of a sentence -> its groups. A word that finds no group stays as itself ("x"): it will be a mark. pick: which reading a word of two natures takes
+    def groups(s, T, pick, starts=None):             # optional token offsets let a projection reuse the same constituents
         G = []; i = 0; k = 0
         while i < len(T):
             t = T[i]; low = t.lower()
             if not (t[0].isalnum()): i += 1; continue                 # a comma, a dash, a quote
+            if starts is not None: starts.append(i)
             if t.isdigit(): G.append(("num", int(t))); i += 1; continue
             R = s.word(t, i == 0); lem = {r[0] for r in R}; pos = {r[1] for r in R}
             if low in s.g["deny"]: G.append(("deny", low)); i += 1; continue
@@ -173,6 +179,7 @@ class Reader:
             nx = s.noun(T, i)
             if not nx or nx == "other": G.append(("x", sorted(lem)[0] if lem else low, "CONJ" if "CONJ" in pos else "other")); i += 1; continue
             if nx[0]["how"] == "noun" and any(r[0] in s.g["age_units"] for r in nx[0]["heads"]) and (any(x[0] == "num" for x in G) or any(x == ("q", "скільки") for x in G)): G.append(("unit", {r[0] for r in nx[0]["heads"]})); i = nx[1]; continue
+            if starts is not None: nx[0]["end"] = nx[1]
             G.append(("np", nx[0])); i = nx[1]
         for i in range(len(G) - 3):                  # "не в шухляду, а в сумку": the group denied goes, the group instead of it stays
             if G[i][0] == "deny" and G[i + 1][0] in ("pp", "np", "adv", "num") and G[i + 2][:2] == ("x", "а") and G[i + 3][0] == G[i + 1][0]: G[i:i + 3] = [("instead",)]; break
@@ -203,7 +210,10 @@ class Reader:
         called = {"called": {"concept": "ім'я", "text": g["called"]["said"] if any("nomn" in r[2] for r in g["called"]["heads"]) else g["called"]["heads"][0][0].capitalize()}} if g.get("called") else {}
         return {"how": "noun", "names": names, "mods": mods, "label": label, "agree": agree, "mine": g["mine"], "proper": bool(proper), "anim": any("anim" in r[2] for r in H), "said": g["said"], **called}
     def shape(s, lemma, pos, marks):                 # a word in the form asked for; itself when the dictionary cannot
-        for p in s.m.parse(lemma):
+        forms = s.m.parse(lemma)
+        if pos is None:   # a lower-case description should keep its common reading before a surname
+            forms = sorted(forms, key=lambda p: bool(p.tag.grammemes & {"Surn", "Name", "Patr"}))
+        for p in forms:
             if p.tag.POS == pos or pos is None:
                 f = p.inflect(set(marks))
                 if f: return f.word

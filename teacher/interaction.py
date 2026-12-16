@@ -179,7 +179,7 @@ def restore_context(stage, texts):
     for text in texts:
         if not valid_text(text):
             raise ValueError("invalid observation")
-        clauses = course.uk.reader.read(text)
+        clauses = course.read(text)
         _, draft = evaluate(talk, clauses, None, stage, text, None, ())
         if not draft:
             raise ValueError("not a neutral observation")

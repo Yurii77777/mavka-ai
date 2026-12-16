@@ -22,6 +22,7 @@ from grounding import Grounding, Ambiguity, Note
 from reflect import Questions
 from units import Learner
 from lang.uk.play import Ukrainian, RELATIONS
+from lang.uk.scope import plural
 from lang.uk.voice import Voice
 
 LESSONS = ROOT / "teacher" / "lessons"
@@ -51,6 +52,20 @@ def speech(paths, stage, encode, *, reorder=False, transfer=True):
     return Alignment(lessons, reorder=reorder, transfer=transfer), inputs, [o for o, _ in rows]
 
 
+def restrictions(parser):
+    """A varying nominal in a count question can restrict the open role.
+
+    Exact forms keep their original, unrestricted reading. Retain the source
+    lesson when trying the more specific reading on a new noun.
+    """
+    for i, (words, frame) in enumerate(parser.lessons):
+        if frame[0] == "count" and frame[2] == "?":
+            for word in words:
+                for key, tag, _ in word:
+                    if tag[0] == "NOUN" and key not in frame and parser.alternatives.get((frame[1], key)):
+                        yield i, (words, (*frame[:2], key, *frame[3:]))
+
+
 class Course:
     def __init__(self, *, paths=None, talk=LOCAL_TALK, demonstrations=None, reader=None):
         self.weights = talk_weights(talk)
@@ -59,6 +74,9 @@ class Course:
         self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
                                                     self.uk.encode, reorder=True)
         self.voice = Voice(self.uk, self.parser, examples)
+        limited = dict(restrictions(self.parser))
+        self.sources = tuple(limited)
+        self.limited = Alignment(limited.values(), reorder=True)
         self.allowed = tuple(dict.fromkeys(
             tuple(v if i == 0 or v.startswith("@") else None for i, v in enumerate(frame[1:]))
             for _, frame in self.parser.lessons if frame[0] == "do"))
@@ -102,9 +120,24 @@ class Course:
     def bind(self, view, text, match, phrases):
         frame, reads = view.refer(match.frame)
         labels = view.labels(frame, (*self.uk.reader.spoken(text), *phrases))
-        return frame, Note(text, match.lesson, labels, reads)
+        amount = plural(self.uk.reader, frame[2], labels) if frame[0] == "fact" else ()
+        return frame, Note(text, match.lesson, labels, reads, amount)
 
-    def interpret(self, view, part, options=()):
+    def confirms(self, text, reading):
+        """Deny a predicate with a verb only if the lessons independently
+        recognize a static fact with the same roles, not a change of state."""
+        choices = self.parser.read(self.uk.encode(text, mentions=[]))
+        if len(choices) != 1:
+            return False
+        f = choices[0].frame
+        value = reading["value"].get("thing", {})
+        return (f[:2] == ("fact", RELATIONS.get(reading["concept"]))
+                and f[2] in reading["subject"].get("names", ()) and f[3] in value.get("names", ()))
+
+    def read(self, text):
+        return self.uk.reader.read(text, confirmed=self.confirms)
+
+    def interpret(self, view, part, options=(), assertion=None):
         words = self.uk.encode(part)
         choices = self.parser.read(words)
         phrases = []
@@ -115,18 +148,37 @@ class Course:
                 replies = [m for m in more if m.frame[0] == "fill" and m.frame[2] in options]
                 if replies or not choices:
                     words, choices = grouped, replies or more
+        if not choices:
+            choices = tuple(m._replace(lesson=self.sources[m.lesson]) for m in self.limited.read(words))
         if len(choices) > 1:
             raise Ambiguity(frames=tuple(m.frame for m in choices))
         if choices:
             frame, note = self.bind(view, part, choices[0], phrases)
             return (frame,), note
-        options = self.uk.reader.clause(part)
+        options = (list(self.uk.reader.assertions(assertion)) if assertion
+                   else self.uk.reader.clause(part))
         effects = {r for f in self.parser.embedded(words, ("seen", "do"))
                    for r in self.rules.fields(f[1:])} if options else set()
         parsed, labels = view.interpret(options, effects)
         if not parsed:
             view.mention(self.uk.reader.spoken(part))
         return parsed, Note(part, None, labels)
+
+    def assertions(self, view, text, parts):
+        """All members must ground the same complete, static predicate."""
+        frames, notes = [], []
+        for part in parts:
+            batch, note = self.interpret(view, part.text, assertion=part)
+            if len(batch) != 1:
+                return (), ()
+            f, = batch
+            if (f[0] not in ("fact", "deny") or "?" in f or not part.accepts(f[2])
+                    or frames and (f[1], f[3:]) != (frames[0][1], frames[0][3:])):
+                return (), ()
+            frames.append(("deny" if part.sign < 0 else "fact", *f[1:]))
+            quantity = (f[2], part.units, part.phrase) if part.units else note.quantity
+            notes.append(note._replace(said=text, quantity=quantity))
+        return frames, notes
 
     def view(self, game):
         return Grounding(game.context, self.weights, RELATIONS, "name", "at")
@@ -184,7 +236,15 @@ class Course:
         moment = NOW
         try:
             for part in parts:
-                batch, note = self.interpret(view, part.strip(), options)
+                part = part.strip()
+                members = self.uk.reader.observations(part)
+                if members is not None:
+                    batch, sources = self.assertions(view, part, members)
+                    incomplete |= not batch
+                    frames.extend(batch)
+                    notes.extend(sources)
+                    continue
+                batch, note = self.interpret(view, part, options)
                 incomplete |= not batch
                 frames.extend(batch)
                 notes.extend([note] * len(batch))
@@ -212,7 +272,7 @@ class Course:
             return Attempt(reply, exc.frames)
         if modes is not None and any(f[0] not in modes for f in frames):
             return Attempt(game.reject())
-        if incomplete and any(f[0] not in VIEW and f[0] not in ("fact", "seen", "again") for f in frames):
+        if incomplete and any(f[0] not in VIEW and f[0] not in ("fact", "deny", "seen", "again") for f in frames):
             return Attempt(game.reject(Reply("rollback")), tuple(frames))
         waiting = game.context.preview
         reply = game.play(frames, notes, moment=moment)._replace(incomplete=incomplete and bool(frames))
@@ -259,7 +319,7 @@ class PlaySession:
         return self.hear(text, set(VIEW) | {"again", "why"})
 
     def tell(self, text):
-        return self.hear(text, {"fact", "seen", "fill"})
+        return self.hear(text, {"fact", "deny", "seen", "fill"})
 
     @turn.scoped
     def hear(self, text, modes=None):

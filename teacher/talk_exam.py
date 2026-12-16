@@ -15,7 +15,7 @@ import sys, os, json, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
 import mark, own, talk, utter
-from reading import LOCAL_TALK, talk_weights
+from reading import LOCAL_TALK, Reader, talk_weights
 CONCEPTS = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))      # what the teacher declares for a talk (docs/talk.md)
 def same(model, gold):                               # is the state of the model the state the examiner wrote? one triple for one
     if len(model) != len(gold): return False
@@ -72,4 +72,4 @@ if __name__ == "__main__":
     none = [d.get("dialog") for d in D if not d.get("turns")]
     if not D or none: sys.exit(f"{f}: " + (f"the dialog {none[0]} has no turn" if none else "no dialog"))
     if w is None: print("no fitted weights: no reading of the reader is believed")
-    report(f, score(D, utter.Reader(), w, "show" in sys.argv))
+    report(f, score(D, Reader(), w, "show" in sys.argv))

@@ -33,7 +33,7 @@ class Attempt(NamedTuple):
         roles = self.roles
         return (self.aligned and bool(roles) and not self.reply.incomplete
                 and self.reply.status in {"noted", "answer", "missing"}
-                and all(k in VIEW or k in ("fact", "seen") for k in self.kinds)
+                and all(k in VIEW or k in ("fact", "deny", "seen") for k in self.kinds)
                 and all(not x.startswith("@") for x in roles))
 
     def assess(self, before, after, *, current, tentative):
@@ -53,12 +53,15 @@ class Attempt(NamedTuple):
         related = any(step.source and arguments.intersection(step.event[1:]) for step in scene.history)
         fulfilled = r.status in COMPLETED or r.status == "ready"
         changed = len(after.scene.history) > len(scene.history)
-        continuing = active and (kinds.intersection({"why", "fill"}) or after.question or after.preview)
+        # An observation can rule out an earlier answer. A query grounded
+        # in the active scene stays there even when no replacement is known.
+        continuing = active and (kinds.intersection({"why", "fill"}) or after.question or after.preview
+                                 or proof and kinds.intersection(VIEW))
         historical = bool(kinds.intersection(VIEW)) and after.scope.moment == BEFORE and related
         direct = bool(kinds.intersection({"do", "plan", "open", "close", "probe"}) or continuing or historical)
         if tentative and (kinds.intersection({"open", "close", "why"})
                           or not fulfilled and not historical and r.status != "clarify"
-                          and not ("probe" in kinds and proof)):
+                          and not proof):
             return None
         # A shared name can support a question. For a new write the
         # operation itself must also be grounded in a demonstration.

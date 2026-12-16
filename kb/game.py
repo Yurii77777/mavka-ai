@@ -16,7 +16,7 @@ VIEW = {
     "last": lambda s, scale, r, *args: s.project(r, args, True),
     "root": lambda s, scale, r, x, hole: s.walk(r, x),
     "group": lambda s, scale, r: s.group(r),
-    "count": lambda s, scale, r, hole, x: s.quantity(scale, r, x),
+    "count": lambda s, scale, r, which, x: s.quantity(scale, r, x, which),
     "compare": lambda s, scale, r, x, y: s.compare(scale, r, x, y),
 }
 
@@ -109,6 +109,19 @@ class Game:
         event = tuple(parts)
         scene = c.scene
         c.previous = ()
+        if mode == "deny":
+            if any(event[:2] == fixed[:2] for fixed in self.profile):
+                return Reply("locked", frame=frame)
+            if len(scene.history) >= self.limit:
+                return Reply("full")
+            proof = scene.deny(event, refs, source)
+            c.focus = (event[1],)
+            return Reply("noted", by=proof, frame=frame)
+        if mode != "fact":
+            # A command referring to a group does not identify one member.
+            affected = [k for k in scene.units if k[1] in event[1:]]
+            if affected:
+                return Reply("ambiguous", by=scene.evidence(affected), frame=frame)
         if mode == "plan":
             pool = self.options(parts[2:])
             plans = self.model.plans(scene.facts, event, pool)
@@ -138,7 +151,8 @@ class Game:
                 return Reply("locked", frame=frame)
         if len(scene.history) >= self.limit:
             return Reply("full")
-        proof = scene.record(event, writes, (*reads, *refs), lost, source)
+        quantity = mode == "fact" and source and getattr(source[-1], "quantity", ())
+        proof = scene.record(event, writes, (*reads, *refs), lost, source, size=quantity[1] if quantity else 1)
         c.focus = tuple(dict.fromkeys(x for _, x, _ in writes))
         return Reply("ask" if c.pending else status, writes, proof, frame)
 
@@ -196,7 +210,7 @@ class Game:
         if mode in VIEW:
             result = self.query(c, frame, moment)
             return result._replace(by=tuple(sorted(set(result.by) | set(c.scene.evidence(refs)))))
-        if mode in ("fact", "seen", "do", "plan"):
+        if mode in ("fact", "deny", "seen", "do", "plan"):
             return self.action(c, frame, source, refs)
         if mode == "why":
             events = tuple(c.scene.history[i].event for i in c.evidence)
