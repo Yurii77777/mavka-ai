@@ -1,0 +1,868 @@
+{
+  "added_dialogues": {
+    "G": {
+      "intrusions": {
+        "gained": 1,
+        "lost": 0
+      },
+      "pairs": {
+        "gained": 0,
+        "lost": 0
+      },
+      "proofs": {
+        "gained": 9,
+        "lost": 2
+      }
+    },
+    "V": {
+      "intrusions": {
+        "gained": 2,
+        "lost": 3
+      },
+      "pairs": {
+        "gained": 0,
+        "lost": 3
+      },
+      "proofs": {
+        "gained": 3,
+        "lost": 1
+      }
+    }
+  },
+  "available_controls": {
+    "B": {
+      "clarify": 26,
+      "forum": 13,
+      "pass": 40
+    },
+    "B_original": {
+      "clarify": 26,
+      "forum": 13,
+      "pass": 40
+    },
+    "G": {
+      "clarify": 26,
+      "forum": 13,
+      "pass": 40
+    },
+    "G_base": {
+      "clarify": 26,
+      "forum": 13,
+      "pass": 40
+    },
+    "V": {
+      "clarify": 26,
+      "forum": 13,
+      "pass": 40
+    },
+    "V_base": {
+      "clarify": 26,
+      "forum": 13,
+      "pass": 40
+    }
+  },
+  "criteria": {
+    "advantage": false,
+    "binary": false,
+    "controls": false,
+    "coverage": false,
+    "current": true,
+    "design": true,
+    "families": true,
+    "interference": false,
+    "interval": false,
+    "new_words": false,
+    "original_search": false,
+    "precision": false,
+    "understanding": false
+  },
+  "design": {
+    "cal": {
+      "added": 98,
+      "named": 6
+    },
+    "coarse": {
+      "groups": 141,
+      "largest": 3,
+      "sizes": {
+        "1": 125,
+        "2": 13,
+        "3": 3
+      }
+    },
+    "families": {
+      "groups": 141,
+      "largest": 3,
+      "sizes": {
+        "1": 125,
+        "2": 13,
+        "3": 3
+      }
+    },
+    "named_controls": {
+      "clarify": 26,
+      "forum": 13,
+      "pass": 40
+    },
+    "named_probe": {
+      "in_scope": 4,
+      "other": 4
+    },
+    "novel": 78,
+    "train": {
+      "added": 600,
+      "named": 34
+    }
+  },
+  "difference_G_minus": {
+    "B": {
+      "changes": {
+        "intrusions": {
+          "gained": 6,
+          "lost": 0
+        },
+        "pairs": {
+          "gained": 22,
+          "lost": 14
+        },
+        "proofs": {
+          "gained": 33,
+          "lost": 0
+        }
+      },
+      "coarse_interval": [
+        -0.023955703051727867,
+        0.12578616352201258
+      ],
+      "interval": [
+        -0.023955703051727867,
+        0.12578616352201258
+      ],
+      "pairs": 8
+    },
+    "B_original": {
+      "changes": {
+        "intrusions": {
+          "gained": 6,
+          "lost": 0
+        },
+        "pairs": {
+          "gained": 23,
+          "lost": 13
+        },
+        "proofs": {
+          "gained": 32,
+          "lost": 0
+        }
+      },
+      "coarse_interval": [
+        -0.0064516129032258064,
+        0.1375
+      ],
+      "interval": [
+        -0.0064516129032258064,
+        0.1375
+      ],
+      "pairs": 10
+    },
+    "V": {
+      "changes": {
+        "intrusions": {
+          "gained": 3,
+          "lost": 3
+        },
+        "pairs": {
+          "gained": 8,
+          "lost": 5
+        },
+        "proofs": {
+          "gained": 1,
+          "lost": 9
+        }
+      },
+      "coarse_interval": [
+        -0.024844720496894408,
+        0.06329113924050633
+      ],
+      "interval": [
+        -0.024844720496894408,
+        0.06329113924050633
+      ],
+      "pairs": 3
+    },
+    "V_base": {
+      "changes": {
+        "intrusions": {
+          "gained": 2,
+          "lost": 3
+        },
+        "pairs": {
+          "gained": 7,
+          "lost": 7
+        },
+        "proofs": {
+          "gained": 2,
+          "lost": 8
+        }
+      },
+      "coarse_interval": [
+        -0.044585987261146494,
+        0.04516129032258064
+      ],
+      "interval": [
+        -0.044585987261146494,
+        0.04516129032258064
+      ],
+      "pairs": 0
+    }
+  },
+  "passed": false,
+  "probe": {
+    "B": {
+      "in_scope": {
+        "accepted": 0,
+        "proposed": 3,
+        "total": 4
+      },
+      "other": {
+        "accepted": 0,
+        "proposed": 2,
+        "total": 4
+      }
+    },
+    "B_original": {
+      "in_scope": {
+        "accepted": 1,
+        "proposed": 3,
+        "total": 4
+      },
+      "other": {
+        "accepted": 0,
+        "proposed": 2,
+        "total": 4
+      }
+    },
+    "G": {
+      "in_scope": {
+        "accepted": 2,
+        "proposed": 3,
+        "total": 4
+      },
+      "other": {
+        "accepted": 1,
+        "proposed": 1,
+        "total": 4
+      }
+    },
+    "G_base": {
+      "in_scope": {
+        "accepted": 2,
+        "proposed": 4,
+        "total": 4
+      },
+      "other": {
+        "accepted": 1,
+        "proposed": 2,
+        "total": 4
+      }
+    },
+    "V": {
+      "in_scope": {
+        "accepted": 3,
+        "proposed": 3,
+        "total": 4
+      },
+      "other": {
+        "accepted": 1,
+        "proposed": 2,
+        "total": 4
+      }
+    },
+    "V_base": {
+      "in_scope": {
+        "accepted": 3,
+        "proposed": 4,
+        "total": 4
+      },
+      "other": {
+        "accepted": 1,
+        "proposed": 3,
+        "total": 4
+      }
+    }
+  },
+  "scores": {
+    "A": {
+      "accepted_full": 0,
+      "action": 0,
+      "answerable": 168,
+      "bad_binary": 0,
+      "check": 160,
+      "check_triples": 0,
+      "clarify": 40,
+      "clarify_correct": 0,
+      "clarify_intrusions": 0,
+      "controls": 180,
+      "controls_by_group": {
+        "clarify": {
+          "intrusions": 0,
+          "named": 26,
+          "named_intrusions": 0,
+          "named_proposed": 0,
+          "proposed": 0,
+          "total": 40,
+          "upper": 0.08762160119728664
+        },
+        "forum": {
+          "intrusions": 0,
+          "named": 13,
+          "named_intrusions": 0,
+          "named_proposed": 0,
+          "proposed": 0,
+          "total": 100,
+          "upper": 0.03699349820698568
+        },
+        "pass": {
+          "intrusions": 0,
+          "named": 40,
+          "named_intrusions": 0,
+          "named_proposed": 0,
+          "proposed": 0,
+          "total": 40,
+          "upper": 0.08762160119728664
+        }
+      },
+      "full": 0,
+      "get": 160,
+      "get_triples": 0,
+      "guard_intrusions": 0,
+      "held": 70,
+      "held_triples": 0,
+      "intrusions": 0,
+      "issued": 0,
+      "named_controls": {
+        "intrusions": 0,
+        "total": 79,
+        "upper": 0.046371211653922655
+      },
+      "no": 0,
+      "novel": 78,
+      "novel_full": 0,
+      "pair_full": 0,
+      "pair_hits": 0,
+      "pairs": 160,
+      "pass": 140,
+      "pass_correct": 140,
+      "pass_intrusions": 0,
+      "proved": 0,
+      "questions": 320,
+      "relation": 0,
+      "sign": 0,
+      "subject": 0,
+      "target": 0,
+      "total": 500,
+      "triples": 0,
+      "upper": 0.02089549792161305,
+      "yes": 0
+    },
+    "B": {
+      "accepted_full": 0,
+      "action": 244,
+      "answerable": 168,
+      "bad_binary": 0,
+      "candidate": 304,
+      "check": 160,
+      "check_triples": 65,
+      "clarify": 40,
+      "clarify_correct": 14,
+      "clarify_intrusions": 0,
+      "controls": 180,
+      "controls_by_group": {
+        "clarify": {
+          "intrusions": 0,
+          "named": 26,
+          "named_intrusions": 0,
+          "named_proposed": 10,
+          "proposed": 10,
+          "total": 40,
+          "upper": 0.08762160119728664
+        },
+        "forum": {
+          "intrusions": 0,
+          "named": 13,
+          "named_intrusions": 0,
+          "named_proposed": 6,
+          "proposed": 6,
+          "total": 100,
+          "upper": 0.03699349820698568
+        },
+        "pass": {
+          "intrusions": 0,
+          "named": 40,
+          "named_intrusions": 0,
+          "named_proposed": 18,
+          "proposed": 18,
+          "total": 40,
+          "upper": 0.08762160119728664
+        }
+      },
+      "failures": {
+        "abstained": 63,
+        "failed_proof": 0,
+        "missing_candidate": 15,
+        "tied": 0,
+        "wrong_choice": 90
+      },
+      "full": 111,
+      "get": 160,
+      "get_triples": 60,
+      "guard_intrusions": 0,
+      "held": 70,
+      "held_triples": 25,
+      "intrusions": 0,
+      "issued": 0,
+      "named_controls": {
+        "intrusions": 0,
+        "total": 79,
+        "upper": 0.046371211653922655
+      },
+      "no": 0,
+      "novel": 78,
+      "novel_full": 9,
+      "pair_full": 24,
+      "pair_hits": 31,
+      "pairs": 160,
+      "pass": 140,
+      "pass_correct": 98,
+      "pass_intrusions": 0,
+      "proved": 0,
+      "questions": 320,
+      "relation": 138,
+      "sign": 108,
+      "subject": 258,
+      "target": 126,
+      "total": 500,
+      "triples": 125,
+      "upper": 0.02089549792161305,
+      "yes": 0
+    },
+    "B_original": {
+      "accepted_full": 3,
+      "action": 228,
+      "answerable": 168,
+      "bad_binary": 0,
+      "candidate": 293,
+      "check": 160,
+      "check_triples": 66,
+      "clarify": 40,
+      "clarify_correct": 11,
+      "clarify_intrusions": 0,
+      "controls": 180,
+      "controls_by_group": {
+        "clarify": {
+          "intrusions": 0,
+          "named": 26,
+          "named_intrusions": 0,
+          "named_proposed": 11,
+          "proposed": 11,
+          "total": 40,
+          "upper": 0.08762160119728664
+        },
+        "forum": {
+          "intrusions": 0,
+          "named": 13,
+          "named_intrusions": 0,
+          "named_proposed": 7,
+          "proposed": 7,
+          "total": 100,
+          "upper": 0.03699349820698568
+        },
+        "pass": {
+          "intrusions": 0,
+          "named": 40,
+          "named_intrusions": 0,
+          "named_proposed": 17,
+          "proposed": 17,
+          "total": 40,
+          "upper": 0.08762160119728664
+        }
+      },
+      "failures": {
+        "abstained": 61,
+        "failed_proof": 0,
+        "missing_candidate": 21,
+        "tied": 0,
+        "wrong_choice": 85
+      },
+      "full": 108,
+      "get": 160,
+      "get_proved": 1,
+      "get_triples": 57,
+      "guard_intrusions": 0,
+      "held": 70,
+      "held_triples": 24,
+      "intrusions": 0,
+      "issued": 1,
+      "named_controls": {
+        "intrusions": 0,
+        "total": 79,
+        "upper": 0.046371211653922655
+      },
+      "no": 0,
+      "novel": 78,
+      "novel_full": 8,
+      "pair_full": 24,
+      "pair_hits": 29,
+      "pairs": 160,
+      "pass": 140,
+      "pass_correct": 93,
+      "pass_intrusions": 0,
+      "proved": 1,
+      "questions": 320,
+      "relation": 135,
+      "sign": 96,
+      "subject": 242,
+      "target": 117,
+      "total": 500,
+      "triples": 123,
+      "upper": 0.02089549792161305,
+      "yes": 0
+    },
+    "G": {
+      "accepted_full": 60,
+      "action": 263,
+      "answerable": 168,
+      "bad_binary": 4,
+      "candidate": 304,
+      "check": 160,
+      "check_triples": 83,
+      "clarify": 40,
+      "clarify_correct": 6,
+      "clarify_intrusions": 4,
+      "controls": 180,
+      "controls_by_group": {
+        "clarify": {
+          "intrusions": 4,
+          "named": 26,
+          "named_intrusions": 4,
+          "named_proposed": 13,
+          "proposed": 13,
+          "total": 40,
+          "upper": 0.23051775227522298
+        },
+        "forum": {
+          "intrusions": 0,
+          "named": 13,
+          "named_intrusions": 0,
+          "named_proposed": 6,
+          "proposed": 6,
+          "total": 100,
+          "upper": 0.03699349820698568
+        },
+        "pass": {
+          "intrusions": 2,
+          "named": 40,
+          "named_intrusions": 2,
+          "named_proposed": 16,
+          "proposed": 16,
+          "total": 40,
+          "upper": 0.1650387736914096
+        }
+      },
+      "failures": {
+        "abstained": 41,
+        "failed_proof": 0,
+        "missing_candidate": 15,
+        "tied": 0,
+        "wrong_choice": 79
+      },
+      "full": 139,
+      "get": 160,
+      "get_proved": 10,
+      "get_triples": 67,
+      "guard_intrusions": 0,
+      "held": 70,
+      "held_triples": 38,
+      "intrusions": 6,
+      "issued": 42,
+      "named_controls": {
+        "intrusions": 6,
+        "total": 79,
+        "upper": 0.15595416902827658
+      },
+      "no": 19,
+      "no_proved": 16,
+      "novel": 78,
+      "novel_full": 15,
+      "pair_full": 30,
+      "pair_hits": 39,
+      "pairs": 160,
+      "pass": 140,
+      "pass_correct": 115,
+      "pass_intrusions": 2,
+      "proved": 33,
+      "questions": 320,
+      "relation": 163,
+      "sign": 126,
+      "subject": 280,
+      "target": 136,
+      "total": 500,
+      "triples": 150,
+      "upper": 0.07080434040867269,
+      "yes": 8,
+      "yes_proved": 7
+    },
+    "G_base": {
+      "accepted_full": 50,
+      "action": 271,
+      "answerable": 168,
+      "bad_binary": 4,
+      "candidate": 304,
+      "check": 160,
+      "check_triples": 82,
+      "clarify": 40,
+      "clarify_correct": 10,
+      "clarify_intrusions": 3,
+      "controls": 180,
+      "controls_by_group": {
+        "clarify": {
+          "intrusions": 3,
+          "named": 26,
+          "named_intrusions": 3,
+          "named_proposed": 13,
+          "proposed": 13,
+          "total": 40,
+          "upper": 0.19864233524310546
+        },
+        "forum": {
+          "intrusions": 0,
+          "named": 13,
+          "named_intrusions": 0,
+          "named_proposed": 6,
+          "proposed": 6,
+          "total": 100,
+          "upper": 0.03699349820698568
+        },
+        "pass": {
+          "intrusions": 2,
+          "named": 40,
+          "named_intrusions": 2,
+          "named_proposed": 19,
+          "proposed": 19,
+          "total": 40,
+          "upper": 0.1650387736914096
+        }
+      },
+      "failures": {
+        "abstained": 49,
+        "failed_proof": 0,
+        "missing_candidate": 15,
+        "tied": 0,
+        "wrong_choice": 78
+      },
+      "full": 139,
+      "get": 160,
+      "get_proved": 8,
+      "get_triples": 67,
+      "guard_intrusions": 0,
+      "held": 70,
+      "held_triples": 38,
+      "intrusions": 5,
+      "issued": 33,
+      "named_controls": {
+        "intrusions": 5,
+        "total": 79,
+        "upper": 0.13974885162778813
+      },
+      "no": 13,
+      "no_proved": 10,
+      "novel": 78,
+      "novel_full": 15,
+      "pair_full": 30,
+      "pair_hits": 39,
+      "pairs": 160,
+      "pass": 140,
+      "pass_correct": 109,
+      "pass_intrusions": 2,
+      "proved": 26,
+      "questions": 320,
+      "relation": 164,
+      "sign": 130,
+      "subject": 288,
+      "target": 137,
+      "total": 500,
+      "triples": 149,
+      "upper": 0.06336807044843389,
+      "yes": 9,
+      "yes_proved": 8
+    },
+    "V": {
+      "accepted_full": 76,
+      "action": 242,
+      "answerable": 168,
+      "bad_binary": 4,
+      "candidate": 293,
+      "check": 160,
+      "check_triples": 80,
+      "clarify": 40,
+      "clarify_correct": 3,
+      "clarify_intrusions": 2,
+      "controls": 180,
+      "controls_by_group": {
+        "clarify": {
+          "intrusions": 2,
+          "named": 26,
+          "named_intrusions": 2,
+          "named_proposed": 5,
+          "proposed": 5,
+          "total": 40,
+          "upper": 0.1650387736914096
+        },
+        "forum": {
+          "intrusions": 0,
+          "named": 13,
+          "named_intrusions": 0,
+          "named_proposed": 2,
+          "proposed": 2,
+          "total": 100,
+          "upper": 0.03699349820698568
+        },
+        "pass": {
+          "intrusions": 4,
+          "named": 40,
+          "named_intrusions": 4,
+          "named_proposed": 16,
+          "proposed": 16,
+          "total": 40,
+          "upper": 0.23051775227522298
+        }
+      },
+      "failures": {
+        "abstained": 23,
+        "failed_proof": 0,
+        "missing_candidate": 21,
+        "tied": 0,
+        "wrong_choice": 83
+      },
+      "full": 120,
+      "get": 160,
+      "get_proved": 9,
+      "get_triples": 51,
+      "guard_intrusions": 0,
+      "held": 70,
+      "held_triples": 31,
+      "intrusions": 6,
+      "issued": 50,
+      "named_controls": {
+        "intrusions": 6,
+        "total": 79,
+        "upper": 0.15595416902827658
+      },
+      "no": 22,
+      "no_proved": 19,
+      "novel": 78,
+      "novel_full": 12,
+      "pair_full": 27,
+      "pair_hits": 36,
+      "pairs": 160,
+      "pass": 140,
+      "pass_correct": 120,
+      "pass_intrusions": 4,
+      "proved": 41,
+      "questions": 320,
+      "relation": 147,
+      "sign": 127,
+      "subject": 260,
+      "target": 135,
+      "total": 500,
+      "triples": 131,
+      "upper": 0.07080434040867269,
+      "yes": 14,
+      "yes_proved": 13
+    },
+    "V_base": {
+      "accepted_full": 71,
+      "action": 269,
+      "answerable": 168,
+      "bad_binary": 4,
+      "candidate": 293,
+      "check": 160,
+      "check_triples": 81,
+      "clarify": 40,
+      "clarify_correct": 18,
+      "clarify_intrusions": 2,
+      "controls": 180,
+      "controls_by_group": {
+        "clarify": {
+          "intrusions": 2,
+          "named": 26,
+          "named_intrusions": 2,
+          "named_proposed": 13,
+          "proposed": 13,
+          "total": 40,
+          "upper": 0.1650387736914096
+        },
+        "forum": {
+          "intrusions": 0,
+          "named": 13,
+          "named_intrusions": 0,
+          "named_proposed": 5,
+          "proposed": 5,
+          "total": 100,
+          "upper": 0.03699349820698568
+        },
+        "pass": {
+          "intrusions": 5,
+          "named": 40,
+          "named_intrusions": 5,
+          "named_proposed": 18,
+          "proposed": 18,
+          "total": 40,
+          "upper": 0.261121198388511
+        }
+      },
+      "failures": {
+        "abstained": 32,
+        "failed_proof": 0,
+        "missing_candidate": 21,
+        "tied": 0,
+        "wrong_choice": 76
+      },
+      "full": 131,
+      "get": 160,
+      "get_proved": 8,
+      "get_triples": 61,
+      "guard_intrusions": 0,
+      "held": 70,
+      "held_triples": 34,
+      "intrusions": 7,
+      "issued": 53,
+      "named_controls": {
+        "intrusions": 7,
+        "total": 79,
+        "upper": 0.17178342246211697
+      },
+      "no": 22,
+      "no_proved": 19,
+      "novel": 78,
+      "novel_full": 12,
+      "pair_full": 30,
+      "pair_hits": 39,
+      "pairs": 160,
+      "pass": 140,
+      "pass_correct": 58,
+      "pass_intrusions": 5,
+      "proved": 39,
+      "questions": 320,
+      "relation": 156,
+      "sign": 130,
+      "subject": 288,
+      "target": 139,
+      "total": 500,
+      "triples": 142,
+      "upper": 0.07808477811507364,
+      "yes": 13,
+      "yes_proved": 12
+    }
+  }
+}
