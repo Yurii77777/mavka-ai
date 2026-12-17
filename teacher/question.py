@@ -215,7 +215,7 @@ def sparse_softmax(rows, labels, rounds=100):
     return Weights(bias, {f: weights[i].copy() for f, i in index.items() if weights[i].any()})
 
 
-def trained(vectors, labels, patterns):
+def trained(vectors, labels, patterns, *, rounds=100):
     """Share relation evidence across actions. Score the joint interpretation.
 
     p(action) p(relation | informative) p(roles | action) p(sign | check)
@@ -234,7 +234,7 @@ def trained(vectors, labels, patterns):
         outputs = np.array([classes[v] for v in members.values()])
         selected = [(row, classes[members[i]]) for row, i in zip(vectors, labels) if i in members]
         rows, targets = zip(*selected)
-        heads.append((sparse_softmax(rows, np.array(targets)), positions, outputs))
+        heads.append((sparse_softmax(rows, np.array(targets), rounds), positions, outputs))
 
     def score(row):
         total = np.zeros(len(patterns))
@@ -328,4 +328,8 @@ class Reader:
         if gap <= 1e-8:
             return Estimate(Task("clarify"), ())
         fraction = len(self.seen.intersection(example.vector)) / len(example.vector)
-        return Estimate(best, (top, gap, fraction))
+        return Estimate(best, self.signals(top, gap, fraction, choices, scores))
+
+    @staticmethod
+    def signals(top, gap, fraction, alternatives, scores):
+        return top, gap, fraction
