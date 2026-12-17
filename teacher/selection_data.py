@@ -21,16 +21,21 @@ def digest(text):
     return sha256(text.encode("utf-8")).hexdigest()
 
 
+def site(host):
+    return re.sub(r"^(?:(?:www|m)\.)+", "", host.lower().rstrip("."))
+
+
 def discussion(url):
     """Use the discussion, ignoring page, session, post and tracking fields."""
     link = urlsplit(unescape(unescape(url)))
-    values = parse_qs(link.query).get("t", [])
+    values = parse_qs(link.query, keep_blank_values=True).get("t", [])
     path = re.search(r"/topic,(\d+)(?:\.|/|$)", link.path)
     if path:
         values.append(path[1])
     if not link.hostname or len(values) != 1 or not re.fullmatch("[0-9]+", values[0]):
         raise ValueError("missing or ambiguous discussion id")
-    return link.hostname, digest(f"{link.hostname}/{int(values[0])}")
+    host = site(link.hostname)
+    return host, digest(f"{host}/{int(values[0])}")
 
 
 def index():
@@ -44,7 +49,7 @@ def validate(records):
     for field in ("record", "topic", "sha256"):
         if len({r[field] for r in records}) != len(records):
             raise ValueError("repeated " + field)
-    sites = {k: {r["site"] for r in records if r["split"] == k} for k in SPLITS}
+    sites = {k: {site(r["site"]) for r in records if r["split"] == k} for k in SPLITS}
     if set(r["split"] for r in records) != set(SPLITS):
         raise ValueError("unexpected discussion split")
     if sites["guard"] & (sites["train"] | sites["cal"]):
