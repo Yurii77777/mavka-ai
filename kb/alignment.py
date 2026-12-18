@@ -189,12 +189,13 @@ class Alignment:
                     if covered(list(edges(p, words, self.reorder, self.alternatives))):
                         yield p.frame
 
-    def read(self, words, known=()):
+    def read(self, words, known=(), *, by_lesson=False):
+        """One minimum-cost match per meaning, optionally retaining each tied lesson."""
         best, readings = None, {}
         for i, pattern in self.patterns.get(len(words), ()):
             for m in matches(pattern, words, self.reorder, known, i, self.alternatives):
                 if best is None or m.cost < best:
                     best, readings = m.cost, {}
                 if m.cost == best:
-                    readings.setdefault(m.frame, m)
+                    readings.setdefault((m.frame, m.lesson) if by_lesson else m.frame, m)
         return tuple(readings.values())

@@ -2,6 +2,7 @@
 from collections import Counter
 from difflib import SequenceMatcher
 import json
+from pathlib import Path
 import re
 
 
@@ -10,6 +11,11 @@ def material(folder):
     def data(name):
         return json.loads((folder / (name + ".json")).read_text(encoding="utf-8"))
 
+    # Removing a lesson never makes its prompt unseen again.
+    exposed = Path(__file__).resolve().parents[1] / "results" / "retired-prompts.tsv"
+    for line in exposed.read_text(encoding="utf-8").splitlines():
+        name, text = line.split("\t")
+        yield name, text
     for name in ("intro", "uk", "objects-uk", "object-language", "object-taxa"):
         with (folder / (name + ".jsonl")).open(encoding="utf-8") as rows:
             for item in map(json.loads, rows):
@@ -64,7 +70,10 @@ def partition(encode, known, exams):
     for part, rows in exams:
         chosen, excluded = [], []
         for n, line in enumerate(rows, 1):
-            q = Prompt(line.split("\t")[1], encode)
+            columns = line.split("\t")
+            if len(columns) < 2 or not columns[1].strip():
+                raise ValueError(f"{part}:{n} needs a prompt in the second column")
+            q = Prompt(columns[1], encode)
             matches = [(SequenceMatcher(None, q.text, p.text, autojunk=False).ratio(), source, reason)
                        for source, p in prior if (reason := q.overlap(p))]
             if matches:

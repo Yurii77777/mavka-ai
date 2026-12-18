@@ -45,7 +45,7 @@ class Reading(unittest.TestCase):
             trial = self.fit(file)
             self.assertEqual(trial.read(query).status, "missing")
             self.assertEqual(trial.read("Що таке мило?").values, ("мийний засіб",))
-            self.assertEqual(trial.read("Навіщо праска?").values, ("прасування одягу й тканин",))
+            self.assertEqual(trial.read("Навіщо праска?").values, ("прасування одягу, тканини",))
 
     def test_ambiguity_in_the_other_course_blocks_only_that_transfer(self):
         examples = [*self.course.intro.examples,
@@ -53,7 +53,9 @@ class Reading(unittest.TestCase):
         ref = Reference(playroom.REFERENCE, self.course.uk.terms, "objects:uk",
                         self.course.uk.questions(examples))
         self.assertIsNone(ref.read("Навіщо ліхтар?"))
-        self.assertEqual(ref.read("Для чого ліхтар?").values, ("освітлення",))
+        self.assertEqual(ref.read("Для чого ліхтар?").status, "missing")
+        self.assertIsNone(ref.read("Навіщо мило?"))
+        self.assertEqual(ref.read("Для чого мило?").values, ("миття", "прання"))
 
     def test_no_relation_from_topic_alone_or_from_a_fragment(self):
         book = self.course.reference
@@ -108,6 +110,17 @@ class Reading(unittest.TestCase):
         link("b", "r8", "b1")
         self.assertIsNone(infer())
 
+    def test_every_language_demonstration_has_a_live_source_and_no_retired_prompt(self):
+        retired = {line.split("\t")[1] for line in
+                   (playroom.ROOT / "results" / "retired-prompts.tsv").read_text().splitlines()}
+        for (lesson, origin), row in playroom.pour.practice([playroom.LESSONS / "object-language.jsonl"]):
+            with self.subTest(lesson=lesson):
+                self.assertNotIn(row["question"], retired)
+                reading = self.course.reference.read(row["question"])
+                self.assertIn(row["key"], reading.values)
+                self.assertIn(origin["doc"], {f.id for f in reading.evidence})
+                self.assertIn(lesson, reading.lessons)
+
     def test_taxonomy_is_a_conclusion_and_requires_live_evidence(self):
         book = self.course.reference
         question = "Що таке ведмідь?"
@@ -129,8 +142,8 @@ class Reading(unittest.TestCase):
 
     def test_an_application_alone_does_not_describe_intended_purpose(self):
         book = self.course.reference
-        for word, expected in (("автомобіль", ("перевезення людей і вантажів",)),
-                               ("шафа", ("зберігання одягу, білизни, книжок або посуду",)),
+        for word, expected in (("автомобіль", ("перевезення пасажирів і вантажів по безрейкових дорогах",)),
+                               ("шафа", ("зберігання одягу, білизни, книжок, посуду",)),
                                ("півень", ())):
             with self.subTest(word=word):
                 reply = book.read(f"Навіщо {word}?")
@@ -138,7 +151,8 @@ class Reading(unittest.TestCase):
                 self.assertTrue(book.cells[reply.subject, "use"])
                 self.assertNotEqual(reply.concept, "use")
         self.assertEqual(book.read("Що таке шафа?").values, ("меблі",))
-        self.assertEqual(book.read("Що таке ножиці?").values, ("різальний інструмент",))
+        self.assertEqual(book.read("Що таке ножиці?").values, ("інструмент",))
+        self.assertEqual(book.read("Навіщо ножиці?").values, ("різання", "стриження"))
         chair = book.read("З чого зроблений стілець?")
         self.assertIn("деревина", {c.label for c in chair.alternatives})
 
@@ -162,8 +176,8 @@ class Reading(unittest.TestCase):
         book = self.course.reference
         with TemporaryDirectory() as directory:
             path = Path(directory) / "omit.jsonl"
-            for q, key, donors in (("Навіщо нам гойдалка?", "гойдання для розваги", (1, 2)),
-                                   ("З чого роблять рушник?", "тканина", (8, 9, 10))):
+            for q, key, donors in (("Навіщо нам кінь?", "перевезення людей і вантажів", (1, 2)),
+                                   ("З чого роблять папір?", "лляне волокно", (8, 9, 10))):
                 answer = book.read(q)
                 self.assertEqual(answer.values, (key,))
                 for n in donors:
@@ -172,25 +186,56 @@ class Reading(unittest.TestCase):
                         self.assertIn(lesson, answer.lessons)
                         path.write_text(typed.event("omit", "fixture", op="withdraw", target=lesson), encoding="utf8")
                         self.assertIsNone(self.fit(path).read(q))
+        # The old handwritten targets are no longer evidence. The question
+        # should still parse even though it is missing a supported answer.
+        for q, rel in (("Навіщо нам гойдалка?", "purpose"), ("З чого роблять рушник?", "material")):
+            answer = book.read(q)
+            self.assertEqual((answer.concept, answer.status, answer.values), (rel, "missing", ()))
         for q in ("Що таке нам гойдалка?", "Для чого мені нам потрібна гойдалка?",
                   "Навіщо не гойдалка?", "З чого не роблять рушник?", "З чого роблять рушник і чашку?"):
             self.assertIsNone(book.read(q), q)
 
     def test_check_binds_both_roles_and_only_the_requested_relation(self):
         book = self.course.reference
-        for q, key in (("Стіл — це меблі?", "меблі"), ("Чи має лопата держак?", "держак"),
+        for q, key in (("Стіл — це меблі?", "меблі"),
+                       ("Чи має комп’ютер центральний процесор?", "центральний процесор"),
                        ("Чи є кішка ссавцем?", "ссавці"), ("Чи належить сукня до одягу?", "одяг")):
             with self.subTest(q=q):
                 answer = book.read(q)
                 self.assertEqual(answer.values, (key,))
                 self.assertEqual(answer.proposed, answer.claims[0].target)
-        for q in ("Меблі — це стіл?", "Лопата — це держак?", "Чи є кішка птахом?"):
+        for q in ("Меблі — це стіл?", "Лопата — це центральний процесор?", "Чи є кішка меблями?",
+                  "Чи роблять шафу із скла?"):
             with self.subTest(q=q):
                 answer = book.read(q)
                 self.assertEqual(answer.status, "missing")
                 self.assertFalse(answer.evidence or answer.values)
-        for q in ("Стіл — це меблі.", "Стіл — це меблі", "Стіл — це не меблі?", "Стіл і шафа — це меблі?"):
+        for q in ("Стіл — це меблі.", "Стіл — це меблі", "Стіл — це не меблі?", "Стіл і шафа — це меблі?",
+                  "Чи має лопата держак?", "Лопата — це держак?"):
             self.assertIsNone(book.read(q), q)
+
+    def test_disjointness_needs_a_live_path_and_an_independent_rank_witness(self):
+        book = self.course.reference
+        for q in ("Чи є кішка птахом?", "Ведмідь — це птах?", "Голуб — це ссавець?"):
+            with self.subTest(q=q):
+                result = book.read(q)
+                self.assertIsNotNone(result.counter)
+                self.assertFalse(result.values)
+                self.assertEqual(result.proposed, result.counter.target)
+                self.assertEqual(result.counter.concept, result.premises[-1].concept)
+                self.assertNotEqual(result.proposed, result.premises[-1].target)
+                self.assertEqual(len(result.evidence), 3)
+        q = "Ведмідь — це птах?"
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "withdraw.jsonl"
+            path.write_text(typed.event("erase", "demo", op="withdraw", target=book.read(q).premises[0].id))
+            self.assertEqual(self.fit(path).read(q).status, "missing")
+            target, witness = book.read(q).proposed, book.read(q).counter.witness
+            path.write_text("".join(typed.event("erase-" + claim.id, "demo", op="withdraw", target=claim.id)
+                                    for claims in book.cells.values() for claim in claims
+                                    if claim.target == target and claim.witness == witness))
+            removed = self.fit(path).read(q)
+            self.assertFalse(removed and removed.counter)
 
     def test_all_words_of_a_name_can_change_number_together(self):
         book = self.course.reference
@@ -279,7 +324,12 @@ class Dialogue(unittest.TestCase):
             proof = say("Звідки ти це знаєш?")
             self.assertIn(source, proof["text"])
             self.assertEqual(proof["by"], multi["by"])
-            self.assertEqual(say("Що таке ложка?")["values"], ("столові прибори",))
+            spoon = say("Що таке ложка?")
+            self.assertEqual(spoon["values"], ("столові прибори",))
+            self.assertEqual((spoon["status"], spoon["basis"]), ("tentative", "context"))
+            check = say("Чи належить ложка до столових приборів?")
+            self.assertEqual((check["status"], check["by"]), ("tentative", spoon["by"]))
+            self.assertIn("не певна", check["text"])
             self.assertNotIn("столові прибори", say("Що в тебе є?")["text"])
             unknown = say("Лялька — це фрукт?")
             self.assertEqual(unknown["status"], "missing")
@@ -289,6 +339,20 @@ class Dialogue(unittest.TestCase):
             self.assertEqual(fact["proposed"], fact["evidence"][-1]["target"])
             self.assertEqual(len(fact["by"]), 2)
             self.assertEqual(say("Чому?")["by"], fact["by"])
+            negative = say("Ведмідь — це птах?")
+            self.assertEqual(negative["key"], "Ні")
+            self.assertTrue(negative["refuted"])
+            self.assertFalse(negative["values"])
+            self.assertEqual(len(negative["by"]), 3)
+            partition = negative["exclusion"]
+            self.assertNotEqual(partition["actual"], partition["proposed"])
+            self.assertEqual(partition["rank"], negative["evidence"][-1]["concept"])
+            self.assertEqual({f["origin"]["rev"] for f in negative["evidence"]}, {partition["rev"]})
+            self.assertNotEqual((say("Чому?", "b") or {}).get("by"), negative["by"])
+            explanation = say("Чому?")
+            self.assertEqual(explanation["by"], negative["by"])
+            self.assertIn("ведмідь → ведмедеві → ссавці", explanation["text"])
+            self.assertNotIn("ссавці → птахи", explanation["text"])
             say("Уявімо, що лялька — фрукт.")
             self.assertEqual(say("Що таке лялька?")["values"], ("фрукт",))
             self.assertEqual(say("Що таке лялька?", "b")["values"], ("іграшка",))
@@ -330,10 +394,13 @@ class Dialogue(unittest.TestCase):
 
             for q, key in (("Що їсть песик?", ""), ("Яке призначення мила?", "миття"),
                            ("З чого складається автомобіль?", "колесо"), ("Скільки людей купили мило?", ""),
-                           ("Чи ведмідь — це птах?", "")):
+                           ("Чи ведмідь — це птах?", "Ні")):
                 with self.subTest(q=q):
                     reply = hub.hear("one", q)
-                    if language and key:
+                    if language and key == "Ні":
+                        self.assertEqual(reply["key"], key)
+                        self.assertTrue(reply["refuted"])
+                    elif language and key:
                         self.assertIn(key, reply["values"])
                         self.assertTrue(reply["by"])
                     else:

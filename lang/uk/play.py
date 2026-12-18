@@ -46,7 +46,7 @@ class Ukrainian:
 
     def governed(self, lemmas):
         """Never exclude a case when a possible governor is unknown."""
-        if lemmas and lemmas.issubset(self.reader.gov):
+        if lemmas and all(v in self.reader.gov for v in lemmas):
             return set().union(*(self.reader.gov[v] for v in lemmas))
 
     def asks_who(self, text):

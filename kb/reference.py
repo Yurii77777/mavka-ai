@@ -301,7 +301,7 @@ class Reference:
                                          + (role(last[2]),) + words[last[1]:])
 
     def align(self, words):
-        direct = self.parser.read(words)
+        direct = self.parser.read(words, by_lesson=True)
         if direct:
             for match in direct:
                 yield match, self.lessons[match.lesson]
@@ -312,7 +312,7 @@ class Reference:
                     if other is None and any(k == key for j, w in enumerate(words) if j != i for k, _, _ in w):
                         continue
                     replacement = () if other is None else (((other, tag, cost),),)
-                    for match in self.parser.read(words[:i] + replacement + words[i+1:]):
+                    for match in self.parser.read(words[:i] + replacement + words[i+1:], by_lesson=True):
                         if match.frame[:2] == shape:
                             by = dict.fromkeys(k for n in (match.lesson, *pair) for k in self.lessons[n])
                             yield match, tuple(by)
@@ -322,7 +322,10 @@ class Reference:
         for sid, term, value, words in self.bindings(text, self.limit):
             for match, by in self.align(words):
                 if match.frame[2:] == (sid, value):
-                    candidates.setdefault(match.frame, (term, by))
+                    # Equally good demonstrations justify one interpretation.
+                    # Preserve their IDs without multiplying the factual evidence.
+                    _, support = candidates.setdefault(match.frame, (term, {}))
+                    support.update(dict.fromkeys(by))
         if not candidates:
             return None
         if len(candidates) != 1:
@@ -332,7 +335,7 @@ class Reference:
         proposed = value[1] if mode == "check" else ""
         if proposed:
             claims = tuple(c for c in claims if c.target == proposed)
-        return select(sid, rel, by, term, claims)._replace(proposed=proposed)
+        return select(sid, rel, tuple(by), term, claims)._replace(proposed=proposed)
 
     def read(self, text):
         answer = self.direct(text)

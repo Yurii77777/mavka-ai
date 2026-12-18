@@ -49,6 +49,15 @@ class GroundedSpeech(unittest.TestCase):
             self.assertEqual({m.frame[-1] for m in model.read((word,))}, {"a", "b"})
         self.assertEqual(model.read(((("a", 0, 2), ("b", 0, 0)),))[0].frame[-1], "b")
 
+    def test_tied_lessons_do_not_vote_or_hide_an_alternative(self):
+        lessons = [(words(("k", 1), (v, 2)), ("s", relation, v))
+                   for relation, v in (("r", "a"), ("r", "b"), ("other", "c"))]
+        lessons.append((words(("d", 2), ("k", 1)), ("s", "r", "d")))
+        parser = Alignment(lessons, reorder=True)
+        q = words(("k", 1), ("x", 2))
+        self.assertEqual([m.frame[1] for m in parser.read(q)], ["r", "other"])
+        self.assertEqual([m.lesson for m in parser.read(q, by_lesson=True)], [0, 1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()
