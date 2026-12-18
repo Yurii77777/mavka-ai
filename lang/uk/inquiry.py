@@ -180,6 +180,7 @@ def explain(receipt):
     if not receipt:
         return "У цій розмові немає попередньої відповіді з джерелом."
     parts = [format_step(s) for s in receipt.get("steps", ())]
+    parts.extend(f"З нашої розмови — «{quote.rstrip('.')}»." for quote in receipt.get("quotes", ()) if quote)
     if receipt.get("source"):
         parts.append(f"Джерело — «{receipt['source']}». " + receipt.get("quote", ""))
     if receipt.get("status") == "budget":
@@ -196,7 +197,9 @@ def explain(receipt):
         parts.append("Не можу однозначно пов’язати назву зі статтею.")
     if receipt.get("gap"):
         gap = receipt["gap"]
-        if receipt["status"] == "multiple":
+        if receipt["status"] == "relation":
+            parts.append(f"Що саме ти хочеш дізнатися про «{gap['title']}»?")
+        elif receipt["status"] == "multiple":
             parts.append(f"Для «{gap['title']}» у полі «{gap['concept']}» є кілька значень.")
         else:
             parts.append(f"Не вдалося перевірити «{gap['concept']}» для «{gap['title']}».")
@@ -205,6 +208,8 @@ def explain(receipt):
 
 def render(r):
     receipt = r["research"]
+    if receipt["status"] == "relation":
+        return explain(receipt)
     if not r["key"]:
         return "Не знаю. " + explain(receipt)
     steps = receipt["steps"]

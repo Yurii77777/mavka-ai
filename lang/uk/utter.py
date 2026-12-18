@@ -39,6 +39,12 @@ CASES = ("nomn", "gent", "datv", "accs", "ablt", "loct"); GENDERS = {"masc": "m"
 ME = ("я", "ми"); THEY = ("він", "вона", "воно", "вони"); MINE = ("мій", "наш"); ASK = ("де", "куди", "як", "скільки", "який")
 PREP = {"із": "з", "зі": "з", "у": "в", "ув": "в"}     # one preposition written in several ways
 words = lambda text: [re.sub("[’ʼ`]", "'", t) for t in TOK.findall(text)]
+def clarification(issue):
+    return {"unmatched": "Не впізнала такий варіант. ",
+            "ambiguous": "Я зрозуміла це по-різному. Назви одну ознаку. ",
+            "incompatible": "Це не збігається з попереднім уточненням. "}.get(issue, "")
+def contrast(pair):
+    return " чи ".join(pair).capitalize() + "?"
 def without(text, phrases):                          # the sentence without the phrases that say nothing ("до речі")
     for p in phrases: text = re.sub(r"(?i)\b" + re.escape(p) + r"\b,?", " ", text)
     return text
@@ -59,7 +65,12 @@ class Reader:
             if p.tag.POS == "NOUN" and not g & set(CASES): g.add("nomn")          # the dictionary leaves the case out of some first forms ("ключ")
             R.append((p.normal_form, p.tag.POS or ("NUMR" if "NUMR" in g else "?"), frozenset(g), bool(g & {"Name", "Surn", "Patr"})))
         closed = [r for r in R if r[1] in CLOSED]
-        if closed: return closed                     # "мені" is the pronoun, not a form of a rare noun; "три" is the number
+        if closed:
+            # Where the only alternative to a conjunction is a noun,
+            # keep both readings available until the clause is aligned.
+            if all(r[1] in ("CONJ", "NOUN") for r in R):
+                closed.extend(r for r in R if r[1] == "NOUN" and not r[3])
+            return closed
         if t[0].isupper() and not first:             # a capital inside a sentence: a name
             R = [r for r in R if r[1] == "NOUN"] or R; R.sort(key=lambda r: (not r[3], "Surn" in r[2]))
         elif not t[0].isupper(): R = [r for r in R if not r[3] and "Abbr" not in r[2]] or R
@@ -67,6 +78,62 @@ class Reader:
         return R
     def m_all(s, t):                                 # every reading of a word, the capital letter not looked at
         return [(p.normal_form, p.tag.POS, frozenset(p.tag.grammemes) | ({"nomn"} if p.tag.POS == "NOUN" and not set(p.tag.grammemes) & set(CASES) else set()), False) for p in s.m.parse(t) if "voct" not in p.tag.grammemes]
+    def description(s, title):
+        """The same lexical readings for offered names and a user's selection."""
+        tokens = words(title)
+        return {w for t in tokens for w, _, _, _ in s.word(t, True)} | {t.lower() for t in tokens}
+    def new_subject(s, text):
+        """A request about another named subject or a personal object stands alone."""
+        return (s.needs_speaker(text)
+                or any(m.get("proper") or m.get("mine") for m in s.spoken(text))
+                or any(r["act"] == "ask" and r["subject"]["how"] in ("noun", "speaker")
+                       for r in s.clause(text)))
+    def contrast(s, question, things):
+        forms = {}
+        def modifiers(key):
+            thing = things.get(key, {})
+            for token in words(thing.get("label", "")):
+                for w, pos, _, _ in s.word(token, False):
+                    if pos == "ADJF" and w in thing.get("mods", ()):
+                        forms.setdefault(w, token)
+                        yield w
+        return tuple(forms[w] for w in question.split(modifiers))
+    def selectors(s, text):
+        """Return nominal descriptions and the markers separating them.
+
+        Preserve the grammatical position of each marker, without assigning
+        it a meaning. Use the same readings for private names and public titles.
+        """
+        parts = tuple(s.sentences(text))
+        if len(parts) != 1:
+            return None
+        out, terms, cue, prep = [], [], None, ""
+        for token in words(parts[0]):
+            if not token[0].isalnum():
+                continue
+            low = token.lower()
+            readings = s.word(token, True)
+            pos = {p for _, p, *_ in readings}
+            if "PREP" in pos:
+                if prep:
+                    return None
+                prep = PREP.get(low, low) + " "
+            elif pos & {"PRCL", "CONJ"}:
+                if prep or (cue and not terms):
+                    return None
+                if terms:
+                    out.append(((bool(out), cue), tuple(terms)))
+                cue, terms = low, []
+            else:
+                forms = frozenset(prep + w for w, p, *_ in readings
+                                  if str(p) in ("NOUN", "ADJF", "?", "NUMR"))
+                if not forms:
+                    return None
+                terms.append(forms)
+                prep = ""
+        if terms and not prep:
+            out.append(((bool(out), cue), tuple(terms)))
+            return tuple(out)
     def noun(s, T, i):                               # a noun with what stands by it, from the word i -> (the group, the word after it), or None
         mine = False; mods = []; first = i == 0
         while i < len(T) and any(r[0] in MINE or r[0] == "свій" for r in s.word(T[i], first) if r[1] == "NPRO"): mine = mine or any(r[0] in MINE for r in s.word(T[i], first)); i += 1
@@ -82,11 +149,12 @@ class Reader:
         heads = [r for r in R if r[1] == "NOUN"]
         if not heads: return None
         return {"how": "noun", "heads": heads, "said": T[i], "mods": mods, "mine": mine, "cap": T[i][0].isupper() and (i > 0 or any(r[3] for r in heads)), "pps": []}, i + 1
-    def groups(s, T, pick):                          # the words of a sentence -> its groups. A word that finds no group stays as itself ("x"): it will be a mark. pick: which reading a word of two natures takes
+    def groups(s, T, pick, starts=None):             # optional token offsets let a projection reuse the same constituents
         G = []; i = 0; k = 0
         while i < len(T):
             t = T[i]; low = t.lower()
             if not (t[0].isalnum()): i += 1; continue                 # a comma, a dash, a quote
+            if starts is not None: starts.append(i)
             if t.isdigit(): G.append(("num", int(t))); i += 1; continue
             R = s.word(t, i == 0); lem = {r[0] for r in R}; pos = {r[1] for r in R}
             if low in s.g["deny"]: G.append(("deny", low)); i += 1; continue
@@ -111,13 +179,14 @@ class Reader:
             nx = s.noun(T, i)
             if not nx or nx == "other": G.append(("x", sorted(lem)[0] if lem else low, "CONJ" if "CONJ" in pos else "other")); i += 1; continue
             if nx[0]["how"] == "noun" and any(r[0] in s.g["age_units"] for r in nx[0]["heads"]) and (any(x[0] == "num" for x in G) or any(x == ("q", "скільки") for x in G)): G.append(("unit", {r[0] for r in nx[0]["heads"]})); i = nx[1]; continue
+            if starts is not None: nx[0]["end"] = nx[1]
             G.append(("np", nx[0])); i = nx[1]
         for i in range(len(G) - 3):                  # "не в шухляду, а в сумку": the group denied goes, the group instead of it stays
             if G[i][0] == "deny" and G[i + 1][0] in ("pp", "np", "adv", "num") and G[i + 2][:2] == ("x", "а") and G[i + 3][0] == G[i + 1][0]: G[i:i + 3] = [("instead",)]; break
         return G, k
     def years(s, adj):                               # "шестирічний" -> 6: the numeral before "-річний" stands in the genitive ("шести"), or is a stem of its own ("одно", "дво", "три")
         if not hasattr(s, "_gen"):
-            s._gen = {"одно": 1, "дво": 2, "три": 3, "чотири": 4, "пів": 0, "півтора": 1}
+            s._gen = dict(s.g.get("year_stems", {}))
             for w, v in s.num.items():
                 for p in s.m.parse(w):
                     f = p.inflect({"gent"}) if "NUMR" in p.tag else None
@@ -125,7 +194,7 @@ class Reader:
         rest = adj[:-len("річний")].replace("’", "'"); v = 0
         while rest:
             k = max((x for x in s._gen if rest.startswith(x)), key=len, default=None)
-            if k is None: return None
+            if not k: return None
             v += s._gen[k]; rest = rest[len(k):]
         return v or None
     def mention(s, g, cases, place=False):           # a group that stands in one of these cases -> a mention for the core, or None
@@ -141,7 +210,10 @@ class Reader:
         called = {"called": {"concept": "ім'я", "text": g["called"]["said"] if any("nomn" in r[2] for r in g["called"]["heads"]) else g["called"]["heads"][0][0].capitalize()}} if g.get("called") else {}
         return {"how": "noun", "names": names, "mods": mods, "label": label, "agree": agree, "mine": g["mine"], "proper": bool(proper), "anim": any("anim" in r[2] for r in H), "said": g["said"], **called}
     def shape(s, lemma, pos, marks):                 # a word in the form asked for; itself when the dictionary cannot
-        for p in s.m.parse(lemma):
+        forms = s.m.parse(lemma)
+        if pos is None:   # a lower-case description should keep its common reading before a surname
+            forms = sorted(forms, key=lambda p: bool(p.tag.grammemes & {"Surn", "Name", "Patr"}))
+        for p in forms:
             if p.tag.POS == pos or pos is None:
                 f = p.inflect(set(marks))
                 if f: return f.word
@@ -302,16 +374,18 @@ class Reader:
             break                                    # the first way: every group after a noun says which thing it is
         return sorted(out, key=lambda m: m["obj"])   # what something was done to is named last of all
 
-    def read(s, text):                               # the words of a turn -> [{"said": a sentence, "alts": its readings, "spoken": the things it speaks of}]
-        out = []; finite = lambda ws: any(any(r[1] == "VERB" and "infn" not in r[2] for r in s.word(w, False)) for w in ws if w[0].isalpha())
+    def sentences(s, text):
+        finite = lambda ws: any(any(r[1] == "VERB" and "infn" not in r[2] for r in s.word(w, False)) for w in ws if w[0].isalpha())
         for x in re.findall(r"[^.!?…]+[.!?…]*", without(text, s.phrases)):
             if not x.strip(" .!?…,"): continue
             T = words(x); end = "?" if x.rstrip().endswith("?") else "."; parts = [x]
             hangs = any(w.lower() in s.g["subordinators"] for w in T)
             for k, t in enumerate(T):                # a sentence of two simple ones ("забрала ручку й поклала на канапу", "Бачу, мій пес у саду"): each is read by itself
                 if (t.lower() in ("і", "й", "та", "а") or (t == "," and not hangs)) and finite(T[:k]) and finite(T[k + 1:]): parts = [" ".join(T[:k]) + ".", " ".join(T[k + 1:]).rstrip(" .?!") + end]; break
-            for y in parts: out.append({"said": y.strip(), "alts": s.clause(y), "spoken": s.spoken(y)})
-        return out
+            yield from parts
+    def read(s, text):                               # the words of a turn -> [{"said": a sentence, "alts": its readings, "spoken": the things it speaks of}]
+        return [{"said": y.strip(), "alts": s.clause(y), "spoken": s.spoken(y)}
+                for y in s.sentences(text)]
     def say(s, concept, value, way=None):            # what holds -> the words of the answer
         if way and PREP.get(way, way) in s.g["say"]:
             prep, case = s.g["say"][PREP.get(way, way)]; prep = prep or way; W = value.split(); k = next((i for i, w in enumerate(W) if i and any(r[1] == "PREP" for r in s.word(w, False))), len(W))     # what says which thing it is stays as it was said

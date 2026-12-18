@@ -1,0 +1,326 @@
+{
+  "reader": "2796bd3562e93ad828aa83386ceb5b542b8b4fb0",
+  "status": "experiment, same planned outputs before and after, no new answers",
+  "sha256": {
+    "frozen.json": "d82ad56444d04a89f3a95ec397c944109799414e1e6f16e6dfce61ba64fcbc00",
+    "frozenB.json": "9455588e7a2d57ca6e0396f40345eb5ece8cfa2dec8f1026e6c4423c11f1ae2c",
+    "frozenC.json": "d1dfd5bcd024eceecd228305ebb666c6eb411fbf4a0a64596b36769a1a598e08",
+    "outputsC.json": "6785747ad3f958c005ff8087866e3a216bb9ea88e80310aed6cf462649195e06",
+    "clevr.zip": "d4435dceab30022b64f7d34b3ec217162bfc1c2950c79999784750ced22674c4"
+  },
+  "files": {
+    "teacher/goal.py": "182ad4cee662e1e7fe8cbb12fb8a1ac9d6a4470f6a95e97091ca341707a51cbb",
+    "teacher/goal_exam.py": "eaa4acd8365230120c2a1ba966364ba6dd0677a6e5a34beedbf23a6d6bee30f6",
+    "teacher/goal_test.py": "9630a9a174a8d8a5dddf5b2c6899b6795a4434fa4c43df4baf363aec03afb5ad",
+    "teacher/intent.py": "270536121b2276dea4cf3a923a016688e3ad9381771404e23344e0ee9076250f",
+    "teacher/intent_exam.py": "4062ae479bee826859136919315bb7690b0a5c9c818a3a690ab7e899941e34eb"
+  },
+  "layout": {
+    "main": "[before, after, exact traces before, exact traces lost]. Each triple is right, wrong, abstain",
+    "withheld": "[wrong stopped, correct lost]. costN sets price of an error relative to a lost correct answer",
+    "splits": "[name, withheld, answered before]. Known subject except live on strict and all",
+    "proof": "Same as main. Reference uses teacher trace, masked reruns after hiding last edge, stale replays previous proof, prefix runs proper prefixes",
+    "brier": "se = mean squared error risk, prior = constant training error rate",
+    "confidence": "same number withheld per split by increasing graph confidence with fractional ties",
+    "registry": "[right, wrong, empty, right stopped, wrong stopped]. Known subject. Only graph and none use actual plans",
+    "pairs": "[count, kept original, rejected variant, kept original AND rejected variant]",
+    "sensitivity": "post-hoc, one grade reversed, fixed features, unstable counts unique affected decisions"
+  },
+  "open": {
+    "strict": {
+      "main": {
+        "chain": [[369, 72, 159], [367, 41, 192], 320, 1],
+        "unsupported": [[0, 0, 97], [0, 0, 97], 0, 0],
+        "flat": [[448, 40, 109], [448, 40, 109], 414, 0]
+      },
+      "proof": {
+        "chain.reference": [[412, 0, 0], [408, 0, 4], 412, 4],
+        "chain.prefix": [[14, 513, 0], [2, 31, 494], 0, 0],
+        "chain.masked": [[3, 17, 392], [1, 8, 403], 0, 0],
+        "chain.stale": [[412, 0, 0], [0, 0, 412], 412, 412]
+      },
+      "withheld": {
+        "no_probes": [31, 1],
+        "only_probes": [0, 0],
+        "no_match": [29, 1],
+        "pending_only": [29, 1],
+        "B": [30, 1],
+        "cost0.5": [17, 0],
+        "cost1": [31, 2],
+        "cost2": [32, 2],
+        "cost4": [39, 13],
+        "confidence": [5.33, 27.67]
+      },
+      "brier": {"se": 0.081163, "prior": 0.10964},
+      "calibration": {"right": 513, "wrong": 33},
+      "paths": {"affected": 21, "positive": 19, "negative": 2, "largest": [{"cut.wrong": 6, "net": 6}]},
+      "splits": [["strict", 33, 929]]
+    },
+    "all": {
+      "main": {
+        "chain": [[425, 51, 124], [425, 37, 138], 362, 0],
+        "unsupported": [[0, 1, 96], [0, 0, 97], 0, 0],
+        "flat": [[442, 42, 113], [440, 37, 120], 410, 3]
+      },
+      "proof": {
+        "chain.reference": [[412, 0, 0], [410, 0, 2], 412, 2],
+        "chain.prefix": [[14, 513, 0], [2, 24, 501], 0, 0],
+        "chain.masked": [[0, 3, 409], [0, 1, 411], 0, 0],
+        "chain.stale": [[412, 0, 0], [0, 0, 412], 412, 412]
+      },
+      "withheld": {
+        "no_probes": [20, 3],
+        "only_probes": [0, 0],
+        "no_match": [10, 0],
+        "pending_only": [10, 0],
+        "B": [20, 3],
+        "cost0.5": [15, 0],
+        "cost1": [20, 2],
+        "cost2": [23, 10],
+        "cost4": [28, 44],
+        "confidence": [4.0, 18.0]
+      },
+      "brier": {"se": 0.074109, "prior": 0.088282},
+      "calibration": {"right": 933, "wrong": 108},
+      "paths": {"affected": 18, "positive": 17, "negative": 1, "largest": [{"cut.wrong": 2, "net": 2}]},
+      "splits": [["all", 22, 961]]
+    },
+    "dev": {
+      "main": {"chain": [[87, 2, 29], [85, 1, 32], 86, 2], "flat": [[54, 2, 10], [53, 2, 11], 52, 1]},
+      "proof": {
+        "chain.reference": [[97, 0, 0], [94, 0, 3], 97, 3],
+        "chain.prefix": [[3, 117, 0], [1, 7, 112], 0, 0],
+        "chain.masked": [[0, 2, 95], [0, 1, 96], 0, 0],
+        "chain.stale": [[97, 0, 0], [0, 0, 97], 97, 97]
+      },
+      "withheld": {
+        "no_probes": [1, 3],
+        "only_probes": [0, 0],
+        "no_match": [0, 2],
+        "pending_only": [0, 2],
+        "B": [0, 3],
+        "cost0.5": [0, 2],
+        "cost1": [1, 3],
+        "cost2": [1, 6],
+        "cost4": [1, 13],
+        "confidence": [0.6, 3.4]
+      },
+      "brier": {"se": 0.042369, "prior": 0.031107},
+      "calibration": {"right": 624, "wrong": 64},
+      "paths": {"affected": 4, "positive": 1, "negative": 3, "largest": [{"cut.wrong": 1, "net": 1}]},
+      "splits": [["dev", 4, 145]]
+    },
+    "f": {
+      "main": {"flat": [[1387, 59, 207], [1381, 52, 220], 1351, 5], "chain": [[1162, 161, 428], [1154, 127, 470], 1075, 6]},
+      "proof": {
+        "chain.reference": [[1199, 0, 0], [1181, 0, 18], 1199, 18],
+        "chain.prefix": [[38, 1535, 0], [8, 108, 1457], 0, 0],
+        "chain.masked": [[0, 49, 1150], [0, 38, 1161], 0, 0],
+        "chain.stale": [[1199, 0, 0], [0, 0, 1199], 1199, 1199]
+      },
+      "withheld": {
+        "no_probes": [41, 14],
+        "only_probes": [0, 0],
+        "no_match": [11, 5],
+        "pending_only": [10, 5],
+        "B": [39, 9],
+        "cost0.5": [17, 5],
+        "cost1": [41, 14],
+        "cost2": [50, 37],
+        "cost4": [67, 122],
+        "confidence": [11.44, 43.56]
+      },
+      "brier": {"se": 0.064453, "prior": 0.074246},
+      "calibration": {"right": 3381, "wrong": 416},
+      "paths": {"affected": 35, "positive": 28, "negative": 5, "largest": [{"cut.wrong": 3, "net": 2, "cut.right": 1}]},
+      "splits": [["f0", 5, 567], ["f1", 10, 616], ["f2", 12, 489], ["f3", 21, 567], ["f4", 7, 530]]
+    },
+    "s": {
+      "main": {"flat": [[1372, 55, 226], [1372, 54, 227], 1331, 0], "chain": [[896, 254, 601], [895, 234, 622], 813, 1]},
+      "proof": {
+        "chain.reference": [[1199, 0, 0], [1183, 0, 16], 1199, 16],
+        "chain.prefix": [[38, 1535, 0], [23, 211, 1339], 0, 0],
+        "chain.masked": [[9, 109, 1081], [9, 97, 1093], 0, 0],
+        "chain.stale": [[1199, 0, 0], [0, 0, 1199], 1199, 1199]
+      },
+      "withheld": {
+        "no_probes": [21, 1],
+        "only_probes": [0, 0],
+        "no_match": [11, 1],
+        "pending_only": [11, 1],
+        "B": [5, 0],
+        "cost0.5": [12, 1],
+        "cost1": [21, 1],
+        "cost2": [46, 4],
+        "cost4": [74, 62],
+        "confidence": [4.29, 17.71]
+      },
+      "brier": {"se": 0.093735, "prior": 0.107118},
+      "calibration": {"right": 2016, "wrong": 187},
+      "paths": {"affected": 20, "positive": 19, "negative": 1, "largest": [{"cut.wrong": 2, "net": 2}]},
+      "splits": [["s0", 4, 551], ["s1", 5, 544], ["s2", 6, 448], ["s3", 7, 533], ["s4", 0, 501]]
+    }
+  },
+  "registry": {
+    "reg": {
+      "chain.graph": [4025, 0, 3343, 0, 0],
+      "chain.reference": [7368, 0, 0, 0, 0],
+      "chain.prefix": [0, 10670, 0, 0, 10670],
+      "chain.alternative": [0, 4042, 0, 0, 4042],
+      "chain.long": [0, 6620, 0, 0, 3310],
+      "flat.graph": [3914, 0, 670, 0, 0],
+      "flat.reference": [4584, 0, 0, 670, 0],
+      "flat.alternative": [0, 8914, 0, 0, 4194],
+      "flat.long": [0, 4808, 0, 0, 2772],
+      "chain.none": [0, 0, 120, 0, 0],
+      "flat.none": [0, 0, 12, 0, 0]
+    },
+    "pairs": {
+      "chain.graph": [9848, 0, 58, 0, 0],
+      "chain.reference": [9906, 0, 0, 0, 0],
+      "chain.prefix": [0, 19812, 0, 0, 19812],
+      "chain.alternative": [0, 9906, 0, 0, 6670],
+      "chain.none": [0, 0, 72, 0, 0]
+    }
+  },
+  "clevr": {
+    "protocol": "Official v1.0 symbolic scenes. Fit on 2986 linear train from images 0..511, calibrate B and C on 728 attempts with answers from train 512..767",
+    "A": {
+      "val": [0, 255],
+      "linear": {
+        "n": 766,
+        "exact_route": 239,
+        "right": 610,
+        "accept": 648,
+        "right_rejected": 115,
+        "unfinished": 118,
+        "wrong": 156,
+        "wrong_rejected": 3
+      },
+      "invalid": 729
+    },
+    "B": {
+      "val": [256, 767],
+      "linear": {"n": 2994, "right": 1224, "wrong": 269, "invalid": 1501, "current.lost.right": 25, "current.lost.wrong": 173}
+    },
+    "C": {
+      "val": [768, 1279],
+      "sizes": {"linear": 3009, "linear.fresh": 2892, "branch": 2111, "branch.fresh": 2111},
+      "primary": "fresh",
+      "ci": "2000 bootstrap samples of scenes, net wrong stopped minus right lost, cost1",
+      "summary": {
+        "all": {
+          "n": 3009,
+          "invalid": 1467,
+          "exact": 487,
+          "right": 1251,
+          "wrong": 291,
+          "brier": 0.048368,
+          "prior_brier": 0.153103,
+          "net_ci": [165.0, 231.0],
+          "delta_vs_B_ci": [13.0, 55.0]
+        },
+        "fresh": {
+          "n": 2892,
+          "invalid": 1431,
+          "exact": 425,
+          "right": 1173,
+          "wrong": 288,
+          "brier": 0.049835,
+          "prior_brier": 0.158324,
+          "net_ci": [164.0, 230.0],
+          "delta_vs_B_ci": [13.0, 54.02]
+        }
+      },
+      "withheld": {
+        "all": {
+          "cost0.5": [206, 27],
+          "cost1": [241, 43],
+          "cost2": [255, 58],
+          "cost4": [269, 83],
+          "B": [191, 26],
+          "no_probes": [0, 18],
+          "only_probes": [230, 40],
+          "no_match": [240, 44],
+          "pending_only": [0, 0]
+        },
+        "fresh": {
+          "cost0.5": [205, 26],
+          "cost1": [238, 41],
+          "cost2": [252, 56],
+          "cost4": [266, 80],
+          "B": [189, 25],
+          "no_probes": [0, 17],
+          "only_probes": [228, 37],
+          "no_match": [238, 42],
+          "pending_only": [0, 0]
+        }
+      },
+      "exact_lost": {
+        "cost0.5": 0,
+        "cost1": 0,
+        "cost2": 1,
+        "cost4": 4,
+        "B": 0,
+        "no_probes": 5,
+        "only_probes": 0,
+        "no_match": 0,
+        "pending_only": 0
+      },
+      "pairs": {
+        "correct": [2892, 2873, 19, 0],
+        "prefix": [2892, 2873, 248, 241],
+        "terminal": [2892, 2873, 2890, 2871],
+        "argument": [1705, 1687, 1179, 1169],
+        "other_type": [1472, 1463, 15, 6],
+        "same_type": [1412, 1404, 8, 0]
+      },
+      "posthoc": {
+        "C": {"right": 41, "wrong": 238, "brier": 0.049835},
+        "no_equality": {"right": 34, "wrong": 171, "brier": 0.078842},
+        "plan_and_feasibility": {"right": 34, "wrong": 171, "brier": 0.07878},
+        "trial_only": {"right": 37, "wrong": 228, "brier": 0.052402},
+        "no_execution": {"right": 54, "wrong": 149, "brier": 0.098673},
+        "plan_only": {"right": 72, "wrong": 76, "brier": 0.112154}
+      }
+    }
+  },
+  "grade_flips": {
+    "strict": {
+      "grades": 546,
+      "decisions": 929,
+      "original_cut": 33,
+      "unstable": 14,
+      "max_changed": 14,
+      "mean_changed": 0.093,
+      "unchanged_grades": 538
+    },
+    "all": {
+      "grades": 1041,
+      "decisions": 961,
+      "original_cut": 22,
+      "unstable": 2,
+      "max_changed": 2,
+      "mean_changed": 0.137,
+      "unchanged_grades": 963
+    },
+    "dev": {
+      "grades": 688,
+      "decisions": 145,
+      "original_cut": 4,
+      "unstable": 0,
+      "max_changed": 0,
+      "mean_changed": 0.0,
+      "unchanged_grades": 688
+    },
+    "scenes": {
+      "grades": 728,
+      "decisions": 1461,
+      "original_cut": 279,
+      "unstable": 16,
+      "max_changed": 7,
+      "mean_changed": 0.786,
+      "unchanged_grades": 374
+    }
+  }
+}

@@ -52,6 +52,7 @@
 # usage: python3 -I kb/pour.py data/kb data/tok.json FILE.jsonl [FILE.jsonl ...]   pour the files, in this order, as one batch
 #        python3 -I kb/pour.py data/kb data/tok.json journal                       what was poured
 import sys, os, re, json, time, array, sqlite3, fcntl, hashlib
+from contextlib import contextmanager
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from common import Tok, PIECE, WORD, L, language, tokenizer
@@ -75,6 +76,30 @@ def journal(d):                                      # what was poured: the stor
     for n, files, ev, at, st in c.execute("select n, files, events, at, state from batch order by n"): print(f"batch {n} ({at}): {ev} events from {files}" + ("" if st == 2 else "  NOT FINISHED: pour its files again"))
     for t, live, ended in c.execute("select coalesce(type, '-'), sum(live = 1), sum(live = 0) from event where op != 'withdraw' group by 1 order by 1"): print(f"  {t}: {live} alive, {ended} ended")
     c.close()
+@contextmanager
+def classroom(paths, allowed):
+    """Apply a restricted batch in isolation, including replacements and withdrawals."""
+    def events():
+        for path in paths:
+            for line, event in typed.read(path):
+                if "record" in event and event["record"]["type"] not in allowed:
+                    raise Bad(f"{path}:{line}: unexpected classroom record")
+                yield event
+
+    school = world.World(":memory:", write=True)
+    try:
+        school.apply(events())
+        yield school
+    finally:
+        school.c.close()
+
+
+def practice(paths):
+    with classroom(paths, {"lesson"}) as school:
+        rows = school.c.execute("select ev, body from other where type='lesson' order by ev")
+        return tuple((school.origin(ev), json.loads(body)) for ev, body in rows)
+
+
 class Store:
     def __init__(s, d, tokp): s.d = d; s.tokp = tokp; s.W = None; s.ids = None; s.tk = None; s.whole = {}      # nothing is opened here: pour() looks at the store first (check), then opens it to write (open)
     def check(s):                                    # may this store be written into? It is opened to read; nothing is written and no file is made. Bad: it may not

@@ -115,12 +115,18 @@ def qualified(kb, title, cls):
     return sorted(set(matches))
 
 
+def name_spans(low, i, quoted_end=None):
+    """Longest first. A quoted name can also exceed the normal window."""
+    for n in ([quoted_end - i] if quoted_end else range(min(8, len(low) - i), 0, -1)):
+        yield i + n, " ".join(low[i:i + n])
+
+
 def name_at(kb, low, i, memo):                       # the name that begins at the word i -> (its end, [(thing, share)], how often it is said); or None
     if i in memo: return memo[i]                     # the longest run people use as a name; a run in quotation marks is one name, whole or not at all
     out = None; nm = names(kb); j = memo.get("quoted", {}).get(i)
-    for n in ([j - i] if j else range(min(8, len(low) - i), 0, -1)):
-        rows = nm.execute("select art, n from name where name = ? order by n desc", (" ".join(low[i:i + n]),)).fetchall(); tot = sum(r[1] for r in rows)
-        if tot >= (1 if j else 5): out = (i + n, [(a, k / tot) for a, k in rows[:POOL]], tot); break
+    for end, name in name_spans(low, i, j):
+        rows = nm.execute("select art, n from name where name = ? order by n desc", (name,)).fetchall(); tot = sum(r[1] for r in rows)
+        if tot >= (1 if j else 5): out = (end, [(a, k / tot) for a, k in rows[:POOL]], tot); break
     if out is None and j:                            # a quoted name in a form the book of names has not met: the things whose title is made of the same words
         from kb import stems
         _, tst, npass = kb.titleindex(); st = set(stems(" ".join(low[i:j]))); A = titles_with(kb, st)
@@ -143,13 +149,19 @@ def lay(kb, low, i, memo, deep=0):                   # -> [(end, anchor, bonds, 
                             complete and (not hops or bool(emit))))
     return out
 
-def plans(kb, q):                                    # -> (the words of the question, [Plan]): every stretch of the question a construction of the teacher can be laid over
-    M = list(TOK.finditer(q)); toks = [m.group() for m in M]; low = [w.lower() for w in toks]; memo = {"quoted": {}, "titles": {}, "matches": M}; out = {}
+def name_tokens(q):
+    M = list(TOK.finditer(q)); toks = [m.group() for m in M]; low = [w.lower() for w in toks]; memo = {"quoted": {}, "titles": {}, "matches": M}
     for m in QUOTED.finditer(q):
         I = [k for k, t in enumerate(M) if m.start() < t.start() and t.end() < m.end()]
         if I:
             memo["quoted"][I[0]] = I[-1] + 1
             memo["titles"][I[0], I[-1] + 1] = m[0][1:-1].strip()
+    return toks, low, memo
+
+
+def plans(kb, q):                                    # -> (the words of the question, [Plan]): every stretch of the question a construction of the teacher can be laid over
+    toks, low, memo = name_tokens(q)
+    out = {}
     for i in range(len(low)):
         for j, anchor, hops, kd, complete in lay(kb, low, i, memo):
             kd = kd or ((), None); k = (anchor, hops, kd); p = Plan((i, j), anchor, hops, tuple(kd[0]), kd[1])
@@ -292,6 +304,8 @@ def answer(kb, q, w=None, flat=None, reader=None, *, context=None):             
             possible = matches or [a for a in selected["anchors"] if class_score(kb, a, context["cls"]) >= 0]
             if matches is None or len(matches) > 1 or not possible:
                 options = [kb.name(a) for a in matches] if matches and len(matches) <= 4 else []
+                if options:
+                    context["choice"] = (tuple(matches), tuple(selected["hops"]), float(p[k]))
                 return dict(clarify=True, key="", level="none", of=options)
             selected = dict(selected, anchors=possible)
     r = chain(kb, selected, reader=READER if reader is None else reader); r["pr"] = float(p[k]); r["lead"] = lead; r["plan"] = R[k]["plan"]

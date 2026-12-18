@@ -68,7 +68,9 @@ import sys, os, json, time, collections, statistics, sqlite3, threading, queue, 
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
+import turn
 from typed import IS
+from working import Question
 os.environ.setdefault("LIVE", "1")
 Frame = collections.namedtuple("Frame", "subject concept answer level firm p time", defaults=(1.0, None)); DEPTH = 3      # p: how sure the reading was that left the frame       # firm: 1 - the answer is a thing the bond led to; 0.5 - a thing read from the word of the answer
 FACT = 0.9
@@ -131,28 +133,87 @@ class Session:
     @property
     def frame(s): return s.frames[0] if s.frames else None
     def keep(s, F): s.frames = [F] + s.frames[:DEPTH - 1]
+    def ungrounded(s, q, *, commit):
+        """An adapter may recognize a gap before a weak guess leaves any evidence."""
+        return None
     def known(s, sid): return s.kb.t.execute("select 1 from art where sid = ?", (sid,)).fetchone() is not None    # is it a thing of the shared store, by its name there?
     def fresh(s):                                    # a talk of another user: the model and what was fitted are shared, what the talk holds is its own
         import own
         import talk
-        S = copy.copy(s); S.frames = []; S.last = None; S.explanation = None; S.own = own.Own(S.concepts, S.known); S.talk = talk.Talk(S.own, me=getattr(S.reader, "me", talk.ME), w=S.weights); return S
-    def hear(s, text):                               # what a user typed: a fact of their own is kept, a question about it is answered from the talk, any other question goes to the store (ask)
+        S = copy.copy(s)
+        S.frames = []
+        S.last = S.memo = S.explanation = None
+        S.own = own.Own(S.concepts, S.known)
+        S.talk = talk.Talk(S.own, me=getattr(S.reader, "me", talk.ME), w=S.weights)
+        if getattr(getattr(s, "investigator", None), "memory", None) is not None:
+            S.investigator = copy.copy(s.investigator)
+            S.investigator.memory = None
+        return S
+    def resume_public(s, text, previous):
+        # Only the initial referent is selectable. Neither an intermediate
+        # value nor a conflicting claim can be supplied by the user.
+        hint = s.reader.fragment(text)
+        question = s.talk.question.refine(hint, lambda a: s.reader.description(s.kb.name(a)))
+        completing = (not question and (previous or {}).get("status") == "relation"
+                      and text.rstrip().endswith("?") and not s.reader.new_subject(text))
+        if completing:
+            question = s.talk.question
+        s.talk.question = question
+        if not question:
+            return None
+        if not question.resolved:
+            return {"clarify": True, "key": "", "level": "none", "of": [s.kb.name(a) for a in question.live],
+                    "issue": question.issue}
+        _, (hops, outer), subject = question.fill(question.live[0])
+        if completing:
+            outer = text.rstrip()[:-1]
+        # Recheck every link. The choice is local intent, never a journal
+        # binding between an ambiguous title and one of its namesakes.
+        r = s.investigator.run(s.kb, "", subject, hops, outer)
+        s.explanation = copy.deepcopy(r.get("research"))
+        if s.explanation["status"] == "relation":
+            r["clarify"] = True
+        if r.get("key"):
+            s.keep(left(s.kb, r["thing"], r["concept"], r))
+        return r
+    def hear(s, text, *, clauses=None):              # an adapter may already have read the clauses while assessing the turn
         if s.investigator and s.investigator.asks_why(text):
+            s.talk.question = None
             return {"from": "explanation", "evidence": copy.deepcopy(s.explanation)}
         previous, s.explanation = s.explanation, None
         asks = text.rstrip().endswith("?")
-        if not asks and s.investigator and s.investigator.memory:
+        # A referent is evidence about intent, never a claim by the speaker.
+        r = None
+        if s.talk.question and s.talk.question.goal[0] == "public":
+            continued = s.resume_public(text, previous)
+            if continued: return continued
+        elif s.talk.question and hasattr(s.reader, "fragment"):
+            r = s.talk.resume(s.reader.fragment(text))
+        if not r and not asks and s.investigator and s.investigator.memory:
             review = s.investigator.statement(s.kb, text, previous)
             if review:
                 s.explanation = copy.deepcopy(review.get("research"))
                 s.frames = []
                 return review
-        clauses = s.reader.read(text) if s.reader else []
         checking = asks and s.investigator is not None and s.investigator.memory is not None
-        keep = s.talk.mark() if asks else None
-        r = s.talk.hear(clauses, keep); did = r["did"]
-        if did == "answer": return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]), "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"], "by": [v["by"] for v in r["values"]], "conflict": r["conflict"], "unread": r.get("unread", 0)}
-        if did == "ask back": return {"clarify": True, "key": "", "level": "none", "from": "talk", "of": r["of"]}
+        if not r:
+            if clauses is None:
+                clauses = s.reader.read(text) if s.reader else []
+            keep = s.talk.mark() if asks else None
+            r = s.talk.hear(clauses, keep)
+        did = r["did"]
+        if did == "answer":
+            by = list(dict.fromkeys([*r.get("refs", ()), *(v["by"] for v in r["values"])]))
+            if s.talk.question:
+                s.explanation = {"quotes": [s.own.event(i)["record"].get("said") for i in by]}
+            return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]),
+                    "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"],
+                    "by": by, "conflict": r["conflict"], "unread": r.get("unread", 0)}
+        if did == "ask back":
+            result = {"clarify": True, "key": "", "level": "none", "from": "talk", "of": r["of"]}
+            if s.talk.question and s.talk.question.issue:
+                result["issue"] = s.talk.question.issue
+            return result
         if did in ("told", "noted"): return {"told": r["told"], "unread": r.get("unread", 0), "from": "talk"}
         if asks and (did == "lost" or r.get("proper")):
             if len(clauses) == 1 and hasattr(s.reader, "needs_speaker"):
@@ -185,6 +246,7 @@ class Session:
         return {"told": 0, "unread": r.get("unread", 1), "from": "talk"}          # a statement that was not read: nothing is kept, and the model says so
     def tell(s, events):
         result = s.own.tell(events)
+        if result["taken"] and getattr(s, "talk", None): s.talk.question = None
         s.explanation = None
         return result
     def holds(s, thing, concept): return s.own.holds(thing, concept)
@@ -239,11 +301,18 @@ class Session:
             k = next((i for i, r in enumerate(R) if r["kind"] == "thing"), 0) if s.rule == "thing" and A.named is None else 0; return R[k], 1.0, 1.0
         p = probs(s.w, np.array([r["x"] for r in R])); o = np.argsort(-p); lead = float(p[o[0]] - (p[o[1]] if len(o) > 1 else 0.0))
         s.pask = float(p[-1]) if R[-1]["kind"] == "ask back" else 0.0; return R[o[0]], float(p[o[0]]), lead
+    @turn.scoped
     def ask(s, q, A=None, commit=True, *, require=None):              # -> the answer (kb/kb.py), with "reading", "lead"; {"clarify": True, ...} when the model asks back; None - it does not know
         import choose
         if s.investigator and s.investigator.asks_why(q):
+            if commit: s.talk.question = None
             return {"from": "explanation", "evidence": copy.deepcopy(s.explanation)}
-        if commit: s.explanation = None
+        if commit:
+            previous, s.explanation = s.explanation, None
+            if s.talk.question and s.talk.question.goal[0] == "public":
+                continued = s.resume_public(q, previous)
+                if continued: return continued
+            s.talk.question = None
         kb = s.kb; A = A or Alone(kb, q)
         # A complete, self-contained question about a quoted name has no
         # slot for an earlier answer. When checking a possible public chain,
@@ -261,7 +330,17 @@ class Session:
         if best["kind"] == "ask back": return {"clarify": True, "key": "", "level": "none", "reading": "ask back", "lead": lead, "readings": [(r["kind"], r["things"]) for r in R]}
         if best["kind"] == "alone":
             r = A.r
-            if r and r.get("clarify"): return r
+            if r and r.get("clarify"):
+                if commit and s.investigator and hasattr(s.reader, "fragment") and A.context.get("choice"):
+                    options, hops, plan = A.context["choice"]
+                    outer = A.context.get("outer")
+                    if outer: hops = (*hops, None)
+                    if hops and s.investigator.understood(p, lead, plan):
+                        # A class specified by the question applies to every
+                        # option, even if only one label repeats it.
+                        common = s.reader.description(A.context["cls"])
+                        s.talk.question = Question.open(("public", (hops, outer), None), options, common=common)
+                return r
             subject = r.get("thing") if r else A.named; concept = (r or {}).get("concept")
         else:
             given = {"things": best["things"], "concept": best["concept"]}
@@ -284,6 +363,9 @@ class Session:
             top = max(fits.values(), default=0)
             possible = [a for a in fits if fits[a] == top]
             if len(possible) > 1:
+                if (commit and s.investigator and hasattr(s.reader, "description")
+                        and all(kb.asked(q, a)[0] == r["bond"] for a in possible)):
+                    s.talk.question = Question.open(("public", ((r["bond"],), None), None), possible)
                 return {"clarify": True, "key": "", "level": "none", "of": [kb.name(a) for a in possible]}
             if not top or possible != [subject]: return None
         if r is None:
@@ -295,6 +377,14 @@ class Session:
                    s.pask, float(bool(r.get("bond"))), float(best["kind"] == "thing"), float(best["kind"] == "answer"), float(best["kind"] == "concept"), float(best["x"][N["the words name a concept"]]),
                    float(best["x"][N["a form points back"]]), float(best["x"][N["the forms disagree"]]), float(r.get("kind") in ("year", "num"))]
         if s.fact is not None and best["kind"] != "alone" and r.get("level") == "sure" and choose.prob(s.fact, r["fx"]) < FACT: r["level"] = "doubt"; r["confirmed"] = None     # the bond is sure, the reading is not
+        # A retrieved article alone does not identify the requested subject.
+        # Resolve competing readings before writing either the journal or the frame.
+        if (not require and best["kind"] == "alone" and r.get("key") and r.get("level") != "sure"
+                and A.named is None and not A.context.get("complete")):
+            gap = s.ungrounded(q, commit=commit)
+            if gap is not None:
+                if commit: s.frames = []
+                return gap
         if commit and s.investigator:
             receipt = s.investigator.commit(kb, q, r, A.context) if s.investigator.memory else s.investigator.receipt(kb, r)
             status = (receipt or {}).get("status")
@@ -349,19 +439,21 @@ class Hub:                                           # many users, one model: a 
                 return
             user, what, arg, done = job; now = time.monotonic()
             try:
-                if persistent and type(user) not in (str, int):
-                    raise TypeError("persistent conversations need a string or integer user id")
-                size = lambda S: getattr(getattr(S, "own", None), "b", 0); drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
+                size = lambda S: getattr(S, "b", getattr(getattr(S, "own", None), "b", 0))
+                drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
                 for u in [u for u, (_, at) in s.users.items() if now - at > s.idle]: drop(u)             # a talk left alone is forgotten
-                if user not in s.users:
+                present = user in s.users
+                if present:
+                    S = s.users[user][0]
+                else:
                     S = first.fresh()
                     if persistent: S.investigator = agent.bind(user)
-                    s.users[user] = (S, now)
-                    while len(s.users) > s.most: drop(next(iter(s.users)))
-                S = s.users[user][0]; s.users[user] = (S, now); s.users.move_to_end(user); was = size(S)
+                was = size(S) if present else 0
                 if persistent and what != "forget" and S.investigator.before_turn(kb, arg if what == "hear" else None):
                     S.explanation = None
                     S.frames = []
+                    if S.talk.question and S.talk.question.goal[0] == "public":
+                        S.talk.question = None
                 if what == "ask": done["r"] = S.ask(arg)
                 elif what == "hear": done["r"] = S.hear(arg)
                 elif what == "tell": done["r"] = S.tell(arg)
@@ -371,28 +463,49 @@ class Hub:                                           # many users, one model: a 
                 elif what == "knowledge": done["r"] = S.investigator.memory.inspect() if persistent else None
                 elif what == "forget":
                     if persistent: S.investigator.memory.forget()
-                    drop(user); was = 0; S = None
+                    if present: drop(user)
                 else: raise ValueError("unknown conversation operation")
-                s.held += size(S) - was
-                while s.held > s.room and len(s.users) > 1: drop(next(iter(s.users)))                     # the talk that was just spoken in is the last to go
+                # Admit a new conversation only after a successful turn or
+                # restore. An absent owner's read, forget or failed restore
+                # must never evict a different conversation.
+                if what != "forget" and (present or what in ("ask", "hear", "tell", "restore")):
+                    s.users[user] = (S, time.monotonic())
+                    s.users.move_to_end(user)
+                    s.held += size(S) - was
+                    while len(s.users) > s.most or (s.held > s.room and len(s.users) > 1):
+                        drop(next(iter(s.users)))
             except BaseException as e: done["e"] = e
             done["ok"].set()
-    def call(s, user, what, arg=None):
+    def call(s, user, what, arg=None, *, session_id=None):
+        # The caller supplies authenticated ids. A pair cannot collide with any
+        # legacy scalar id. Check before looking in the LRU (True == 1 in Python).
+        if type(user) not in (str, int) or session_id is not None and type(session_id) not in (str, int):
+            raise TypeError("user and session ids must be strings or integers")
+        if session_id is not None:
+            user = (user, session_id)
+            if what == "restore":
+                if (type(arg) is not dict or "state" not in arg
+                        or arg.get("scope") != list(user)
+                        or any(type(v) not in (str, int) for v in arg["scope"])):
+                    raise ValueError("state belongs to a different conversation")
+                arg = arg["state"]
         done = {"ok": threading.Event()}
         with s.lock:                                 # a job is never put behind the word to stop: nobody would answer it
             if s.closed: raise RuntimeError("the hub is closed: nothing answers")
             s.q.put((user, what, arg, done))
         done["ok"].wait()
         if "e" in done: raise done["e"]
+        if session_id is not None and what == "state":
+            return {"scope": list(user), "state": done["r"]}
         return done.get("r")
-    def ask(s, user, q): return s.call(user, "ask", q)               # the answer to the question of this user, read with the state of this user
-    def hear(s, user, text): return s.call(user, "hear", text)       # what this user typed: a fact of their own, a question about it, or a question to the store
-    def tell(s, user, events): return s.call(user, "tell", events)   # what this user said, as typed events (kb/own.py)
-    def holds(s, user, thing, concept): return s.call(user, "holds", (thing, concept))
-    def state(s, user): return s.call(user, "state")
-    def knowledge(s, user): return s.call(user, "knowledge")
-    def restore(s, user, st): return s.call(user, "restore", st)
-    def forget(s, user): return s.call(user, "forget")
+    def ask(s, user, q, *, session_id=None): return s.call(user, "ask", q, session_id=session_id)
+    def hear(s, user, text, *, session_id=None): return s.call(user, "hear", text, session_id=session_id)
+    def tell(s, user, events, *, session_id=None): return s.call(user, "tell", events, session_id=session_id)
+    def holds(s, user, thing, concept, *, session_id=None): return s.call(user, "holds", (thing, concept), session_id=session_id)
+    def state(s, user, *, session_id=None): return s.call(user, "state", session_id=session_id)
+    def knowledge(s, user, *, session_id=None): return s.call(user, "knowledge", session_id=session_id)
+    def restore(s, user, st, *, session_id=None): return s.call(user, "restore", st, session_id=session_id)
+    def forget(s, user, *, session_id=None): return s.call(user, "forget", session_id=session_id)
     def close(s):                                    # the jobs put before are answered, then the thread ends; a call after it fails at once
         with s.lock:
             if not s.closed: s.closed = True; s.q.put(None)

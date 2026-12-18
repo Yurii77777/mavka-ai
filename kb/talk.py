@@ -22,9 +22,11 @@
 # learned yet. The measure of it: results/reader.txt.
 import sys, os, json, math, copy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from working import Question
 ME = "own:me"; TAU = 0.5; SURE = 0.9                 # a reading is kept when it is likelier right than wrong; an answer is said as sure when the fact it stands on is at least SURE
 class Talk:
     def __init__(s, own, me=ME, w=None):              # me: how the speaker is called in a state (the word of the reader of the language; with none, the id); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
+        s.question = None
         s.own = own; s.me = me; s.w = w; s.things = {}; s.k = 0; s.n = 0; s.t = 0; s.e = 0; s.last = None; s.focus = None
         # things: id -> {"label", "names", "mods", "agree", "mine", "place": was it a place, "seen": when it was spoken of last}
     def suits(s, M, T):                              # may the pronoun mean the thing? what is not known does not forbid
@@ -63,7 +65,10 @@ class Talk:
     def rank(s, A):                                  # how well the mentions of a reading find things of the talk: 0 - all are there; 100 and more - a mention points at a thing and none is there
         return sum({"one": 0, "new": 1, "many": 2}.get(s.bind(m)[0], 100) for m in [A["subject"]] + ([A["value"]["thing"]] if "thing" in (A.get("value") or {}) else []))
     def choose(s, c):                                # the reading of a sentence that is taken -> (the reading, how likely it is), or None: the sentence is not read
-        ask = [A for A in c["alts"] if A["act"] == "ask"]; tell = [A for A in c["alts"] if A["act"] != "ask"]
+        ask = [A for A in c["alts"] if A["act"] == "ask"]
+        # A plausible relation does not establish the scope of a negation.
+        tell = [A for A in c["alts"] if A["act"] != "ask" and
+                ("deny" not in A.get("marks", ()) or A.get("sign") == -1)]
         if ask: return min(ask, key=s.rank), 1.0     # of the ways to ask, the one whose thing is in the talk
         best = max(((s.prob(A), -s.rank(A), -i, A) for i, A in enumerate(tell)), key=lambda x: x[:3], default=None)
         return (best[3], best[0]) if best and best[0] >= TAU and best[1] > -100 else None
@@ -76,7 +81,33 @@ class Talk:
                 s.see(a) if how != "many" else None; s.things[a]["unread"] = True
                 if how != "many" and a != ME and M.get("obj"): s.focus = a         # the thing something was done to is the one a sentence after it leaves out
         if E and not s.own.tell(E)["taken"]: [s.things.pop(e["record"]["thing"], None) for e in E if e["record"]["type"] == "thing"]
-    def one(s, c, A, p=1.0):                         # a sentence and its reading -> what it did: {"did": "told" | "noted" | "answer" | "unknown" | "ask back" | "lost"}; "lost" and "ask back" keep nothing of it
+    def lookup(s, sub, concept):
+        h = s.own.holds(sub, concept); s.see(sub); s.focus = sub; s.last = concept
+        if h["status"] == "unknown": return {"did": "unknown"}
+        V = [s.value(v) for v in h["values"]]
+        return {"did": "answer", "concept": concept, "conflict": h["status"] == "conflict", "sure": not s.things[sub]["unread"] and h["status"] != "conflict" and all(v["p"] >= SURE for v in V), "of": s.things[sub]["label"], "values": V}
+    def describe(s, key):
+        thing = s.things.get(key, {})
+        return set(thing.get("names", ())) | set(thing.get("mods", ()))
+    def resume(s, hint):
+        question = s.question.refine(hint, s.describe)
+        s.question = question
+        if question is None:
+            return None
+        s.t += 1
+        if not question.resolved:
+            return {"did": "ask back", "of": [s.things[a]["label"] for a in question.live]}
+        _, concept, sub = question.fill(question.live[0])
+        result = s.lookup(sub, concept)
+        if question.used.intersection(s.things[sub]["names"]):
+            for other in s.own.concepts:
+                h = s.own.holds(sub, other)
+                if any(v["value"].get("text", "").lower() in question.used for v in h["values"]):
+                    result.setdefault("refs", []).extend(v["by"] for v in h["values"])
+                    if h["status"] == "conflict":
+                        result.update(sure=False, conflict=True)
+        return result
+    def one(s, c, A, p=1.0, *, single=True):         # a sentence and its reading -> what it did
         E = []; concept = A["concept"] or s.last; keep = s.mark()
         if concept is None and A["act"] != "note": return {"did": "lost", "why": "a question of nothing asked before"}
         sub, why = s.thing(A["subject"], E, new=A["act"] != "ask", said=c["said"])
@@ -84,38 +115,46 @@ class Talk:
             if why and why["did"] == "ask back":     # several things fit: when they all hold the same, there is nothing to ask
                 H = [json.dumps([v["value"] for v in s.own.holds(a, concept)["values"]], sort_keys=True) for a in why["ids"]]
                 if len(set(H)) == 1: sub, why = why["ids"][0], None
+                elif single:
+                    s.question = Question.open(("ask", concept, None), why["ids"])
             if why: s.back(keep); s.last = concept if why["did"] != "lost" else s.last; return {k: v for k, v in why.items() if k != "ids"}
             if E and not s.own.tell(E)["taken"]: s.back(keep); return {"did": "lost", "why": "the talk is full"}
-            h = s.own.holds(sub, concept); s.see(sub); s.focus = sub; s.last = concept
-            if h["status"] == "unknown": return {"did": "unknown"}
-            V = [s.value(v) for v in h["values"]]
-            return {"did": "answer", "concept": concept, "conflict": h["status"] == "conflict", "sure": not s.things[sub]["unread"] and h["status"] != "conflict" and all(v["p"] >= SURE for v in V), "of": s.things[sub]["label"], "values": V}
+            return s.lookup(sub, concept)
         if why: s.back(keep); return {k: v for k, v in why.items() if k != "ids"}
         if A["act"] == "note":                       # the thing was spoken of, and nothing of the kept kinds was said of it but, maybe, how it is called
             if E and not s.own.tell(E)["taken"]: s.back(keep); return {"did": "lost", "why": "the talk is full"}
             s.see(sub); s.focus = sub; return {"did": "noted"}
         V = A["value"]; way = A.get("way")
+        sign = A.get("sign", 1)
         if "thing" in V:
             val, why = s.thing(V["thing"], E, taken=(sub,), said=c["said"])
             if why: s.back(keep); return {k: v for k, v in why.items() if k != "ids"}
             s.things[val]["place"] = True; s.see(val); V = {"thing": val}; key = s.things[val]["label"]
         else:
             key = V.get("text") or V.get("number")
-            if "text" in V and V["text"].lower() not in s.things[sub]["names"]: s.things[sub]["names"].append(V["text"].lower())      # a thing is pointed at by what it is called, too
-        E.append(s.event({"type": "claim", "thing": sub, "concept": concept, "value": V, "key": key, "witness": "user", "stage": "talk", "said": c["said"], "p": max(0.001, round(p, 3)), **({"way": way} if way else {})}))
+            if sign > 0 and "text" in V and V["text"].lower() not in s.things[sub]["names"]:
+                s.things[sub]["names"].append(V["text"].lower())
+        E.append(s.event({"type": "claim", "thing": sub, "concept": concept, "value": V,
+                          "key": key, "witness": "user", "stage": "talk", "said": c["said"],
+                          "p": max(0.001, round(p, 3)), **({"sign": sign} if sign < 0 else {}),
+                          **({"way": way} if way else {})}))
         r = s.own.tell(E)
         if not r["taken"]: s.back(keep); return {"did": "lost", "why": r["why"]}
         s.see(sub); s.focus = sub; s.things[sub]["unread"] = False; return {"did": "told"}
     def mark(s): return (s.own.keep(), json.dumps([s.things, s.k, s.n, s.last, s.focus, s.e]))                  # the talk as it is now, to come back to
     def back(s, keep): s.own.back(keep[0]); s.things, s.k, s.n, s.last, s.focus, s.e = json.loads(keep[1])
     def hear(s, clauses, keep=None):                            # the readings of a turn -> {"did": "told" | "noted" | "answer" | "unknown" | "ask back" | "lost", "told": how many facts were kept, "unread": how many sentences were not read}
+        s.question = None
         if not clauses: return {"did": "lost", "why": "nothing was said"}
         t0 = s.t; s.t += 1; keep = keep or s.mark(); out = None; told = 0; unread = 0
         try:
             for c in clauses:
                 got = s.choose(c) if c["alts"] else None
+                if got is None and c.get("joint"):
+                    s.back(keep)
+                    return {"did": "lost", "why": "incomplete assertion", "told": 0, "unread": 1}
                 if got is None: s.unread(c); unread += 1; continue
-                r = s.one(c, *got)
+                r = s.one(c, *got, single=len(clauses) == 1)
                 if r["did"] in ("lost", "ask back") and got[0]["act"] != "ask": s.back(keep); return r        # a mention has no thing, or two fit: nothing of the turn is kept; the turn was one turn all the same
                 told += r["did"] == "told"
                 if out is None or r["did"] not in ("told", "noted") or out["did"] in ("told", "noted"): out = r
@@ -135,9 +174,29 @@ class Talk:
                 for v in s.own.holds(a, c)["values"]: out.append([T["label"], c, s.value(v)["label"]])
         return out
     def state(s):                                    # plain data of its own: the one who holds a state cannot change the talk through it, nor the talk the state
-        return {"v": 1, "things": copy.deepcopy(s.things), "k": s.k, "n": s.n, "t": s.t, "e": s.e, "last": s.last, "focus": s.focus}
+        state = {"v": 1, "things": copy.deepcopy(s.things), "k": s.k, "n": s.n, "t": s.t, "e": s.e, "last": s.last, "focus": s.focus}
+        if s.question and s.question.goal[0] == "ask":
+            state["choice"] = dict(pool=list(s.question.pool), live=list(s.question.live), used=sorted(s.question.used))
+        return state
     def restore(s, st):
         if not isinstance(st, dict) or st.get("v") != 1: raise ValueError("not a state of a talk read")
+        question = None
+        if "choice" in st:
+            # Rebuild a read-only lookup from this talk's own events. No
+            # supplied frame, command, public id or proof is accepted.
+            data = st["choice"]
+            if (type(data) is not dict or data.keys() != {"pool", "live", "used"}
+                    or not all(type(row) is list and all(type(x) is str for x in row)
+                               and len(row) == len(set(row)) for row in data.values())):
+                raise ValueError("invalid choice state")
+            pool, live, used = data["pool"], data["live"], data["used"]
+            if (len(pool) < 2 or not live or not set(live) <= set(pool)
+                    or type(st.get("last")) is not str or st["last"] not in s.own.concepts
+                    or not all(k in st["things"] and s.own.thing(k) for k in pool)
+                    or not set(used) <= {w for k in pool for w in st["things"][k]["names"] + st["things"][k]["mods"]}):
+                raise ValueError("invalid choices for this talk")
+            question = Question(("ask", st["last"], None), tuple(pool), tuple(live), frozenset(used))
+        s.question = question
         s.things = copy.deepcopy(st["things"]); s.k, s.n, s.t, s.e, s.last, s.focus = st["k"], st["n"], st["t"], st["e"], st["last"], st["focus"]; return s
 def selftest():
     import own

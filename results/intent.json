@@ -1,0 +1,536 @@
+{
+  "dependencies": {
+    "baseline": "fa58ec2575f3d897e1c0b727cbf14d3a08354e0f",
+    "mode": "predict --dependencies",
+    "stage": "experiment only, no changes to conversation or fact store",
+    "comparison": "same lessons, labels and questions, aligned predictions, no graph or answer access",
+    "open": "Ukrainian workbooks except spare, compiled registries, BIRD-UKR, KLAR, GeoQuery, sparse and disjoint reruns",
+    "held_out": "dialogs-spare and projected Overnight test, frozen model and converters before prediction",
+    "frozen_sha256": {
+      "teacher/intent.py": "21b6b04700ff1f66635df88d32c04a18d936f77fd9ca86cb1c530d6a5eb5e97f",
+      "teacher/intent_exam.py": "4062ae479bee826859136919315bb7690b0a5c9c818a3a690ab7e899941e34eb",
+      "teacher/intent_test.py": "10c646bbd48890f8fd3204c5da076224d140fe35db6867958753747dfc09a59b",
+      "control/intent.py": "b25346ad47469b79c58126a79bf89f0520a9d74a1e63470ce1e7ec3744289b8e",
+      "control/intent_exam.py": "115cf2c6455341dd83f11be03ec870fa84a1a7c2ee74576e33f31d26a8022e12",
+      "watch.py": "7f62295d77934cfa2d70a681e904c9ec805619ae47d303943439ca75f11e5425",
+      "plan.md": "4d74ea19e2415ac543abbf287a5ca51718d4184ae6e93b37b612424b5a46a2c8",
+      "overnight.py": "46a31b594c4ff616f0a384ba1438ba99a63cc9a716fb6210420029a0e62671be",
+      "spare.py": "0bca11e184d41ef35edc20af961d3a853b59a28947526c93010b9af37acdde22",
+      "overnight.tar.gz": "4d11278e543b308a901ac775b2731ae47508c4ad28da1134c61666a6c08211ba"
+    },
+    "paths": {
+      "columns": ["n", "base", "trial", "won", "lost", "changed", "empty_both", "early_base", "early_trial", "late_base", "late_trial"],
+      "dev.chain": [118, 99, 105, 6, 0, 6, 0, 2, 2, 0, 0],
+      "dev.novel": [11, 7, 9, 2, 0, 2, 0, 0, 0, 0, 0],
+      "dev.flat": [66, 61, 61, 0, 0, 0, 4, 0, 0, 0, 0],
+      "dev.unsupported": [16, 16, 16, 0, 0, 0, 16, 0, 0, 0, 0],
+      "strict.chain": [600, 410, 470, 60, 0, 67, 5, 49, 45, 0, 0],
+      "strict.novel": [52, 34, 40, 6, 0, 6, 0, 6, 5, 0, 0],
+      "strict.flat": [597, 560, 559, 0, 1, 1, 27, 0, 0, 0, 0],
+      "strict.unsupported": [97, 97, 97, 0, 0, 0, 97, 0, 0, 0, 0],
+      "all.chain": [600, 544, 560, 16, 0, 17, 0, 17, 10, 0, 0],
+      "all.novel": [52, 45, 47, 2, 0, 3, 0, 2, 1, 0, 0],
+      "all.flat": [597, 554, 553, 0, 1, 1, 30, 0, 0, 0, 0],
+      "all.unsupported": [97, 96, 96, 0, 0, 0, 96, 0, 0, 0, 0],
+      "folds.chain": [1751, 1437, 1535, 99, 1, 111, 16, 79, 36, 1, 1],
+      "folds.flat": [1653, 1588, 1587, 0, 1, 1, 53, 0, 0, 3, 3],
+      "folds.unsupported": [326, 313, 313, 0, 0, 1, 313, 0, 0, 0, 0],
+      "sparse.chain": [1751, 885, 1148, 264, 1, 308, 59, 136, 75, 9, 10],
+      "sparse.flat": [1653, 1562, 1561, 0, 1, 1, 73, 0, 0, 1, 1],
+      "sparse.unsupported": [326, 316, 316, 0, 0, 3, 316, 0, 0, 0, 0],
+      "overnight.chain": [2122, 490, 598, 137, 29, 616, 148, 307, 154, 16, 34],
+      "overnight.novel": [16, 1, 0, 0, 1, 5, 2, 5, 2, 1, 2],
+      "overnight.flat": [618, 132, 120, 0, 12, 32, 246, 0, 0, 21, 32],
+      "overnight.all": [2740, 622, 718, 137, 41, 648, 394, 307, 154, 37, 66],
+      "disjoint.chain": [2122, 195, 247, 66, 14, 648, 228, 299, 196, 10, 17],
+      "disjoint.novel_known": [1714, 195, 247, 66, 14, 502, 201, 277, 179, 10, 17],
+      "disjoint.flat": [618, 137, 132, 0, 5, 13, 286, 0, 0, 10, 16],
+      "disjoint.all": [2740, 332, 379, 66, 19, 661, 514, 299, 196, 20, 33],
+      "spare.flat": [161, 143, 143, 0, 0, 0, 18, 0, 0, 0, 0],
+      "formsdev.flat": [198, 126, 126, 0, 0, 0, 57, 0, 0, 0, 0],
+      "forms.flat": [970, 581, 581, 0, 0, 3, 343, 0, 0, 1, 1],
+      "notebook6.flat": [558, 138, 138, 0, 0, 0, 395, 0, 0, 0, 0],
+      "KLAR.flat": [5198, 1105, 1104, 0, 1, 1, 3994, 0, 0, 35, 35],
+      "registries.chain": [7488, 4133, 4133, 0, 0, 0, 1663, 0, 0, 0, 0],
+      "registries.flat": [4596, 3926, 3926, 0, 0, 0, 670, 0, 0, 0, 0],
+      "pairs.chain": [9978, 9920, 9920, 0, 0, 0, 0, 0, 0, 0, 0],
+      "questions18": [101, 88, 88, 0, 0, 0, 13, 0, 0, 0, 0],
+      "lessons5": [271, 204, 204, 0, 0, 0, 67, 0, 0, 0, 0]
+    },
+    "macro_by_chain": {
+      "columns": ["groups", "base", "trial", "delta", "low", "high", "groups_with_a_win"],
+      "strict": [182, 0.68656, 0.765108, 0.078548, 0.046094, 0.114271, 25],
+      "all": [182, 0.874204, 0.911231, 0.037027, 0.014246, 0.06347, 13],
+      "folds": [315, 0.668582, 0.759328, 0.090747, 0.063976, 0.119778, 58],
+      "sparse": [315, 0.373479, 0.499135, 0.125657, 0.094003, 0.158156, 70],
+      "resampling": "10000 paired draws of paths with replacement, seed 20261213, 2.5% and 97.5% quantiles, open sets"
+    },
+    "no_training_token_match": {
+      "columns": ["n", "base", "trial"],
+      "strict": [599, 410, 470],
+      "all": [485, 431, 447],
+      "folds": [1739, 1429, 1527],
+      "sparse": [1744, 885, 1148]
+    },
+    "answers": {
+      "columns": ["base_right", "base_wrong", "base_empty", "trial_right", "trial_wrong", "trial_empty", "base_exact_trace_and_right", "trial_exact_trace_and_right"],
+      "strict.chain.known": [326, 64, 210, 371, 62, 167, 301, 345],
+      "strict.chain.live": [326, 72, 202, 369, 72, 159, 277, 318],
+      "strict.chain.cut": [3, 22, 387, 3, 17, 392, null, null],
+      "strict.flat.known": [498, 22, 77, 497, 22, 78, 477, 476],
+      "strict.flat.live": [449, 40, 108, 448, 40, 109, null, null],
+      "strict.unsupported.live": [0, 0, 97, 0, 0, 97, null, null],
+      "all.chain.known": [422, 46, 132, 430, 38, 132, 385, 394],
+      "all.chain.live": [419, 58, 123, 425, 51, 124, 353, 360],
+      "all.chain.cut": [1, 9, 402, 0, 3, 409, null, null],
+      "all.flat.known": [492, 23, 82, 491, 23, 83, 472, 471],
+      "all.flat.live": [443, 42, 112, 442, 42, 113, null, null],
+      "all.unsupported.live": [0, 1, 96, 0, 1, 96, null, null],
+      "folds.chain.known": [1096, 203, 452, 1162, 161, 428, 1000, 1063],
+      "folds.chain.cut": [3, 85, 1111, 0, 49, 1150, null, null],
+      "folds.flat.known": [1388, 59, 206, 1387, 59, 207, 1340, 1339],
+      "sparse.chain.known": [702, 318, 731, 896, 254, 601, 624, 804],
+      "sparse.chain.cut": [10, 159, 1030, 9, 109, 1081, null, null],
+      "sparse.flat.known": [1373, 55, 225, 1372, 55, 226, 1322, 1321]
+    },
+    "paired_subject_from_compose": {
+      "strict": {
+        "abstain->abstain": 156,
+        "wrong->wrong": 67,
+        "right->right": 325,
+        "abstain->right": 41,
+        "abstain->wrong": 5,
+        "wrong->abstain": 2,
+        "right->abstain": 1,
+        "wrong->right": 3
+      },
+      "all": {"abstain->abstain": 120, "wrong->wrong": 51, "right->right": 419, "wrong->right": 3, "abstain->right": 3, "wrong->abstain": 4}
+    },
+    "contributions": {
+      "columns": ["links_by_boundary_only", "rescore_words_only", "links_without_skip_sums", "all_links", "allow_replacing_local_steps", "reinforce_by_feature_posterior"],
+      "folds": [1437, 1479, 1529, 1535, 1550, 1554],
+      "sparse": [885, 963, 1068, 1148, 1143, 1242]
+    },
+    "external": {
+      "revision": "bd419acf391a9f5fe9eeedbcf7799b350138a6da",
+      "method": "exact match of linear projection, trained independently per domain. disjoint reuses the same tests after removing their chains from training",
+      "columns": ["train", "chain_n", "chain_base", "chain_trial", "won", "lost", "unknown_operation", "flat_n", "flat_base", "flat_trial"],
+      "overnight": {
+        "macro_chain_by_domain": [0.225532, 0.279221],
+        "domains_won_tied_lost": [7, 0, 1],
+        "basketball": [1535, 384, 118, 139, 25, 4, 0, 7, 0, 0],
+        "blocks": [1562, 289, 41, 59, 19, 1, 0, 110, 19, 18],
+        "calendar": [669, 108, 21, 27, 7, 1, 0, 60, 18, 17],
+        "housing": [750, 128, 20, 32, 15, 3, 0, 61, 15, 12],
+        "publications": [622, 91, 18, 19, 8, 7, 0, 70, 11, 9],
+        "recipes": [847, 105, 26, 37, 13, 2, 0, 111, 37, 36],
+        "restaurants": [1318, 242, 85, 84, 7, 8, 0, 90, 17, 15],
+        "socialnetwork": [3511, 775, 161, 201, 43, 3, 0, 109, 15, 13]
+      },
+      "disjoint": {
+        "macro_chain_by_domain": [0.096812, 0.11609],
+        "domains_won_tied_lost": [6, 2, 0],
+        "basketball": [347, 384, 17, 22, 8, 3, 166, 7, 2, 2],
+        "blocks": [775, 289, 22, 30, 11, 3, 1, 110, 18, 16],
+        "calendar": [424, 108, 16, 19, 5, 2, 4, 60, 13, 13],
+        "housing": [472, 128, 10, 10, 3, 3, 9, 61, 14, 13],
+        "publications": [386, 91, 3, 5, 3, 1, 0, 70, 13, 13],
+        "recipes": [539, 105, 7, 7, 1, 1, 46, 111, 43, 42],
+        "restaurants": [722, 242, 61, 68, 7, 0, 2, 90, 16, 15],
+        "socialnetwork": [951, 775, 59, 86, 28, 1, 180, 109, 18, 18]
+      }
+    },
+    "geoquery": {
+      "columns": ["chain_n", "chain_base", "chain_trial", "won", "lost", "novel_n", "novel_base", "novel_trial", "flat_n", "flat_base", "flat_trial", "branches", "branch_refusals_both"],
+      "length_1": [415, 119, 143, 26, 2, 319, 70, 89, 10, 3, 3, 15, 0],
+      "standard": [238, 138, 151, 17, 4, 68, 25, 25, 37, 32, 32, 5, 0],
+      "template_1": [376, 215, 224, 15, 6, 374, 214, 223, 55, 23, 17, 8, 0],
+      "tmcd_1": [370, 135, 143, 8, 0, 242, 43, 48, 51, 41, 41, 19, 0]
+    },
+    "checks": {
+      "unmodified_default": 30990,
+      "runs_with_access_log": 52,
+      "key_or_store_reads_during_prediction": 0,
+      "sqlite_connections_during_prediction": 0,
+      "network_connections_during_prediction": 0,
+      "labels_renamed": 66,
+      "identical_after_renaming": 30990,
+      "live_subject_and_value_rechecked_on_changed_questions": 76,
+      "spare_train_overlaps": 0,
+      "overnight_train_overlaps": 0,
+      "strict_questions_matching_encoded_lesson": 217,
+      "strict_chain_matching_encoded_lesson": 1,
+      "registries_matched_questions": 12084,
+      "registries_changed_paths": 0,
+      "paired_variations": 9978,
+      "paired_changed_paths": 0,
+      "bird_questions": 177,
+      "bird_routes": [0, 0],
+      "evaluator": "route matches before graph evaluation. early and late are proper, nonempty prefix cases",
+      "changed_answer_keys_from_compose_subject": {"strict_chain": 53, "all_chain": 10}
+    },
+    "registry_execution": {
+      "columns": ["n", "with_key", "base_right", "trial_right", "base_wrong", "trial_wrong", "base_abstain", "trial_abstain", "without_capital_edge_base", "without_capital_edge_trial"],
+      "chain": [7488, 7368, 4025, 4025, 0, 0, 3343, 3343, 0, 0],
+      "flat": [4596, 4584, 3914, 3914, 0, 0, 670, 670, 0, 0]
+    },
+    "secondary_protocol_sha256": "5021de6fd3a05c30896a7f5e1283a1fc5fe1df19571d39a466407149d5edfe56",
+    "measure": "Exact sequences. Empty is correct on unsupported queries. Graph results use right, wrong and abstain separately."
+  },
+  "source_transfer": {
+    "status": "archived, not available as a mode",
+    "evaluated": "2026-12-13",
+    "base": "predict",
+    "trial": "predict --additive-length",
+    "lessons": {"total": 3730, "origin": "teacher", "ukwiki_flat": 1653, "ukwiki_chain": 1751, "no_anchor": 326},
+    "registry": {
+      "mode": "fixed lessons, synthetic questions, gold anchor supplied only for graph scoring",
+      "graph": {"nodes": 4450, "edges": 5102, "paths": 9, "unseen_paths": 0},
+      "paths": {
+        "columns": ["n", "distinct", "missing", "base_path", "trial_path", "won", "lost", "base_empty", "trial_empty"],
+        "all": [12084, 11034, 132, 8059, 5627, 29, 2461, 2333, 2333],
+        "flat": [4596, 3963, 12, 3926, 3079, 0, 847, 670, 670],
+        "chain": [7488, 7071, 120, 4133, 2548, 29, 1614, 1663, 1663],
+        "n2": [4162, 3745, 96, 2470, 2495, 29, 4, 1663, 1663],
+        "n3": [3326, 3326, 24, 1663, 53, 0, 1610, 0, 0]
+      },
+      "answers": {
+        "columns": ["n", "missing", "base_right", "trial_right", "base_wrong", "trial_wrong", "base_abstain", "trial_abstain", "base_answer_missing", "trial_answer_missing", "cap_known", "base_cut", "trial_cut"],
+        "all": [12084, 132, 7939, 5519, 0, 0, 4013, 6433, 0, 0, 4464, 0, 0],
+        "flat": [4596, 12, 3914, 3067, 0, 0, 670, 1517, 0, 0, 422, 0, 0],
+        "chain": [7488, 120, 4025, 2452, 0, 0, 3343, 4916, 0, 0, 4042, 0, 0],
+        "n2": [4162, 96, 2374, 2399, 0, 0, 1692, 1667, 0, 0, 740, 0, 0],
+        "n3": [3326, 24, 1651, 53, 0, 0, 1651, 3249, 0, 0, 3302, 0, 0]
+      }
+    },
+    "archive_sha256": "de074337d163936c4d28441f6600e9b665fd88bf2345afa5bff47ea878f78793"
+  },
+  "additive_length": {
+    "status": "rejected after source transfer test",
+    "baseline": "fa58ec2575f3d897e1c0b727cbf14d3a08354e0f",
+    "mode": "predict --additive-length",
+    "evaluation": "open replay",
+    "paths": {
+      "columns": ["n", "base_exact", "trial_exact", "base_errors", "trial_errors", "both_abstain_on_supported", "won", "lost"],
+      "questions18": [101, 88, 88, 0, 0, 13, 0, 0],
+      "lessons5": [271, 204, 204, 0, 0, 67, 0, 0],
+      "notebook6": [558, 138, 138, 25, 25, 395, 0, 0],
+      "KLAR": [5198, 1105, 1062, 99, 142, 3994, 1, 44],
+      "forms": [970, 581, 589, 46, 38, 343, 9, 1],
+      "strict.chain": [600, 410, 504, 185, 91, 5, 97, 3],
+      "strict.flat": [597, 560, 557, 10, 13, 27, 0, 3],
+      "strict.unsupported": [97, 97, 97, 0, 0, 0, 0, 0],
+      "all.chain": [600, 544, 576, 56, 24, 0, 32, 0],
+      "all.flat": [597, 554, 555, 13, 12, 30, 4, 3],
+      "all.unsupported": [97, 96, 96, 1, 1, 0, 0, 0],
+      "folds.chain": [1751, 1437, 1585, 298, 150, 16, 161, 13],
+      "folds.flat": [1653, 1588, 1587, 12, 13, 53, 6, 7],
+      "folds.unsupported": [326, 313, 313, 13, 13, 0, 0, 0]
+    },
+    "answers_from_compose_subject": {
+      "columns": ["right", "wrong", "abstain", "won", "lost", "new_errors", "errors_removed"],
+      "strict.chain.base": [326, 72, 202, 0, 0, 0, 0],
+      "strict.chain.final": [392, 40, 168, 72, 6, 12, 44],
+      "strict.flat.base": [449, 40, 108, 0, 0, 0, 0],
+      "strict.flat.final": [446, 40, 111, 0, 3, 0, 0],
+      "strict.unsupported.base": [0, 0, 97, 0, 0, 0, 0],
+      "strict.unsupported.final": [0, 0, 97, 0, 0, 0, 0],
+      "all.chain.base": [419, 58, 123, 0, 0, 0, 0],
+      "all.chain.final": [434, 44, 122, 16, 1, 1, 15],
+      "all.flat.base": [443, 42, 112, 0, 0, 0, 0],
+      "all.flat.final": [445, 42, 110, 4, 2, 0, 0],
+      "all.unsupported.base": [0, 1, 96, 0, 0, 0, 0],
+      "all.unsupported.final": [0, 1, 96, 0, 0, 0, 0]
+    }
+  },
+  "all": {
+    "scores": {
+      "chain": {
+        "aligned.abstain": 0,
+        "aligned.early": 17,
+        "aligned.exact": 544,
+        "aligned.last": 582,
+        "aligned.late": 0,
+        "aligned.macro": 0.874204,
+        "aligned.novel": 45,
+        "losses": 18,
+        "novel": 52,
+        "paths": 182,
+        "positions.abstain": 0,
+        "positions.early": 13,
+        "positions.exact": 368,
+        "positions.last": 541,
+        "positions.late": 6,
+        "positions.macro": 0.399109,
+        "positions.novel": 4,
+        "total": 600,
+        "unknown": 2,
+        "wins": 194
+      },
+      "chain.graph": {
+        "aligned.abstain": 132,
+        "aligned.early_wrong": 14,
+        "aligned.right": 422,
+        "aligned.trace": 388,
+        "aligned.trace_right": 385,
+        "aligned.wrong": 46,
+        "gold.abstain": 119,
+        "gold.right": 447,
+        "gold.trace": 415,
+        "gold.trace_right": 412,
+        "gold.wrong": 34,
+        "positions.abstain": 207,
+        "positions.early_wrong": 10,
+        "positions.right": 299,
+        "positions.trace": 281,
+        "positions.trace_right": 278,
+        "positions.wrong": 94
+      },
+      "chain.live": {
+        "compose.abstain": 107,
+        "compose.right": 325,
+        "compose.wrong": 168,
+        "shadow.abstain": 123,
+        "shadow.right": 419,
+        "shadow.wrong": 58
+      },
+      "chain.missing": {
+        "aligned.abstain": 402,
+        "aligned.right": 1,
+        "aligned.wrong": 9,
+        "positions.abstain": 363,
+        "positions.right": 4,
+        "positions.wrong": 45
+      },
+      "chain.paired": {
+        "abstain->abstain": 84,
+        "abstain->right": 19,
+        "abstain->wrong": 4,
+        "right->abstain": 10,
+        "right->right": 309,
+        "right->wrong": 6,
+        "wrong->abstain": 29,
+        "wrong->right": 91,
+        "wrong->wrong": 48
+      },
+      "flat": {
+        "aligned.abstain": 30,
+        "aligned.early": 0,
+        "aligned.exact": 554,
+        "aligned.last": 560,
+        "aligned.late": 0,
+        "losses": 15,
+        "positions.abstain": 1,
+        "positions.early": 0,
+        "positions.exact": 502,
+        "positions.last": 562,
+        "positions.late": 7,
+        "total": 597,
+        "unknown": 0,
+        "wins": 67
+      },
+      "flat.graph": {
+        "aligned.abstain": 82,
+        "aligned.right": 492,
+        "aligned.trace": 479,
+        "aligned.trace_right": 472,
+        "aligned.wrong": 23,
+        "gold.abstain": 53,
+        "gold.right": 521,
+        "gold.trace": 508,
+        "gold.trace_right": 500,
+        "gold.wrong": 23,
+        "positions.abstain": 122,
+        "positions.right": 441,
+        "positions.trace": 427,
+        "positions.trace_right": 419,
+        "positions.wrong": 34
+      },
+      "flat.live": {
+        "compose.abstain": 5,
+        "compose.right": 460,
+        "compose.wrong": 132,
+        "shadow.abstain": 112,
+        "shadow.right": 443,
+        "shadow.wrong": 42
+      },
+      "flat.paired": {
+        "abstain->abstain": 1,
+        "abstain->right": 4,
+        "right->abstain": 57,
+        "right->right": 403,
+        "wrong->abstain": 54,
+        "wrong->right": 36,
+        "wrong->wrong": 42
+      },
+      "unsupported": {
+        "aligned.exact": 96,
+        "losses": 1,
+        "positions.exact": 92,
+        "total": 97,
+        "unknown": 0,
+        "wins": 5
+      },
+      "unsupported.live": {
+        "compose.abstain": 2,
+        "compose.wrong": 95,
+        "shadow.abstain": 96,
+        "shadow.wrong": 1
+      },
+      "unsupported.paired": {
+        "abstain->abstain": 1,
+        "abstain->wrong": 1,
+        "wrong->abstain": 95
+      }
+    },
+    "sha256": {
+      "pred": "cfb8f03a0d22fee9f89fbdcacb91372a09dd71c7c8ecf5e483956f6bc7216b0d",
+      "train": "a1cf546981475efc9252f544c10ffd6e4da63285bec7c90e33e4d7f90b70e64e"
+    }
+  },
+  "keys": "1442b6048c146210adb3ead9e75503a5a30be943d3ba8b21ecf032dbe2ed9c38",
+  "questions": "c9c16913ea1d22b0d45fc3f38b129e838ceecb7b3a4c2d755a451c4396bd3c7f",
+  "strict": {
+    "scores": {
+      "chain": {
+        "aligned.abstain": 5,
+        "aligned.early": 49,
+        "aligned.exact": 410,
+        "aligned.last": 547,
+        "aligned.late": 0,
+        "aligned.macro": 0.68656,
+        "aligned.novel": 34,
+        "losses": 3,
+        "novel": 52,
+        "paths": 182,
+        "positions.abstain": 1,
+        "positions.early": 73,
+        "positions.exact": 25,
+        "positions.last": 477,
+        "positions.late": 7,
+        "positions.macro": 0.064299,
+        "positions.novel": 4,
+        "total": 600,
+        "unknown": 2,
+        "wins": 388
+      },
+      "chain.graph": {
+        "aligned.abstain": 210,
+        "aligned.early_wrong": 40,
+        "aligned.right": 326,
+        "aligned.trace": 304,
+        "aligned.trace_right": 301,
+        "aligned.wrong": 64,
+        "gold.abstain": 119,
+        "gold.right": 447,
+        "gold.trace": 415,
+        "gold.trace_right": 412,
+        "gold.wrong": 34,
+        "positions.abstain": 444,
+        "positions.early_wrong": 64,
+        "positions.right": 31,
+        "positions.trace": 15,
+        "positions.trace_right": 15,
+        "positions.wrong": 125
+      },
+      "chain.live": {
+        "compose.abstain": 107,
+        "compose.right": 325,
+        "compose.wrong": 168,
+        "shadow.abstain": 202,
+        "shadow.right": 326,
+        "shadow.wrong": 72
+      },
+      "chain.missing": {
+        "aligned.abstain": 387,
+        "aligned.right": 3,
+        "aligned.wrong": 22,
+        "positions.abstain": 318,
+        "positions.right": 9,
+        "positions.wrong": 85
+      },
+      "chain.paired": {
+        "abstain->abstain": 83,
+        "abstain->right": 19,
+        "abstain->wrong": 5,
+        "right->abstain": 68,
+        "right->right": 243,
+        "right->wrong": 14,
+        "wrong->abstain": 51,
+        "wrong->right": 64,
+        "wrong->wrong": 53
+      },
+      "flat": {
+        "aligned.abstain": 27,
+        "aligned.early": 0,
+        "aligned.exact": 560,
+        "aligned.last": 563,
+        "aligned.late": 0,
+        "losses": 12,
+        "positions.abstain": 2,
+        "positions.early": 0,
+        "positions.exact": 556,
+        "positions.last": 559,
+        "positions.late": 0,
+        "total": 597,
+        "unknown": 0,
+        "wins": 16
+      },
+      "flat.graph": {
+        "aligned.abstain": 77,
+        "aligned.right": 498,
+        "aligned.trace": 484,
+        "aligned.trace_right": 477,
+        "aligned.wrong": 22,
+        "gold.abstain": 53,
+        "gold.right": 521,
+        "gold.trace": 508,
+        "gold.trace_right": 500,
+        "gold.wrong": 23,
+        "positions.abstain": 72,
+        "positions.right": 494,
+        "positions.trace": 480,
+        "positions.trace_right": 472,
+        "positions.wrong": 31
+      },
+      "flat.live": {
+        "compose.abstain": 5,
+        "compose.right": 460,
+        "compose.wrong": 132,
+        "shadow.abstain": 108,
+        "shadow.right": 449,
+        "shadow.wrong": 40
+      },
+      "flat.paired": {
+        "abstain->abstain": 2,
+        "abstain->right": 3,
+        "right->abstain": 50,
+        "right->right": 410,
+        "wrong->abstain": 56,
+        "wrong->right": 36,
+        "wrong->wrong": 40
+      },
+      "unsupported": {
+        "aligned.exact": 97,
+        "losses": 0,
+        "positions.exact": 93,
+        "total": 97,
+        "unknown": 0,
+        "wins": 4
+      },
+      "unsupported.live": {
+        "compose.abstain": 2,
+        "compose.wrong": 95,
+        "shadow.abstain": 97
+      },
+      "unsupported.paired": {
+        "abstain->abstain": 2,
+        "wrong->abstain": 95
+      }
+    },
+    "sha256": {
+      "pred": "fb5e6fe94cdac4636c98070e463873c837815cccc61c532f622c15e903254dc5",
+      "train": "ffc3e014ceb3b0b79312372108581458ea510342cb088d182e6525db9016721e"
+    }
+  }
+}

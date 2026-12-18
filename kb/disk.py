@@ -66,15 +66,24 @@ def make_titles(d, stems, stem, WORD):
     o = sqlite3.connect(f); o.executescript("create table post(stem text primary key, n integer, ids blob) without rowid; create table first(stem text, ord integer, word text, n integer, primary key(stem, ord)) without rowid;")
     o.executemany("insert into post values (?,?,?)", ((x, len(v), np.asarray(v, np.int32).tobytes()) for x, v in post.items()))
     o.executemany("insert into first values (?,?,?,?)", ((x, k, w, n) for x, ws in first.items() for k, (w, n) in enumerate(ws.items()))); o.commit(); o.close()
-    pos.tofile(d + "/tstem.off.u64.new"); open(d + "/tstem.bytes.new", "wb").write(bytes(out)); lens.astype(np.uint8).tofile(d + "/tstem.has.u8.new"); nps.tofile(d + "/tnp.i32.new")
+    pos.tofile(d + "/tstem.off.u64.new")
+    with open(d + "/tstem.bytes.new", "wb") as stream:
+        stream.write(out)
+    lens.astype(np.uint8).tofile(d + "/tstem.has.u8.new"); nps.tofile(d + "/tnp.i32.new")
     for n in ("tstem.off.u64", "tstem.bytes", "tstem.has.u8", "tnp.i32", "title.sqlite"): os.replace(d + "/" + n + ".new", d + "/" + n)
     return len(post), len(ends)
 class Post:                                          # stem -> the articles whose title has it; reads like the dictionary it replaces
     def __init__(s, c): s.c = c; s.m = LRU(64)
     def n(s, t): r = s.c.execute("select n from post where stem = ?", (t,)).fetchone(); return r[0] if r else 0
+    def rows(s, t):
+        """Keep the packed posting read-only until the caller actually needs Python ids."""
+        def read(key):
+            row = s.c.execute("select ids from post where stem = ?", (key,)).fetchone()
+            return np.frombuffer(row[0], np.int32) if row else None
+        return s.m.get(t, read)
     def get(s, t, default=()):
-        v = s.m.get(t, lambda t: (lambda r: np.frombuffer(r[0], np.int32).tolist() if r else None)(s.c.execute("select ids from post where stem = ?", (t,)).fetchone()))
-        return default if v is None else v
+        v = s.rows(t)
+        return default if v is None else v.tolist()
     def __getitem__(s, t):
         v = s.get(t, None)
         if v is None: raise KeyError(t)

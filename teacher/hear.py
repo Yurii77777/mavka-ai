@@ -1,37 +1,205 @@
 # hear.py - a talk with the model as a user has it: every line is said to it, and what it does is shown.
 # A fact of the user's own is kept for that user (kb/own.py), a question about it is answered from the talk, any
 # other question goes to the store. The reader of the words (lang/uk/utter.py) and the weights of its marks
-# (data/kb/talk.json) are given to the core here: the core itself knows no word.
+# (a local fit or the weights shipped with the reader) are given to the core here.
 #
 # usage: python3 -I teacher/hear.py data/kb data/tok.json "Оля дала Ірі ключ." "Іра поклала його в шухляду." "Де ключ?"
 #        python3 -I teacher/hear.py data/kb data/tok.json            lines from the keyboard, an empty line ends
+#        python3 -I teacher/hear.py --play                            isolated text game, no store
 import argparse
-import sys, os, json
+import sys, os
 from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "kb")); sys.path.insert(0, HERE); os.environ.setdefault("LIVE", "1")
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lang", "uk"))      # the reader of a user's words is of the language
-import own, session, utter
+import own, session, introduce, turn
+from reading import Reader, utter
 from kb import KB
 from lang.uk import inquiry as language
 from dialog_research import Investigator
 from critical import Critical
 from learning import Journal
+from interaction import Stage, evaluate, restore_context
+from episode import Reply
+from game import VIEW
+from playroom import Course, REFERENCE
 
 DEFAULT = object()
 
-def hub(d, tokp, research=True, memory=DEFAULT, families=None):
+class Conversation(session.Session):
+    """One dialogue, with separate personal, public and imaginary evidence."""
+    topic = None
+    handling = None
+    seed = ()
+
+    @property
+    def b(self):
+        return self.own.b + self.stage.b + sum(1 + len(t.encode()) for t, _ in self.seed)
+
+    def fresh(self):
+        state = super().fresh()
+        state.topic = state.handling = None
+        state.seed = ()
+        state.stage = Stage(self.stage.course)
+        return state
+
+    def independent(self, text, *, named=False):
+        """Can the public reader justify a topic switch without an earlier subject?"""
+        alone = session.Alone(self.kb, text)
+        if named and alone.named is None and not alone.context.get("complete"):
+            return False
+        answer = alone.r or {}
+        return bool(alone.context.get("complete") or answer.get("bond") or answer.get("level") == "sure"
+                    or alone.named is not None and answer.get("clarify"))
+
+    def compete(self, text, modes, profile, clauses):
+        q = self.talk.question
+        hint = self.reader.fragment(text) if q else None
+        if hint and (q.goal[0] == "public" or q.refine(hint, self.talk.describe)):
+            return None, ()
+        if self.investigator and self.investigator.memory and not text.rstrip().endswith("?") and (
+                language.control(text)[0] or language.assertion(self.reader, self.kb.concept_types(), text)):
+            return None, ()
+        return evaluate(self.talk, clauses, profile, self.stage, text, modes, self.seed,
+                        self.independent)
+
+    def address(self, text, reading, clauses, modes=None):
+        answer = self.stage.consult(text, modes)
+        if answer:
+            self.stage.pause()
+            self.topic = self.explanation = self.talk.question = None
+            self.seed = ()
+            self.frames = []
+            return answer
+        reply = self.intro.answer(text, self.topic, after_name=self.topic == "speaker", reading=reading,
+                                  context=self.stage.game.context)
+        if (reply and reply["topic"] == "skill:unknown" and clauses and reading.arguments
+                and self.independent(text, named=True)):
+            reply = None
+        if self.stage.imagined:
+            move = None if reply else self.stage.offer(text, modes)
+            if not reply and move is None:
+                return self.stage.render(Reply("full"))
+        else:
+            move, self.seed = self.compete(text, modes, reply, clauses)
+        if move:
+            self.stage, response = move.commit(self.stage)
+            self.topic = self.explanation = self.talk.question = None
+            return response
+        self.stage.pause()
+        if reply:
+            if reply["topic"] != "evidence":
+                self.topic = reply["topic"]
+            self.explanation = None
+            self.frames = []
+            self.talk.question = None
+        return reply
+
+    @turn.scoped
+    def hear(self, text):
+        if self.topic == "welcome":
+            text = introduce.uk.complete_name(self.reader, text)
+        reading = self.intro.topics.words(text)
+        clauses = () if self.stage.imagined else self.stage.course.read(text)
+        reply = self.address(text, reading, clauses)
+        if reply:
+            return reply
+        self.topic = None
+        self.handling = reading
+        try:
+            result = super().hear(text, clauses=clauses)
+        finally:
+            self.handling = None
+        if self.seed:
+            if not result or result.get("from") != "talk" or result.get("unread") or result.get("conflict"):
+                self.seed = ()
+            elif not (result.get("told") or result.get("key")):
+                # An unanswered lookup adds no evidence. Keep the preceding
+                # observations only when the lookup referred back to them.
+                *before, (_, roles) = self.seed
+                self.seed = (tuple(before) if "key" in result and not result.get("clarify")
+                             and any(roles & args for _, args in before) else ())
+        if result and result.get("clarify") and result.get("from") == "talk" and self.talk.question:
+            pair = self.reader.contrast(self.talk.question, self.talk.things)
+            if pair:
+                result["contrast"] = pair
+        if result and result.get("from") == "talk" and introduce.uk.named(self.talk, result):
+            self.topic = "speaker"
+        return result
+
+    @turn.scoped
+    def ask(self, q, *args, **kw):
+        reading = self.handling or self.intro.topics.words(q)
+        if self.handling is None:
+            clauses = () if self.stage.imagined else self.stage.course.read(q)
+            reply = self.address(q, reading, clauses, set(VIEW) | {"again", "why"})
+            if reply:
+                return reply
+            self.topic = None
+        # At this point neither the profile nor the current conversation
+        # resolved the question. A public namesake is not a substitute.
+        if introduce.uk.personal(q, reading, self.reader, self.intro.topics.terms):
+            self.talk.question = None
+            self.explanation = None
+            return {"from": "profile", "status": "clarify", "clarify": True, "key": "",
+                    "level": "none", "text": introduce.uk.CLARIFY}
+        fragment = self.intro.questions.fragment(q, reading)
+        if fragment and (fragment == "task" or not self.independent(q, named=True)):
+            self.talk.question = None
+            self.explanation = None
+            return self.stage.render(Reply("unread"))
+        return super().ask(q, *args, **kw)
+
+    def ungrounded(self, q, *, commit):
+        book = self.stage.course.reference
+        gap = book.unresolved(q) if book else None
+        return self.stage.report(gap, remember=commit) if gap else None
+
+    def state(self):
+        data = super().state()
+        parts = {}
+        if self.stage.turns:
+            parts["scene"] = self.stage.state()
+        if self.seed:
+            parts["context"] = [text for text, _ in self.seed]
+        return {"v": 2, "chat": data, **parts} if parts else data
+
+    def restore(self, state):
+        stage, seed = Stage(self.stage.course), ()
+        if type(state) is dict and state.get("v") == 2:
+            if "chat" not in state or set(state) - {"v", "chat", "scene", "context"}:
+                raise ValueError("invalid conversation")
+            if "scene" in state:
+                stage = Stage.replay(stage.course, state["scene"])
+            if "context" in state:
+                seed = restore_context(stage, state["context"])
+            state = state["chat"]
+        super().restore(state)
+        self.stage, self.topic, self.seed = stage, None, seed
+        return self
+
+    def tell(self, events):
+        result = super().tell(events)
+        self.stage.pause()
+        self.stage.receipt = None
+        self.topic, self.seed = None, ()
+        return result
+
+
+def hub(d, tokp, research=True, memory=DEFAULT, families=None, *, reference=REFERENCE):
     if memory is DEFAULT:
         folder = Path(d).resolve()
         memory = folder.with_name(folder.name + ".learning.sqlite")
-    reader = utter.Reader()
-    weights = None
-    path = os.path.join(d, "talk.json")
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as source:
-            weights = json.load(source)
+    reader = Reader()
     concepts = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))
     def start(kb):
-        state = session.Session(kb, concepts=concepts, reader=reader, weights=weights)
+        course = Course(talk=Path(d) / "talk.json", reader=reader, reference=reference)
+        state = Conversation(kb, concepts=concepts, reader=reader, weights=course.weights)
+        mode = "chat"
+        if research and memory is not None:
+            mode = "session" if memory == ":memory:" else "journal"
+        state.stage = Stage(course)
+        state.intro = introduce.Introduction(reader, course.weights, mode, inventory=kb.counts)
+        state.intro.questions = course.intro.questions
+        state.intro.verify(state.fresh)
         if research:
             state.investigator = (Investigator(language) if memory is None
                                   else Critical(language, Journal(memory, families), reader))
@@ -39,32 +207,48 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None):
     return session.Hub(lambda: KB(d, tokp), start)
 def words(r):                                        # what the model did -> a line for the one who talks to it
     if r is None: return "Не знаю."
+    if r.get("from") in ("play", "profile", "reference"): return r["text"]
     if r.get("from") == "review": return language.review_words(r)
     if r.get("from") == "explanation": return language.explain(r["evidence"])
     if r.get("research"): return language.render(r)
     if r.get("clarify") and r.get("from") == "talk" and "of" not in r:
         return "Уточни, будь ласка, про кого або про що з нашої розмови йдеться."
-    if r.get("clarify"): return "Про що саме: " + (" чи ".join(r["of"]) + "?" if r.get("of") else "уточни, будь ласка.")
+    if r.get("clarify"):
+        prefix = utter.clarification(r.get("issue"))
+        if r.get("contrast"): return prefix + utter.contrast(r["contrast"])
+        return prefix + "Про що саме: " + (" чи ".join(r["of"]) + "?" if r.get("of") else "уточни, будь ласка.")
     if "told" in r: return ("Запам'ятала." if r["told"] else "Не зрозуміла, що запам'ятати.") + (f" (не прочитала речень: {r['unread']})" if r["told"] and r.get("unread") else "")
     if r.get("cannot"): return "На це не відповім: у базі немає часу."
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
     return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("store")
-    parser.add_argument("tokenizer")
+    parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
+    refs = parser.add_mutually_exclusive_group()
+    refs.add_argument("--reference", action="append", type=Path, help="use these event files instead of the bundled reference")
+    refs.add_argument("--no-reference", dest="reference", action="store_const", const=())
     parser.add_argument("--user", default="me")
-    parser.add_argument("--no-research", action="store_true")
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--memory", default=DEFAULT)
-    group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
+    parser.add_argument("--session-id", help="isolate this conversation within --user")
+    if "--play" not in sys.argv[1:]:
+        parser.add_argument("store")
+        parser.add_argument("tokenizer")
+        parser.add_argument("--no-research", action="store_true")
+        group = parser.add_mutually_exclusive_group()
+        group.add_argument("--memory", default=DEFAULT)
+        group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
     parser.add_argument("lines", nargs="*")
     args = parser.parse_intermixed_args()
-    H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory)
+    reference = REFERENCE if args.reference is None else args.reference
+    if args.play:
+        import playroom
+        H = playroom.hub(reference=reference)
+    else:
+        H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory,
+                reference=reference)
     try:
         for line in args.lines or sys.stdin:
             line = line.strip()
             if not line: break
-            print(f"> {line}\n  {words(H.hear(args.user, line))}", flush=True)
+            print(f"> {line}\n  {words(H.hear(args.user, line, session_id=args.session_id))}", flush=True)
     finally:
         H.close()
