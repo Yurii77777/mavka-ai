@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import sys
+from typing import NamedTuple
 from urllib.parse import quote
 from zipfile import ZipFile
 
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dictionary as base
 from dictionary import clean, definition, playroom, typed, utter
 import meronyms
+import proof
 from reference import Reference
 
 SNAPSHOT = "a31ff30b9fad7d83f3833a4254da96d76dd30438e3d375ede480d2afa9e9319c"
@@ -152,6 +154,13 @@ def material(reader, word, article, materials):
             return noun.lemma
 
 
+class Backlink(NamedTuple):
+    noun: str
+    homonym: int
+    sense: int
+    via: str
+
+
 def licensed(reader, proposal, index, materials):
     rel, value, method, link = proposal
     if not link:
@@ -161,7 +170,7 @@ def licensed(reader, proposal, index, materials):
         if not all(len(group) == 1 for group in rows):
             return None, "", ""
         return (value, ", ".join(str(g[0][0]) for g in rows), ", ".join(g[0][1] for g in rows))
-    matches = index.get(link, ())
+    matches = index.get(link.noun if isinstance(link, Backlink) else link, ())
     if len(matches) != 1:
         return None, "", ""
     line, digest, article = matches[0]
@@ -186,11 +195,36 @@ def licensed(reader, proposal, index, materials):
     return value, line, digest
 
 
-def proposals(reader, word, pos, text, verbs, index):
-    if not text or "не" in utter.words(text):
+def reciprocal(reader, word, text, index, kinds=None):
+    """Keep a reading only if exactly one lemma and sense points back to the whole.
+
+    Membership in a class does not imply that all its parts are present.
+    A mention plus an independently grounded class gives at most context.
+    """
+    anchors = {**(kinds or {}), clean(word): ""}
+    for forms in dict.fromkeys(definition.noun_forms(reader, text)):
+        if any(len(index.get(k, ())) != 1 for k in forms):
+            continue
+        matches = set()
+        for noun in forms:
+            groups = base.noun_senses(noun, index[noun][0][2])
+            for i, group in enumerate(groups, 1):
+                for n, gloss in group.items():
+                    sense = plain(re.split(r"//|;|◊|∆", gloss)[0])
+                    for owner in definition.owners(reader, sense):
+                        if owner in anchors:
+                            matches.add(Backlink(noun, i, n, anchors[owner]))
+        if len(matches) == 1:
+            link, = matches
+            yield "part", link.noun, "usual-reciprocal" if link.via else "reciprocal", link
+
+
+def proposals(reader, word, pos, text, verbs, index, kinds=None):
+    if not definition.affirmative(text):
         return
     yield from definition.supplement(reader, text, verbs, continuation=pos > 1)
     if pos == 1:
+        yield from reciprocal(reader, word, text, index, kinds)
         rows = index.get(clean(word), ())
         if len(rows) == 1:
             source = plain(base.heading(clean(word), rows[0][2])[0])
@@ -206,7 +240,7 @@ def project(reader, book, documents, index, parts=()):
     """Freeze coverage before adding anything. An accepted answer cannot teach itself."""
     documents = tuple(documents)
     known = set(book.inferred)
-    ids, materials = defaultdict(set), set()
+    ids, materials, types = defaultdict(set), set(), defaultdict(dict)
     for key, facts in book.cells.items():
         for fact in facts:
             ids[clean(fact.label)].add(fact.target)
@@ -214,11 +248,14 @@ def project(reader, book, documents, index, parts=()):
                 known.add(key)
             if fact.concept == "material":
                 materials.add(clean(fact.label))
+            if key[1] == "kind" and proof.documented(fact):
+                types[key[0]].setdefault(clean(fact.label), fact.id)
     verbs = base.actions(index)
     facts, audit, accepted = {}, [], {}
     for word, sid, site, rev, digest, pos, text, reason in documents:
         row = (word, site, rev, digest, pos)
-        candidates = dict.fromkeys(proposals(reader, word, pos, text, verbs, index))
+        kinds = {label: via for label, via in types[sid].items() if len(ids[label]) == 1}
+        candidates = dict.fromkeys(proposals(reader, word, pos, text, verbs, index, kinds))
         if not candidates:
             audit.append((*row, "", "", "", "", "", reason or "no-frame"))
         for proposal in candidates:
@@ -242,6 +279,10 @@ def project(reader, book, documents, index, parts=()):
                 at = f"{word} · {pos} · {method}"
                 if number:
                     at += f" · СУМ-11 {number}"
+                if isinstance(link, Backlink):
+                    at += f" · {link.noun} {link.homonym}.{link.sense}"
+                    if link.via:
+                        at += f" · {link.via}"
                 if method == "usual-adjective":
                     at += f", {index[clean(word)][0][0]}"
                 origin = dict(source=SITES[site], rev=rev, doc=article_url(site, word, rev), at=at)

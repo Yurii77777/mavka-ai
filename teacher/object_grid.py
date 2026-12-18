@@ -1,6 +1,7 @@
 """Replay the fixed wording panel against the active course, independently of any exam."""
 import argparse
 from collections import Counter
+from contextlib import closing
 import csv
 from hashlib import sha256
 from io import StringIO
@@ -25,7 +26,35 @@ def public(row):
                       for label, score in sorted(unique.items(), key=lambda p: -p[1]))
 
 
-def grid(archive):
+def channels(cases, store, tokenizer):
+    """Replay each known wording through both public entry points in a fresh conversation."""
+    import hear
+    import playroom
+
+    for name, start in (("game", playroom.hub), ("chat", lambda: hear.hub(store, tokenizer, memory=":memory:"))):
+        counts = Counter()
+        with closing(start()) as hub:
+            for i, (question, reading) in enumerate(cases):
+                response = hub.hear(i, question) or {}
+                ids = tuple(f.id for f in reading.evidence)
+                if (response.get("from") != "reference" or response["by"] != ids
+                        or (response["subject"], response["concept"]) != (reading.subject, reading.concept)
+                        or response["status"] != reading.status or response["values"] != reading.values
+                        or any(value not in response["text"] for value in reading.values)):
+                    raise ValueError(f"{name} differs from the reference at panel row {i+1}")
+                counts["responses"] += 1
+                if ids:
+                    why = hub.hear(i, "Чому?") or {}
+                    if (why.get("by") != ids or why["status"] != "proof"
+                            or any(value not in why["text"] for f in reading.evidence
+                                   for field, value in f.origin if field in ("doc", "at"))):
+                        raise ValueError(f"{name} lost evidence at panel row {i+1}")
+                    counts["explanations"] += 1
+                    counts["with_supplement"] += any(k.startswith("handbook/") for k in ids)
+        print(name, dict(counts))
+
+
+def grid(archive, check_channels=None):
     if sha256(archive.read_bytes()).hexdigest() != SNAPSHOT:
         raise ValueError("expected the pinned panel archive")
     with ZipFile(archive) as source:
@@ -34,6 +63,7 @@ def grid(archive):
     book = Course(talk=None).reference
     rows = {word: {} for word in words}
     counts = Counter()
+    cases = []
     for word, old, question in panel:
         rel = "purpose" if old == "use" else old
         if rel not in COLUMNS:
@@ -44,6 +74,9 @@ def grid(archive):
             raise ValueError("unexpected reading in the wording panel: " + question)
         rows[word][rel] = result
         counts[result.status] += 1
+        cases.append((question, result))
+    if check_channels:
+        channels(cases, *check_channels)
     output = StringIO()
     writer = csv.writer(output, delimiter="\t", lineterminator="\n")
     writer.writerow(("Назва", *COLUMNS.values(), "Через родину", "Без підтвердження", "Ідентифікатор"))
@@ -100,9 +133,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--channels", nargs=2, metavar=("STORE", "TOKENIZER"))
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("LEGACY", "PREVIOUS"))
     args = parser.parse_args()
-    table = grid(args.archive)
+    table = grid(args.archive, args.channels)
     path = dictionary.RESULTS / "objects-current.tsv"
     if args.write:
         path.write_text(table, encoding="utf-8")

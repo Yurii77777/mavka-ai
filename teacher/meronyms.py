@@ -34,29 +34,30 @@ def parts(nouns, sense):
 
 
 def evidence(reader, docs, index, items, targets, nouns):
-    """One reading of the source, one Ukrainian identity for the target.
+    """One source sense and a one-to-one link between part sense and target.
 
     A label must also occur in the corresponding lead. A mention is weak
     corroboration, never sufficient to confirm a proposed fact.
     """
     reverse = defaultdict(set)
-    for key, item in targets.items():
-        for sense in synsets(item):
+    senses = {key: synsets(item) for key, item in targets.items()}
+    for key, links in senses.items():
+        for sense in links:
             reverse[sense].add(key)
     mentions = defaultdict(dict)
     for word, sid, site, rev, _, n, text, _ in docs:
         if site != "uk.wikipedia.org" or not text or sid not in items:
             continue
-        for token in dictionary.utter.words(text):
-            for lemma, pos, _, proper in reader.word(token, False):
-                if pos != "NOUN" or proper:
-                    continue
-                mentions[sid][lemma] = rev, n, "", ""
-                if len(index.get(lemma, ())) == 1:
-                    line, digest, article = index[lemma][0]
-                    match = dictionary.DIMINUTIVE.fullmatch(dictionary.heading(lemma, article)[0])
-                    if match:
-                        mentions[sid][dictionary.clean(match[1])] = rev, n, line, digest
+        for forms in dictionary.definition.noun_forms(reader, text):
+            if len(forms) != 1:
+                continue
+            lemma, = forms
+            mentions[sid][lemma] = rev, n, "", ""
+            if len(index.get(lemma, ())) == 1:
+                line, digest, article = index[lemma][0]
+                match = dictionary.DIMINUTIVE.fullmatch(dictionary.heading(lemma, article)[0])
+                if match:
+                    mentions[sid][dictionary.clean(match[1])] = rev, n, line, digest
     for sid, words in mentions.items():
         source = synsets(items[sid])
         if len(source) != 1 or not next(iter(source)).endswith("-n"):
@@ -67,7 +68,7 @@ def evidence(reader, docs, index, items, targets, nouns):
                 continue
             target, = reverse[other]
             label = targets[target]["labels"].get("uk", {}).get("value")
-            if not label or target == sid:
+            if not label or target == sid or senses[target] != {other}:
                 continue
             tokens = dictionary.utter.words(dictionary.clean(label))
             head = dictionary.definition.phrase(reader, tokens, 0, "nomn")
@@ -77,7 +78,7 @@ def evidence(reader, docs, index, items, targets, nouns):
             path = f"{sid}@{items[sid]['lastrevid']} → {target}@{targets[target]['lastrevid']}"
             ref = f"uk.wikipedia.org/?oldid={rev} · {n}" + (f" · СУМ-11 {line}" if line else "")
             origin = dict(source="Princeton WordNet", doc=URL, rev="3.1",
-                          at=f"data.noun · {sense} → {other}", by=path, ver=ref)
+                          at=f"data.noun · {sense} → {other} · Wikidata {path} · {ref}")
             yield (sid, rel, target), label, origin, line, digest
 
 

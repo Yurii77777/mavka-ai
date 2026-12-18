@@ -4,6 +4,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import handbook as h
@@ -139,10 +140,17 @@ class Transfer(unittest.TestCase):
             return list(meronyms.evidence(self.reader, [doc], {}, {"source": item("00000000-n")}, targets, data))
 
         ok = {"one": item("00000025-n")}
-        self.assertEqual(infer(ok)[0][0], ("source", "part", "one"))
+        key, _, origin, _, _ = infer(ok)[0]
+        self.assertEqual(key, ("source", "part", "one"))
+        self.assertIn("source@11 → one@11", origin["at"])
+        self.assertIn("oldid=772", origin["at"])
         self.assertFalse(infer(ok, "корпус із кришкою"))
+        self.assertFalse(infer(ok, "не містить гвинта"))
         self.assertFalse(infer(ok | {"two": item("00000025-n")}))
         self.assertFalse(infer({"one": item("00000025-n", "deprecated")}))
+        mixed = item("00000025-n")
+        mixed["claims"]["P8814"].extend(item("00000125-n")["claims"]["P8814"])
+        self.assertFalse(infer({"one": mixed}))
 
     def test_a_shorter_restatement_does_not_suppress_distinct_arguments(self):
         def doc(text):
@@ -157,6 +165,66 @@ class Transfer(unittest.TestCase):
             self.assertEqual({(rel, label) for (_, rel, _), (label, _, _) in facts.items()},
                              {("kind", "прилад"), ("purpose", "миття скла"), ("purpose", "миття посуду")})
             self.assertEqual([row[7] for row in audit if row[-1] == "more-specific"], ["миття"])
+
+    def test_a_single_reverse_definition_can_disambiguate_an_observed_part(self):
+        def noun(n, text):
+            return (f'<div style="margin-left:1em"><font color="maroon">ГВИНТ{n}</font>, а, ч. '
+                    f'{text}</div>' + r"\n")
+
+        def parts(body, text="корпус із гвинтом", owner="мотор"):
+            return list(h.reciprocal(self.reader, owner, text, {"гвинт": [(42, "sha", body)]}))
+
+        a = noun("¹", "Різновид кріплення.")
+        b = noun("²", "Деталь мотора, насоса.")
+        for owner in ("мотор", "насос"):
+            self.assertEqual(parts(a + b, owner=owner),
+                             [("part", "гвинт", "reciprocal", h.Backlink("гвинт", 2, 1, ""))])
+            self.assertEqual(parts(b + a, owner=owner)[0][1], "гвинт")
+        self.assertFalse(parts(a + b, "корпус без кришки"))
+        self.assertFalse(parts(a + b, "не містить гвинта"))
+        self.assertFalse(parts(a + b, owner="корпус"))
+        self.assertFalse(parts(a + b + noun("³", "Частина мотора.")))
+        self.assertFalse(parts(a + noun("²", "Частина механізму мотора.")))
+        self.assertFalse(parts(a + "<blockquote>Деталь мотора.</blockquote>"))
+        numbered = a + r'<div style="margin-left:1em">2. Частина мотора.</div>'
+        self.assertEqual(parts(numbered)[0][3], h.Backlink("гвинт", 1, 2, ""))
+
+    def test_reverse_match_resolves_a_form_only_when_all_other_readings_were_checked(self):
+        def article(name, gloss):
+            body = f'<div style="margin-left:1em"><font color="maroon">{name}</font>, а, ч. {gloss}</div>'
+            return [(42, "sha", body)]
+
+        index = {"гвинт": article("ГВИНТ", "Частина мотора.")}
+
+        def matches():
+            return list(h.reciprocal(self.reader, "мотор", "x", index))
+
+        with patch.object(h.definition, "noun_forms", return_value=[("гвинт", "болт")]):
+            self.assertFalse(matches())
+            index["болт"] = article("БОЛТ", "Частина верстата.")
+            self.assertEqual(matches()[0][1], "гвинт")
+            index["болт"] = article("БОЛТ", "Деталь мотора.")
+            self.assertFalse(matches())
+
+    def test_a_class_match_needs_an_existing_grounded_category_and_stays_tentative(self):
+        # A noun in a relative clause, outside the direct attribute construction.
+        doc = ("машина", "s", h.ENCYCLOPEDIA, "4", "digest", 1, "пристрій, у якому обертається гвинт", "")
+        body = '<div style="margin-left:1em"><font color="maroon">ГВИНТ</font>, а, ч. Деталь мотора.</div>'
+        book = SimpleNamespace(cells={}, inferred={})
+
+        def components():
+            facts, _ = h.project(self.reader, book, [doc], {"гвинт": [(42, "sha", body)]})
+            return [v for (_, rel, _), v in facts.items() if rel == "part"]
+
+        self.assertFalse(components())
+        category = Statement("type-source", "t", "мотор", (), "context", "s", "kind")
+        book.cells["s", "kind"] = [category]
+        self.assertFalse(components())
+        book.cells["s", "kind"] = [category._replace(basis="citation")]
+        (label, origin, basis), = components()
+        self.assertEqual((label, basis), ("гвинт", "context"))
+        self.assertIn("type-source", origin["at"])
+        self.assertIn("СУМ-11 42", origin["at"])
 
 
 if __name__ == "__main__":

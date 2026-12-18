@@ -34,8 +34,8 @@ def clean(text):
     return text.replace("\u0301", "").replace("’", "'").replace("ʼ", "'").casefold()
 
 
-def heading(word, article, *, whole=False):
-    """One noun homonym, its first literal definition, never example quotations."""
+def noun_senses(word, article):
+    """Numbered definitions by noun homonym. Ignore examples and other parts of speech."""
     senses, active = [], False
     for block in article.split(r"\n"):
         if 'margin-left:1em' not in block:
@@ -46,12 +46,18 @@ def heading(word, article, *, whole=False):
             match = NOUN.search(line)
             active = clean(entry) == word and match is not None
             if active:
-                senses.append(line[match.end():].strip())
-        elif senses and active and line.startswith("1. "):
-            senses[-1] = line[3:]
+                senses.append({1: line[match.end():].strip()})
+        elif active and (numbered := re.match(r"^(\d+)\. (.*)$", line)):
+            senses[-1][int(numbered[1])] = numbered[2]
+    return senses
+
+
+def heading(word, article, *, whole=False):
+    """One noun homonym, its first literal definition, never example quotations."""
+    senses = noun_senses(word, article)
     if len(senses) != 1:
         return "", "homonyms" if senses else "no-noun"
-    return re.split(r"//|◊|∆" if whole else r"//|;|◊|∆", senses[0])[0].strip(), ""
+    return re.split(r"//|◊|∆" if whole else r"//|;|◊|∆", senses[0][1])[0].strip(), ""
 
 
 def sense(word, article):

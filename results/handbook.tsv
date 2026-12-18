@@ -33,6 +33,7 @@ word	site	rev	page_sha256	sentence	relation	construction	value	sum_line	sum_sha2
 взуття	slovnyk.me	3f76c0adffe9a11b7b643b3ebaa345f0b43b38776d8545f027a848f01f6a47dd	98708a29a741d284fd60d7de9c416976b09136c88a42087a566965bb415a0b4f	1	material	usual-production	шкіра			context
 взуття	slovnyk.me	3f76c0adffe9a11b7b643b3ebaa345f0b43b38776d8545f027a848f01f6a47dd	98708a29a741d284fd60d7de9c416976b09136c88a42087a566965bb415a0b4f	1	material	usual-production	гума			context
 взуття	slovnyk.me	3f76c0adffe9a11b7b643b3ebaa345f0b43b38776d8545f027a848f01f6a47dd	98708a29a741d284fd60d7de9c416976b09136c88a42087a566965bb415a0b4f	1	material	usual-production	парусина			context
+взуття	slovnyk.me	3f76c0adffe9a11b7b643b3ebaa345f0b43b38776d8545f027a848f01f6a47dd	98708a29a741d284fd60d7de9c416976b09136c88a42087a566965bb415a0b4f	1	part	reciprocal	підошва	73148	b5f6a527bea022e9a57db98404db3ecfb8d83fadf3b79eeb919294f049c9ceeb	definition
 вовк	uk.wikipedia.org	48972576	a7902fea624758307071e82bcdaf55c4ea3509cebbc93026a8dc1a5e0233f227	1	kind	head	хижий ссавець			already-covered
 вовк	uk.wikipedia.org	48972576	a7902fea624758307071e82bcdaf55c4ea3509cebbc93026a8dc1a5e0233f227	2						no-frame
 вовк	uk.wiktionary.org	558277	3bee25b73437598952425c0516595f19ac6aeb634dc5c5b1d3c41ec7f809df96	1	kind	head	хижий ссавець			already-covered
@@ -68,6 +69,7 @@ word	site	rev	page_sha256	sentence	relation	construction	value	sum_line	sum_sha2
 граблі	uk.wikipedia.org	46585000	a38d2139b97a0aacbae8bba744d167f6162d01ea480dfb6d22f662b5514f5bd2	2						no-frame
 граблі	uk.wiktionary.org	555708	c52d73102bc4831455bd70f624b50ffc41f7642329a6a69c91ca3d222620d039	1						no-clear-noun
 граблі	slovnyk.me	08b77f550d3744de48d1189b3a13b2d4ff3f7feb77e498a784dcbe560c1b924e	72883ae7ddaedb457db1350c28765012be04f0cb5024643288d6900fb4b76ed3	1	kind	head	сільськогосподарське знаряддя			already-covered
+граблі	slovnyk.me	08b77f550d3744de48d1189b3a13b2d4ff3f7feb77e498a784dcbe560c1b924e	72883ae7ddaedb457db1350c28765012be04f0cb5024643288d6900fb4b76ed3	1	part	reciprocal	валок	6211	7e33dbdef9e54c358e59ed705fba666709c80866b577ed13a75b0ff8121f74de	definition
 граблі	slovnyk.me	08b77f550d3744de48d1189b3a13b2d4ff3f7feb77e498a784dcbe560c1b924e	72883ae7ddaedb457db1350c28765012be04f0cb5024643288d6900fb4b76ed3	1	material	usual-adjective	сільськогосподарський			unconfirmed
 граблі	slovnyk.me	08b77f550d3744de48d1189b3a13b2d4ff3f7feb77e498a784dcbe560c1b924e	72883ae7ddaedb457db1350c28765012be04f0cb5024643288d6900fb4b76ed3	2	purpose	action	згрібання скошених стебел	33432	ee242be9dac5462e67de0f01844231a47ddef54a2c751a8018ba3c0d2fc14556	definition
 граблі	slovnyk.me	08b77f550d3744de48d1189b3a13b2d4ff3f7feb77e498a784dcbe560c1b924e	72883ae7ddaedb457db1350c28765012be04f0cb5024643288d6900fb4b76ed3	2	purpose	action	розпушування землі	96600	25e6f325ce7f60e3a7d50c56fb87a751ce44b3ef9d4fe7539abb9f39462f9f6e	definition
@@ -326,6 +328,7 @@ word	site	rev	page_sha256	sentence	relation	construction	value	sum_line	sum_sha2
 пляшка	uk.wikipedia.org	44846539	3fad2d6a167c3bd05098db86cefb2622f359a36c25dca95b0cdc26d7b4e8c591	2	material	usual-production	скло			already-covered
 пляшка	uk.wiktionary.org			0						no-entry
 пляшка	slovnyk.me	e8a4f2d470d2fe936b1f046d636918677da732b7905e854fff2fd64e5c8d567d	2c579b4937176df363d0cd6c820cfbaa7c36c839716c02e1858c65ca1b3fcd8b	1	kind	head	скляна посудина			already-covered
+пляшка	slovnyk.me	e8a4f2d470d2fe936b1f046d636918677da732b7905e854fff2fd64e5c8d567d	2c579b4937176df363d0cd6c820cfbaa7c36c839716c02e1858c65ca1b3fcd8b	1	part	usual-reciprocal	шийка	123632	5775ec5586ecaec9b06c3bb51319dfea6a7112c0230d78e04d8e3205aea096b4	context
 пляшка	slovnyk.me	e8a4f2d470d2fe936b1f046d636918677da732b7905e854fff2fd64e5c8d567d	2c579b4937176df363d0cd6c820cfbaa7c36c839716c02e1858c65ca1b3fcd8b	1	material	usual-adjective	скляний	102542	c9489aa9f95b20717813d2fcdf9526ccd21035f0a0d27262db27e6a6c5d1d89c	already-covered
 подушка	uk.wikipedia.org	49131550	ce3017ebfc0aea0250808efebacde61c3bd68571af591ef501544b1e02ffc586	1	kind	head	постільна річ			definition
 подушка	uk.wikipedia.org	49131550	ce3017ebfc0aea0250808efebacde61c3bd68571af591ef501544b1e02ffc586	1	material	usual-filling	пух	77530	5f6f2e192d8dc56c0916225828d5ef580883db929e70130ae08db29cbf073884	context
@@ -524,10 +527,9 @@ word	site	rev	page_sha256	sentence	relation	construction	value	sum_line	sum_sha2
 яблуко	uk.wikipedia.org	48248804	6621b7f76ebeae89ac500b8d2c7b292044288aed8f6059294f963db5f1069487	2						no-frame
 яблуко	uk.wiktionary.org	564326	c0f9b59d269e9a2c074f4e2585eae0bd48ea9d0c7db0e01d9d82b775d14591cb	1						no-clear-noun
 яблуко	slovnyk.me	ab2c9811da031e665fd80ef1e2da0db243879fd23ee49da890635b797ca3b284	7d9e8222b4827d2f8ed941f5770c491b98453e3403dd2abb37a78ef030972d0c	1	material	partitive	яблуня	75090	d541073be36a8416c07699ad2c6282e7f2e09e299cb51d5f80d31d61f90acdb8	unconfirmed
-автомобіль	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 02961779-n → 03429540-n	part	meronym	Бензиновий двигун			already-covered
-ковбаса	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 07691372-n → 07691707-n	material	meronym	Ковбасний фарш			context
-комп'ютер	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 03086983-n → 03922839-n	part	meronym	периферійний пристрій			already-covered
-літак	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 02694015-n → 04600068-n	part	meronym	крило			context
-пляшка	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 02879899-n → 02881007-n	part	meronym	пляшковий корок			context
-хліб	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 07695101-n → 07584671-n	material	meronym	борошно			already-covered
-шафа	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 02936496-n → 04197095-n	part	meronym	полиця	79425	26ac85ecb72377872a831005c6b127f0316cde0383e63035b924eaf6e9f95ea9	context
+автомобіль	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 02961779-n → 03429540-n · Wikidata Q1420@2583227743 → Q502048@2582054911 · uk.wikipedia.org/?oldid=49314525 · 1	part	meronym	Бензиновий двигун			already-covered
+ковбаса	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 07691372-n → 07691707-n · Wikidata Q131419@2567752257 → Q995566@2455587976 · uk.wikipedia.org/?oldid=49329222 · 2	material	meronym	Ковбасний фарш			context
+комп'ютер	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 03086983-n → 03922839-n · Wikidata Q68@2582093582 → Q178648@2582254399 · uk.wikipedia.org/?oldid=49157460 · 2	part	meronym	периферійний пристрій			already-covered
+літак	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 02694015-n → 04600068-n · Wikidata Q197@2583366162 → Q20078304@2515989347 · uk.wikipedia.org/?oldid=49173867 · 2	part	meronym	крило			context
+хліб	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 07695101-n → 07584671-n · Wikidata Q7802@2582175639 → Q36465@2584488583 · uk.wikipedia.org/?oldid=48939149 · 1	material	meronym	борошно			already-covered
+шафа	WordNet	3.1	3f7d8be8ef6ecc7167d39b10d66954ec734280b5bdcd57f7d9eafe429d11c22a	data.noun · 02936496-n → 04197095-n · Wikidata Q2741056@2583026348 → Q45242859@2572998031 · uk.wikipedia.org/?oldid=49234305 · 2 · СУМ-11 79425	part	meronym	полиця	79425	26ac85ecb72377872a831005c6b127f0316cde0383e63035b924eaf6e9f95ea9	context

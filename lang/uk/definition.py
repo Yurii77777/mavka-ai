@@ -14,6 +14,11 @@ class Phrase(NamedTuple):
 JOIN = {",", "і", "й", "та", "або", "чи"}
 
 
+def affirmative(text):
+    tokens = utter.words(text.casefold().rstrip("."))
+    return [] if "не" in tokens else tokens
+
+
 def phrase(reader, tokens, start, case):
     group = reader.noun(tokens, start)
     if not isinstance(group, tuple):
@@ -44,6 +49,30 @@ def coordinated(reader, tokens, start, case):
         if i >= len(tokens) or tokens[i] not in JOIN:
             break
         group = phrase(reader, tokens, i + 1, case)
+
+
+def owners(reader, text):
+    """Only genitives governed directly by a part term. A later mention is insufficient."""
+    tokens = affirmative(text)
+    head = phrase(reader, tokens, 0, "nomn") if tokens else None
+    if not head or head.lemma not in {"частина", "деталь"}:
+        return
+    for item in coordinated(reader, tokens, head.end, "gent"):
+        if item.end != len(tokens) and tokens[item.end] not in JOIN:
+            return
+        if item.end == item.start + 1:
+            yield item.lemma
+
+
+def noun_forms(reader, text):
+    """The literal common-noun readings of each token, before semantic disambiguation."""
+    for token in affirmative(text):
+        forms = {k for k, p, _, proper in reader.word(token, False) if p == "NOUN" and not proper}
+        if forms and reader.m.word_is_known(token):
+            forms.intersection_update(p.normal_form for p in reader.m.parse(token)
+                                      if p.word == token and p.tag.POS == "NOUN")
+            if forms:
+                yield tuple(sorted(forms))
 
 
 def compound(reader, text):
@@ -126,8 +155,8 @@ def attached(reader, tokens, head, verb):
 
 def extract(reader, text, actions):
     """A productive construction licenses a candidate, never a guessed synonym."""
-    tokens = utter.words(text.casefold().rstrip("."))
-    if not tokens or "не" in tokens:
+    tokens = affirmative(text)
+    if not tokens:
         return
     head = phrase(reader, tokens, 0, "nomn")
     if head:
@@ -384,8 +413,8 @@ def supplement(reader, text, actions, *, continuation=False):
     Non-specific prepositions and nominal modifiers still need a second
     lexical constraint from the compiler.
     """
-    tokens = utter.words(text.lower().rstrip("."))
-    if not tokens or "не" in tokens:
+    tokens = affirmative(text)
+    if not tokens:
         return
     head = nominal(reader, tokens, 0, "nomn")
     verbs = {k for k, p, *_ in reader.word(tokens[0], True) if p == "VERB"}
