@@ -45,6 +45,47 @@ class Play(unittest.TestCase):
             result = self.s.hear(line)
         return result
 
+    def test_new_predicates_inflect_unseen_values_instead_of_naming_the_lemma(self):
+        demos = [
+            ("Ірина боїться змії.", "Кого боїться Ірина?", "ірина", "змія"),
+            ("Ірина їсть грушу.", "Що їсть Ірина?", "ірина", "груша"),
+            ("Ірина довіряє Олегові.", "Кому довіряє Ірина?", "ірина", "олег"),
+            ("Олег милується трояндою.", "Чим милується Олег?", "олег", "троянда"),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "course.jsonl"
+            with path.open("w", encoding="utf-8") as out:
+                for i, (fact, question, subject, obj) in enumerate(demos):
+                    for mode, line, v in (("fact", fact, obj), ("get", question, "?")):
+                        row = dict(type="lesson", stage="play:uk", question=line,
+                                   key=f"{mode} r{i} {subject} {v}")
+                        out.write(typed.event(f"lesson{i}{mode}", "demo", row))
+            course = playroom.Course(paths=[path], talk=None, reference=())
+        for fact, question, lemma, expected in [
+            ("Марко боїться павука.", "Кого боїться Марко?", "павук", "Павука."),
+            ("Олег їсть кашу.", "Що їсть Олег?", "каша", "Кашу."),
+            ("Марко довіряє Дарині.", "Кому довіряє Марко?", "дарина", "Дарині."),
+            ("Данило милується квіткою.", "Чим милується Данило?", "квітка", "Квіткою."),
+        ]:
+            with self.subTest(fact=fact):
+                self.s = playroom.PlaySession(course)
+                answer = self.say(fact, question)
+                self.assertEqual((answer["values"], answer["text"]), ((lemma,), expected))
+
+    def test_question_controls_the_case_even_when_the_fact_does_not_change(self):
+        self.assertEqual(self.say("Дарина хоче кашу.", "Що хоче Дарина?")["text"], "Кашу.")
+        self.assertEqual(self.say("Чого хоче Дарина?")["text"], "Каші.")
+        self.assertEqual(self.say("У Дарини книжка.", "У кого книжка?")["text"], "У Дарини.")
+        self.assertEqual(self.say("Хто має книжку?")["text"], "Дарина.")
+        self.assertEqual(self.say("Де книжка?")["text"], "У Дарини.")
+
+    def test_only_the_open_event_role_uses_the_clause_and_speakers_swap(self):
+        self.assertEqual(self.say("Мені сумно.", "Бо іде дощ.", "Чому мені сумно?")["text"],
+                         "Бо іде дощ.")
+        self.assertEqual(self.say("Як мені?")["text"], "Сумно.")
+        self.assertEqual(self.say("Моя черга.", "Чия черга?")["text"], "Твоя черга.")
+        self.assertEqual(self.say("Твоя черга.", "Чия черга?")["text"], "Моя черга.")
+
     def test_actor_roles_and_indirect_reference(self):
         self.assertEqual(self.say("Як тебе звати?")["values"], ("мавка",))
         self.assertEqual(self.say("Тебе звати Дарина.")["status"], "locked")

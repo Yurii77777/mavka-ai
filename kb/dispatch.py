@@ -19,6 +19,7 @@ class Attempt(NamedTuple):
     reply: Reply
     frames: tuple = ()
     aligned: bool = False
+    example: int | None = None
 
     @property
     def roles(self):

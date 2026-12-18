@@ -18,7 +18,7 @@ class Offer(NamedTuple):
     def commit(self, before):
         if len(self.stage.turns) > MAX_TURNS:
             return before, before.render(Reply("full"))
-        return self.stage, self.stage.render(self.attempt.reply)
+        return self.stage, self.stage.render(self.attempt.reply, self.attempt.example)
 
 
 def valid_text(text):

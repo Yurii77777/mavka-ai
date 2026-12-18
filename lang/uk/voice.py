@@ -9,6 +9,7 @@ def sentence(text, end="."):
 
 
 PRONOUN = {"@self": "я", "@player": "ти"}
+REVERSE = {"@self": "@player", "@player": "@self"}
 MESSAGES = {
     "missing": "Ще не знаю.",
     "outside": "Таку кількість я ще не вмію назвати.",
@@ -143,7 +144,9 @@ class Voice:
         choice = min(forms, key=lambda pair: (pair[0] != prefer, pair[0]), default=None)
         if choice is None:
             return "Уточни, будь ласка" if ask else "дія"
-        i, pattern = choice
+        return self.surface(*choice, event, past)
+
+    def surface(self, i, pattern, event, past=False):
         tokens = iter(utter.words(self.examples[i]))
         out = []
         for slot, word in zip(pattern.slots, pattern.words):
@@ -182,7 +185,8 @@ class Voice:
                 for key, tag, _ in word:
                     # A possessor in the genitive stays a possessor when
                     # speaker and addressee switch, not a locative container.
-                    if key == value and key in PRONOUN and tag[1:] == ("gent", "в"):
+                    if key == value and tag[1:] == ("gent", "в") and (key in PRONOUN or not any(
+                            k == value and t[1] in ("loct", "accs") for k, t, _ in word)):
                         return "У " + self.noun(value, "gent")
                     if key == value and tag[2] in self.reader.g["say"] and tag[1] != "gent":
                         prep, case = self.reader.g["say"][tag[2]]
@@ -190,31 +194,75 @@ class Voice:
                         return ("у" if prefix == "в" else prefix) + " " + self.noun(value, case)
         return "У " + self.noun(value, "gent")
 
-    def answer(self, result, notes):
-        mode, rel, x, *_ = result.frame
+    def requested(self, frame, example):
+        """Cases licensed by the interrogative and its governor, before looking at the answer."""
+        forms = self.alignment.forms((frame[0],), frame[1:])
+        pattern = next((p for i, p in forms if i == example), None)
+        if pattern is None:
+            return set()
+        anchors = [w for s, w in zip(pattern.slots, pattern.words) if s is None]
+        questions = [{(case, prep) for _, (pos, case, prep), _ in w if pos == "NPRO" and case}
+                     for w in anchors]
+        questions = [q for q in questions if q]
+        if len(questions) != 1:
+            return set()
+        cases, = questions
+        verbs = {k for w in anchors for k, tag, _ in w if tag[0] == "VERB"}
+        if verbs and verbs <= self.reader.gov.keys():
+            allowed = set().union(*(self.reader.gov[v] for v in verbs))
+            if not any(s and any(k == pattern.frame[s] and t[:2] == ("NOUN", "nomn")
+                                 for k, t, _ in w) for s, w in zip(pattern.slots, pattern.words)):
+                allowed.add("nomn")
+            cases = {(case, prep) for case, prep in cases if prep or case in allowed}
+        return cases
+
+    def short(self, frame, value, notes, example):
+        """Project the missing role of an assertion or event into a short answer."""
+        gap = frame.index("?")
+        event = tuple(value if i == gap else v for i, v in enumerate(frame) if i)
+        source = "seen" if frame[0] == "last" else "fact"
+        shown = {n.example for n in notes}
+        forms = sorted(self.alignment.forms((source,), event), key=lambda pair: pair[0] not in shown)
+        tags = [t for _, p in forms for s, w in zip(p.slots, p.words) if s == gap
+                for k, t, _ in w if k == p.frame[s]]
+        if not tags:
+            # When a participant is implicit in the entire expression, use
+            # the demonstrated counterpart from the listener's perspective.
+            opposite = tuple(REVERSE.get(v, v) for v in event)
+            for i, p in self.alignment.forms((source,), opposite):
+                if not any(p.slots):
+                    return self.examples[i].rstrip(".!")
+            # A reply to an unfilled role explains just that role. Other
+            # projections of the event (e.g. the state itself) stay independent.
+            if any(p.frame[gap] == "?" for _, p in self.alignment.forms((source,), frame[1:])):
+                for i, p in self.alignment.forms(("fill",), (frame[1], value)):
+                    if any(s and t[0] == "CLAUSE" for s, w in zip(p.slots, p.words) for _, t, _ in w):
+                        return self.surface(i, p, (frame[1], value))
+        pos = tags[0][0] if tags else "NOUN"
+        if pos == "VERB":
+            return self.verb(value, frame[2])
+        if pos == "ADJF":
+            return self.adjective(value, frame[2])
+        cases = self.requested(frame, example)
+        observed = [(c, p) for tag, c, p in tags if tag == "NOUN"]
+        options = [pair for pair in observed if pair in cases]
+        if not options:
+            options = list(cases) if len(cases) == 1 else observed
+        case, prep = options[0] if options else ("nomn", "")
+        prefix = "у" if prep == "в" else prep
+        return " ".join(filter(None, (prefix, self.noun(value, case))))
+
+    def answer(self, result, notes, example=None):
+        mode = result.frame[0]
         value = result.values[0]
         if mode == "count":
             return self.numbers[value]
         if mode == "all":
             phrases = {n.quantity[0]: n.quantity[2] for n in notes if n.quantity}
             return ", ".join(phrases.get(v) or self.noun(v) for v in result.values)
-        if mode == "last":
-            if rel == "feel":
-                return "Бо " + value
-            return self.noun(value)
-        if rel == "at":
-            return self.place(value, notes) if mode == "root" else "У " + self.noun(value, "gent")
-        if rel == "name":
-            return self.noun(x, "accs") + " звати " + value.capitalize()
-        if rel == "turn":
-            return {"@player": "твоя черга", "@self": "моя черга"}.get(value, self.noun(value))
-        if rel == "doing":
-            return self.verb(value, x)
-        if rel == "quality":
-            return self.adjective(value, x)
-        if rel == "want":
-            return self.noun(value, "accs")
-        return self.noun(value)
+        if mode == "root":
+            return self.place(value, notes)
+        return self.short(result.frame, value, notes, example)
 
     def assessment(self, check, scene, explain):
         result, status = check.result, check.result.status
@@ -235,7 +283,7 @@ class Voice:
             return "Мені ще бракує знань для цього завдання."
         return self.render(result, scene)
 
-    def render(self, result, scene):
+    def render(self, result, scene, example=None):
         status, values, by, frame = result[:4]
         if status in MESSAGES:
             return MESSAGES[status]
@@ -249,7 +297,7 @@ class Voice:
         if status == "ask":
             return sentence(self.express(frame[1:], ask=True), "?")
         if status == "answer":
-            return sentence(self.answer(result, notes))
+            return sentence(self.answer(result, notes, example))
         if status == "done":
             ids = [s.source[-1].example for s in steps if s.source and s.event in values]
             return " ".join(sentence(self.express(event, past=True, prefer=i))

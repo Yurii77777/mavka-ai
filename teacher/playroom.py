@@ -294,7 +294,7 @@ class Course:
         if waiting and len(frames) == 1 and waiting.answered(reply):
             reply = preview(game, waiting.goal, waiting.source, self.parser)
         aligned = reading is not None or bool(notes) and all(n.example is not None for n in notes)
-        return Attempt(reply, tuple(frames), aligned)
+        return Attempt(reply, tuple(frames), aligned, notes[-1].example if notes else None)
 
 
 class PlaySession:
@@ -372,6 +372,7 @@ class PlaySession:
 
     @turn.scoped
     def hear(self, text, modes=None):
+        example = None
         if len(self.turns) >= MAX_TURNS or len(text.encode()) > MAX_BYTES:
             result = Reply("full")
         else:
@@ -390,22 +391,23 @@ class PlaySession:
                 self.turns.append(text)
                 self.b += len(text.encode()) + 1
                 return reply
-            result = self.course.play(self.game, text, modes)
+            attempt = self.course.attempt(self.game, text, modes)
+            result, example = attempt.reply, attempt.example
             if result.frame[1:3] == ("name", "@player") and result.status in ("answer", "noted"):
                 self.topic = "speaker"
             saved = "" if result.status in REJECTED else text
             self.turns.append(saved)
             self.b += len(saved.encode()) + 1
-        return self.render(result)
+        return self.render(result, example)
 
-    def render(self, result):
+    def render(self, result, example=None):
         scene = self.game.context.scene
         check = self.game.context.preview
         if check and (result == check.result or result.status == "proof"):
             words = self.course.voice.assessment(check, scene, result.status == "proof")
         else:
             check = None
-            words = self.course.voice.render(result, scene)
+            words = self.course.voice.render(result, scene, example)
         question = self.game.context.question
         if result.status == "clarify" and question and question.goal[0] in VIEW:
             if len(question.live) > 2:
