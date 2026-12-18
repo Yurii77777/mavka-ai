@@ -9,7 +9,7 @@
 | Умова для В | Потрібно | Отримано |
 | --- | --- | --- |
 | Розуміння до відмови | Від 60% | 29/37, або 78,4% |
-| Порівняння з чинним розбором та пошуком | Щонайменше 7 і 26 | 29 |
+| Правильних розборів порівняно з А і Б | Щонайменше 26, кращий результат із двох | 29 |
 | Точність виданих відповідей | Від 95% | 13/23, або 56,5% |
 | Хибне підтвердження або спростування | Жодного | Одне |
 | Застосування довідника поза його завданням | До 5% | 12/63, або 19,0% |
@@ -71,11 +71,11 @@
   Б пропустив через відмову дев'ять правильних розборів, Г — чотири.
 - На десяти розв'язних запитаннях з новими формами А мав 0 відповідей
   з доказом, Б — одну, В — сім, Г — шість. На всіх нових формах,
-  включно з контролями, читач В видав 14 змістових відповідей.
+  включно з контрольними репліками, читач В видав 14 змістових відповідей.
 - В порівняно з А дав вісім додаткових відповідей з доказом і зберіг
   усі п'ять попередніх. Також почав обробляти 9 із 53 сторонніх
-  запитів і 3 із 10 неясних. Серед контролів із відомою назвою це
-  12/43, без такої назви — 0/20. Сам факт втручання не означає,
+  запитів і 3 із 10 неясних. Серед контрольних реплік із відомою назвою
+  це 12/43, без такої назви — 0/20. Сам факт втручання не означає,
   що читач видав твердження.
 - На 20 цільових запитаннях без доказу В правильно розібрав 16.
   Їх зараховано лише як розуміння. Єдине видане В «так» не пройшло
@@ -87,11 +87,40 @@
 для втручань. Спільний жанр і повтори конструкцій обмежують
 перенесення результату на інші джерела.
 
+## Звідки взялися десять непідтверджених відповідей
+
+Після рішення про допуск повторили обчислення з `MAVKA_KERNELS=check`
+і розподілили відповіді за типом запиту. Підсумки для всіх п'яти
+варіантів на повній вибірці, нових і знайомих формах та зміни відносно
+А і Б збіглися з першим запуском. Уроки, ваги й критерії залишилися
+тими самими. Це розбір попереднього іспиту.
+
+| Запит за розміткою | Усього | В прийняв | Видав відповідь | З доказом | Відповів на інше завдання |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Є достатня підстава | 17 | 15 | 14 | 13 | 1 |
+| Бракує підстави | 20 | 8 | 0 | 0 | 0 |
+| Інше завдання | 53 | 9 | 6 | 0 | 6 |
+| Потрібне уточнення | 10 | 3 | 3 | 0 | 3 |
+| Разом | 100 | 35 | 23 | 13 | 10 |
+
+У дев'яти з десяти помилок читач узявся відповідати на сторонню або
+неясну репліку. На 20 цільових запитаннях без достатнього доказу В
+вісім разів звернувся до графа і жодного разу не видав твердження.
+Усі десять незарахованих відповідей відрізнялися від розмітки вже
+за завданням.
+
+Навіть якби відкинути всі 63 контрольні репліки за ключем, серед
+виданих В відповідей залишилося б 13/14 з доказом, або 92,9%.
+Це нижче за межу 95%. Г на цільових запитаннях має 11/11, проте
+додає п'ять відповідей на сторонні запити. У наступній перевірці
+варто окремо вимірювати рішення звернутися до довідника і вибір
+правильного завдання всередині нього.
+
 ## Походження запитань
 
 [Умови допуску](simple-questions.md) зафіксовані у `ca4d01a`.
 Курс із [додатковими джерелами](evidence.md#додаткові-джерела)
-та чинна озвучка відповідей відповідають `da0f35c`.
+і правила формулювання відповідей зафіксовано в `da0f35c`.
 До першого прогнозу у `d6781e1` зафіксовано [маніфест](../teacher/trials/simple/inputs.json)
 з відбитками матеріалу, розміток, добору, коду й навчальних ознак.
 
@@ -145,7 +174,7 @@
 
 Б, В та Г отримали однаковий навчальний матеріал. На додачу до
 4 000 уроків та 400 калібрувальних прикладів використано відповідно
-600 та 98 форумних реплік із попереднього досліду. В навчається
+600 та 98 форумних реплік із попереднього досліду. Читач В навчається
 100 кроків, Г — 250. Перевірено збіг ознак, ролей і міток усіх
 4 600 навчальних і 498 калібрувальних рядків
 із кодом попереднього експерименту. На етапі навчання 47 прикладів
@@ -170,3 +199,117 @@
 перевіряльник і контрольні суми.
 [Повторення без мережі](simple-questions.md#повторення-без-мережі)
 потребує локальних матеріалів у `mavka-sources`.
+
+## Звірка після рішення
+
+У робочій копії зі сховищем пройшли всі 357 тестів `teacher`.
+У чистому архіві Git `e2438d3` без теки `data` і попередньої збірки
+пройшли 306 тестів, ще 51 пропущено через відсутність сховища.
+В обох випадках `make -j1 check` також перевірив ядро на Python і C,
+звірку обох реалізацій та відсутність кирилиці в рядках ядра.
+У чистому архіві запустили гру й перевірили запити про взуття та пляшку
+з [прикладів у README](../README.md) разом із поясненнями.
+
+Перші запуски використовували робоче середовище Python 3.15.2.
+У ньому бракувало `pymorphy3-dicts-ru`, залежності пакунка
+`pymorphy3`. Робоче середовище залишили без змін. Для додаткової
+перевірки створили окреме середовище з усіма шістьма версіями з
+[requirements.txt](../requirements.txt). П'ять пакетів установили
+з локального кешу, файли DAWG2-Python перенесли після перевірки
+контрольних сум із `RECORD`. Звірили версії й відбитки файлів,
+сумісність залежностей перевірили через `uv pip check`.
+
+У цьому середовищі повторили запуск на ще одній чистій копії без
+сховища. Знову пройшли 306 тестів, 51 пропущено. Відповіді й
+пояснення в демонстраційному діалозі збіглися дослівно. Повторний
+запуск `simple_exam.py score` дав побайтово однаковий файл
+[результатів](../results/simple-questions.json) із SHA-256
+`c8a4e71283c2a93c8f53aac750a4edc6f65f8525ba7b8a36dea66a90de10c44d`.
+
+### Як повторити розподіл відповідей за типом запиту
+
+Команда використовує змінні з
+[інструкції відтворення](simple-questions.md#повторення-без-мережі)
+у версії `e2438d3` і потребує зібраного ядра. Перед виведенням чисел
+вона перевіряє збіг усіх п'яти результатів для загальної вибірки,
+знайомих та нових форм, а також зміни відносно А і Б.
+
+```sh
+make -j1 build/libmavka.dylib
+MAVKA_KERNELS=check .venv/bin/python -IB - \
+  "$pool" "$previous" "$panel" "$old" <<'PY'
+from collections import Counter
+from pathlib import Path
+import json, sys
+
+sys.path.insert(0, str(Path.cwd() / "teacher"))
+import simple_exam as exam
+
+packet, previous, panel, frozen = map(Path, sys.argv[1:])
+baseline = json.loads(
+    Path("results/simple-questions.json").read_text(encoding="utf-8"))
+lock = json.loads(exam.LOCK.read_text(encoding="utf-8"))
+exam.require(exam.signature(packet) == lock["signature"], "incorrect signature")
+exam.require(
+    exam.sha256(packet.with_name("reviews.json").read_bytes()).hexdigest()
+    == lock["reviews"]["sha256"], "unverified labels")
+forums, prior = exam.public_material(previous, panel)
+sample, meta = exam.choose(
+    list(map(json.loads, packet.read_text(encoding="utf-8").splitlines())),
+    prior)
+exam.require(meta == baseline["sample"] == lock["sample"], "sample changed")
+course = exam.first.Course(talk=exam.first.BUNDLED_TALK)
+sets = exam.training(course.uk, frozen, forums)
+exam.require(list(map(exam.encoding, sets))
+             == [baseline["train"], baseline["calibration"]]
+             == lock["historical"], "training mismatch")
+
+texts = [r["q"] for r in sample]
+fixed = list(exam.predict(course, texts, sets))
+keys = [exam.key(course, r) for r in sample]
+masks = [exam.first.inventory(course, q)[0] for q in texts]
+known = {exam.first.inventory(course, q)[0] for q in set(prior)}
+series = {
+    "all": range(len(keys)),
+    "familiar": [i for i, m in enumerate(masks) if m in known],
+    "unseen": [i for i, m in enumerate(masks) if m not in known],
+}
+for scope, indices in series.items():
+    def part(items):
+        return [items[i] for i in indices] if items is not None else None
+
+    output = {tag: exam.measure(part(keys), part(results),
+                               part(pool), part(masks))
+              for tag, results, pool in fixed}
+    exam.require(output == baseline[scope], "changed metrics")
+
+raw = {tag: results for tag, results, _ in fixed}
+for b in ("A", "B"):
+    exam.require(exam.changes(keys, raw[b], raw["V"])
+                 == baseline["changes"]["V_against_" + b],
+                 "changed deltas")
+
+def group(row):
+    if not row["key"].subject:
+        return row["key"].action
+    return "solvable" if row["expected"] != "?" else "insufficient"
+
+for tag, guesses in raw.items():
+    totals = {k: Counter() for k in
+              ("solvable", "insufficient", "pass", "clarify")}
+    for row, guess in zip(keys, guesses, strict=True):
+        n = totals[group(row)]
+        issued = guess.answer.state != "?"
+        ok = exam.correct(row, guess)
+        n.update(n=1, accepted=int(guess.accepted), issued=int(issued),
+                 proved=int(ok), bad=int(issued and not ok),
+                 different_task=int(issued and row["key"] != guess.task),
+                 tentative=int(guess.answer.state == "tentative"))
+    c = baseline["all"][tag]
+    exam.require(sum(n["bad"] for n in totals.values()) == c["issued"] - c["proved"],
+                 "counts do not reconcile")
+    exam.require(totals["clarify"]["accepted"] + totals["pass"]["accepted"] == c["intrusions"],
+                 "intrusions do not reconcile")
+    print(tag, json.dumps(totals))
+PY
+```
