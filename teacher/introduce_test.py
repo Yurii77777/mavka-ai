@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hear
+import intro_eval
 import introduce
 from overlap import partition
 import playroom
@@ -165,6 +166,15 @@ class Introduction(unittest.TestCase):
         self.assertEqual(dev[1], [prompts[0][1][1]])
         self.assertEqual(audit[1], [])
         self.assertEqual(audit[2][0][2], "dev:2")
+        with self.assertRaisesRegex(ValueError, "extra:1"):
+            list(partition(encode, prior, [("extra", ["invalid"])]))
+
+    def test_overlap_report_can_hide_the_prompts_and_the_row_numbers(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "probe.tsv"
+            path.write_text("arbitrary\tЛялька — це іграшка?\n", encoding="utf-8")
+            report = intro_eval.audit_prompts(self.intro.topics.words, [path], counts_only=True)
+        self.assertEqual(report, {"probe": {"kept": 0, "removed": 1, "by_reason": {"exact": 1}}})
 
     def test_unresolved_participant_or_public_title(self):
         model = self.intro.topics

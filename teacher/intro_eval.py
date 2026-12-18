@@ -62,6 +62,20 @@ def normalized(text):
     return " ".join(text.casefold().replace("’", "'").replace("ʼ", "'").rstrip(".?! ").split())
 
 
+def audit_prompts(encode, paths, counts_only):
+    """Check further open sets in order, without loading a predictor or printing text."""
+    if len({p.stem for p in paths}) != len(paths):
+        raise ValueError("use distinct set names for an unambiguous overlap ledger")
+    inputs = ((p.stem, p.read_text(encoding="utf-8").splitlines()) for p in paths)
+    report = {}
+    for name, rows, rejects in partition(encode, material(introduce.LESSONS), inputs):
+        report[name] = {"kept": len(rows), "removed": len(rejects),
+                        "by_reason": Counter(r[-1] for r in rejects)}
+        if not counts_only:
+            report[name]["excluded"] = [r[1:] for r in rejects]
+    return report
+
+
 def screened(encode, *, prepare=False):
     root = ROOT / "results"
     original = root / "intro-original"
@@ -88,13 +102,20 @@ def screened(encode, *, prepare=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ordinary", nargs=2, metavar=("STORE", "TOKENIZER"))
-    parser.add_argument("--prepare", action="store_true", help="rebuild the split without scoring")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare", action="store_true", help="rebuild the split without scoring")
+    mode.add_argument("--overlap", type=Path, nargs="+", metavar="SET.tsv",
+                      help="only screen prompts in column 2 against lessons and preceding rows")
     parser.add_argument("--counts-only", action="store_true", help="omit individual responses")
     args = parser.parse_args()
     lessons = pour.practice([introduce.LESSONS / "intro.jsonl"])
     openings = [r["question"] for _, r in lessons if r["key"] == "welcome"]
     profile = introduce.Portrait([introduce.LESSONS / "profile.jsonl"])
-    split, removed = screened(introduce.uk.Words(playroom.Reader(), profile, openings), prepare=args.prepare)
+    encode = introduce.uk.Words(playroom.Reader(), profile, openings)
+    if args.overlap:
+        print(json.dumps(audit_prompts(encode, args.overlap, args.counts_only), ensure_ascii=False, indent=2))
+        return
+    split, removed = screened(encode, prepare=args.prepare)
     if args.prepare:
         print(json.dumps(split, indent=2))
         return
