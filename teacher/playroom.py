@@ -30,7 +30,7 @@ from lang.uk.voice import Voice
 LESSONS = ROOT / "teacher" / "lessons"
 REFERENCE = tuple(LESSONS / name for name in (
     "objects.jsonl", "objects-uk.jsonl", "object-evidence.jsonl", "object-senses.jsonl", "object-taxa.jsonl",
-    "object-language.jsonl",
+    "object-handbook.jsonl", "object-language.jsonl",
 ))
 CASES = ROOT / "results" / "play-cases.json"
 MAX_TURNS = 256

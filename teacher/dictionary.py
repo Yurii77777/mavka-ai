@@ -27,13 +27,14 @@ LESSONS = ROOT / "teacher" / "lessons"
 NOUN = re.compile(r",\s*(?:ч|ж|с|сер|мн|чол|жін)[.,]")
 GROUP = re.compile(r"\([^()]*\)")
 TAG = re.compile(r"<[^>]*>")
+DIMINUTIVE = re.compile(r"Зменш\.(?:-пестл\.)? до ([\w’']+)(?: 1)?\.?")
 
 
 def clean(text):
     return text.replace("\u0301", "").replace("’", "'").replace("ʼ", "'").casefold()
 
 
-def heading(word, article):
+def heading(word, article, *, whole=False):
     """One noun homonym, its first literal definition, never example quotations."""
     senses, active = [], False
     for block in article.split(r"\n"):
@@ -50,7 +51,7 @@ def heading(word, article):
             senses[-1] = line[3:]
     if len(senses) != 1:
         return "", "homonyms" if senses else "no-noun"
-    return re.split(r"//|;|◊|∆", senses[0])[0].strip(), ""
+    return re.split(r"//|◊|∆" if whole else r"//|;|◊|∆", senses[0])[0].strip(), ""
 
 
 def sense(word, article):
@@ -72,7 +73,7 @@ def actions(index):
             continue
         n, checksum, body = rows[0]
         text, _ = heading(word, body)
-        if re.match(r"^Дія\b[^.]* за знач\.\s+\w", text):
+        if re.match(r"^Дія\b[^.]* за знач\.?\s+\w", text):
             result[word] = n, checksum
     return result
 
@@ -112,7 +113,8 @@ def catalogue():
     """Resolve the original named concepts before adding any dictionary claims."""
     with (RESULTS / "objects.tsv").open(encoding="utf8") as f:
         words = [r["Назва"] for r in csv.DictReader(f, delimiter="\t")]
-    paths = [p for p in playroom.REFERENCE if p.name not in ("object-senses.jsonl", "object-language.jsonl")]
+    derived = {"object-senses.jsonl", "object-handbook.jsonl", "object-language.jsonl"}
+    paths = [p for p in playroom.REFERENCE if p.name not in derived]
     with pour.classroom(paths, {"thing", "names", "concept", "witness", "claim", "lesson", "field"}) as school:
         aliases = dict(school.c.execute("select name,thing from alias group by name having count(distinct thing)=1"))
         ranks, bases = set(), {}

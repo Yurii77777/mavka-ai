@@ -22,6 +22,12 @@ def phrase(reader, tokens, start, case):
     if noun["how"] != "noun" or not all(reader.m.word_is_known(t) for t in tokens[start:end]):
         return
     heads = {key for key, _, tags, proper in noun["heads"] if case in tags and not proper}
+    if len(heads) > 1:
+        # The analyser also tries spelling substitutions. A literal inflection
+        # can disambiguate these, but not two readings of the same spelling.
+        word = tokens[end-1].lower()
+        heads.intersection_update(p.normal_form for p in reader.m.parse(word)
+                                  if p.word == word and p.tag.POS == "NOUN" and case in p.tag)
     if len(heads) != 1:
         return
     for t in tokens[start:end-1]:
@@ -155,3 +161,258 @@ def extract(reader, text, actions):
                     yield "material", obj.lemma, "source", ""
             for obj in coordinated(reader, tokens, i + 1, "ablt"):
                 yield "part", obj.lemma, "attribute", ""
+
+
+def nominal_end(reader, tokens, head):
+    """End of a nominal including its genitive and coordinated complements."""
+    end = head.end
+    for obj in coordinated(reader, tokens, end, "gent"):
+        end = obj.end
+    return end
+
+
+def nominal(reader, tokens, start, case):
+    """Allow coordinated modifiers of one noun without inventing another object."""
+    pos = start
+    while pos+2 < len(tokens) and tokens[pos+1] in JOIN - {","}:
+        if not any(p == "ADJF" and case in g for _, p, g, _ in reader.word(tokens[pos], False)):
+            break
+        pos += 2
+    if pos != start and any(p == "NPRO" and case in g for _, p, g, _ in reader.word(tokens[pos], False)):
+        pos += 1
+    if noun := phrase(reader, tokens, pos, case):
+        return noun._replace(start=start, text=" ".join(tokens[start:noun.end]))
+
+
+def subject(reader, tokens, head):
+    """An entire nominal phrase, possibly a coordination, before the predicate."""
+    end = nominal_end(reader, tokens, head)
+    while end < len(tokens) and tokens[end] in JOIN:
+        other = phrase(reader, tokens, end + 1, "nomn")
+        if not other:
+            break
+        end = nominal_end(reader, tokens, other)
+    return head._replace(end=end)
+
+
+def joint_action(reader, tokens, start, actions):
+    """Preserve a shared complement once. Each conjunct must be a known action."""
+    groups = list(coordinated(reader, tokens, start, "gent"))
+    if len(groups) < 2 or any(g.lemma not in actions for g in groups):
+        return
+    pos = groups[-1].end
+    if pos < len(tokens) and any(p == "PREP" for _, p, *_ in reader.word(tokens[pos], False)):
+        obj = reader.noun(tokens, pos+1)
+        if not isinstance(obj, tuple) or obj[0]["how"] != "noun":
+            return
+        pos = obj[1]
+    tail = nominal(reader, tokens, pos, "gent")
+    if tail and tail.end == len(tokens):
+        labels = tuple(g.lemma for g in groups)
+        text = " ".join((labels[0], *tokens[groups[0].end:])).replace(" ,", ",")
+        return "purpose", text, "joint", labels
+
+
+def direct_purpose(reader, tokens, head, actions):
+    """A head directly qualified by an action can have a long trailing clause.
+
+    Keep the licensed action and its genitive objects. Do not continue into
+    another subject, or turn an unanalysed object into an action.
+    """
+    if "для" not in tokens:
+        return
+    i = tokens.index("для")
+    if head and i < head.end:
+        return
+    prefix = tokens[head.end:i] if head else tokens[:i]
+    if prefix:
+        predicate = prefix[-1]
+        if not any(k in {"призначений", "створений", "застосовуватися", "використовуватися"}
+                   for k, *_ in reader.word(predicate, False)):
+            return
+        if head and not attached(reader, tokens, head, i - 1) and prefix != [",", predicate]:
+            return
+        if not head and i != 1:
+            return
+    elif not head:
+        return
+    action = phrase(reader, tokens, i + 1, "gent")
+    if not action:
+        return
+    if group := joint_action(reader, tokens, i + 1, actions):
+        yield group
+        return
+    full = purposes(reader, tokens, i + 1, actions)
+    if full and action.end == action.start + 1:
+        for link, value in full:
+            yield "purpose", value, "action", link
+        return
+    # An unrecognised member of a coordination cannot license its neighbour.
+    # Only retain a separately recognised action with its own argument.
+    if action.lemma not in actions:
+        if action.end >= len(tokens) or tokens[action.end] not in JOIN - {","}:
+            return
+        action = phrase(reader, tokens, action.end + 1, "gent")
+        if not action or action.lemma not in actions or not phrase(reader, tokens, action.end, "gent"):
+            return
+    end = action.end
+    if end < len(tokens) and any(p == "NUMR" and "gent" in g for _, p, g, _ in reader.word(tokens[end], False)):
+        if not phrase(reader, tokens, end + 1, "gent"):
+            return
+        end += 1
+    for obj in coordinated(reader, tokens, end, "gent"):
+        if obj.lemma in actions:
+            break
+        end = obj.end
+    while obj := phrase(reader, tokens, end, "gent"):
+        end = obj.end
+    if end < len(tokens):
+        if tokens[end] in JOIN and end + 1 == len(tokens):
+            return
+        if end == action.end and (tokens[end] in JOIN or
+                                  any(p == "PREP" for _, p, *_ in reader.word(tokens[end], False))):
+            return
+    value = " ".join([action.lemma, *tokens[action.end:end]]).replace(" ,", ",")
+    yield "purpose", value, "action-head", action.lemma
+
+
+def decomposition(reader, tokens, head):
+    """Accept a complete list only. An intervening noun can change its owner."""
+    for i, t in enumerate(tokens[:-1]):
+        if utter.PREP.get(t, t) != "з" or not i:
+            continue
+        if head and not attached(reader, tokens, head, i - 1):
+            continue
+        if not head and i != 1:
+            continue
+        if not any(k == "складатися" for k, *_ in reader.word(tokens[i-1], False)):
+            continue
+        items = list(coordinated(reader, tokens, i + 1, "gent"))
+        if items and items[-1].end == len(tokens):
+            for item in items:
+                yield "part", item.lemma, "composition", ""
+
+
+def usual_material(reader, tokens, head, verbs):
+    """A statement about typical manufacture never establishes a categorical fact."""
+    for i, t in enumerate(tokens[:-1]):
+        if utter.PREP.get(t, t) != "з" or not i:
+            continue
+        if tokens[i-1] not in {"зазвичай", "переважно", "здебільшого"}:
+            continue
+        if head:
+            if tokens[head.end:i-1] not in ([], [","]):
+                continue
+            method = "usual-source"
+        else:
+            if not verbs.intersection({"виготовляти", "виготовлятися", "робити", "робитися"}):
+                continue
+            if any(not any(p == "NPRO" for _, p, *_ in reader.word(x, False)) for x in tokens[1:i-1]):
+                continue
+            method = "usual-production"
+        items = list(coordinated(reader, tokens, i + 1, "gent"))
+        if not items:
+            continue
+        end = items[-1].end
+        if end < len(tokens) and tokens[end] in JOIN - {","}:
+            continue
+        for obj in items:
+            yield "material", obj.lemma, method, obj.lemma if head else ""
+
+
+def container_use(reader, tokens, head):
+    """Require a matching relative, implicit agent and complete series of objects."""
+    for i in range(head.end, len(tokens) - 4):
+        if tokens[i] != "," or utter.PREP.get(tokens[i+1], tokens[i+1]) != "з":
+            continue
+        if i > head.end and not list(usual_material(reader, tokens[:i], head, set())):
+            continue
+        agreement = {"femn", "masc", "neut", "plur"}
+        owner = {frozenset(g & agreement) for k, p, g, _ in reader.word(tokens[head.end-1], False)
+                 if k == head.lemma and p == "NOUN" and "nomn" in g}
+        if not any(k == "який" and "gent" in g and (g & agreement) in owner
+                   for k, _, g, _ in reader.word(tokens[i+2], False)):
+            continue
+        verbs = {k for k, p, g, _ in reader.word(tokens[i+3], False)
+                 if p == "VERB" and {"3per", "plur"} <= g and "accs" in reader.gov.get(k, ())}
+        if len(verbs) != 1:
+            continue
+        pos = i + 4
+        while pos < len(tokens):
+            if any(p == "NPRO" and "accs" in g for _, p, g, _ in reader.word(tokens[pos], False)):
+                pos += 1
+            obj = phrase(reader, tokens, pos, "accs")
+            if not obj:
+                break
+            if obj.end == len(tokens):
+                yield "purpose", " ".join([verbs.pop(), *tokens[i+4:]]).replace(" ,", ","), "usual-use", head.lemma
+                return
+            if tokens[obj.end] not in JOIN:
+                break
+            pos = obj.end + 1
+
+
+def modifiers(reader, text):
+    """Attributive adjectives of the main noun, including a nominal apposition."""
+    for chunk in text.split(" — ")[:2]:
+        tokens = utter.words(chunk)
+        start = 0
+        adjectives = []
+        while start < len(tokens):
+            forms = {k for k, p, tags, _ in reader.word(tokens[start], False) if p == "ADJF" and "nomn" in tags}
+            if len(forms) != 1:
+                break
+            adjectives.append(forms.pop())
+            start += 1
+            if start < len(tokens) and tokens[start] in ("чи", "або"):
+                start += 1
+        if phrase(reader, tokens, start, "nomn"):
+            yield from adjectives
+
+
+def fillings(reader, tokens):
+    """Instrumental complements of an explicit filling participle."""
+    for i, token in enumerate(tokens):
+        if any(k in {"наповнений", "набитий"} and "pssv" in tags
+               for k, _, tags, _ in reader.word(token, False)):
+            yield from (x.lemma for x in coordinated(reader, tokens, i+1, "ablt"))
+
+
+def supplement(reader, text, actions, *, continuation=False):
+    """Candidates in a definition or its following subjectless predicate.
+
+    Non-specific prepositions and nominal modifiers still need a second
+    lexical constraint from the compiler.
+    """
+    tokens = utter.words(text.lower().rstrip("."))
+    if not tokens or "не" in tokens:
+        return
+    head = nominal(reader, tokens, 0, "nomn")
+    verbs = {k for k, p, *_ in reader.word(tokens[0], True) if p == "VERB"}
+    if continuation:
+        # Never transfer a subsequent sentence's new subject to the entry.
+        if not verbs or head:
+            return
+    elif (len(tokens) > 2 and utter.PREP.get(tokens[1], tokens[1]) == "з"
+          and any(k in {"виготовлений", "зроблений"} and {"nomn", "pssv"} <= tags
+                  for k, _, tags, _ in reader.word(tokens[0], False))):
+        for obj in coordinated(reader, tokens, 2, "gent"):
+            yield "material", obj.lemma, "usual-production", ""
+        return
+    elif not head:
+        return
+    if head:
+        parts = extract(reader, text, actions)
+        yield from (p for p in parts if p[2] in {"genus", "head", "instrument"})
+        yield from container_use(reader, tokens, head)
+        dependents = list(coordinated(reader, tokens, head.end, "gent"))
+        for dependent in dependents:
+            method = "usual-partitive" if len(dependents) > 1 else "partitive"
+            yield "material", dependent.lemma, method, head.lemma
+        if head.end < len(tokens) and utter.PREP.get(tokens[head.end], tokens[head.end]) == "з":
+            for item in coordinated(reader, tokens, head.end + 1, "ablt"):
+                yield "part", item.lemma, "attribute", item.lemma
+    owner = subject(reader, tokens, head) if head else None
+    yield from direct_purpose(reader, tokens, owner, actions)
+    yield from decomposition(reader, tokens, head)
+    yield from usual_material(reader, tokens, head, verbs)

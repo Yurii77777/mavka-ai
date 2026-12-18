@@ -53,7 +53,7 @@ class Reading(unittest.TestCase):
         ref = Reference(playroom.REFERENCE, self.course.uk.terms, "objects:uk",
                         self.course.uk.questions(examples))
         self.assertIsNone(ref.read("Навіщо ліхтар?"))
-        self.assertEqual(ref.read("Для чого ліхтар?").status, "missing")
+        self.assertEqual(ref.read("Для чого ліхтар?").values, ("освітлювання окремих ділянок простору",))
         self.assertIsNone(ref.read("Навіщо мило?"))
         self.assertEqual(ref.read("Для чого мило?").values, ("миття", "прання"))
 
@@ -186,11 +186,23 @@ class Reading(unittest.TestCase):
                         self.assertIn(lesson, answer.lessons)
                         path.write_text(typed.event("omit", "fixture", op="withdraw", target=lesson), encoding="utf8")
                         self.assertIsNone(self.fit(path).read(q))
-        # The old handwritten targets are no longer evidence. The question
-        # should still parse even though it is missing a supported answer.
-        for q, rel in (("Навіщо нам гойдалка?", "purpose"), ("З чого роблять рушник?", "material")):
+        # The question still parses when the supplemental evidence is absent.
+        prior = Reference([p for p in playroom.REFERENCE if p.name != "object-handbook.jsonl"],
+                          self.course.uk.terms, "objects:uk", self.course.uk.questions(self.course.intro.examples))
+        for q, rel, value in (("Навіщо нам гойдалка?", "purpose", "гойдання"),
+                              ("З чого роблять рушник?", "material", "тканина"),
+                              ("Для чого ліхтар?", "purpose", "освітлювання окремих ділянок простору")):
+            old = prior.read(q)
+            self.assertEqual((old.concept, old.status, old.values), (rel, "missing", ()))
             answer = book.read(q)
-            self.assertEqual((answer.concept, answer.status, answer.values), (rel, "missing", ()))
+            self.assertEqual((answer.concept, answer.status, answer.values), (rel, "answer", (value,)))
+            self.assertEqual(answer.lessons, old.lessons)
+            fact, = answer.claims
+            self.assertIn("oldid=", dict(fact.origin)["doc"])
+            with TemporaryDirectory() as directory:
+                path = Path(directory) / "omit.jsonl"
+                path.write_text(typed.event("drop", "fixture", op="withdraw", target=fact.id), encoding="utf8")
+                self.assertEqual(self.fit(path).read(q), old)
         for q in ("Що таке нам гойдалка?", "Для чого мені нам потрібна гойдалка?",
                   "Навіщо не гойдалка?", "З чого не роблять рушник?", "З чого роблять рушник і чашку?"):
             self.assertIsNone(book.read(q), q)
@@ -198,6 +210,7 @@ class Reading(unittest.TestCase):
     def test_check_binds_both_roles_and_only_the_requested_relation(self):
         book = self.course.reference
         for q, key in (("Стіл — це меблі?", "меблі"),
+                       ("Чи має лопата держак?", "держак"),
                        ("Чи має комп’ютер центральний процесор?", "центральний процесор"),
                        ("Чи є кішка ссавцем?", "ссавці"), ("Чи належить сукня до одягу?", "одяг")):
             with self.subTest(q=q):
@@ -205,14 +218,17 @@ class Reading(unittest.TestCase):
                 self.assertEqual(answer.values, (key,))
                 self.assertEqual(answer.proposed, answer.claims[0].target)
         for q in ("Меблі — це стіл?", "Лопата — це центральний процесор?", "Чи є кішка меблями?",
-                  "Чи роблять шафу із скла?"):
+                  "Чи роблять шафу із скла?", "Лопата — це держак?"):
             with self.subTest(q=q):
                 answer = book.read(q)
                 self.assertEqual(answer.status, "missing")
                 self.assertFalse(answer.evidence or answer.values)
-        for q in ("Стіл — це меблі.", "Стіл — це меблі", "Стіл — це не меблі?", "Стіл і шафа — це меблі?",
-                  "Чи має лопата держак?", "Лопата — це держак?"):
+        for q in ("Стіл — це меблі.", "Стіл — це меблі", "Стіл — це не меблі?", "Стіл і шафа — це меблі?"):
             self.assertIsNone(book.read(q), q)
+        prior = Reference([p for p in playroom.REFERENCE if p.name != "object-handbook.jsonl"],
+                          self.course.uk.terms, "objects:uk", self.course.uk.questions(self.course.intro.examples))
+        for q in ("Чи має лопата держак?", "Лопата — це держак?"):
+            self.assertIsNone(prior.read(q))
 
     def test_disjointness_needs_a_live_path_and_an_independent_rank_witness(self):
         book = self.course.reference

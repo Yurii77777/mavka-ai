@@ -63,10 +63,44 @@ def grid(archive):
     return output.getvalue()
 
 
+def recovery(legacy, previous, current):
+    """A downstream comparison only. Neither historical table enters the compiler."""
+    def cells(data):
+        return {(row["Назва"], label): row[label] for row in csv.DictReader(StringIO(data), delimiter="\t")
+                for label in COLUMNS.values()}
+
+    def values(cell):
+        return {dictionary.clean(v.removeprefix("можливо, ")): not v.startswith("можливо, ")
+                for v in cell.split(" · ") if v}
+
+    old, prior, now = map(cells, (legacy, previous, current))
+    if not old.keys() == prior.keys() == now.keys():
+        raise ValueError("different coverage panels")
+    report = StringIO()
+    out = csv.writer(report, delimiter="\t", lineterminator="\n")
+    out.writerow(("Назва", "Властивість", "Раніше", "Тепер", "Колишніх значень", "Збіг", "З них непевних"))
+    totals = Counter()
+    for k, former in old.items():
+        if prior[k]:
+            totals["unchanged" if prior[k] == now[k] else "changed"] += 1
+        elif former:
+            before, after = values(former), values(now[k])
+            common = before.keys() & after.keys()
+            weak = sum(not after[v] for v in common)
+            out.writerow((*k, former, now[k], len(before), len(common), weak))
+            totals.update(lost=1, filled=bool(after), identical=former == now[k], shared=bool(common),
+                          same_set=before.keys() == after.keys(), former=len(before), common=len(common), weak=weak)
+        elif now[k]:
+            totals["new"] += 1
+    print(dict(totals))
+    return report.getvalue()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--compare", nargs=2, type=Path, metavar=("LEGACY", "PREVIOUS"))
     args = parser.parse_args()
     table = grid(args.archive)
     path = dictionary.RESULTS / "objects-current.tsv"
@@ -74,3 +108,10 @@ if __name__ == "__main__":
         path.write_text(table, encoding="utf-8")
     elif table.encode() != path.read_bytes():
         raise SystemExit("current coverage differs from recorded output")
+    if args.compare:
+        data = recovery(*(p.read_text(encoding="utf-8") for p in args.compare), table)
+        report = dictionary.RESULTS / "handbook-recovery.tsv"
+        if args.write:
+            report.write_text(data, encoding="utf-8")
+        elif data.encode() != report.read_bytes():
+            raise SystemExit("current recovery differs from recorded output")

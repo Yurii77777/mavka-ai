@@ -97,7 +97,7 @@ def aliases(rows, groups, lexicon):
             extra[head] = sid, origin
     resolved = extra.copy()
     for word in pending.keys() - resolved.keys():
-        base, origin = link(word, r"Зменш\.(?:-пестл\.)? до ([\w’']+)(?: 1)?\.?")
+        base, origin = link(word, dictionary.DIMINUTIVE)
         if base in resolved and word not in full and word not in shortened:
             extra[word] = resolved[base][0], origin
     for word, (sid, origin) in sorted(extra.items()):
