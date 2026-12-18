@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hear
@@ -156,6 +157,50 @@ class Introduction(unittest.TestCase):
         copy_model = copy(topics)
         copy_model.weights = topics.weights * 0
         self.assertIsNone(copy_model.read("Як тебе звати?"))
+
+    def test_calibration_holds_content_out_of_both_levels(self):
+        # Each content group has two distinct surface forms. Track every
+        # group seen by each learner, including the inner feature generator.
+        rows = tuple((str(i), "outside" if i % 2 else "local",
+                      introduce.uk.Reading((i,), frozenset([i // 2]), frozenset(), frozenset()))
+                     for i in range(20))
+        tested = []
+
+        class Trace:
+            def __init__(self, train):
+                self.groups = frozenset(r.content for _, _, r in train)
+
+            def choices(self, r):
+                return ("local", "outside"), (self.groups, r.content)
+
+        def fit(cases):
+            seen = set()
+            for _, _, (groups, target) in cases:
+                self.assertNotIn(target, groups)
+                seen.update(groups)
+                seen.add(target)
+            return seen
+
+        def predict(options, signals, weights):
+            groups, target = signals
+            self.assertNotIn(target, groups | weights)
+            tested.append(target)
+            return ("local", "lesson"), 1.
+
+        with patch.object(introduce, "Candidates", Trace), patch.object(introduce, "fit_choices", fit), \
+                patch.object(introduce, "leading", predict):
+            introduce.calibration.__wrapped__(rows)
+        self.assertCountEqual(tested, [r.content for _, _, r in rows])
+
+    def test_cutoff_keeps_equal_leads_together_and_balances_unequal_groups(self):
+        cutoff = introduce.margin_for
+        self.assertEqual(cutoff([(2, True), (1, True), (1, False)]), 1)
+        cases = [(3, True)] * 4 + [(2, False), (2, True), (2, True), (1, False)]
+        self.assertEqual(cutoff(cases), 2)
+        self.assertEqual(cutoff(cases[::-1] * 2), 2)
+        self.assertEqual(cutoff([(1, True), (1, False)]), 1)
+        self.assertEqual(cutoff([(2, True)]), 0)
+        self.assertGreater(cutoff([(1, False)]), 1)
 
     def test_split_ignores_labels_and_never_readmits_a_seen_form(self):
         encode = self.intro.topics.words

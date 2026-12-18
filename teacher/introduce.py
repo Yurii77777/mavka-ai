@@ -2,6 +2,7 @@
 from collections import defaultdict
 from datetime import date, datetime
 from functools import lru_cache
+from itertools import combinations, groupby
 import json
 from math import sqrt
 from pathlib import Path
@@ -62,27 +63,18 @@ class Candidates:
         return options, np.asarray(signals, dtype=float)
 
 
-@lru_cache(maxsize=2)
-def routing(examples):
-    """Fit one conditional logit on out-of-fold options, including the outside option."""
+def folds(examples):
+    """Keep every permutation of a content set on the same side of the split."""
     groups = {}
-    for _, _, r in examples:
-        groups.setdefault(r.content, len(groups) % 5)
+    return tuple(groups.setdefault(r.content, len(groups) % 5) for _, _, r in examples)
+
+
+def fit_choices(rows):
     training = []
-    for fold in set(groups.values()):
-        train = [row for row in examples if groups[row[2].content] != fold]
-        if not any(label == "outside" for _, label, _ in train):
-            continue
-        candidates = Candidates(train)
-        for _, expected, r in examples:
-            if groups[r.content] != fold:
-                continue
-            options, signals = candidates.choices(r)
-            if len(options) < 2:
-                continue
-            indices = {label: i for i, (label, _) in enumerate(options)}
-            # If no candidate can justify the true label, decline the question.
-            training.append((signals, indices.get(expected, indices["outside"])))
+    for expected, options, signals in rows:
+        indices = {label: i for i, (label, _) in enumerate(options)}
+        # If no candidate can justify the true label, decline the question.
+        training.append((signals, indices.get(expected, indices["outside"])))
     if not training:
         raise ValueError("no competing questionnaire topics for calibration")
     weights = session.fit(training)
@@ -90,39 +82,100 @@ def routing(examples):
     return weights
 
 
+def leading(options, signals, weights):
+    """Discount a large lead when even the winning lesson is a poor match."""
+    if len(options) > 1:
+        scores = signals @ weights
+        runner, winner = scores.argsort()[-2:]
+        if options[winner][0] != "outside":
+            similarity = signals[winner, 2]
+            return options[winner], float((scores[winner] - scores[runner]) * similarity)
+
+
+def margin_for(decisions):
+    """Maximise sensitivity + specificity on held-out wins, with a strict cutoff."""
+    wins = sorted((gap, ok) for gap, ok in decisions if gap > 0)
+    good = sum(ok for _, ok in wins)
+    bad = len(wins) - good
+    if not good:
+        return float("inf")
+    if not bad:
+        return 0.
+    # Multiply the objective by good * bad to compare exactly. Each group
+    # crosses the boundary as a whole. Prefer rejection on an equal score.
+    best = (0, 0.)
+    score = 0
+    for gap, group in groupby(wins, key=lambda item: item[0]):
+        score += sum(-bad if ok else good for _, ok in group)
+        best = max(best, (score, gap))
+    return best[1]
+
+
+@lru_cache(maxsize=2)
+def calibration(examples):
+    """Cross-fit both stages. No held group can influence its own routing weights."""
+    split = folds(examples)
+    parts = sorted(set(split))
+
+    def predict(*excluded):
+        train = [row for f, row in zip(split, examples) if f not in excluded]
+        if not any(label == "outside" for _, label, _ in train):
+            raise ValueError("missing negative lessons in questionnaire fold")
+        model = Candidates(train)
+        for f, (_, expected, reading) in zip(split, examples):
+            if f in excluded:
+                options, signals = model.choices(reading)
+                if len(options) > 1:
+                    yield f, (expected, options, signals)
+
+    # A model fitted without i and j supplies j's examples for i's router
+    # and vice versa. Keep only its small design matrices between fits.
+    inner = defaultdict(list)
+    for i, j in combinations(parts, 2):
+        for f, row in predict(i, j):
+            inner[j if f == i else i].append(row)
+    training, held = [], []
+    for fold in parts:
+        weights = fit_choices(inner[fold])
+        for _, row in predict(fold):
+            training.append(row)
+            expected, options, signals = row
+            result = leading(options, signals, weights)
+            if result and result[1] > 0:
+                (label, _), gap = result
+                held.append((gap, label == expected))
+    margin = margin_for(held)
+    summary = []
+    for correct in (True, False):
+        gaps = [gap for gap, ok in held if ok == correct]
+        summary.append((len(gaps), sum(g > margin for g in gaps)))
+    return fit_choices(training), margin, tuple(summary)
+
+
+def routing(examples):
+    return calibration(examples)[0]
+
+
 class Topics(Candidates):
-    def __init__(self, words, lessons, contrasts=()):
+    def __init__(self, words, lessons, contrasts=(), *, encode=None):
         self.words = words
-        examples = [(key, row["key"], words(row["question"])) for (key, _), row in lessons
+        encode = encode or words
+        examples = [(key, row["key"], encode(row["question"])) for (key, _), row in lessons
                     if row["stage"] == "intro:uk"]
         seen = {obs for _, _, obs in examples}
         for (key, _), row in contrasts:
-            obs = words(row["question"])
+            obs = encode(row["question"])
             if obs not in seen:
                 examples.append((key, "outside", obs))
+        self.weights, self.margin, self.held = calibration(tuple(examples))
         super().__init__(examples)
-        self.weights = routing(tuple(examples))
-        # Smallest nonnegative lead which rejects all observed routing errors.
-        # No evaluation questions or numerical confidence cutoff enter this fit.
-        self.margin = 0.
-        for _, expected, reading in examples:
-            result = self.leading(reading)
-            if result:
-                (label, _), lead = result
-                if label != expected:
-                    self.margin = max(self.margin, lead)
         self.parameters += len(self.weights) + 1
 
     def read(self, text):
         return self.classify(self.words(text))
 
     def leading(self, reading):
-        options, signals = self.choices(reading)
-        if len(options) > 1:
-            scores = signals @ self.weights
-            runner, winner = scores.argsort()[-2:]
-            if options[winner][0] != "outside":
-                return options[winner], float(scores[winner] - scores[runner])
+        return leading(*self.choices(reading), self.weights)
 
     def classify(self, reading):
         result = self.leading(reading)
@@ -191,8 +244,10 @@ class Introduction:
         self.profile = Portrait([LESSONS / "profile.jsonl"])
         self.examples = examples = pour.practice([LESSONS / "intro.jsonl"])
         openings = [row["question"] for _, row in examples if row["key"] == "welcome"]
+        # The labelled greeting list is only for stripping a dialogue prefix.
+        # Never use it to encode the lessons used for held-out calibration.
         self.topics = Topics(uk.Words(reader, self.profile, openings), examples,
-                             pour.practice([LESSONS / "uk.jsonl"]))
+                             pour.practice([LESSONS / "uk.jsonl"]), encode=uk.Words(reader, self.profile))
         self.questions = None
         self.activities = activities()
         self.skills = ()

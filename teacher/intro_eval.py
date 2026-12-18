@@ -128,6 +128,11 @@ def main():
         report["coefficients"] = dict(zip(("score", "log_frequency", "cosine", "missing", "outside"),
                                           model.weights.tolist(), strict=True))
         report["margin"] = model.margin
+        if hasattr(model, "held"):
+            report["held_out"] = {
+                name: {"wins": n, "accepted": accepted}
+                for name, (n, accepted) in zip(("correct", "incorrect"), model.held, strict=True)
+            }
     for name in ("dev", "audit"):
         path = ROOT / "results" / ("intro-" + name + ".tsv")
         rows = [s.split("\t") for s in path.read_text(encoding="utf-8").splitlines()]
