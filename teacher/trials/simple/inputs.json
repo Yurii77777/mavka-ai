@@ -1,0 +1,92 @@
+{
+  "historical": [
+    {
+      "rows": 4600,
+      "sha256": "fa9a3a2cc2815aa8f25de26ce888136eb2ed7e3a5c1e21220e506c41c1e5465f",
+      "unbound": {
+        "check": 42,
+        "get": 5
+      }
+    },
+    {
+      "rows": 498,
+      "sha256": "9c6cbd791ad9f95dc6dd13a1d2d3bb31c4dd692689443e18317cd2e1577f8640",
+      "unbound": {
+        "check": 4
+      }
+    }
+  ],
+  "reviews": {
+    "sha256": "77b676a6b26edb34d09e7f5ea0339f7a9e299b5c1a9be46370e47d5705d5fd34",
+    "submitted": 1287
+  },
+  "sample": {
+    "agreed": 613,
+    "authors": 100,
+    "documents": 100,
+    "exposed_targets": 5,
+    "fingerprint": "a9ab3ebfa0cf80d4dcf2a6f4164e69bf19b0e0703455b5d2a610bb42274ed26f",
+    "mix": {
+      "A": 10,
+      "D": 53,
+      "K": 11,
+      "M": 12,
+      "P": 5,
+      "U": 9
+    },
+    "named_controls": 43,
+    "prior": "0e75bcf4490c769ab62c0658611d6827d46bc48bd94bacad1ea7cb3b99a1cbcc",
+    "repeated": 5,
+    "requests": {
+      "check": 2,
+      "get": 35
+    },
+    "selected": 100,
+    "sources": {
+      "preschool": 65,
+      "primary": 35
+    }
+  },
+  "signature": {
+    "agreed": "cbc7e48118b16fd233acca89cb77ff672bcca8218597abdd581c02d07779ff3e",
+    "files": {
+      "kb/alignment.py": "dcb4c88e09074d1f10498513b64d74375a8dcfc39a88343874bc76e12c21c831",
+      "kb/pour.py": "8d9d86394a7a50b8bc0901f326c31138617e659899bf836f752aac2b3de27166",
+      "kb/proof.py": "b8b3610beca4086b9b71f7905571389141fe8b5dbcb568a6cca33a5e5ea98fe4",
+      "kb/reference.py": "abd90144decb71639a5eec6f55497025419ef39edd6a1d976e72a721ba9be5e9",
+      "kb/typed.py": "f11890d3e7f343c37ecfdadaf2d41994c195200ceb2e654c8c031a0ac86cde1e",
+      "lang/uk/government.json": "db6707e88ee6a94af6e0cb4386363309f712972e4e7ee8ed7fc02c37a54f768a",
+      "lang/uk/grammar.jsonl": "f1df4f9eda79056ea61321ad2a2cd8c3638ef068601e8edcc0cd489b8c9cb4bf",
+      "lang/uk/play.py": "56781dd0ee70c6180bcae47ffed35fa4f8538b5051ff5d5ad4213ad43e902026",
+      "lang/uk/utter.py": "d1f37194539681953bb3117caa9acc835995d5e270034aade670ee5a6a38c5b2",
+      "results/objects.tsv": "c121e1417b71bfee4aaae9f60476da40044c3214ad8b4254aa3e297b13c14a79",
+      "results/play-cases.json": "2595eb25049b1740569b61eecc9c819a19921b5ae8745c308844ebc849e60ab2",
+      "teacher/dictionary.py": "15a45a2c5f4ef1a964b66c95f1ed5969fd817f8e24e33603ae0278faf22b1815",
+      "teacher/goal.py": "72d1ed22cf79cb54a10a68703b8c77a50ee9bff8e79f54961546415c68f70cd3",
+      "teacher/lessons/object-evidence.jsonl": "558988e91494a5e8148953fb56fdfbfbe2df0c4042ac1c242c0a2185e815bfed",
+      "teacher/lessons/object-handbook.jsonl": "617379dddb892809a5dd49bdfa5ce90e4d9056d63f01bc040b37a4d6f6c64754",
+      "teacher/lessons/object-language.jsonl": "35773419cddf05da53ad76e89780f05b6f977208bb18c19fed944ecdeb7e2e22",
+      "teacher/lessons/object-senses.jsonl": "3f162c64dd218e5c60673396c9bdaaee03c904e35580eced01f29862d1c6215a",
+      "teacher/lessons/object-taxa.jsonl": "9c46f4f84e40a9b112a6186831294073fc8ecea7ff699408adf7a029ef2a4cba",
+      "teacher/lessons/objects-uk.jsonl": "0d9b23bb8089efc67d4b678e748b3696f2c2e7f87465a452d4f0bb395ae1f938",
+      "teacher/lessons/objects.jsonl": "11b475c96e6c8b6682dccb2f5b16de068a5daccf0abfa49802cf22bca8d76f04",
+      "teacher/overlap.py": "fa4643336048d6c742ca2aa89c6742f31616fc3b8e03185f0879bedec6ae42bb",
+      "teacher/playroom.py": "cedbfd9282d7b47df812a1b1d0ebab9186d4335dc74d6a6136a5d15c3c8ecb7c",
+      "teacher/question.py": "56946b99d30ce7109fb0e4dea0df5cbc81fd0a4615339f68eae59f54472a6d9d",
+      "teacher/question_exam.py": "ad39e112a9cf9870cff5b22320a02218f8548c660452becdaee6b0d4d025b6e2",
+      "teacher/question_grade.py": "9c2ad88afd20dac64b43a66759f46354849cd4126f6bfd133087794944457358",
+      "teacher/reading.py": "dace02155f1ad5237466b058a197bbe379a63fb36893fe800d6932b60c3267ec",
+      "teacher/selection.py": "fbae74188769133c5714f27ed78d9eb8812433e78805a08617e1e8f9a6604e64",
+      "teacher/selection_data.py": "7648bb33dd516e969a8ace1e3f79bf43f2e129ad60e2f735d2e1c4b0e0e3721f",
+      "teacher/selection_exam.py": "527acc78c23d387fa3c368a45cf07ece3a3ae2ace78972ecabdcc4f060ddb4fe",
+      "teacher/simple_data.py": "75adfaf8d88abda00058684208f575ee35d8b8bd7483382553ca2e85c3312345",
+      "teacher/simple_exam.py": "47065df1232ce77dda139716aad6b82e4bf8cda1a08bd996e7c5eb013067a049",
+      "teacher/taxonomy.py": "2aaac6bee4145bf2b6df75e4f11091b2433f7639db6eb81ae418d255618d83d6",
+      "teacher/trials/household/COURSE.sha256": "65cc03d3f146d9b8bf1cc866b36b5b39b2a465cab220f710b97514de44e0b2d4",
+      "teacher/trials/household/SHA256": "2379891e686a67c35856be195afbf77d944a4da867b995eb21adeab114dc299e",
+      "teacher/trials/selection/discussions.tsv": "b46973741d9f92ee78c28d0e97c6f2511e0e23256df2e6049e8f3fdcdeb51644",
+      "teacher/trials/selection/inputs.json": "ffb94f4e2ed4f3528a738214695fb3b3eb40a55f0394c65f2f53fbd0a495e59f",
+      "teacher/weights/talk.json": "774446eafee61078f06a5db09c4b8bcacef6a330e7c1998165e62c4e963afa83"
+    }
+  }
+}
