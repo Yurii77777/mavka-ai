@@ -30,9 +30,9 @@ MESSAGES = {
 
 BASIS = {
     "assertion": "лише твердження джерела",
-    "context": "є зв’язок між статтями, який сам собою цього не доводить",
+    "context": "підстава непряма, підтвердження бракує",
     "citation": "є посилання на документ",
-    "definition": "зі словникового значення",
+    "definition": "з визначення у джерелі",
 }
 
 
@@ -79,13 +79,12 @@ def reference(reading, proof, local=None):
         facts = list(group)
         names = dict.fromkeys(dict(c.origin)["source"] for c in facts)
         values = ", ".join(c.label for c in facts)
-        if reading.proposed and reading.premises:
+        if uncertain:
+            lines.append(f"Можливо, {values} ({', '.join(names)}). Тут я не певна.")
+        elif reading.proposed and reading.premises:
             lines.append("Так. " + " → ".join((reading.term, *(c.label for c in reading.evidence))) + ".")
         elif reading.proposed:
-            caution = " Я не певна, що це правильно." if uncertain else ""
-            lines.append(f"Так зазначено у {', '.join(names)} — «{values}»." + caution)
-        elif uncertain:
-            lines.append(f"Можливо, {values} ({', '.join(names)}). Тут я не певна.")
+            lines.append(f"Так зазначено у {', '.join(names)} — «{values}».")
         else:
             lines.append(f"За даними {' і '.join(names)} — {values}.")
     return " ".join(lines) + statement
