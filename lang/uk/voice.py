@@ -9,7 +9,6 @@ def sentence(text, end="."):
 
 
 PRONOUN = {"@self": "я", "@player": "ти"}
-NUMBER = {"none": "жодного", "one": "одне", "two": "два", "three": "три"}
 MESSAGES = {
     "missing": "Ще не знаю.",
     "outside": "Таку кількість я ще не вмію назвати.",
@@ -81,11 +80,12 @@ def reference(reading, proof, local=None):
 
 
 class Voice:
-    def __init__(self, language, alignment, examples):
+    def __init__(self, language, alignment, examples, numbers):
         self.uk = language
         self.reader = language.reader
         self.alignment = alignment
         self.examples = examples
+        self.numbers = numbers
         self.who = {i for i, text in enumerate(examples) if language.asks_who(text)}
 
     def fits(self, frame, values):
@@ -194,7 +194,7 @@ class Voice:
         mode, rel, x, *_ = result.frame
         value = result.values[0]
         if mode == "count":
-            return NUMBER[value]
+            return self.numbers[value]
         if mode == "all":
             phrases = {n.quantity[0]: n.quantity[2] for n in notes if n.quantity}
             return ", ".join(phrases.get(v) or self.noun(v) for v in result.values)
@@ -259,7 +259,7 @@ class Voice:
         if status == "comparison":
             a, b, sign, x, y = values
             symbol = {-1: "<", 0: "=", 1: ">"}[sign]
-            return sentence(f"{self.noun(a)} ({NUMBER[x]}) {symbol} {self.noun(b)} ({NUMBER[y]})")
+            return sentence(f"{self.noun(a)} ({self.numbers[x]}) {symbol} {self.noun(b)} ({self.numbers[y]})")
         if status == "groups":
             return "\n".join(sentence(k + " — " + ", ".join(map(self.noun, group)))
                              for k, group in values)

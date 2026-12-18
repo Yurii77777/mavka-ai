@@ -38,13 +38,14 @@ MAX_BYTES = 1024
 REJECTED = frozenset({"ambiguous", "unread", "rollback", "locked"})
 
 
-def mechanics():
+def mechanics(amounts=None):
     def demos(name):
         with (LESSONS / name).open(encoding="utf-8") as f:
             for line in f:
                 yield Example.of(*json.loads(line))
     model = Dynamics(demos("motions.jsonl"), changes=Dynamics(demos("changes.jsonl")))
-    amounts = json.loads((LESSONS / "amounts.json").read_text(encoding="utf-8"))
+    if amounts is None:
+        amounts = json.loads((LESSONS / "amounts.json").read_text(encoding="utf-8"))
     scale = Scale(Learner(3, amounts["samples"]), amounts["smaller"])
     return model, scale
 
@@ -74,13 +75,18 @@ def restrictions(parser):
 
 class Course:
     def __init__(self, *, paths=None, talk=LOCAL_TALK, demonstrations=None, reader=None,
-                 reference=REFERENCE):
+                 reference=REFERENCE, amounts=LESSONS / "amounts.json"):
         self.weights = talk_weights(talk)
         self.uk = Ukrainian(reader=reader or Reader(), weights=json.loads(CASES.read_text(encoding="utf-8"))["weights"])
-        self.rules, self.scale = mechanics()
+        quantities = json.loads(amounts.read_text(encoding="utf-8"))
+        self.rules, self.scale = mechanics(quantities)
+        names = quantities["names"]
+        if any(not isinstance(names.get(label), str) or not names[label].strip()
+               for _, label in self.scale.observer.lessons):
+            raise ValueError("missing spoken form for a demonstrated quantity")
         self.parser, examples, self.origins = speech(paths or [LESSONS / "uk.jsonl"], "play:uk",
                                                     self.uk.encode, reorder=True)
-        self.voice = Voice(self.uk, self.parser, examples)
+        self.voice = Voice(self.uk, self.parser, examples, names)
         limited = dict(restrictions(self.parser))
         self.sources = tuple(limited)
         self.limited = Alignment(limited.values(), reorder=True)

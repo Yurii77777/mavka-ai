@@ -6,14 +6,12 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hear
 import typed
 from ability import Check, verified
-from lang.uk.voice import NUMBER
-from playroom import Course, Dynamics, Example, Learner, PlaySession
+from playroom import Course, Dynamics, Example, LESSONS, Learner, PlaySession
 
 
 class Measurement(unittest.TestCase):
@@ -49,13 +47,29 @@ class Measurement(unittest.TestCase):
                     self.assertEqual(session.hear("Чи вмієш ти порівнювати?")["status"], "unverified")
 
     def test_a_new_transition_and_a_name_raise_the_bound_without_editing_the_profile(self):
-        course = Course(talk=None)
-        course.scale.observer = course.scale.observer.teach([(x, 1, 1) for x in "abcd"], "next")
-        with patch.dict(NUMBER, {"next": "чотири"}):
-            course.intro.verify(lambda: PlaySession(course))
-            result = PlaySession(course).hear("До скількох ти вмієш рахувати?")
-            self.assertIn("до чотирьох", result["text"])
-            self.assertEqual(result["observed"]["skills"]["count"]["limit"], 4)
+        data = json.loads((LESSONS / "amounts.json").read_text(encoding="utf-8"))
+        data["samples"].append([[[x, 1, 1] for x in "abcd"], "next"])
+        data["smaller"].append(["three", "next"])
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "course.json"
+            path.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "spoken form"):
+                Course(talk=None, amounts=path)
+            data["names"]["next"] = "чотири"
+            path.write_text(json.dumps(data))
+            course = Course(talk=None, amounts=path)
+        session = PlaySession(course)
+        result = session.hear("До скількох ти вмієш рахувати?")
+        self.assertIn("до чотирьох", result["text"])
+        self.assertEqual(result["observed"]["skills"]["count"]["limit"], 4)
+        session.hear("У шафі чотири яблука.")
+        session.hear("У торбі олівець.")
+        self.assertEqual(session.hear("Скільки речей у шафі?")["text"], "Чотири.")
+        self.assertEqual(session.hear("Де більше речей, у шафі чи в торбі?")["text"],
+                         "Шафа (чотири) > торба (одне).")
+        other = PlaySession(Course(talk=None))
+        other.hear("У шафі чотири яблука.")
+        self.assertEqual(other.hear("Скільки речей у шафі?")["status"], "outside")
 
     def test_new_action_with_no_bundled_verbs_or_rules(self):
         lesson = dict(type="lesson", stage="play:uk", question="Погладь кота.", key="do greet @self кіт")
