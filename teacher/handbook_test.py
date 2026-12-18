@@ -153,8 +153,10 @@ class Transfer(unittest.TestCase):
         book = SimpleNamespace(inferred={}, cells={})
         docs = [doc("прилад для миття" + tail) for tail in ("", " скла", " посуду")]
         for items in (docs, docs[::-1]):
-            facts, _ = h.project(self.reader, book, items, index)
-            self.assertEqual({label for label, _, _ in facts.values()}, {"миття скла", "миття посуду"})
+            facts, audit = h.project(self.reader, book, items, index)
+            self.assertEqual({(rel, label) for (_, rel, _), (label, _, _) in facts.items()},
+                             {("kind", "прилад"), ("purpose", "миття скла"), ("purpose", "миття посуду")})
+            self.assertEqual([row[7] for row in audit if row[-1] == "more-specific"], ["миття"])
 
 
 if __name__ == "__main__":
