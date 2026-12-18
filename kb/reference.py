@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 from alignment import Alignment, contrasts
 import pour
+import proof
 import typed
 
 
@@ -22,6 +23,7 @@ class Statement(NamedTuple):
     basis: str
     subject: str = ""
     concept: str = ""
+    witness: str = ""
 
     @property
     def strength(self):
@@ -30,7 +32,7 @@ class Statement(NamedTuple):
     def report(self):
         return {"id": self.id, "target": self.target, "value": self.label,
                 "origin": dict(self.origin), "basis": self.basis,
-                "subject": self.subject, "concept": self.concept}
+                "subject": self.subject, "concept": self.concept, "witness": self.witness}
 
 
 class Reading(NamedTuple):
@@ -44,10 +46,11 @@ class Reading(NamedTuple):
     alternatives: tuple = ()
     premises: tuple = ()
     proposed: str = ""
+    counter: Statement | None = None
 
     @property
     def evidence(self):
-        return self.premises + self.claims
+        return self.premises + self.claims + ((self.counter,) if self.counter else ())
 
     @property
     def values(self):
@@ -206,8 +209,19 @@ class Reference:
             aliases = list(school.c.execute("select distinct name,thing from alias order by name,thing"))
             # Uninterpreted fields are retained in the course but cannot train a
             # question or serve as an unconditional assertion.
-            bases = {w: json.loads(body).get("basis", "assertion")
-                     for w, body in school.c.execute("select name,body from witness")}
+            single = {r for r, in school.c.execute("select name from concept where not many")}
+            bases, partitions = {}, {}
+            for w, body, ev in school.c.execute("select name,body,ev from witness"):
+                descriptor = json.loads(body)
+                bases[w] = descriptor.get("basis", "assertion")
+                ranks = descriptor.get("partitions")
+                if ranks:
+                    _, source = school.origin(ev)
+                    if not source.get("rev") or not ranks.keys() <= single:
+                        raise ValueError("a partition requires a version and single-valued ranks")
+                    tables = MappingProxyType({k: MappingProxyType(v) for k, v in ranks.items()})
+                    partitions[w] = source["source"], source["rev"], tables
+            self.partitions = MappingProxyType(partitions)
             rows = school.c.execute("""
                 select c.ev, c.thing, c.concept, c.obj, t.label, k.many, c.sign, c.valid_from, c.valid_to, c.witness
                 from claim c join concept k on k.name=c.concept left join thing t on t.sid=c.obj
@@ -220,7 +234,7 @@ class Reference:
                 if not many and group and group[0].target != obj:
                     raise ValueError(f"conflicting reference values for {sid}.{rel}")
                 basis = bases.get(witness, "assertion")
-                group.append(Statement(key, obj, label, tuple(origin.items()), basis, sid, rel))
+                group.append(Statement(key, obj, label, tuple(origin.items()), basis, sid, rel, witness))
                 if basis != "assertion":
                     predicates[sid, label].add((rel, obj))
             lessons = [(school.origin(ev)[0], json.loads(body)) for ev, body in
@@ -322,16 +336,36 @@ class Reference:
 
     def read(self, text):
         answer = self.direct(text)
-        if not answer or answer.status not in ("missing", "unverified"):
+        if not answer:
             return answer
         chain = self.inferred.get((answer.subject, answer.concept))
         if not chain:
             return answer
         by, path = chain
+        if answer.proposed:
+            rule = proof.partition(self, answer.concept, path)
+            if rule and answer.proposed in rule["rank_ids"]:
+                task = proof.Task("check", answer.subject, answer.concept, answer.proposed, 1)
+                result = proof.resolve(self, task, rule)
+                if result.state == "no":
+                    return answer._replace(status="answer", lessons=answer.lessons + by,
+                                           premises=path, counter=result.facts[-1],
+                                           basis=min(result.facts, key=lambda c: c.strength).basis)
+                if result.state == "?" and answer.status != "unverified":
+                    return answer._replace(status="missing", claims=(), basis="")
+        if answer.status not in ("missing", "unverified"):
+            return answer
         if answer.proposed and path[-1].target != answer.proposed:
             return answer
         return answer._replace(status="answer", lessons=answer.lessons + by, claims=path[-1:],
                                premises=path[:-1], basis=min(path, key=lambda c: c.strength).basis)
+
+    def distinction(self, reading):
+        actual, proposed = reading.premises[-1], reading.counter
+        source, rev, tables = self.partitions[actual.witness]
+        ids = tables[actual.concept]
+        return {"source": source, "rev": rev, "rank": actual.concept,
+                "actual": ids[actual.target], "proposed": ids[proposed.target]}
 
     def unresolved(self, text):
         """A mention alone can signal a gap, never authorize a claim."""

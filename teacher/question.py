@@ -11,15 +11,8 @@ from typing import NamedTuple
 import numpy as np
 
 from goal import Policy, calibrate
+from proof import Task
 from reference import mentions
-
-
-class Task(NamedTuple):
-    action: str
-    subject: str = ""
-    relation: str = ""
-    target: str = ""
-    sign: int = 0
 
 
 class Pattern(NamedTuple):

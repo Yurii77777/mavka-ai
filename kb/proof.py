@@ -1,5 +1,13 @@
-"""Execute a proposed task after reading. The recogniser cannot call this layer."""
+"""Check a proposed relation against live evidence, independent of question wording."""
 from typing import NamedTuple
+
+
+class Task(NamedTuple):
+    action: str
+    subject: str = ""
+    relation: str = ""
+    target: str = ""
+    sign: int = 0
 
 
 class Answer(NamedTuple):
@@ -23,7 +31,28 @@ def documented(fact):
 def certified(fact, rule):
     origin = dict(fact.origin)
     return (documented(fact) and origin.get("source") == rule["source"]
+            and ("witness" not in rule or rule["witness"] == fact.witness)
             and origin.get("rev") == rule["rev"])
+
+
+def partition(book, relation, path):
+    """A learned path can end in a rank declared by its own source.
+
+    Every step must identify one member of a certified partition in this
+    version. Counting observed targets does not establish disjointness.
+    """
+    if not path:
+        return
+    witness = path[-1].witness
+    family = book.partitions.get(witness)
+    if not family:
+        return
+    source, rev, tables = family
+    if all(edge.target in tables.get(edge.concept, ()) for edge in path):
+        rule = dict(witness=witness, source=source, rev=rev, relation=relation,
+                    path=tuple(edge.concept for edge in path), rank_ids=tables[path[-1].concept])
+        if all(certified(edge, rule) for edge in path):
+            return rule
 
 
 def active_path(book, subject, path):

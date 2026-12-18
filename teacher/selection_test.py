@@ -13,7 +13,7 @@ sys.path[:0] = [str(ROOT / "teacher"), str(ROOT / "kb"), str(ROOT)]
 
 from question import Example, Reader, Task, trained
 from question_grade import Result
-from question_proof import Answer
+from proof import Answer
 from selection import Selector, fit, relative
 from selection_data import digest, discussion, recover, validate
 import selection_exam

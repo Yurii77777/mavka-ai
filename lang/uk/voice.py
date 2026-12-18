@@ -36,13 +36,22 @@ BASIS = {
 }
 
 
+NO = "Ні"
+
+
 def reference(reading, proof, local=None):
     statement = ""
     if local:
         statement = f" Для гри я запам’ятала «{reading.term} — {local}»."
     if reading.status == "unverified" and not proof:
         return "Маю лише непідтверджені записи. Можу показати джерело." + statement
-    if not reading.claims and not reading.alternatives:
+    if reading.counter:
+        chain = " → ".join((reading.term, *(c.label for c in reading.premises)))
+        distinction = (f"У цьому довіднику групи «{reading.premises[-1].label}» "
+                       f"і «{reading.counter.label}» не перетинаються.")
+        if not proof:
+            return f"{NO}. {chain}. {distinction}" + statement
+    if not reading.evidence and not reading.alternatives:
         if reading.proposed:
             return "У мене замало даних, щоб це підтвердити чи спростувати." + statement
         if reading.status == "unread":
@@ -53,7 +62,9 @@ def reference(reading, proof, local=None):
                 else "У довіднику немає достатніх даних для відповіді." + statement)
     if proof:
         lines = []
-        if reading.premises:
+        if reading.counter:
+            lines.extend((chain, distinction))
+        elif reading.premises:
             lines.append(" → ".join((reading.term, *(c.label for c in reading.evidence))))
         for claim in reading.evidence or reading.alternatives:
             origin = dict(claim.origin)

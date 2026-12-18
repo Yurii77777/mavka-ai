@@ -11,7 +11,7 @@ import question_exam as first
 from question import Task, nearest, trained
 from question_exam import BUNDLED_TALK, Course, configuration, inputs, inventory, require
 from question_grade import pairs, Result
-from question_proof import Answer, resolve
+from proof import Answer, resolve
 import selection
 from selection_data import DATA, load
 from selection_grade import control_counts, families, score

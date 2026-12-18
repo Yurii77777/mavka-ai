@@ -6,7 +6,7 @@ from typing import NamedTuple
 import numpy as np
 
 from question import Task
-from question_proof import Answer
+from proof import Answer
 
 
 class Result(NamedTuple):

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import question_exam as exam
 from question import Estimate, Example, Reader, Slot, Task, features, gate, nearest, sparse_softmax, trained
 from question_grade import Result, admission, comparison, grade
-from question_proof import Answer, resolve
+from proof import Answer, partition, resolve
 from reference import Statement
 
 
@@ -117,6 +117,24 @@ class Evidence(unittest.TestCase):
         self.assertEqual(yes.state, "yes")
         self.assertFalse(yes.agrees(-1))
         self.assertIsNone(Answer().agrees(-1))
+
+    def test_disjointness_transfers_to_a_new_rank_without_an_enumerated_pair(self):
+        first = self.first._replace(witness="source")
+        actual = self.actual._replace(witness="source")
+        third = self.other._replace(target="unseen", witness="source")
+        book = SimpleNamespace(
+            cells={(f.subject, f.concept): (f,) for f in (first, actual, third)},
+            inferred={("subject", "r"): ((), (first, actual))},
+            partitions={"source": ("one", "v", {"f": {"parent": "p"},
+                                                  "c": {"a": "11", "b": "20", "unseen": "31"}})})
+        rule = partition(book, "r", (first, actual))
+        task = self.task._replace(target="unseen")
+        self.assertEqual(resolve(book, task, rule).state, "no")
+        book.cells[third.subject, third.concept] = (third._replace(witness="other"),)
+        self.assertEqual(resolve(book, task, rule), Answer())
+        self.assertIsNone(partition(book, "r", (first._replace(witness="other"), actual)))
+        del book.partitions["source"][2]["f"]
+        self.assertIsNone(partition(book, "r", (first, actual)))
 
     def test_missing_material_or_a_second_value_cannot_imply_exclusion(self):
         self.book.cells["subject", "material"] = (self.first._replace(concept="material"),)

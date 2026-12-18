@@ -12,7 +12,7 @@ sys.path.insert(0, str(HERE))
 from playroom import Course, REFERENCE
 from question import Reader, Task, encode, gate, nearest, slots, trained
 from question_grade import Result, admission, comparison, grade, pairs, wilson_upper
-from question_proof import Answer, documented, resolve
+from proof import Answer, documented, resolve
 from reading import BUNDLED_TALK
 
 DATA = HERE / "trials" / "household"

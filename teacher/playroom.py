@@ -360,10 +360,12 @@ class PlaySession:
         slot = reading.concept, reading.term
         if slot in scene.facts:
             local = {"value": scene.facts[slot], "by": scene.sources[slot]}
-        return {"from": "reference", "status": "proof" if proof and reading.claims else reading.status,
+        return {"from": "reference", "status": "proof" if proof and reading.evidence else reading.status,
                 "subject": reading.subject, "concept": reading.concept, "lessons": reading.lessons,
                 **({"proposed": reading.proposed} if reading.proposed else {}),
-                "key": ", ".join(reading.values), "values": reading.values,
+                **({"refuted": True, "exclusion": self.course.reference.distinction(reading)}
+                   if reading.counter else {}),
+                "key": voice.NO if reading.counter else ", ".join(reading.values), "values": reading.values,
                 "text": voice.reference(reading, proof, local.get("value")),
                 **({"scene": local} if local else {}),
                 "basis": reading.basis, "by": tuple(c.id for c in reading.evidence),
