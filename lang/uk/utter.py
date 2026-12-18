@@ -186,7 +186,7 @@ class Reader:
         return G, k
     def years(s, adj):                               # "шестирічний" -> 6: the numeral before "-річний" stands in the genitive ("шести"), or is a stem of its own ("одно", "дво", "три")
         if not hasattr(s, "_gen"):
-            s._gen = {"одно": 1, "дво": 2, "три": 3, "чотири": 4, "пів": 0, "півтора": 1}
+            s._gen = dict(s.g.get("year_stems", {}))
             for w, v in s.num.items():
                 for p in s.m.parse(w):
                     f = p.inflect({"gent"}) if "NUMR" in p.tag else None
@@ -194,7 +194,7 @@ class Reader:
         rest = adj[:-len("річний")].replace("’", "'"); v = 0
         while rest:
             k = max((x for x in s._gen if rest.startswith(x)), key=len, default=None)
-            if k is None: return None
+            if not k: return None
             v += s._gen[k]; rest = rest[len(k):]
         return v or None
     def mention(s, g, cases, place=False):           # a group that stands in one of these cases -> a mention for the core, or None

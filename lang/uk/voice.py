@@ -219,8 +219,8 @@ class Voice:
             return set()
         cases, = questions
         verbs = {k for w in anchors for k, tag, _ in w if tag[0] == "VERB"}
-        if verbs and verbs <= self.reader.gov.keys():
-            allowed = set().union(*(self.reader.gov[v] for v in verbs))
+        allowed = self.uk.governed(verbs)
+        if allowed is not None:
             if not any(s and any(k == pattern.frame[s] and t[:2] == ("NOUN", "nomn")
                                  for k, t, _ in w) for s, w in zip(pattern.slots, pattern.words)):
                 allowed.add("nomn")

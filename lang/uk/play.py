@@ -44,6 +44,11 @@ class Ukrainian:
         self.weights = weights or {}
         self.reader = reader or utter.Reader()
 
+    def governed(self, lemmas):
+        """Never exclude a case when a possible governor is unknown."""
+        if lemmas and lemmas.issubset(self.reader.gov):
+            return set().union(*(self.reader.gov[v] for v in lemmas))
+
     def asks_who(self, text):
         return any(pos == "NPRO" and "anim" in tags and "pers" not in tags
                    for token in utter.words(text) for _, pos, tags, _ in self.reader.word(token, False))
@@ -195,9 +200,9 @@ class Ukrainian:
             return tuple(parts)
         verbs = governors[0]
         lemmas = {x[0] for x in verbs}
-        possible = None
-        if lemmas.issubset(self.reader.gov):
-            possible = {"nomn"}.union(*(self.reader.gov[v] for v in lemmas))
+        possible = self.governed(lemmas)
+        if possible is not None:
+            possible.add("nomn")
 
         def allowed(key, tag, readings):
             if tag[0] != "NOUN" or tag[2] or any(r[1] == "VERB" for r in readings):

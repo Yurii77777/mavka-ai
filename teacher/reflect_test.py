@@ -15,6 +15,19 @@ from playroom import Course, Dynamics, Example, LESSONS, Learner, PlaySession
 
 
 class Measurement(unittest.TestCase):
+    def test_age_compounds_use_the_readers_grammar_and_inflected_numerals(self):
+        reader = hear.utter.Reader()
+        self.assertEqual(reader.years("дворічний"), 2)
+        self.assertEqual(reader.years("шестирічний"), 6)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "grammar.jsonl"
+            path.write_text(json.dumps({"numbers": reader.num, "phrases": [],
+                                        "year_stems": {"двохсот": 200}}), encoding="utf-8")
+            extended = hear.utter.Reader(grammar=path)
+        self.assertEqual(extended.years("двохсотрічний"), 200)
+        self.assertIsNone(extended.years("дворічний"))
+        self.assertIsNone(reader.years("двохсотрічний"))
+
     def test_all_trials_and_all_preceding_levels_are_required(self):
         samples = [Check(n, str(n), str(n)) for n in range(7)]
         self.assertEqual(verified(reversed(samples)), 6)
