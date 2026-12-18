@@ -1,0 +1,960 @@
+{
+  "added": 1,
+  "all": {
+    "A": {
+      "accepted_full": 7,
+      "action": 7,
+      "all_correct_forms": 6,
+      "answerable": 17,
+      "bad_binary": 0,
+      "check": 2,
+      "check_triples": 0,
+      "clarify": 10,
+      "clarify_correct": 0,
+      "clarify_intrusions": 0,
+      "controls": 63,
+      "full": 7,
+      "get": 35,
+      "get_proved": 5,
+      "get_triples": 7,
+      "intrusions": 0,
+      "issued": 6,
+      "losses": {
+        "wrong_reading": 12
+      },
+      "named_controls": 43,
+      "named_intrusions": 0,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 53,
+      "pass_intrusions": 0,
+      "proved": 5,
+      "proved_from_supplement": 1,
+      "questions": 37,
+      "relation": 7,
+      "sign": 0,
+      "subject": 7,
+      "target": 0,
+      "target_forms": 33,
+      "tentative": 1,
+      "tentative_proved": 0,
+      "total": 100,
+      "triples": 7,
+      "unanswerable": 20,
+      "unanswerable_full": 2,
+      "wilson95": {
+        "intrusions": [
+          -0.0,
+          0.05747
+        ],
+        "precision": [
+          0.4365,
+          0.96995
+        ],
+        "proved": [
+          0.1328,
+          0.53133
+        ],
+        "triples": [
+          0.0948,
+          0.34205
+        ]
+      },
+      "yes": 0
+    },
+    "B": {
+      "accepted_full": 8,
+      "action": 26,
+      "all_correct_forms": 22,
+      "answerable": 17,
+      "bad_binary": 0,
+      "candidate": 34,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 10,
+      "clarify_correct": 3,
+      "clarify_intrusions": 0,
+      "controls": 63,
+      "full": 25,
+      "get": 35,
+      "get_proved": 5,
+      "get_triples": 25,
+      "intrusions": 0,
+      "issued": 5,
+      "losses": {
+        "not_represented": 1,
+        "rejected": 9,
+        "wrong_reading": 2
+      },
+      "named_controls": 43,
+      "named_intrusions": 0,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 27,
+      "pass_intrusions": 0,
+      "proved": 5,
+      "questions": 37,
+      "relation": 32,
+      "sign": 0,
+      "subject": 34,
+      "target": 1,
+      "target_forms": 33,
+      "tentative": 0,
+      "total": 100,
+      "triples": 26,
+      "unanswerable": 20,
+      "unanswerable_full": 11,
+      "wilson95": {
+        "intrusions": [
+          -0.0,
+          0.05747
+        ],
+        "precision": [
+          0.56552,
+          1.0
+        ],
+        "proved": [
+          0.1328,
+          0.53133
+        ],
+        "triples": [
+          0.54217,
+          0.82511
+        ]
+      },
+      "yes": 0
+    },
+    "B_relative": {
+      "accepted_full": 0,
+      "action": 29,
+      "all_correct_forms": 24,
+      "answerable": 17,
+      "bad_binary": 0,
+      "candidate": 36,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 10,
+      "clarify_correct": 4,
+      "clarify_intrusions": 0,
+      "controls": 63,
+      "full": 27,
+      "get": 35,
+      "get_triples": 27,
+      "intrusions": 0,
+      "issued": 0,
+      "losses": {
+        "rejected": 15,
+        "wrong_reading": 2
+      },
+      "named_controls": 43,
+      "named_intrusions": 0,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 28,
+      "pass_intrusions": 0,
+      "proved": 0,
+      "questions": 37,
+      "relation": 33,
+      "sign": 0,
+      "subject": 35,
+      "target": 1,
+      "target_forms": 33,
+      "tentative": 0,
+      "total": 100,
+      "triples": 28,
+      "unanswerable": 20,
+      "unanswerable_full": 12,
+      "wilson95": {
+        "intrusions": [
+          -0.0,
+          0.05747
+        ],
+        "precision": null,
+        "proved": [
+          -0.0,
+          0.18432
+        ],
+        "triples": [
+          0.59883,
+          0.86639
+        ]
+      },
+      "yes": 0
+    },
+    "G": {
+      "accepted_full": 19,
+      "action": 31,
+      "all_correct_forms": 25,
+      "answerable": 17,
+      "bad_binary": 0,
+      "candidate": 36,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 10,
+      "clarify_correct": 2,
+      "clarify_intrusions": 0,
+      "controls": 63,
+      "full": 29,
+      "get": 35,
+      "get_proved": 11,
+      "get_triples": 28,
+      "intrusions": 6,
+      "issued": 16,
+      "losses": {
+        "rejected": 4,
+        "wrong_reading": 2
+      },
+      "named_controls": 43,
+      "named_intrusions": 6,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 31,
+      "pass_intrusions": 6,
+      "proved": 11,
+      "proved_from_supplement": 1,
+      "questions": 37,
+      "relation": 33,
+      "sign": 1,
+      "subject": 36,
+      "target": 1,
+      "target_forms": 33,
+      "tentative": 0,
+      "total": 100,
+      "triples": 29,
+      "unanswerable": 20,
+      "unanswerable_full": 14,
+      "wilson95": {
+        "intrusions": [
+          0.04438,
+          0.19262
+        ],
+        "precision": [
+          0.44404,
+          0.85835
+        ],
+        "proved": [
+          0.413,
+          0.8269
+        ],
+        "triples": [
+          0.62805,
+          0.88613
+        ]
+      },
+      "yes": 0
+    },
+    "V": {
+      "accepted_full": 19,
+      "action": 30,
+      "all_correct_forms": 25,
+      "answerable": 17,
+      "bad_binary": 1,
+      "candidate": 34,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 10,
+      "clarify_correct": 2,
+      "clarify_intrusions": 3,
+      "controls": 63,
+      "full": 29,
+      "get": 35,
+      "get_proved": 13,
+      "get_triples": 28,
+      "intrusions": 12,
+      "issued": 23,
+      "losses": {
+        "not_represented": 1,
+        "wrong_reading": 3
+      },
+      "named_controls": 43,
+      "named_intrusions": 12,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 37,
+      "pass_intrusions": 9,
+      "proved": 13,
+      "proved_from_supplement": 1,
+      "questions": 37,
+      "relation": 32,
+      "sign": 1,
+      "subject": 34,
+      "target": 1,
+      "target_forms": 33,
+      "tentative": 0,
+      "total": 100,
+      "triples": 29,
+      "unanswerable": 20,
+      "unanswerable_full": 16,
+      "wilson95": {
+        "intrusions": [
+          0.11246,
+          0.30407
+        ],
+        "precision": [
+          0.36811,
+          0.74365
+        ],
+        "proved": [
+          0.52738,
+          0.90445
+        ],
+        "triples": [
+          0.62805,
+          0.88613
+        ]
+      },
+      "yes": 1,
+      "yes_proved": 0
+    }
+  },
+  "calibration": {
+    "rows": 498,
+    "sha256": "9c6cbd791ad9f95dc6dd13a1d2d3bb31c4dd692689443e18317cd2e1577f8640",
+    "unbound": {
+      "check": 4
+    }
+  },
+  "changes": {
+    "V_against_A": {
+      "intrusions": {
+        "gained": 12,
+        "lost": 0
+      },
+      "proved": {
+        "gained": 8,
+        "lost": 0
+      },
+      "triples": {
+        "gained": 23,
+        "lost": 1
+      }
+    },
+    "V_against_B": {
+      "intrusions": {
+        "gained": 12,
+        "lost": 0
+      },
+      "proved": {
+        "gained": 8,
+        "lost": 0
+      },
+      "triples": {
+        "gained": 5,
+        "lost": 2
+      }
+    }
+  },
+  "familiar": {
+    "A": {
+      "accepted_full": 7,
+      "action": 7,
+      "all_correct_forms": 6,
+      "answerable": 7,
+      "bad_binary": 0,
+      "clarify": 7,
+      "clarify_correct": 0,
+      "clarify_intrusions": 0,
+      "controls": 7,
+      "full": 7,
+      "get": 11,
+      "get_proved": 5,
+      "get_triples": 7,
+      "intrusions": 0,
+      "issued": 6,
+      "losses": {
+        "wrong_reading": 2
+      },
+      "named_controls": 7,
+      "named_intrusions": 0,
+      "no": 0,
+      "proved": 5,
+      "proved_from_supplement": 1,
+      "questions": 11,
+      "relation": 7,
+      "subject": 7,
+      "target_forms": 8,
+      "tentative": 1,
+      "tentative_proved": 0,
+      "total": 18,
+      "triples": 7,
+      "unanswerable": 4,
+      "unanswerable_full": 2,
+      "wilson95": {
+        "intrusions": [
+          0.0,
+          0.35433
+        ],
+        "precision": [
+          0.4365,
+          0.96995
+        ],
+        "proved": [
+          0.35893,
+          0.91778
+        ],
+        "triples": [
+          0.3538,
+          0.84834
+        ]
+      },
+      "yes": 0
+    },
+    "B": {
+      "accepted_full": 5,
+      "action": 10,
+      "all_correct_forms": 7,
+      "answerable": 7,
+      "bad_binary": 0,
+      "candidate": 11,
+      "clarify": 7,
+      "clarify_correct": 1,
+      "clarify_intrusions": 0,
+      "controls": 7,
+      "full": 10,
+      "get": 11,
+      "get_proved": 4,
+      "get_triples": 10,
+      "intrusions": 0,
+      "issued": 4,
+      "losses": {
+        "rejected": 3
+      },
+      "named_controls": 7,
+      "named_intrusions": 0,
+      "no": 0,
+      "proved": 4,
+      "questions": 11,
+      "relation": 11,
+      "subject": 11,
+      "target_forms": 8,
+      "tentative": 0,
+      "total": 18,
+      "triples": 10,
+      "unanswerable": 4,
+      "unanswerable_full": 3,
+      "wilson95": {
+        "intrusions": [
+          0.0,
+          0.35433
+        ],
+        "precision": [
+          0.51011,
+          1.0
+        ],
+        "proved": [
+          0.25046,
+          0.84178
+        ],
+        "triples": [
+          0.62264,
+          0.98377
+        ]
+      },
+      "yes": 0
+    },
+    "B_relative": {
+      "accepted_full": 0,
+      "action": 10,
+      "all_correct_forms": 7,
+      "answerable": 7,
+      "bad_binary": 0,
+      "candidate": 11,
+      "clarify": 7,
+      "clarify_correct": 2,
+      "clarify_intrusions": 0,
+      "controls": 7,
+      "full": 10,
+      "get": 11,
+      "get_triples": 10,
+      "intrusions": 0,
+      "issued": 0,
+      "losses": {
+        "rejected": 7
+      },
+      "named_controls": 7,
+      "named_intrusions": 0,
+      "no": 0,
+      "proved": 0,
+      "questions": 11,
+      "relation": 11,
+      "subject": 11,
+      "target_forms": 8,
+      "tentative": 0,
+      "total": 18,
+      "triples": 10,
+      "unanswerable": 4,
+      "unanswerable_full": 3,
+      "wilson95": {
+        "intrusions": [
+          0.0,
+          0.35433
+        ],
+        "precision": null,
+        "proved": [
+          0.0,
+          0.35433
+        ],
+        "triples": [
+          0.62264,
+          0.98377
+        ]
+      },
+      "yes": 0
+    },
+    "G": {
+      "accepted_full": 5,
+      "action": 10,
+      "all_correct_forms": 6,
+      "answerable": 7,
+      "bad_binary": 0,
+      "candidate": 11,
+      "clarify": 7,
+      "clarify_correct": 1,
+      "clarify_intrusions": 0,
+      "controls": 7,
+      "full": 9,
+      "get": 11,
+      "get_proved": 5,
+      "get_triples": 9,
+      "intrusions": 0,
+      "issued": 5,
+      "losses": {
+        "rejected": 1,
+        "wrong_reading": 1
+      },
+      "named_controls": 7,
+      "named_intrusions": 0,
+      "no": 0,
+      "proved": 5,
+      "proved_from_supplement": 1,
+      "questions": 11,
+      "relation": 9,
+      "subject": 10,
+      "target_forms": 8,
+      "tentative": 0,
+      "total": 18,
+      "triples": 9,
+      "unanswerable": 4,
+      "unanswerable_full": 3,
+      "wilson95": {
+        "intrusions": [
+          0.0,
+          0.35433
+        ],
+        "precision": [
+          0.56552,
+          1.0
+        ],
+        "proved": [
+          0.35893,
+          0.91778
+        ],
+        "triples": [
+          0.52302,
+          0.94863
+        ]
+      },
+      "yes": 0
+    },
+    "V": {
+      "accepted_full": 7,
+      "action": 10,
+      "all_correct_forms": 6,
+      "answerable": 7,
+      "bad_binary": 0,
+      "candidate": 11,
+      "clarify": 7,
+      "clarify_correct": 1,
+      "clarify_intrusions": 3,
+      "controls": 7,
+      "full": 9,
+      "get": 11,
+      "get_proved": 6,
+      "get_triples": 9,
+      "intrusions": 3,
+      "issued": 9,
+      "losses": {
+        "wrong_reading": 1
+      },
+      "named_controls": 7,
+      "named_intrusions": 3,
+      "no": 0,
+      "proved": 6,
+      "proved_from_supplement": 1,
+      "questions": 11,
+      "relation": 9,
+      "subject": 10,
+      "target_forms": 8,
+      "tentative": 0,
+      "total": 18,
+      "triples": 9,
+      "unanswerable": 4,
+      "unanswerable_full": 3,
+      "wilson95": {
+        "intrusions": [
+          0.15822,
+          0.74954
+        ],
+        "precision": [
+          0.3542,
+          0.87942
+        ],
+        "proved": [
+          0.48687,
+          0.97432
+        ],
+        "triples": [
+          0.52302,
+          0.94863
+        ]
+      },
+      "yes": 0
+    }
+  },
+  "lost": 0,
+  "open_checks": {
+    "baselines": true,
+    "binary": false,
+    "controls": false,
+    "named_controls": true,
+    "precision": false,
+    "properties": true,
+    "size": true,
+    "triples": true
+  },
+  "sample": {
+    "agreed": 613,
+    "authors": 100,
+    "documents": 100,
+    "exposed_targets": 5,
+    "fingerprint": "a9ab3ebfa0cf80d4dcf2a6f4164e69bf19b0e0703455b5d2a610bb42274ed26f",
+    "mix": {
+      "A": 10,
+      "D": 53,
+      "K": 11,
+      "M": 12,
+      "P": 5,
+      "U": 9
+    },
+    "named_controls": 43,
+    "prior": "0e75bcf4490c769ab62c0658611d6827d46bc48bd94bacad1ea7cb3b99a1cbcc",
+    "repeated": 5,
+    "requests": {
+      "check": 2,
+      "get": 35
+    },
+    "selected": 100,
+    "sources": {
+      "preschool": 65,
+      "primary": 35
+    }
+  },
+  "train": {
+    "rows": 4600,
+    "sha256": "fa9a3a2cc2815aa8f25de26ce888136eb2ed7e3a5c1e21220e506c41c1e5465f",
+    "unbound": {
+      "check": 42,
+      "get": 5
+    }
+  },
+  "unmapped": 1,
+  "unseen": {
+    "A": {
+      "accepted_full": 0,
+      "action": 0,
+      "all_correct_forms": 0,
+      "answerable": 10,
+      "bad_binary": 0,
+      "check": 2,
+      "check_triples": 0,
+      "clarify": 3,
+      "clarify_correct": 0,
+      "clarify_intrusions": 0,
+      "controls": 56,
+      "full": 0,
+      "get": 24,
+      "get_triples": 0,
+      "intrusions": 0,
+      "issued": 0,
+      "losses": {
+        "wrong_reading": 10
+      },
+      "named_controls": 36,
+      "named_intrusions": 0,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 53,
+      "pass_intrusions": 0,
+      "proved": 0,
+      "questions": 26,
+      "relation": 0,
+      "sign": 0,
+      "subject": 0,
+      "target": 0,
+      "target_forms": 25,
+      "tentative": 0,
+      "total": 82,
+      "triples": 0,
+      "unanswerable": 16,
+      "unanswerable_full": 0,
+      "wilson95": {
+        "intrusions": [
+          0.0,
+          0.06419
+        ],
+        "precision": null,
+        "proved": [
+          0.0,
+          0.27753
+        ],
+        "triples": [
+          0.0,
+          0.12873
+        ]
+      },
+      "yes": 0
+    },
+    "B": {
+      "accepted_full": 3,
+      "action": 16,
+      "all_correct_forms": 15,
+      "answerable": 10,
+      "bad_binary": 0,
+      "candidate": 23,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 3,
+      "clarify_correct": 2,
+      "clarify_intrusions": 0,
+      "controls": 56,
+      "full": 15,
+      "get": 24,
+      "get_proved": 1,
+      "get_triples": 15,
+      "intrusions": 0,
+      "issued": 1,
+      "losses": {
+        "not_represented": 1,
+        "rejected": 6,
+        "wrong_reading": 2
+      },
+      "named_controls": 36,
+      "named_intrusions": 0,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 27,
+      "pass_intrusions": 0,
+      "proved": 1,
+      "questions": 26,
+      "relation": 21,
+      "sign": 0,
+      "subject": 23,
+      "target": 1,
+      "target_forms": 25,
+      "tentative": 0,
+      "total": 82,
+      "triples": 16,
+      "unanswerable": 16,
+      "unanswerable_full": 8,
+      "wilson95": {
+        "intrusions": [
+          0.0,
+          0.06419
+        ],
+        "precision": [
+          0.20655,
+          1.0
+        ],
+        "proved": [
+          0.01788,
+          0.40415
+        ],
+        "triples": [
+          0.42535,
+          0.77571
+        ]
+      },
+      "yes": 0
+    },
+    "B_relative": {
+      "accepted_full": 0,
+      "action": 19,
+      "all_correct_forms": 17,
+      "answerable": 10,
+      "bad_binary": 0,
+      "candidate": 25,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 3,
+      "clarify_correct": 2,
+      "clarify_intrusions": 0,
+      "controls": 56,
+      "full": 17,
+      "get": 24,
+      "get_triples": 17,
+      "intrusions": 0,
+      "issued": 0,
+      "losses": {
+        "rejected": 8,
+        "wrong_reading": 2
+      },
+      "named_controls": 36,
+      "named_intrusions": 0,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 28,
+      "pass_intrusions": 0,
+      "proved": 0,
+      "questions": 26,
+      "relation": 22,
+      "sign": 0,
+      "subject": 24,
+      "target": 1,
+      "target_forms": 25,
+      "tentative": 0,
+      "total": 82,
+      "triples": 18,
+      "unanswerable": 16,
+      "unanswerable_full": 9,
+      "wilson95": {
+        "intrusions": [
+          0.0,
+          0.06419
+        ],
+        "precision": null,
+        "proved": [
+          0.0,
+          0.27753
+        ],
+        "triples": [
+          0.50012,
+          0.83499
+        ]
+      },
+      "yes": 0
+    },
+    "G": {
+      "accepted_full": 14,
+      "action": 21,
+      "all_correct_forms": 19,
+      "answerable": 10,
+      "bad_binary": 0,
+      "candidate": 25,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 3,
+      "clarify_correct": 1,
+      "clarify_intrusions": 0,
+      "controls": 56,
+      "full": 20,
+      "get": 24,
+      "get_proved": 6,
+      "get_triples": 19,
+      "intrusions": 6,
+      "issued": 11,
+      "losses": {
+        "rejected": 3,
+        "wrong_reading": 1
+      },
+      "named_controls": 36,
+      "named_intrusions": 6,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 31,
+      "pass_intrusions": 6,
+      "proved": 6,
+      "questions": 26,
+      "relation": 24,
+      "sign": 1,
+      "subject": 26,
+      "target": 1,
+      "target_forms": 25,
+      "tentative": 0,
+      "total": 82,
+      "triples": 20,
+      "unanswerable": 16,
+      "unanswerable_full": 11,
+      "wilson95": {
+        "intrusions": [
+          0.05004,
+          0.21468
+        ],
+        "precision": [
+          0.28009,
+          0.78729
+        ],
+        "proved": [
+          0.31267,
+          0.83182
+        ],
+        "triples": [
+          0.57948,
+          0.88966
+        ]
+      },
+      "yes": 0
+    },
+    "V": {
+      "accepted_full": 12,
+      "action": 20,
+      "all_correct_forms": 19,
+      "answerable": 10,
+      "bad_binary": 1,
+      "candidate": 23,
+      "check": 2,
+      "check_triples": 1,
+      "clarify": 3,
+      "clarify_correct": 1,
+      "clarify_intrusions": 0,
+      "controls": 56,
+      "full": 20,
+      "get": 24,
+      "get_proved": 7,
+      "get_triples": 19,
+      "intrusions": 9,
+      "issued": 14,
+      "losses": {
+        "not_represented": 1,
+        "wrong_reading": 2
+      },
+      "named_controls": 36,
+      "named_intrusions": 9,
+      "no": 0,
+      "pass": 53,
+      "pass_correct": 37,
+      "pass_intrusions": 9,
+      "proved": 7,
+      "questions": 26,
+      "relation": 23,
+      "sign": 1,
+      "subject": 24,
+      "target": 1,
+      "target_forms": 25,
+      "tentative": 0,
+      "total": 82,
+      "triples": 20,
+      "unanswerable": 16,
+      "unanswerable_full": 13,
+      "wilson95": {
+        "intrusions": [
+          0.08693,
+          0.27806
+        ],
+        "precision": [
+          0.26799,
+          0.73201
+        ],
+        "proved": [
+          0.39678,
+          0.89221
+        ],
+        "triples": [
+          0.57948,
+          0.88966
+        ]
+      },
+      "yes": 1,
+      "yes_proved": 0
+    }
+  }
+}
