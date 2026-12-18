@@ -1,6 +1,7 @@
-"""Interpret a question about the addressee independently of the user's memory."""
+"""Route prompts to an authored questionnaire, independent of the user's memory."""
 from collections import defaultdict
 from datetime import date, datetime
+from functools import lru_cache
 import json
 from math import sqrt
 from pathlib import Path
@@ -11,6 +12,7 @@ import numpy as np
 
 import intent
 import pour
+import session
 from ability import Check, verified
 from portrait import Portrait, elapsed
 from lang.uk import intro as uk
@@ -18,20 +20,12 @@ from lang.uk import intro as uk
 LESSONS = Path(__file__).resolve().parent / "lessons"
 
 
-class Topics:
+class Candidates:
     """Compare only readings with the right participants and licensed vocabulary."""
-    def __init__(self, words, lessons, contrasts=()):
-        self.words = words
+    def __init__(self, examples):
         rows, targets, labels = [], [], {}
         self.support = defaultdict(list)
         self.vocabulary = defaultdict(set)
-        examples = [(key, row["key"], words(row["question"])) for (key, _), row in lessons
-                    if row["stage"] == "intro:uk"]
-        seen = {obs for _, _, obs in examples}
-        for (key, _), row in contrasts:
-            obs = words(row["question"])
-            if obs not in seen:
-                examples.append((key, "outside", obs))
         for origin, label, (x, content, roles, _) in examples:
             rows.append(x)
             targets.append(labels.setdefault(label, len(labels)))
@@ -40,39 +34,100 @@ class Topics:
         self.labels = labels
         self.terms = set().union(*(v for k, v in self.vocabulary.items() if k != "outside"))
         self.score = intent.softmax(rows, targets)
-        self.prior = .5 * np.log(np.bincount(targets))
+        self.frequency = np.log(np.bincount(targets))
         self.parameters = len(set().union(*rows)) * len(labels)
 
-    def read(self, text):
-        return self.classify(self.words(text))
-
-    def classify(self, reading):
+    def choices(self, reading):
         features, content, roles, arguments = reading
         if not content:
-            return None
+            return (), ()
         observed, best = set(features), {}
         for label, example, meaning, origin in self.support.get(roles, ()):
-            # Keep all names, nominal arguments and numbers accounted for.
-            # Roles alone cannot stand in for a missing predicate.
             if label != "outside" and (not arguments <= self.vocabulary[label] or (meaning and content <= roles)):
                 continue
             similarity = len(observed & example) / sqrt(len(observed) * len(example))
             if label not in best or best[label][0] < similarity:
                 best[label] = (similarity, origin)
-        if not best:
-            return None
 
-        # Temper the effect of unequal numbers of lessons per topic. A close
-        # demonstration adds local evidence. An outside reading always competes.
-        scores = self.score(features) / sqrt(len(features)) - self.prior
-        # Missing information can weaken a claim but never weaken abstention.
-        abstain = scores[self.labels["outside"]] + 4 * best.pop("outside", (0,))[0]
-        ranked = [(scores[self.labels[k]] + 4 * sim - 2 * len(content - self.vocabulary[k]), k)
-                  for k, (sim, _) in best.items()]
-        ranked.extend(((abstain, "outside"), (0, "outside")))
-        (high, label), (low, _) = sorted(ranked, reverse=True)[:2]
-        if label != "outside" and high - low > 1:
-            return label, best[label][1]
+        # Abstention is available even without a local negative example.
+        best.setdefault("outside", (0., None))
+        scores = self.score(features) / sqrt(len(features))
+        options, signals = [], []
+        for label, (similarity, origin) in best.items():
+            index = self.labels[label]
+            outside = label == "outside"
+            missing = 0 if outside else len(content - self.vocabulary[label])
+            options.append((label, origin))
+            signals.append((scores[index], self.frequency[index], similarity, missing, outside))
+        return options, np.asarray(signals, dtype=float)
+
+
+@lru_cache(maxsize=2)
+def routing(examples):
+    """Fit one conditional logit on out-of-fold options, including the outside option."""
+    groups = {}
+    for _, _, r in examples:
+        groups.setdefault(r.content, len(groups) % 5)
+    training = []
+    for fold in set(groups.values()):
+        train = [row for row in examples if groups[row[2].content] != fold]
+        if not any(label == "outside" for _, label, _ in train):
+            continue
+        candidates = Candidates(train)
+        for _, expected, r in examples:
+            if groups[r.content] != fold:
+                continue
+            options, signals = candidates.choices(r)
+            if len(options) < 2:
+                continue
+            indices = {label: i for i, (label, _) in enumerate(options)}
+            # If no candidate can justify the true label, decline the question.
+            training.append((signals, indices.get(expected, indices["outside"])))
+    if not training:
+        raise ValueError("no competing questionnaire topics for calibration")
+    weights = session.fit(training)
+    weights.setflags(write=False)
+    return weights
+
+
+class Topics(Candidates):
+    def __init__(self, words, lessons, contrasts=()):
+        self.words = words
+        examples = [(key, row["key"], words(row["question"])) for (key, _), row in lessons
+                    if row["stage"] == "intro:uk"]
+        seen = {obs for _, _, obs in examples}
+        for (key, _), row in contrasts:
+            obs = words(row["question"])
+            if obs not in seen:
+                examples.append((key, "outside", obs))
+        super().__init__(examples)
+        self.weights = routing(tuple(examples))
+        # Smallest nonnegative lead which rejects all observed routing errors.
+        # No evaluation questions or numerical confidence cutoff enter this fit.
+        self.margin = 0.
+        for _, expected, reading in examples:
+            result = self.leading(reading)
+            if result:
+                (label, _), lead = result
+                if label != expected:
+                    self.margin = max(self.margin, lead)
+        self.parameters += len(self.weights) + 1
+
+    def read(self, text):
+        return self.classify(self.words(text))
+
+    def leading(self, reading):
+        options, signals = self.choices(reading)
+        if len(options) > 1:
+            scores = signals @ self.weights
+            runner, winner = scores.argsort()[-2:]
+            if options[winner][0] != "outside":
+                return options[winner], float(scores[winner] - scores[runner])
+
+    def classify(self, reading):
+        result = self.leading(reading)
+        if result and result[1] > self.margin:
+            return result[0]
 
 
 def today():
@@ -217,7 +272,8 @@ class Introduction:
         text = uk.reply(topic, previous, self.mode, read, observation)
         status = "locked" if topic == "rename" else "answer"
         evidence = [{"id": k, "origin": origin} for k, origin in by.items()]
-        return {"from": "profile", "topic": topic, "text": text, "key": text, "level": "sure",
+        return {"from": "profile", "format": "questionnaire", "topic": topic,
+                "text": text, "key": text, "level": "sure",
                 "evidence": evidence, "observed": measurements, "lesson": lesson,
                 "status": status, "values": (self.profile.one("name").casefold(),) if topic == "name" else (),
                 "by": tuple(by), "incomplete": False}

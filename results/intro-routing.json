@@ -1,0 +1,376 @@
+{
+  "c2e1f57": {
+    "task": "questionnaire routing",
+    "split": {
+      "dev": {
+        "kept": 49,
+        "removed": 57,
+        "by_reason": {
+          "content": 20,
+          "lemmas": 27,
+          "similar": 10
+        }
+      },
+      "audit": {
+        "kept": 48,
+        "removed": 52,
+        "by_reason": {
+          "content": 14,
+          "lemmas": 29,
+          "similar": 9
+        }
+      }
+    },
+    "training": {
+      "correct": 509,
+      "passed_through": 92
+    },
+    "parameters": {
+      "topics": 180245,
+      "grammar": 325,
+      "talk": 2049
+    },
+    "topics": 59,
+    "examples": 693,
+    "dev": {
+      "sha256": "72e601c699fe9c2498b234cf7e81c0732fbcef30cad7d5dc799f04c03c85a589",
+      "kept": {
+        "play": {
+          "counts": {
+            "correct": 14,
+            "missed": 16,
+            "passed_through": 19
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 14,
+            "clarified": 16,
+            "passed_through": 17,
+            "extra_clarification": 2
+          }
+        }
+      },
+      "excluded_regression": {
+        "play": {
+          "counts": {
+            "correct": 40,
+            "missed": 5,
+            "clarified": 1,
+            "passed_through": 11
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 40,
+            "clarified": 6,
+            "passed_through": 10,
+            "extra_clarification": 1
+          }
+        }
+      }
+    },
+    "audit": {
+      "sha256": "438b225cd4979da0cd407e9c1a86780ca9bb6b434c3d31c7950f8e7f92f1e535",
+      "kept": {
+        "play": {
+          "counts": {
+            "correct": 14,
+            "missed": 8,
+            "clarified": 1,
+            "passed_through": 25
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 14,
+            "missed": 2,
+            "clarified": 4,
+            "other_key": 3,
+            "passed_through": 24,
+            "extra_clarification": 1
+          }
+        }
+      },
+      "excluded_regression": {
+        "play": {
+          "counts": {
+            "correct": 42,
+            "missed": 5,
+            "passed_through": 5
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 42,
+            "clarified": 3,
+            "missed": 1,
+            "other_key": 1,
+            "extra_clarification": 1,
+            "passed_through": 4
+          }
+        }
+      }
+    }
+  },
+  "fitted_without_margin": {
+    "task": "questionnaire routing",
+    "split": {
+      "dev": {
+        "kept": 49,
+        "removed": 57,
+        "by_reason": {
+          "content": 20,
+          "lemmas": 27,
+          "similar": 10
+        }
+      },
+      "audit": {
+        "kept": 48,
+        "removed": 52,
+        "by_reason": {
+          "content": 14,
+          "lemmas": 29,
+          "similar": 9
+        }
+      }
+    },
+    "training": {
+      "correct": 509,
+      "passed_through": 89,
+      "intercepted": 3
+    },
+    "parameters": {
+      "topics": 180250,
+      "grammar": 325,
+      "talk": 2049
+    },
+    "topics": 59,
+    "examples": 693,
+    "coefficients": {
+      "score": 1.0987039804354262,
+      "log_frequency": -0.5253374423842213,
+      "cosine": 2.4127252018326364,
+      "missing": -0.8470214409649658,
+      "outside": 0.5596540006501399
+    },
+    "dev": {
+      "sha256": "72e601c699fe9c2498b234cf7e81c0732fbcef30cad7d5dc799f04c03c85a589",
+      "kept": {
+        "play": {
+          "counts": {
+            "correct": 17,
+            "missed": 11,
+            "wrong_topic": 2,
+            "passed_through": 17,
+            "intercepted": 2
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 17,
+            "clarified": 11,
+            "wrong_topic": 2,
+            "passed_through": 16,
+            "intercepted": 2,
+            "extra_clarification": 1
+          }
+        }
+      },
+      "excluded_regression": {
+        "play": {
+          "counts": {
+            "correct": 43,
+            "wrong_topic": 1,
+            "missed": 2,
+            "passed_through": 11
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 43,
+            "wrong_topic": 1,
+            "clarified": 2,
+            "passed_through": 10,
+            "extra_clarification": 1
+          }
+        }
+      }
+    },
+    "audit": {
+      "sha256": "438b225cd4979da0cd407e9c1a86780ca9bb6b434c3d31c7950f8e7f92f1e535",
+      "kept": {
+        "play": {
+          "counts": {
+            "correct": 16,
+            "wrong_topic": 2,
+            "missed": 4,
+            "clarified": 1,
+            "passed_through": 25
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 16,
+            "wrong_topic": 2,
+            "missed": 1,
+            "clarified": 2,
+            "other_key": 2,
+            "passed_through": 24,
+            "extra_clarification": 1
+          }
+        }
+      },
+      "excluded_regression": {
+        "play": {
+          "counts": {
+            "correct": 43,
+            "missed": 4,
+            "intercepted": 1,
+            "passed_through": 4
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 43,
+            "clarified": 2,
+            "missed": 1,
+            "other_key": 1,
+            "intercepted": 1,
+            "passed_through": 4
+          }
+        }
+      }
+    }
+  },
+  "fitted": {
+    "task": "questionnaire routing",
+    "split": {
+      "dev": {
+        "kept": 49,
+        "removed": 57,
+        "by_reason": {
+          "content": 20,
+          "lemmas": 27,
+          "similar": 10
+        }
+      },
+      "audit": {
+        "kept": 48,
+        "removed": 52,
+        "by_reason": {
+          "content": 14,
+          "lemmas": 29,
+          "similar": 9
+        }
+      }
+    },
+    "training": {
+      "correct": 508,
+      "missed": 1,
+      "passed_through": 92
+    },
+    "parameters": {
+      "topics": 180251,
+      "grammar": 325,
+      "talk": 2049
+    },
+    "topics": 59,
+    "examples": 693,
+    "coefficients": {
+      "score": 1.0987039804354262,
+      "log_frequency": -0.5253374423842213,
+      "cosine": 2.4127252018326364,
+      "missing": -0.8470214409649658,
+      "outside": 0.5596540006501399
+    },
+    "margin": 0.8098728363596219,
+    "dev": {
+      "sha256": "72e601c699fe9c2498b234cf7e81c0732fbcef30cad7d5dc799f04c03c85a589",
+      "kept": {
+        "play": {
+          "counts": {
+            "correct": 16,
+            "missed": 13,
+            "wrong_topic": 1,
+            "passed_through": 18,
+            "intercepted": 1
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 16,
+            "clarified": 13,
+            "wrong_topic": 1,
+            "passed_through": 16,
+            "extra_clarification": 2,
+            "intercepted": 1
+          }
+        }
+      },
+      "excluded_regression": {
+        "play": {
+          "counts": {
+            "correct": 41,
+            "missed": 4,
+            "clarified": 1,
+            "passed_through": 11
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 41,
+            "clarified": 5,
+            "passed_through": 10,
+            "extra_clarification": 1
+          }
+        }
+      }
+    },
+    "audit": {
+      "sha256": "438b225cd4979da0cd407e9c1a86780ca9bb6b434c3d31c7950f8e7f92f1e535",
+      "kept": {
+        "play": {
+          "counts": {
+            "correct": 15,
+            "wrong_topic": 1,
+            "missed": 6,
+            "clarified": 1,
+            "passed_through": 25
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 15,
+            "wrong_topic": 1,
+            "missed": 1,
+            "clarified": 4,
+            "other_key": 2,
+            "passed_through": 24,
+            "extra_clarification": 1
+          }
+        }
+      },
+      "excluded_regression": {
+        "play": {
+          "counts": {
+            "correct": 42,
+            "missed": 5,
+            "intercepted": 1,
+            "passed_through": 4
+          }
+        },
+        "ordinary": {
+          "counts": {
+            "correct": 42,
+            "clarified": 3,
+            "missed": 1,
+            "other_key": 1,
+            "intercepted": 1,
+            "passed_through": 4
+          }
+        }
+      }
+    }
+  }
+}

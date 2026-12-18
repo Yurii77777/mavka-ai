@@ -1,4 +1,6 @@
 """Ukrainian readings for the self-description lessons. Share the conversation dictionary."""
+import json
+from pathlib import Path
 from typing import NamedTuple
 
 from .. import QUOTED
@@ -71,53 +73,10 @@ class Words:
                        frozenset(roles), frozenset(arguments))
 
 
-# Other topics project a full clause directly. Braced names are paths from
-# the speaker in the graph. A leading $ denotes a runtime observation.
-AUTHOR = "Мій {author.role} — {author.name}."
-STORE = "У моїй базі є відомості про {subjects}. Мої джерела — {source}."
-PHRASES = {
-    "welcome": "Привіт! Я {name}. {$offer} {meeting}",
-    "name": "Мене звати {name}. Латинкою — {latin}.",
-    "latin": "Латинкою моє ім’я пишеться {latin}.",
-    "nature": "Я {name}, {nature}. Я вчуся {purpose}.",
-    "purpose": "Моя мета — {purpose}. {$skills}",
-    "audience": "Мене створили для {audience}.",
-    "offer": "{$offer}",
-    "whyname": "Так мене назвав {author.name}, мій {author.role}. Ім’я походить з {roots}. {symbol} {life}",
-    "roots": "Моє ім’я походить з {roots}. Про зв’язок із конкретним твором не знаю.",
-    "address": "Можеш звертатись до мене «{address}». Мене звати {name}.",
-    "rename": "Мене звати {name}. {fixed}",
-    "inquiry": "Мій автор досліджує таке питання. {inquiry}",
-    "author": AUTHOR + " Місце розробки — {country}. Його Telegram — {author.telegram}.",
-    "maker": "{author.name} — мій {author.role}. Він також {author.bond}.",
-    "tools": AUTHOR + " {tool} {support}.",
-    "contact": "{author.name} у Telegram — {author.telegram}.",
-    "identify": AUTHOR + " {recognition}",
-    "country": "Країна, де мене створили, — {country}.",
-    "child": "Мій автор називає мене дитям. {child}",
-    "understand": "Що для мене значить зрозуміти людину? {understand}",
-    "alive": "{life} Я вчуся {purpose}.",
-    "age": "{$age} Мене створили {$birthday}.",
-    "created": "Мене створили {$birthday}.",
-    "level": "Мій автор {author.name} порівнює мої знання зі знаннями дитини, якій {level}. {child}",
-    "subjects": STORE,
-    "capabilities": "{$skills}",
-    "source": "Серед моїх джерел — {source}.",
-    "teach": "Можеш навести приклад. {$memory}",
-    "technology": "Я поєдную {technology}. Працюю на {processor}.",
-    "parameters": "{$parameters}",
-    "size": "{$size}",
-    "help": "Напиши моєму автору в Telegram — {author.telegram}. {help}",
-    "trait": "Мені важливі {trait}.",
-    "language": "Моя основна мова — {language}. Нею я поки найкраще спілкуюся.",
-    "remember": "{remember} {$memory}",
-    "vision": "{author.name} мріє, {vision}. Це наша мета.",
-    "message": "{author.name} просив передати ось що. «{author.message}»",
-}
-PLAY = {
-    "subjects": "{$skills} Спільна база тут не підключена.",
-    "source": "У грі я спираюся на навчальні приклади й те, що ти розповідаєш. {play_memory}",
-}
+# Authored questionnaire. Braced names are paths from the speaker,
+# and a leading $ denotes an observation made at runtime.
+QUESTIONNAIRE = json.loads(Path(__file__).with_name("questionnaire.json").read_text(encoding="utf-8"))
+MEMORY = QUESTIONNAIRE["memory"]
 
 
 def joined(values, joiner="і"):
@@ -203,22 +162,6 @@ def size(counts):
             + cardinal(facts, "зв’язок", "зв’язки", "зв’язків") + ". У цих оцінках можливі помилки.")
 
 
-MEMORY = {
-    "session": "Можу записати твої слова й перевірити їх. У цій сесії журнал тимчасовий.",
-    "chat": "Можу використати сказане в нашій теперішній розмові.",
-    "journal": "Розпізнані твердження можу записувати як твої слова в локальний журнал і перевіряти їх. Це не змінює спільну базу знань.",
-}
-EXPLAIN = {
-    "age": "Я порахувала час від дати створення за календарем у Києві. Початок — перший запис в історії коду.",
-    "created": "За дату створення взято день першого запису в історії мого коду.",
-    "size": "Я порахувала об’єкти, зв’язки й позначки фактів у підключених таблицях.",
-    "parameters": "Я порахувала ваги завантажених мовних компонентів. Записи про світ до них не входять.",
-    "offer": "Я пропоную те, що вдалося виконати у пробній розмові.",
-    "capabilities": "Я перевірила свої вміння на завданнях в окремих розмовах.",
-    "remember": "Це залежить від того, яку пам’ять підключено у цій розмові.",
-}
-
-
 FALLBACK = "Можеш запитати, чому мене так звати."
 CLARIFY = "Поки не маю певної відповіді про себе чи свого автора. Уточни, будь ласка, що саме тебе цікавить."
 
@@ -255,10 +198,10 @@ def reply(topic, previous, mode, read, observation):
             read("created")
         if previous == "capabilities":
             observation("skills")
-        return EXPLAIN.get(previous) or f"Про це розповів мій автор {read('author.name')[0]}."
-    template = PHRASES.get(topic, "{" + topic + "}")
+        return QUESTIONNAIRE["explain"].get(previous) or f"Про це розповів мій автор {read('author.name')[0]}."
+    template = QUESTIONNAIRE["phrases"].get(topic, "{" + topic + "}")
     if mode == "game":
-        template = PLAY.get(topic, template)
+        template = QUESTIONNAIRE["play"].get(topic, template)
     line = []
     for literal, key, _, _ in Formatter().parse(template):
         line.append(literal)

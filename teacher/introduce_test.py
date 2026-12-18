@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hear
 import introduce
+from overlap import partition
 import playroom
 import pour
 import typed
@@ -26,6 +27,7 @@ class Introduction(unittest.TestCase):
 
     def test_profile_answers_have_origins_but_no_user_claims(self):
         reply = self.game.hear("Хто автор Мавки?")
+        self.assertEqual(reply["format"], "questionnaire")
         self.assertIn("єдиний автор і розробник", reply["text"])
         self.assertIn("Юрій", reply["text"])
         self.assertIn("@yu_dev01", reply["text"])
@@ -132,6 +134,37 @@ class Introduction(unittest.TestCase):
                 self.assertNotIn("{", r["text"])
                 self.assertTrue(r["lesson"].startswith("intro:"))
         self.assertEqual(seen | {"outside"}, set(self.intro.topics.labels))
+
+    def test_choice_is_fitted_from_lessons_only_and_ties_abstain(self):
+        topics = self.intro.topics
+        self.assertEqual(topics.parameters, len(topics.weights) + 1 +
+                         len(set().union(*(features for rows in topics.support.values()
+                                          for _, features, *_ in rows))) * len(topics.labels))
+        self.assertFalse(topics.weights.flags.writeable)
+        for _, row in pour.practice([introduce.LESSONS / "intro.jsonl"]):
+            if row["key"] == "outside":
+                self.assertIsNone(topics.read(row["question"]))
+        readings = tuple((f"demo:{i}", "outside" if i % 2 else "local",
+                          introduce.uk.Reading((f"token{i}", f"group{i%2}"),
+                                               frozenset([i]), frozenset(), frozenset()))
+                         for i in range(20))
+        a = introduce.routing(readings)
+        b = introduce.routing(tuple((k, "outside" if i % 3 else "local", r)
+                                    for i, (k, _, r) in enumerate(readings)))
+        self.assertFalse((a == b).all())
+        copy_model = copy(topics)
+        copy_model.weights = topics.weights * 0
+        self.assertIsNone(copy_model.read("Як тебе звати?"))
+
+    def test_split_ignores_labels_and_never_readmits_a_seen_form(self):
+        encode = self.intro.topics.words
+        prior = [("origin", "Як тебе звати?")]
+        prompts = [("dev", ["other\tМавко, як же тебе звати?", "x\tДе мої ключі?"]),
+                   ("audit", ["q\tКлючі мої де?", "y\tЯК ТЕБЕ ЗВАТИ!"])]
+        dev, audit = partition(encode, prior, prompts)
+        self.assertEqual(dev[1], [prompts[0][1][1]])
+        self.assertEqual(audit[1], [])
+        self.assertEqual(audit[2][0][2], "dev:2")
 
     def test_unresolved_participant_or_public_title(self):
         model = self.intro.topics

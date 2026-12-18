@@ -1,11 +1,10 @@
-"""Reproduce the self-description checks without sending examples to persistent memory."""
+"""Check routing into the authored questionnaire. This is not a comprehension exam."""
 import argparse
 from collections import Counter
 from contextlib import closing
 from hashlib import sha256
 import json
 from pathlib import Path
-import random
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,6 +13,7 @@ import hear
 import introduce
 import playroom
 import pour
+from overlap import material, partition
 
 
 def evaluate(rows, predict):
@@ -58,55 +58,69 @@ def recognize(rows, model):
     return counts
 
 
-def cross_validate(course, rows, contrasts):
-    # Deterministic development split. Keep both the labels and the opening
-    # phrases of the held-out lessons out of the learner.
-    rows = list(rows)
-    random.Random(43167).shuffle(rows)
-    counts = Counter()
-    for fold in range(5):
-        train = [r for i, r in enumerate(rows) if i % 5 != fold]
-        openings = [r["question"] for _, r in train if r["key"] == "welcome"]
-        encode = introduce.uk.Words(course.uk.reader, course.intro.profile, openings)
-        test = rows[fold::5]
-        withheld = {normalized(r["question"]) for _, r in test}
-        other = [row for row in contrasts if normalized(row[1]["question"]) not in withheld]
-        model = introduce.Topics(encode, train, other)
-        counts.update(recognize(test, model))
-    return counts
-
-
 def normalized(text):
     return " ".join(text.casefold().replace("’", "'").replace("ʼ", "'").rstrip(".?! ").split())
 
 
+def screened(encode, *, prepare=False):
+    root = ROOT / "results"
+    original = root / "intro-original"
+    inputs = {name: (original / f"intro-{name}.tsv").read_text(encoding="utf-8").splitlines()
+              for name in ("dev", "audit")}
+    records = ["set\tline\tmatch\treason"]
+    outputs, summary, removed = {}, {}, {}
+    for name, rows, rejects in partition(encode, material(introduce.LESSONS), inputs.items()):
+        records.extend("\t".join(map(str, record)) for record in rejects)
+        outputs[root / f"intro-{name}.tsv"] = rows
+        removed[name] = [inputs[name][n - 1].split("\t") for _, n, *_ in rejects]
+        summary[name] = {"kept": len(rows), "removed": len(rejects),
+                         "by_reason": Counter(r[-1] for r in rejects)}
+    outputs[original / "excluded.tsv"] = records
+    for path, lines in outputs.items():
+        expected = "".join(line + "\n" for line in lines)
+        if prepare:
+            path.write_text(expected, encoding="utf-8")
+        elif path.read_text(encoding="utf-8") != expected:
+            raise ValueError(f"changed questionnaire split: {path.name}, review before scoring")
+    return summary, removed
+
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ordinary", nargs=2, metavar=("STORE", "TOKENIZER"))
+    parser.add_argument("--prepare", action="store_true", help="rebuild the split without scoring")
+    parser.add_argument("--counts-only", action="store_true", help="omit individual responses")
     args = parser.parse_args()
+    lessons = pour.practice([introduce.LESSONS / "intro.jsonl"])
+    openings = [r["question"] for _, r in lessons if r["key"] == "welcome"]
+    profile = introduce.Portrait([introduce.LESSONS / "profile.jsonl"])
+    split, removed = screened(introduce.uk.Words(playroom.Reader(), profile, openings), prepare=args.prepare)
+    if args.prepare:
+        print(json.dumps(split, indent=2))
+        return
     course = playroom.Course()
     model = course.intro.topics
-    lessons = pour.practice([introduce.LESSONS / "intro.jsonl"])
-    contrasts = pour.practice([introduce.LESSONS / "uk.jsonl"])
-    seen = {normalized(r["question"]) for _, r in lessons}
-    if len(seen) != len(lessons):
-        raise ValueError("repeated introduction question could leak across folds")
-    seen.update(normalized(r["question"]) for _, r in contrasts)
-    report = {"training": recognize(lessons, model), "five_fold": cross_validate(course, lessons, contrasts),
+    report = {"task": "questionnaire routing", "split": split, "training": recognize(lessons, model),
               "parameters": course.intro.parameters, "topics": len(model.labels),
               "examples": sum(map(len, model.support.values()))}
+    if hasattr(model, "weights"):
+        report["coefficients"] = dict(zip(("score", "log_frequency", "cosine", "missing", "outside"),
+                                          model.weights.tolist(), strict=True))
+        report["margin"] = model.margin
     for name in ("dev", "audit"):
         path = ROOT / "results" / ("intro-" + name + ".tsv")
         rows = [s.split("\t") for s in path.read_text(encoding="utf-8").splitlines()]
-        for key, text in rows:
-            if key not in model.labels or normalized(text) in seen:
-                raise ValueError(f"unknown topic or repeated prompt in {path}: {text}")
-            seen.add(normalized(text))
+        if any(k not in model.labels for k, _ in rows + removed[name]):
+            raise ValueError(f"unknown questionnaire topic in {path}")
         checks = {"sha256": sha256(path.read_bytes()).hexdigest()}
-        checks["play"] = evaluate(rows, lambda _, q: playroom.PlaySession(course).hear(q))
-        if args.ordinary:
-            with closing(hear.hub(*args.ordinary, memory=":memory:")) as hub:
-                checks["ordinary"] = evaluate(rows, hub.hear)
+        for tag, group in (("kept", rows), ("excluded_regression", removed[name])):
+            checks[tag] = {"play": evaluate(group, lambda _, q: playroom.PlaySession(course).hear(q))}
+            if args.ordinary:
+                with closing(hear.hub(*args.ordinary, memory=":memory:")) as hub:
+                    checks[tag]["ordinary"] = evaluate(group, hub.hear)
+            if args.counts_only:
+                for row in checks[tag].values():
+                    del row["exceptions"]
         report[name] = checks
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
