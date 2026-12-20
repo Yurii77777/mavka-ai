@@ -1,12 +1,15 @@
-"""The text game with a lasting memory of what one person told.
+"""The text game with a lasting memory of what people told of the world.
 
 A lasting fact is kept on disk for the person who said it, with the words and
 the time. In a later talk it returns to the scene as that person's saying,
-below any answer of the references. A new thing brings one question of her own.
-The plain game in playroom.py is not changed and keeps no notebook.
+below any answer of the references. What several people tell alike is told
+to the others. A new thing brings one question of her own. While nobody
+talks, the memory is worked on (sleep). The plain game in playroom.py is not
+changed and keeps no notebook.
 """
 from collections import Counter
 import json
+import os
 import time
 
 import playroom
@@ -19,9 +22,11 @@ from lang.uk import recall
 
 
 class Course(playroom.Course):
-    def __init__(self, *, memory, clock=time.time, **options):
+    def __init__(self, *, memory, clock=time.time, layer=None, **options):
         super().__init__(**options)
         self.clock = clock
+        # The agreed sayings are written beside a notebook on disk as a file of events.
+        self.layer = layer if layer is not None or str(memory) == ":memory:" else f"{memory}.common.jsonl"
         # A fact lasts when no demonstrated action writes its relation and
         # the teacher did not declare the concept as changing.
         changing = {r for model in (self.rules, self.rules.changes) if model
@@ -41,10 +46,81 @@ class Course(playroom.Course):
         self.usual = Counter(rel for _, rel in self.reference.cells) if self.reference else Counter()
         # How a person agrees with an answer or refuses it is a lesson of its own.
         self.verdicts = playroom.speech([LESSONS / "verdict-uk.jsonl"], "verdict:uk", self.uk.encode)[0]
+        self.verify = verifier(self)
         self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"))
 
     def close(self):
-        self.notebook.close()
+        try:
+            sleep(self)                 # the talks are over: the memory is worked on once more
+        finally:
+            self.notebook.close()
+
+
+def verifier(course):
+    """Ask the references her own question about a remembered fact."""
+    book, reader = course.reference, course.uk.reader
+    def lemmas(text):
+        return {lemma for word in text.split() for lemma, *_ in reader.word(word, False)} | {text.casefold()}
+    def verify(trace):
+        if book is None or trace.subject.startswith("@"):
+            return None
+        question = course.voice.express((trace.relation, trace.subject, "?"), ask=True)
+        reading = book.read(question + "?")
+        if reading is None or reading.status != "answer" or not reading.values:
+            return None
+        return "agrees" if any(lemmas(trace.value) & lemmas(v) for v in reading.values) else "differs"
+    return verify
+
+
+def events(agreed, now):
+    """The agreed sayings in the one template of knowledge (kb/typed.py).
+
+    The witness is the people of the talks, and its basis is a bare assertion:
+    the weakest there is. Nothing here names a person or quotes one.
+    """
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+    def event(name, record, voices=None):
+        origin = {"source": recall.PEOPLE, "at": at, **({"rev": str(voices)} if voices else {})}
+        return {"id": f"talk/{name}", "op": "assert", "origin": origin, "record": record}
+    if not agreed:
+        return
+    yield event("witness", {"type": "witness", "witness": "talk", "of": "talk", "basis": "assertion"})
+    for relation in dict.fromkeys(c.relation for c in agreed):
+        yield event(f"rel/{relation}", {"type": "concept", "concept": relation, "kind": "name", "many": True})
+    names = Counter()
+    for c in agreed:
+        names[c.subject] = max(names[c.subject], c.voices)
+        names.setdefault(c.value, 0)
+    for name, voices in names.items():
+        yield event(f"thing/{name}", {"type": "thing", "thing": f"talk:{name}", "title": name})
+        yield event(f"names/{name}", {"type": "names", "thing": f"talk:{name}", "names": {name: max(voices, 1)}})
+    for c in agreed:
+        yield event(f"claim/{c.subject}/{c.relation}", {
+            "type": "claim", "stage": "talk", "witness": "talk", "thing": f"talk:{c.subject}",
+            "concept": c.relation, "way": "voices", "value": {"thing": f"talk:{c.value}"}, "key": c.value}, c.voices)
+
+
+def sleep(course, now=None):
+    """Work done while nobody talks -> a report for every person, and the file of agreed sayings.
+
+    1. Every person's gaps become questions for that person's next talk.
+    2. Every trace is compared with the references. A contradicted one is no voice.
+    3. What enough people tell alike is written as events beside the notebook.
+       The file is made anew every time: a voice taken back takes its saying out.
+    """
+    now = course.clock() if now is None else now
+    report = {m.owner: remember.rest(m, course.askable, now, course.verify, course.usual)
+              for m in course.notebook.owners()}
+    if course.layer:
+        rows = [json.dumps(e, ensure_ascii=False, separators=(",", ":")) for e in events(course.notebook.agreed(), now)]
+        if rows:
+            draft = f"{course.layer}.draft"
+            with os.fdopen(os.open(draft, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+                out.write("\n".join(rows) + "\n")
+            os.replace(draft, course.layer)
+        elif os.path.exists(course.layer):
+            os.remove(course.layer)
+    return report
 
 
 class Keeper:
@@ -55,6 +131,7 @@ class Keeper:
         self.recollected, self.cited = {}, set()
         self.claim = ()         # the traces behind the last answer: the next turn may judge them
         self.common = {}        # the facts of the scene that several other people told alike
+        self.raised = set()     # the disputes she already asked about in this talk
 
     def recollect(self, stage, keys):
         """Put the remembered sayings about these subjects into the scene."""
@@ -68,7 +145,9 @@ class Keeper:
             self.recollected[row] = trace
         for shared in self.memory.common(keys):
             row = shared[:3]
-            if row[:2] in scene.facts or len(scene.history) >= stage.game.limit:
+            # The references are asked at once: sleep may not have compared the voices yet.
+            if (row[:2] in scene.facts or len(scene.history) >= stage.game.limit
+                    or self.course.verify(shared) == "differs"):
                 continue
             scene.record(row, (row,), source=(Note("", None, ()),))
             self.common[row] = shared
@@ -196,6 +275,15 @@ class Keeper:
         self.wonder(stage, out, trace.subject, trace.relation, now, recall.denied)
         return out
 
+    def dispute(self, stage, out, subjects):
+        """People told it differently and nobody is right yet: she asks this person too, once in a talk."""
+        for relation, subject in self.memory.disputed(subjects):
+            if (relation, subject) not in self.raised and relation in self.course.askable:
+                self.raised.add((relation, subject))
+                if self.wonder(stage, out, subject, relation, self.course.clock(), recall.disputed):
+                    return True
+        return False
+
     def unfamiliar(self, stage, text):
         """One common noun, unknown to the scene, the memory and the references, in an unread turn."""
         course = self.course
@@ -233,6 +321,8 @@ class Keeper:
             target = target or memory.wondering([*learned, *reminded])
             if target:
                 self.wonder(stage, out, *target, now)
+        elif out["status"] == "missing":
+            self.dispute(stage, out, reminded)
         elif out["status"] == "unread":
             target = self.unfamiliar(stage, text)
             if target:
@@ -250,6 +340,13 @@ class Learner(playroom.PlaySession):
         """Attach the lasting memory of one person."""
         self.keeper = Keeper(self.course, self.course.notebook.memory(user))
         return self
+
+    @property
+    def rests(self):
+        return self.course.notebook.policy.idle
+
+    def rest(self):
+        return sleep(self.course)
 
     def fresh(self):
         # A replay of saved turns reads no notebook and writes none.

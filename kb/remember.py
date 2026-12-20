@@ -42,14 +42,17 @@ class Policy(NamedTuple):
     gain: float   # how much a fully forgotten trace grows when it is refreshed
     firm: float   # the least strength recalled without doubt
     voices: int = 2   # how many people must say the same before it is told to another person
+    idle: float = 60.  # seconds of quiet after which the memory is worked on
 
     @classmethod
     def read(cls, path):
         with open(path, encoding="utf-8") as source:
             row = json.load(source)
-        policy = cls(float(row["half_life_hours"]) * 3600, float(row["gain"]), float(row["firm"]), row["voices"])
+        policy = cls(float(row["half_life_hours"]) * 3600, float(row["gain"]), float(row["firm"]), row["voices"],
+                     float(row["idle_seconds"]))
         if not (policy.span > 0 and policy.gain >= 0 and 0 < policy.firm < 1
-                and type(policy.voices) is int and policy.voices >= 2):
+                and type(policy.voices) is int and policy.voices >= 2
+                and policy.idle > 0):
             raise ValueError("invalid memory policy")
         return policy
 
@@ -100,6 +103,11 @@ def gap(known, askable, experience):
     return max(missing, key=lambda r: (experience.get(r, 0), -askable.index(r)), default=None)
 
 
+def agreed(rivals, voices):
+    """A value counts when enough people tell it and no other value has as many voices."""
+    return rivals[0].voices >= voices and (len(rivals) == 1 or rivals[1].voices < rivals[0].voices)
+
+
 class Notebook:
     def __init__(self, path, policy):
         if str(path) != ":memory:":
@@ -127,12 +135,42 @@ class Notebook:
     def memory(self, user):
         return Memory(self, owner(user))
 
+    def votes(self, subjects=None, apart=None):
+        """(relation, subject) -> the told values, the most voices first.
+
+        One voice is one person, however often that person repeats. A saying
+        that the references contradict is no voice.
+        """
+        where, values = "", []
+        if subjects is not None:
+            subjects = list(dict.fromkeys(subjects))
+            if not subjects:
+                return {}
+            where += f" and subject in ({','.join('?' * len(subjects))})"
+            values += subjects
+        if apart is not None:
+            where += " and owner<>?"
+            values.append(apart)
+        found = {}
+        for relation, subject, value, voices, first in self.db.execute(
+                "select relation, subject, value, count(distinct owner), min(first) from trace "
+                "where retired is null and (checked is null or checked<>'differs')" + where +
+                " group by relation, subject, value order by relation, subject, count(distinct owner) desc, value",
+                values):
+            found.setdefault((relation, subject), []).append(Common(relation, subject, value, voices, first))
+        return found
+
+    def agreed(self):
+        """What enough people told alike, of everything told."""
+        return [rivals[0] for rivals in self.votes().values() if agreed(rivals, self.policy.voices)]
+
     def owners(self):
         return [Memory(self, o) for o, in self.db.execute("select distinct owner from trace order by owner")]
 
 
 class Memory:
     def __init__(self, notebook, owner):
+        self.book = notebook
         self.policy = notebook.policy
         self.db = notebook.db
         self.owner = owner
@@ -233,31 +271,24 @@ class Memory:
     def common(self, subjects):
         """What enough other people told alike about these subjects.
 
-        One voice is one person, however often that person repeats. A value
-        counts when no other value of the same property has as many voices.
-        A saying that the references contradict is no voice. The owner's own
-        live or retired saying of the property comes first: it is not replaced.
+        The owner's own live or retired saying of the property comes first:
+        it is not replaced.
         """
+        mine = self._mine(subjects)
+        return [rivals[0] for key, rivals in self.book.votes(subjects, self.owner).items()
+                if key not in mine and agreed(rivals, self.policy.voices)]
+
+    def disputed(self, subjects):
+        """The properties of these subjects that other people told differently, with no agreement."""
+        mine = self._mine(subjects)
+        return [key for key, rivals in self.book.votes(subjects, self.owner).items()
+                if key not in mine and len(rivals) > 1 and not agreed(rivals, self.policy.voices)]
+
+    def _mine(self, subjects):
         subjects = list(dict.fromkeys(subjects))
-        if not subjects:
-            return []
         marks = ",".join("?" * len(subjects))
-        mine = set(self.db.execute(
+        return set(self.db.execute(
             f"select relation, subject from trace where owner=? and subject in ({marks})", (self.owner, *subjects)))
-        votes = {}
-        for relation, subject, value, voices, first in self.db.execute(
-                "select relation, subject, value, count(distinct owner), min(first) from trace "
-                f"where retired is null and owner<>? and subject in ({marks}) "
-                "and (checked is null or checked<>'differs') group by relation, subject, value "
-                "order by relation, subject, value", (self.owner, *subjects)):
-            if (relation, subject) not in mine:
-                votes.setdefault((relation, subject), []).append(Common(relation, subject, value, voices, first))
-        found = []
-        for rivals in votes.values():
-            rivals.sort(key=lambda c: -c.voices)
-            if rivals[0].voices >= self.policy.voices and (len(rivals) == 1 or rivals[1].voices < rivals[0].voices):
-                found.append(rivals[0])
-        return found
 
     def forget(self):
         with self.db:

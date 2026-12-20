@@ -9,6 +9,7 @@ ORDER = ("revised", "new", "repeated")
 PARTLY = " Частину репліки я не зрозуміла."
 CONFIRMED = "Добре. Тепер я певна."
 DENIED = "Зрозуміла, це не так."
+PEOPLE = "розмови з людьми"
 
 
 def day(at, now):
@@ -38,6 +39,10 @@ def faint(answer, at, now, question):
 
 def common(voices):
     return f"Так мені казали різні люди: {voices}."
+
+
+def disputed(question):
+    return f"Про це мені казали по-різному. {question}"
 
 
 def denied(question):

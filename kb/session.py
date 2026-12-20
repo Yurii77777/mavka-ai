@@ -431,8 +431,15 @@ class Hub:                                           # many users, one model: a 
         agent = getattr(first, "investigator", None)
         persistent = hasattr(agent, "bind")
         s.ready.set()
+        rests, rested = getattr(first, "rests", None), False        # a state with a lasting memory works on it while nobody talks
         while True:
-            job = s.q.get()
+            try: job = s.q.get(timeout=rests) if rests and not rested else s.q.get()
+            except queue.Empty:
+                rested = True
+                try: first.rest()
+                except Exception as e: sys.stderr.write(f"rest: {e}\n")
+                continue
+            rested = False
             if job is None:
                 if persistent: agent.close()
                 if hasattr(first, "close"): first.close()        # what the first state opened beside the model: the notebook of a lasting memory

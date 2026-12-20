@@ -36,9 +36,17 @@ class Conversation(session.Session):
         return self.keeper.memory if self.keeper else None
 
     def close(self):
+        if getattr(self.stage.course, "notebook", None) is not None:
+            self.stage.course.close()                # the memory is worked on once more, then the notebook is closed
+
+    @property
+    def rests(self):                                 # seconds of quiet after which the memory is worked on, or None without a notebook
         book = getattr(self.stage.course, "notebook", None)
-        if book is not None:
-            book.close()
+        return book.policy.idle if book else None
+
+    def rest(self):
+        from learner import sleep
+        return sleep(self.stage.course)
 
     def bind(self, user):
         """Attach what this user and other people told of the world. Who the user is stays in the talk."""
@@ -132,6 +140,13 @@ class Conversation(session.Session):
             keeper.study(stage, text, result, before, reminded)
         elif result.get("from") == "talk":
             target = keeper.unfamiliar(stage, text) if "told" in result and not result["told"] else None
+        if result.get("from") != "play" and result.get("level") != "sure" and not stage.game.context.pending:
+            # The store has no sure answer, and people told of the thing differently: their dispute comes first.
+            out = {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
+                   "text": "", "evidence": []}
+            if keeper.dispute(stage, out, reminded):
+                return out
+        if result.get("from") == "talk":
             if target:
                 out = {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
                        "text": "", "evidence": []}

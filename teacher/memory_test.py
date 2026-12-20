@@ -75,6 +75,24 @@ class Notebook(unittest.TestCase):
         self.assertEqual((trace.confirmed, trace.told, trace.recalled), (1, 1, 0))
         self.assertAlmostEqual(trace.span, 2 * DAY)
 
+    def test_a_hub_lets_its_state_rest_once_when_nobody_talks(self):
+        import threading
+        import session
+        rested, twice = threading.Event(), []
+        class State:
+            rests = .05
+            def fresh(self): return self
+            def rest(self): twice.append(1); rested.set()
+            def hear(self, text): return text
+        hub = session.Hub(lambda: None, lambda kb: State())
+        self.addCleanup(hub.close)
+        self.assertTrue(rested.wait(5))
+        rested.clear()
+        self.assertFalse(rested.wait(.3))                      # one rest for one quiet time
+        self.assertEqual(hub.hear("a", "x"), "x")
+        self.assertTrue(rested.wait(5))
+        self.assertEqual(len(twice), 2)
+
     def test_a_correction_retires_the_old_value_and_keeps_its_history(self):
         self.memory.learn("kind", "x", "bird", "first", [], 0)
         self.assertEqual(self.memory.learn("kind", "x", "fish", "second", [], 5), "revised")
@@ -290,6 +308,52 @@ class Lasting(unittest.TestCase):
         self.talk("four", course).memory.forget()
         self.assertEqual(self.talk("guest", course).hear(T["what"])["text"], T["bird_common"])
 
+    def test_people_who_differ_bring_a_question_to_the_next_person(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        self.talk("one", course).hear(T["bird"])
+        self.talk("two", course).hear(T["fish"])
+        guest = self.talk("guest", course)
+        asked = guest.hear(T["what"])
+        self.assertEqual(asked["text"], T["disputed_ask"])
+        self.assertEqual(asked["asks"], {"subject": T["subject"], "relation": "kind"})
+        self.assertEqual(guest.hear(T["what"])["status"], "missing")       # asked once in a talk
+        self.assertEqual(self.talk("guest", course).hear(T["what"])["text"], T["disputed_ask"])
+        self.assertEqual(guest.hear(T["bird"])["status"], "noted")
+        # The third voice ends the dispute for the people who said nothing.
+        self.assertEqual(self.talk("late", course).hear(T["what"])["text"], T["bird_common"])
+        # A person who said otherwise keeps their own words.
+        self.assertTrue(self.talk("two", course).hear(T["what"])["text"].startswith(T["fish_plain"]))
+
+    def test_sleep_writes_the_agreed_sayings_as_events_of_the_store(self):
+        import os, stat
+        import pour
+        path = Path(self.directory.name) / "shared.sqlite"
+        course = learner.Course(memory=path, clock=Clock())
+        self.addCleanup(course.close)
+        layer = Path(course.layer)
+        self.assertEqual(layer, Path(f"{path}.common.jsonl"))
+        self.talk("one", course).hear(T["bird"])
+        sleep.sleep(course)
+        self.assertFalse(layer.exists())                       # one voice is no common knowledge
+        self.talk("two", course).hear(T["bird"])
+        sleep.sleep(course)
+        self.assertEqual(stat.S_IMODE(os.stat(layer).st_mode), 0o600)
+        text = layer.read_text(encoding="utf-8")
+        for private in ("one", "two", T["bird"]):               # no person and no words of a person
+            self.assertNotIn(json.dumps(private, ensure_ascii=False), text)
+        with pour.classroom([layer], {"thing", "names", "concept", "witness", "claim"}) as school:
+            claims = list(school.c.execute("select thing, concept, witness, sign from claim"))
+            basis = [json.loads(b).get("basis") for b, in school.c.execute("select body from witness")]
+        self.assertEqual((len(claims), claims[0][1:], basis), (1, ("kind", "talk", 1), ["assertion"]))
+        row = json.loads(text.splitlines()[-1])
+        self.assertEqual((row["record"]["key"], row["origin"]["rev"]), (T["bird_value"], "2"))
+        self.assertLess(len(text), 4096)
+        # A voice taken back takes the saying out of the file.
+        self.talk("two", course).memory.forget()
+        sleep.sleep(course)
+        self.assertFalse(layer.exists())
+
     def test_a_saying_against_the_references_is_no_voice(self):
         course = learner.Course(memory=":memory:", clock=Clock())
         self.addCleanup(course.close)
@@ -386,6 +450,20 @@ class Chat(unittest.TestCase):
         self.assertEqual(say("fish_short", "three"), T["kept"])
         clock.now += DAY
         self.assertTrue(say("what", "four").startswith(T["fish_plain"]))
+
+    def test_the_chat_asks_about_a_dispute_and_tells_what_people_agree_on(self):
+        hub = self.hub(remember=":memory:")
+        say = lambda user, text: self.hear.words(hub.hear(user, T[text]))
+        say("one", "bird")
+        say("two", "fish")
+        self.assertEqual(say("guest", "what"), T["disputed_ask"])
+        self.assertTrue(say("guest", "bird_short").startswith(T["kept"]))
+        self.assertEqual(say("late", "what"), T["bird_common"])
+        self.assertEqual(say("two", "what"), T["fish_plain"])
+        # Two voices against the references reach nobody else, even before sleep.
+        say("one", "bear")
+        say("two", "bear")
+        self.assertEqual(say("late", "what_bear"), T["bear_reference"])
 
     def test_the_references_stay_above_a_repeated_saying(self):
         hub = self.hub(remember=":memory:")
