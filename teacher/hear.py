@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import own, session, introduce, turn
 from reading import Reader, utter
 from kb import KB
-from lang.uk import inquiry as language
+from lang.uk import inquiry as language, recall
 from dialog_research import Investigator
 from critical import Critical
 from learning import Journal
@@ -29,6 +29,31 @@ class Conversation(session.Session):
     topic = None
     handling = None
     seed = ()
+    keeper = None                                    # the lasting memory of the user, when the course has a notebook (teacher/learner.py)
+    earlier = {}                                     # the personal facts of earlier talks: the id of an event -> when it was first heard
+
+    @property
+    def memory(self):
+        return self.keeper.memory if self.keeper else None
+
+    def close(self):
+        book = getattr(self.stage.course, "notebook", None)
+        if book is not None:
+            book.close()
+
+    def bind(self, user):
+        """A new talk of this user begins with what the user told in the earlier ones."""
+        book = getattr(self.stage.course, "notebook", None)
+        if book is None:
+            return self
+        from learner import Keeper
+        memory = book.memory(user)
+        self.keeper = Keeper(self.stage.course, memory)
+        saved = memory.talk()
+        if saved:
+            session.Session.restore(self, {"v": 1, "frames": [], **saved})
+        self.earlier = memory.heard()
+        return self
 
     @property
     def b(self):
@@ -38,6 +63,7 @@ class Conversation(session.Session):
         state = super().fresh()
         state.topic = state.handling = None
         state.seed = ()
+        state.keeper, state.earlier = None, {}
         state.stage = Stage(self.stage.course)
         return state
 
@@ -95,6 +121,35 @@ class Conversation(session.Session):
 
     @turn.scoped
     def hear(self, text):
+        keeper = self.keeper
+        if keeper is None or self.stage.imagined:
+            return self.listen(text)
+        reminded = keeper.remind(self.stage, text)
+        before = len(self.stage.game.context.scene.history)       # what was recollected is not told anew
+        events = len(self.own.log)
+        result = self.listen(text)
+        stage, now = self.stage, keeper.course.clock()
+        if not result or stage.imagined:
+            return result
+        if result.get("from") == "play":
+            keeper.study(stage, text, result, before, reminded)
+        elif result.get("from") == "talk":
+            if len(self.own.log) > events:
+                state = {"own": self.own.state(), "talk": self.talk.state()}
+                keeper.memory.save_talk(state, [e["id"] for e in state["own"]["events"]], now)
+            old = [self.earlier[i] for i in result.get("by") or () if i in self.earlier]
+            if result.get("key") and old:
+                result["recalled"] = {"first": min(old), "text": recall.source(min(old), now)}
+            target = keeper.unfamiliar(stage, text) if "told" in result and not result["told"] else None
+            if target:
+                out = {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
+                       "text": "", "evidence": []}
+                if keeper.wonder(stage, out, *target, now, recall.unknown):
+                    return out
+        return result
+
+    @turn.scoped
+    def listen(self, text):
         if self.topic == "welcome":
             text = introduce.uk.complete_name(self.reader, text)
         reading = self.intro.topics.words(text)
@@ -184,14 +239,19 @@ class Conversation(session.Session):
         return result
 
 
-def hub(d, tokp, research=True, memory=DEFAULT, families=None, *, reference=REFERENCE):
+def hub(d, tokp, research=True, memory=DEFAULT, families=None, *, reference=REFERENCE, remember=None, clock=None):
     if memory is DEFAULT:
         folder = Path(d).resolve()
         memory = folder.with_name(folder.name + ".learning.sqlite")
     reader = Reader()
     concepts = own.concepts(os.path.join(HERE, "..", "lang", "uk", "talk-concepts.jsonl"))
     def start(kb):
-        course = Course(talk=Path(d) / "talk.json", reader=reader, reference=reference)
+        options = dict(talk=Path(d) / "talk.json", reader=reader, reference=reference)
+        if remember is None:
+            course = Course(**options)
+        else:                                        # what a user told lasts between the talks, in this file
+            import learner
+            course = learner.Course(memory=remember, **({"clock": clock} if clock else {}), **options)
         state = Conversation(kb, concepts=concepts, reader=reader, weights=course.weights)
         mode = "chat"
         if research and memory is not None:
@@ -220,7 +280,7 @@ def words(r):                                        # what the model did -> a l
     if "told" in r: return ("Запам'ятала." if r["told"] else "Не зрозуміла, що запам'ятати.") + (f" (не прочитала речень: {r['unread']})" if r["told"] and r.get("unread") else "")
     if r.get("cannot"): return "На це не відповім: у базі немає часу."
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
-    return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
+    return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]") + (" " + r["recalled"]["text"] if r.get("recalled") else "")
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
@@ -229,22 +289,29 @@ if __name__ == "__main__":
     refs.add_argument("--no-reference", dest="reference", action="store_const", const=())
     parser.add_argument("--user", default="me")
     parser.add_argument("--session-id", help="isolate this conversation within --user")
-    if "--play" not in sys.argv[1:]:
+    if "--play" in sys.argv[1:]:
+        parser.add_argument("--memory", default=None, help="keep lasting facts of --user in this file, in plain text")
+    else:
         parser.add_argument("store")
         parser.add_argument("tokenizer")
         parser.add_argument("--no-research", action="store_true")
         group = parser.add_mutually_exclusive_group()
         group.add_argument("--memory", default=DEFAULT)
         group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
+        parser.add_argument("--remember", default=None, help="keep what --user told between the talks in this file, in plain text")
     parser.add_argument("lines", nargs="*")
     args = parser.parse_intermixed_args()
     reference = REFERENCE if args.reference is None else args.reference
     if args.play:
         import playroom
-        H = playroom.hub(reference=reference)
+        if args.memory:
+            import learner
+            H = learner.hub(reference=reference, memory=args.memory)
+        else:
+            H = playroom.hub(reference=reference)
     else:
         H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory,
-                reference=reference)
+                reference=reference, remember=args.remember)
     try:
         for line in args.lines or sys.stdin:
             line = line.strip()

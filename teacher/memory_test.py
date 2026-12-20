@@ -1,0 +1,300 @@
+"""Lasting memory of what one person told: the notebook itself, then the real Ukrainian game."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import learner
+import playroom
+import remember
+import sleep
+
+DAY = 86400.
+# The turns and the expected words are data: the test names no sentence itself.
+T = json.loads((HERE / "trials" / "memory" / "turns.json").read_text(encoding="utf-8"))
+POLICY = remember.Policy(span=DAY, gain=2., firm=.5)
+
+
+class Clock:
+    def __init__(self, now=1_800_000_000.):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+class Notebook(unittest.TestCase):
+    def setUp(self):
+        self.book = remember.Notebook(":memory:", POLICY)
+        self.addCleanup(self.book.close)
+        self.memory = self.book.memory("a")
+
+    def test_a_trace_weakens_with_time_and_is_never_deleted(self):
+        self.memory.learn("kind", "x", "bird", "said", [], 0)
+        trace, = self.memory.all()
+        self.assertEqual(trace.strength(0), 1)
+        self.assertAlmostEqual(trace.strength(DAY), .5)
+        self.assertLess(trace.strength(30 * DAY), 1e-6)
+        self.assertEqual(len(self.memory.all()), 1)
+
+    def test_spaced_repetition_lengthens_memory_more_than_an_echo(self):
+        self.memory.learn("kind", "x", "bird", "said", [], 0)
+        self.assertEqual(self.memory.learn("kind", "x", "bird", "again", [], 0), "repeated")
+        echo, = self.memory.all()
+        self.assertEqual((echo.span, echo.told), (DAY, 2))
+        self.memory.learn("kind", "x", "bird", "again", [], DAY)
+        spaced, = self.memory.all()
+        self.assertAlmostEqual(spaced.span, 2 * DAY)
+        self.memory.recall(spaced, 3 * DAY)
+        recalled, = self.memory.all()
+        self.assertAlmostEqual(recalled.span, 2 * DAY * (1 + 2 * .5))
+        self.assertEqual((recalled.told, recalled.recalled, recalled.said), (3, 1, "said"))
+
+    def test_a_correction_retires_the_old_value_and_keeps_its_history(self):
+        self.memory.learn("kind", "x", "bird", "first", [], 0)
+        self.assertEqual(self.memory.learn("kind", "x", "fish", "second", [], 5), "revised")
+        self.assertEqual([t.value for t in self.memory.all()], ["fish"])
+        self.assertTrue(self.memory.deny("kind", "x", "fish", 6))
+        self.assertFalse(self.memory.deny("kind", "x", "fish", 7))
+        self.assertEqual(self.memory.all(), [])
+        self.assertTrue(self.memory.known("x"))
+        self.assertEqual([(r["value"], r["reason"]) for r in self.memory.inspect(8)["retired"]],
+                         [("bird", "revised"), ("fish", "denied")])
+
+    def test_owners_are_separate_and_one_owner_can_be_forgotten(self):
+        other = self.book.memory("b")
+        self.memory.learn("kind", "x", "bird", "said", [], 0)
+        other.learn("kind", "x", "fish", "said", [], 0)
+        self.assertEqual(self.book.memory(("a", "second talk")).all(), self.memory.all())
+        self.assertEqual([t.value for t in other.about(["x"])], ["fish"])
+        self.memory.forget()
+        self.assertEqual((self.memory.all(), self.memory.known("x")), ([], False))
+        self.assertEqual(len(other.all()), 1)
+        with self.assertRaises(TypeError):
+            self.book.memory(1.5)
+
+    def test_the_gap_is_the_property_most_often_known_elsewhere(self):
+        self.assertEqual(remember.gap((), ("q", "k"), {}), "q")
+        self.assertEqual(remember.gap((), ("q", "k"), {"k": 2, "q": 1}), "k")
+        self.assertEqual(remember.gap({"k"}, ("q", "k"), {"k": 2}), "q")
+        self.assertIsNone(remember.gap({"k", "q"}, ("q", "k"), {}))
+
+    def test_rest_queues_one_question_and_keeps_a_verdict_beside_the_trace(self):
+        self.memory.learn("kind", "x", "bird", "said", [], 0)
+        report = remember.rest(self.memory, ("q", "k"), DAY, lambda t: "differs")
+        self.assertEqual((report["questions"], report["weak"], report["verdicts"]), (1, 0, {"differs": 1}))
+        self.assertEqual(self.memory.wondering(["x"]), ("x", "q"))
+        self.assertEqual(remember.rest(self.memory, ("q", "k"), 2 * DAY)["questions"], 0)
+        trace, = self.memory.all()
+        self.assertEqual((trace.value, trace.checked), ("bird", "differs"))
+        self.memory.asked("x", "q", DAY)
+        self.assertIsNone(self.memory.wondering(["x"]))
+
+    def test_a_foreign_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "other.sqlite"
+            import sqlite3
+            db = sqlite3.connect(path)
+            db.execute("create table t(x)")
+            db.commit()
+            db.close()
+            with self.assertRaises(ValueError):
+                remember.Notebook(path, POLICY)
+
+
+class Lasting(unittest.TestCase):
+    """One notebook file and two courses: the second is a new process after a restart."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.path = Path(cls.directory.name) / "memory.sqlite"
+        cls.clock = Clock()
+        cls.course = learner.Course(memory=cls.path, clock=cls.clock)
+        cls.plain = playroom.Course()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.course.close()
+        cls.directory.cleanup()
+
+    def talk(self, user, course=None):
+        return learner.Learner(course or self.course).bind(user)
+
+    def test_policy_and_relations_come_from_the_lessons(self):
+        self.assertEqual(self.course.notebook.policy, POLICY)
+        self.assertLessEqual({"at", "doing", "age"}, self.course.changing)
+        self.assertEqual(set(self.course.askable), {"kind", "quality"})
+        self.assertFalse(hasattr(self.plain, "notebook"))
+
+    def test_a_new_thing_is_kept_cited_and_asked_about(self):
+        first = self.talk("teller")
+        told = first.hear(T["bird"])
+        self.assertEqual(told["text"], T["kept_ask"])
+        self.assertEqual(told["asks"], {"subject": T["subject"], "relation": "quality"})
+        self.assertEqual(first.hear(T["green"])["text"], T["kept"])
+        self.assertEqual(first.hear(T["on_table"])["text"], T["scene_only"])
+        self.assertEqual(first.hear(T["bird"])["text"], T["again"])
+
+        self.clock.now += DAY / 4
+        second = self.talk("teller")
+        answer = second.hear(T["what"])
+        self.assertEqual(answer["text"], T["bird_cited"])
+        self.assertEqual(answer["recalled"][0]["said"], T["bird"])
+        self.assertEqual(second.hear(T["what"])["text"], T["bird_plain"])
+        self.assertEqual(second.hear(T["which"])["text"], T["green_cited"])
+        self.assertEqual(second.hear(T["where"])["status"], "missing")
+        self.assertEqual(second.hear(T["why"])["status"], "missing")
+        self.assertEqual(self.talk("stranger").hear(T["what"])["status"], "missing")
+        self.assertEqual(learner.Learner(self.course).hear(T["what"])["status"], "missing")
+
+    def test_another_process_reads_the_same_notebook(self):
+        self.talk("restart").hear(T["cat"])
+        course = learner.Course(memory=self.path, clock=self.clock)
+        self.addCleanup(course.close)
+        self.assertIn(T["cat_cited"], self.talk("restart", course).hear(T["what_cat"])["text"])
+
+    def test_a_weak_trace_is_an_uncertain_answer_and_a_request_to_repeat(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        self.talk("weak", course).hear(T["bird"])
+        clock.now += 3 * DAY
+        later = self.talk("weak", course)
+        answer = later.hear(T["what"])
+        self.assertTrue(answer["text"].startswith(T["faint_start"]), answer["text"])
+        self.assertTrue(answer["text"].endswith(T["faint_end"]), answer["text"])
+        trace, = later.memory.about([T["subject"]])
+        self.assertEqual((trace.told, trace.recalled), (1, 0))
+        self.assertEqual(later.hear(T["bird"])["text"], T["again"])
+        trace, = later.memory.about([T["subject"]])
+        self.assertEqual(trace.told, 2)
+        self.assertGreater(trace.span, 2 * DAY)
+        clock.now += DAY
+        firm = self.talk("weak", course).hear(T["what"])["text"]
+        self.assertTrue(firm.startswith(T["firm_start"]), firm)
+
+    def test_repetition_does_not_make_a_saying_true(self):
+        talk = self.talk("troll")
+        for _ in range(3):
+            talk.hear(T["bear"])
+        trace, = talk.memory.about([T["bear_subject"]])
+        self.assertEqual(trace.told, 3)
+        answer = self.talk("troll").hear(T["what_bear"])
+        self.assertTrue(answer["text"].startswith(T["bear_reference"]), answer["text"])
+        self.assertEqual(self.talk("other troll").hear(T["what_bear"])["text"],
+                         playroom.PlaySession(self.plain).hear(T["what_bear"])["text"])
+        report = sleep.sleep(self.course)[talk.memory.owner]
+        self.assertEqual(report["verdicts"].get("differs"), 1)
+        self.assertEqual(talk.memory.about([T["bear_subject"]])[0].checked, "differs")
+
+    def test_a_correction_and_a_denial_reach_the_notebook(self):
+        talk = self.talk("fixer")
+        talk.hear(T["bird"])
+        self.assertEqual(talk.hear(T["fish"])["memory"], ["revised"])
+        self.assertIn(T["fish_plain"], self.talk("fixer").hear(T["what"])["text"])
+        history = talk.memory.inspect(self.clock.now)["retired"]
+        self.assertEqual([(r["value"], r["reason"]) for r in history], [(T["bird_value"], "revised")])
+
+    def test_an_unknown_word_is_asked_about_once(self):
+        talk = self.talk("curious")
+        asked = talk.hear(T["top"])
+        self.assertEqual(asked["text"], T["top_ask"])
+        self.assertEqual(talk.hear(T["toy"])["text"], T["toy_ask"])
+        self.assertEqual(self.talk("curious").hear(T["top"])["status"], "unread")
+        self.assertIn(T["toy"], self.talk("curious").hear(T["what_top"])["text"])
+
+    def test_the_name_of_the_person_is_remembered(self):
+        self.talk("named").hear(T["name"])
+        self.assertIn(T["name_plain"], self.talk("named").hear(T["my_name"])["text"])
+
+    def test_replay_and_inner_games_do_not_write(self):
+        talk = self.talk("replayer")
+        talk.hear(T["bird"])
+        state = talk.state()
+        before = talk.memory.inspect(self.clock.now)
+        restored = self.talk("replayer")
+        restored.restore(state)
+        self.assertEqual(restored.memory.inspect(self.clock.now), before)
+        self.assertEqual(restored.hear(T["what"])["status"], "answer")
+
+    def test_forgetting_through_the_hub_erases_the_notebook_of_that_user(self):
+        hub = learner.hub(memory=Path(self.directory.name) / "hub.sqlite")
+        try:
+            self.assertIn(T["kept"], hub.hear("gone", T["bird"])["text"])
+            self.assertIn(T["from_you"], hub.hear("gone", T["what"], session_id="second")["text"])
+            hub.forget("gone")
+            self.assertEqual(hub.hear("gone", T["what"])["status"], "missing")
+        finally:
+            hub.close()
+
+    def test_without_a_notebook_the_game_is_unchanged(self):
+        talk = playroom.PlaySession(self.plain)
+        self.assertFalse(hasattr(talk, "bind"))
+        self.assertEqual(talk.hear(T["bird"])["text"], T["scene_only"])
+
+
+@unittest.skipUnless(Path("data/kb/compose.npz").is_file(), "needs the fitted Ukrainian store")
+class Chat(unittest.TestCase):
+    """The chat with the store: every hub is a new process over the same notebook."""
+
+    @classmethod
+    def setUpClass(cls):
+        import hear
+        cls.hear = hear
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.path = Path(cls.directory.name) / "chat.sqlite"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.directory.cleanup()
+
+    def hub(self, **options):
+        hub = self.hear.hub("data/kb", "data/tok.json", memory=":memory:", **options)
+        self.addCleanup(hub.close)
+        return hub
+
+    def test_the_chat_remembers_the_scene_and_the_personal_facts_after_a_restart(self):
+        first = self.hub(remember=self.path)
+        say = lambda hub, user, text: self.hear.words(hub.hear(user, T[text]))
+        self.assertEqual(say(first, "a", "bird"), T["kept_ask"])
+        self.assertEqual(say(first, "a", "green"), T["kept"])
+        self.assertEqual(say(first, "a", "name"), T["kept_talk"])
+        self.assertEqual(say(first, "a", "dog"), T["kept_talk"])
+        self.assertEqual(say(first, "a", "top"), T["top_ask"])
+        self.assertEqual(say(first, "a", "toy"), T["toy_ask"])
+        self.assertTrue(say(first, "a", "author").startswith(T["author_start"]))
+        first.close()
+
+        second = self.hub(remember=self.path)
+        self.assertEqual(say(second, "a", "what"), T["bird_cited"])
+        self.assertEqual(say(second, "a", "which"), T["green_cited"])
+        self.assertEqual(say(second, "a", "what_top"), T["toy_cited"])
+        name = second.hear("a", T["my_name"])
+        self.assertEqual((name["key"], name["from"]), (T["name_value"], "talk"))
+        self.assertIn(T["from_you"], name["recalled"]["text"])
+        self.assertEqual(second.hear("a", T["dog_name"])["key"], T["dog_value"])
+        self.assertTrue(say(second, "a", "author").startswith(T["author_start"]))
+        self.assertEqual(say(second, "b", "dog_name"), T["not_told"])
+        self.assertNotIn(T["from_you"], say(second, "b", "what"))
+        second.forget("a")
+        self.assertEqual(say(second, "a", "dog_name"), T["not_told"])
+        self.assertNotIn(T["from_you"], say(second, "a", "what"))
+
+    def test_the_references_stay_above_a_repeated_saying(self):
+        hub = self.hub(remember=":memory:")
+        for _ in range(3):
+            hub.hear("troll", T["bear"])
+        self.assertTrue(hub.hear("troll", T["what_bear"], session_id="next")["text"].startswith(T["bear_reference"]))
+
+    def test_without_a_notebook_the_chat_is_unchanged(self):
+        hub = self.hub()
+        self.assertEqual(hub.hear("a", T["bird"])["text"], T["scene_only"])
+        self.assertEqual(hub.hear("a", T["what"], session_id="next").get("recalled"), None)
+
+
+if __name__ == "__main__":
+    unittest.main()

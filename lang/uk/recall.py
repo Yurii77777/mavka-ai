@@ -1,0 +1,38 @@
+"""How Mavka speaks of what a person told her earlier."""
+import time
+
+MONTHS = ("січня", "лютого", "березня", "квітня", "травня", "червня",
+          "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
+NOTED = {"new": "Запам’ятала.", "repeated": "Так, я це пам’ятаю.",
+         "revised": "Запам’ятала по-новому. Як було раніше, теж пам’ятаю."}
+ORDER = ("revised", "new", "repeated")
+PARTLY = " Частину репліки я не зрозуміла."
+
+
+def day(at, now):
+    """A calendar day in the local time of the machine, relative to today."""
+    then, today = time.localtime(at), time.localtime(now)
+    if then[:3] == today[:3]:
+        return "сьогодні"
+    if then[:3] == time.localtime(now - 86400)[:3]:
+        return "учора"
+    text = f"{then.tm_mday} {MONTHS[then.tm_mon - 1]}"
+    return text if then.tm_year == today.tm_year else f"{text} {then.tm_year} року"
+
+
+def noted(statuses):
+    return NOTED[min(statuses, key=ORDER.index)]
+
+
+def source(at, now):
+    return f"Це я знаю від тебе ({day(at, now)})."
+
+
+def faint(answer, at, now, question):
+    """A weak trace is an uncertain answer and a request to say it again."""
+    body = answer[:1].lower() + answer[1:]
+    return f"Здається, {body} Я чула це від тебе ({day(at, now)}), але вже не певна. {question}"
+
+
+def unknown(question):
+    return f"Цього слова я ще не знаю. {question}"

@@ -141,10 +141,17 @@ class Voice:
     def gender(self, subject):
         tokens = utter.words(self.noun(subject))
         forms = self.reader.word(tokens[-1], False)
-        return next((g for _, p, tags, _ in forms if p == "NOUN"
-                     for g in utter.GENDERS if g in tags), "plur")
+        # A noun of two genders takes the one that more of its readings have.
+        found = [g for _, p, tags, _ in forms if p == "NOUN" for g in utter.GENDERS if g in tags]
+        return max(found, key=lambda g: (found.count(g), -found.index(g)), default="plur")
 
     def adjective(self, key, subject):
+        # A form the speaker gave stays when the noun can have its gender.
+        tokens = utter.words(self.noun(subject))
+        possible = {g for _, p, tags, _ in self.reader.word(tokens[-1], False) if p == "NOUN"
+                    for g in utter.GENDERS if g in tags}
+        if any(p == "ADJF" and "nomn" in tags and possible & tags for _, p, tags, _ in self.reader.word(key, False)):
+            return key
         return self.reader.shape(key, "ADJF", {self.gender(subject), "nomn"})
 
     def express(self, event, *, ask=False, past=False, prefer=None):
@@ -159,6 +166,8 @@ class Voice:
     def surface(self, i, pattern, event, past=False):
         tokens = iter(utter.words(self.examples[i]))
         out = []
+        taught = next((self.gender(word[0][0]) for slot, word in zip(pattern.slots, pattern.words)
+                       if slot == 2 and type(word[0][0]) is str), None)
         for slot, word in zip(pattern.slots, pattern.words):
             if word[0][1][2]:
                 out.append(next(tokens).lower())
@@ -185,6 +194,12 @@ class Voice:
                         break
                     if pos == "VERB" and mood == "past":
                         shown = self.reader.shape(key, pos, {"past", self.gender(event[1])})
+                        break
+                    if pos == "NPRO" and mood == "nomn" and taught and type(event[1]) is str and event[1] != "?":
+                        # A word that agreed with the thing in the lesson agrees with the new thing.
+                        if any(p == pos and "nomn" in tags and taught in tags
+                               for _, p, tags, _ in self.reader.word(shown, False)):
+                            shown = self.reader.shape(key, pos, {self.gender(event[1]), "nomn"})
                         break
             out.append(shown)
         return " ".join(out)

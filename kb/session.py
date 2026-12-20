@@ -435,6 +435,7 @@ class Hub:                                           # many users, one model: a 
             job = s.q.get()
             if job is None:
                 if persistent: agent.close()
+                if hasattr(first, "close"): first.close()        # what the first state opened beside the model: the notebook of a lasting memory
                 if hasattr(kb, "close"): kb.close()
                 return
             user, what, arg, done = job; now = time.monotonic()
@@ -447,6 +448,7 @@ class Hub:                                           # many users, one model: a 
                     S = s.users[user][0]
                 else:
                     S = first.fresh()
+                    if hasattr(S, "bind"): S.bind(user)          # a state that keeps something of its user between talks (teacher/playroom.py)
                     if persistent: S.investigator = agent.bind(user)
                 was = size(S) if present else 0
                 if persistent and what != "forget" and S.investigator.before_turn(kb, arg if what == "hear" else None):
@@ -463,6 +465,7 @@ class Hub:                                           # many users, one model: a 
                 elif what == "knowledge": done["r"] = S.investigator.memory.inspect() if persistent else None
                 elif what == "forget":
                     if persistent: S.investigator.memory.forget()
+                    if getattr(S, "memory", None) is not None: S.memory.forget()
                     if present: drop(user)
                 else: raise ValueError("unknown conversation operation")
                 # Admit a new conversation only after a successful turn or

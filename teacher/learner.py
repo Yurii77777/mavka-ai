@@ -1,0 +1,220 @@
+"""The text game with a lasting memory of what one person told.
+
+A lasting fact is kept on disk for the person who said it, with the words and
+the time. In a later talk it returns to the scene as that person's saying,
+below any answer of the references. A new thing brings one question of her own.
+The plain game in playroom.py is not changed and keeps no notebook.
+"""
+from collections import Counter
+import json
+import time
+
+import playroom
+from playroom import LESSONS, RELATIONS, ROOT
+import own
+import remember
+import session
+from grounding import Ambiguity, Note
+from lang.uk import recall
+
+
+class Course(playroom.Course):
+    def __init__(self, *, memory, clock=time.time, **options):
+        super().__init__(**options)
+        self.clock = clock
+        # A fact lasts when no demonstrated action writes its relation and
+        # the teacher did not declare the concept as changing.
+        changing = {r for model in (self.rules, self.rules.changes) if model
+                    for rule in model.rules.values() for effect in rule.effects for r, *_ in effect}
+        declared = own.concepts(str(ROOT / "lang" / "uk" / "talk-concepts.jsonl"))
+        changing |= {RELATIONS[c] for c, (_, _, changes) in declared.items() if changes and c in RELATIONS}
+        self.changing = frozenset(changing)
+        # Mavka asks of her own accord only about a lasting property that the
+        # lessons taught her to ask and to group things by. A name tells one
+        # thing from the others and is no such property.
+        frames = [f for _, f in self.parser.lessons]
+        grouping = {f[1] for f in frames if f[0] == "group"}
+        asked = dict.fromkeys(f[1] for f in frames if f[0] == "get" and f[-1] == "?")
+        self.askable = tuple(r for r in asked if r in grouping and r not in self.changing
+                             and self.voice.alignment.forms(("get",), (r, "_", "?")))
+        # What the references usually tell of a thing guides the first question.
+        self.usual = Counter(rel for _, rel in self.reference.cells) if self.reference else Counter()
+        self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"))
+
+    def close(self):
+        self.notebook.close()
+
+
+class Keeper:
+    """The lasting memory of one person, at work on whatever scene the talk has now."""
+
+    def __init__(self, course, memory):
+        self.course, self.memory = course, memory
+        self.recollected, self.cited = {}, set()
+
+    def recollect(self, stage, keys):
+        """Put the remembered sayings about these subjects into the scene."""
+        scene = stage.game.context.scene
+        for trace in self.memory.about(keys):
+            row = trace.relation, trace.subject, trace.value
+            if row[:2] in scene.facts or len(scene.history) >= stage.game.limit:
+                continue
+            mentions = tuple((k, m) for k, m in json.loads(trace.mentions))
+            scene.record(row, (row,), source=(Note(trace.said, None, mentions),))
+            self.recollected[row] = trace
+        return tuple(keys)
+
+    def remind(self, stage, text):
+        view, keys = self.course.view(stage.game), []
+        for mention in self.course.uk.reader.spoken(text):
+            try:
+                keys.append(view.key(mention))
+            except Ambiguity:
+                pass
+        return self.recollect(stage, keys)
+
+    def question(self, stage, frame):
+        return self.course.voice.render(playroom.Reply("ask", frame=frame), stage.game.context.scene)
+
+    def wonder(self, stage, out, subject, relation, now, text=None):
+        """Ask one question of her own. The reply fills the open fact as any answer does."""
+        self.memory.asked(subject, relation, now)
+        reply = stage.game.play([("seek", relation, subject, "?")])
+        if reply.status != "ask":
+            return False
+        question = self.question(stage, reply.frame)
+        out["text"] = text(question) if text else out["text"] + " " + question
+        out["asks"] = {"subject": subject, "relation": relation}
+        return True
+
+    def keep(self, stage, text, before, now):
+        """Write the lasting facts of this turn -> statuses, new subjects, all subjects."""
+        course, memory, scene = self.course, self.memory, stage.game.context.scene
+        statuses, fresh, learned = [], [], []
+        for step in scene.history[before:]:
+            event = step.event
+            if event[0] == "deny" and len(event) == 4:
+                memory.deny(*event[1:], now)
+                self.recollected.pop(event[1:], None)
+                continue
+            if (len(event) != 3 or not step.source or event[0] in course.changing or event[1] == "@self"
+                    or type(event[2]) is not str or scene.facts.get(event[:2]) != event[2]):
+                continue
+            mentions = [[k, m] for n in step.source for k, m in n.mentions if k in event[1:]]
+            try:
+                json.dumps(mentions)
+            except TypeError:
+                mentions = []
+            if not memory.known(event[1]) and not event[1].startswith("@"):
+                fresh.append(event[1])
+            said = " ".join(dict.fromkeys(n.said for n in step.source if n.said)) or text
+            statuses.append(memory.learn(*event, said, mentions, now))
+            self.recollected.pop(event, None)       # told anew in this talk
+            learned.append(event[1])
+        return statuses, fresh, learned
+
+    def cite(self, stage, out, now):
+        """Say whose words an answer rests on. A weak trace asks to be told again."""
+        memory, context = self.memory, stage.game.context
+        history = context.scene.history
+        traces = [self.recollected[history[i].event] for i in out["by"]
+                  if i < len(history) and history[i].event in self.recollected]
+        traces = [t for t in traces if t.id not in self.cited]
+        if not traces:
+            return False
+        self.cited.update(t.id for t in traces)
+        weak = [t for t in traces if t.strength(now) < memory.policy.firm]
+        if weak:
+            # Saying it again refreshes the trace. Another value revises it.
+            trace = weak[0]
+            context.pending = ("fact", trace.relation, trace.subject, "?")
+            out["text"] = recall.faint(out["text"], trace.first, now, self.question(stage, context.pending))
+            out["asks"] = {"subject": trace.subject, "relation": trace.relation}
+        else:
+            out["text"] += " " + recall.source(min(t.first for t in traces), now)
+        for trace in traces:
+            if trace not in weak:
+                memory.recall(trace, now)
+        out["recalled"] = [{"said": t.said, "first": t.first, "strength": round(t.strength(now), 4)}
+                           for t in traces]
+        return bool(weak)
+
+    def unfamiliar(self, stage, text):
+        """One common noun, unknown to the scene, the memory and the references, in an unread turn."""
+        course = self.course
+        words = [m for m in course.uk.reader.spoken(text) if m["how"] == "noun"]
+        if len(words) != 1 or course.reference and any(course.reference.bindings(text)):
+            return None
+        key = words[0]["label"].lower()
+        common = any(p == "NOUN" for _, p, *_ in course.uk.reader.word(key, False))
+        if not common or stage.game.context.scene.known(key) or self.memory.known(key):
+            return None
+        relation = remember.gap((), course.askable, self.memory.experience(key) + course.usual)
+        return (key, relation) if relation else None
+
+    def study(self, stage, text, out, before, reminded):
+        """After a turn of the scene: keep, cite, and ask about one gap."""
+        course, memory, now = self.course, self.memory, self.course.clock()
+        context = stage.game.context
+        scene = context.scene
+        statuses, fresh, learned = self.keep(stage, text, before, now)
+        if statuses and out["status"] == "noted":
+            out["text"] = recall.noted(statuses) + (recall.PARTLY if out["incomplete"] else "")
+            out["memory"] = statuses
+        if out["status"] == "answer" and self.cite(stage, out, now):
+            return
+        if context.pending or context.question is not None:
+            return
+        if out["status"] in ("noted", "answer"):
+            target = None
+            for subject in fresh:
+                relation = remember.gap({r for r, s in scene.facts if s == subject}, course.askable,
+                                        memory.experience(subject) + course.usual)
+                if relation:
+                    target = subject, relation
+                    break
+            target = target or memory.wondering([*learned, *reminded])
+            if target:
+                self.wonder(stage, out, *target, now)
+        elif out["status"] == "unread":
+            target = self.unfamiliar(stage, text)
+            if target:
+                self.wonder(stage, out, *target, now, recall.unknown)
+
+
+class Learner(playroom.PlaySession):
+    keeper = None
+
+    @property
+    def memory(self):
+        return self.keeper.memory if self.keeper else None
+
+    def bind(self, user):
+        """Attach the lasting memory of one person. A new talk starts with their name."""
+        self.keeper = Keeper(self.course, self.course.notebook.memory(user))
+        self.keeper.recollect(self, ("@player",))
+        return self
+
+    def fresh(self):
+        # A replay of saved turns reads no notebook and writes none.
+        return Learner(self.course)
+
+    def restore(self, state):
+        super().restore(state)
+        if self.keeper:
+            self.keeper = Keeper(self.course, self.keeper.memory)
+        return self
+
+    def hear(self, text, modes=None):
+        if self.keeper is None or self.game.context.parent is not None:
+            return super().hear(text, modes)
+        reminded = self.keeper.remind(self, text)
+        before = len(self.game.context.scene.history)      # what was recollected is not told anew
+        out = super().hear(text, modes)
+        if out.get("from") == "play" and self.game.context.parent is None:
+            self.keeper.study(self, text, out, before, reminded)
+        return out
+
+
+def hub(*, memory, reference=playroom.REFERENCE):
+    return session.Hub(lambda: Course(reference=reference, memory=memory), Learner)

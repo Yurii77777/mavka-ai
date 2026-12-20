@@ -1,0 +1,277 @@
+"""What one person told, kept on disk for that person alone.
+
+A trace records who said a fact, in which words and when. Repetition and
+recall make a trace last longer. They never make the fact true: a trace is
+testimony of its owner, and no other owner or shared store reads it.
+Nothing is deleted by time or by a correction. A weak trace is recalled with
+doubt, a corrected one stays in the history as retired.
+"""
+import json
+import os
+import sqlite3
+from collections import Counter
+from typing import NamedTuple
+
+VERSION = 1
+APPLICATION = 0x4d564b52
+
+SCHEMA = """
+create table if not exists trace(
+    id integer primary key autoincrement, owner text not null,
+    relation text not null, subject text not null, value text not null,
+    said text not null, mentions text not null,
+    first real not null, last real not null, span real not null,
+    told integer not null default 1, recalled integer not null default 0,
+    checked text, retired real, reason text);
+create unique index if not exists live_trace on trace(owner, relation, subject) where retired is null;
+create index if not exists subject_trace on trace(owner, subject);
+create table if not exists talk(owner text primary key, state text not null, at real not null);
+create table if not exists heard(owner text not null, event text not null, at real not null,
+    primary key(owner, event));
+create table if not exists wonder(
+    owner text not null, subject text not null, relation text not null,
+    since real not null, asked real, primary key(owner, subject, relation));
+"""
+
+FIELDS = "id,relation,subject,value,said,mentions,first,last,span,told,recalled,checked"
+
+
+class Policy(NamedTuple):
+    """Parameters of forgetting, declared by the teacher. Seconds and shares."""
+    span: float   # the time after which an unrepeated trace is half as strong
+    gain: float   # how much a fully forgotten trace grows when it is refreshed
+    firm: float   # the least strength recalled without doubt
+
+    @classmethod
+    def read(cls, path):
+        with open(path, encoding="utf-8") as source:
+            row = json.load(source)
+        policy = cls(float(row["half_life_hours"]) * 3600, float(row["gain"]), float(row["firm"]))
+        if not (policy.span > 0 and policy.gain >= 0 and 0 < policy.firm < 1):
+            raise ValueError("invalid memory policy")
+        return policy
+
+
+class Trace(NamedTuple):
+    id: int
+    relation: str
+    subject: str
+    value: str
+    said: str
+    mentions: str
+    first: float
+    last: float
+    span: float
+    told: int
+    recalled: int
+    checked: str | None
+
+    def strength(self, now):
+        return 2. ** (-max(0., now - self.last) / self.span)
+
+
+def owner(user):
+    # One person across conversations. The caller supplies an authenticated id.
+    if type(user) is tuple and len(user) == 2:
+        user = user[0]
+    if type(user) not in (str, int):
+        raise TypeError("invalid memory owner")
+    return json.dumps(user, ensure_ascii=False)
+
+
+def gap(known, askable, experience):
+    """The property most often known of other things and missing here.
+
+    Ties keep the order in which the lessons teach the questions.
+    """
+    missing = [r for r in askable if r not in known]
+    return max(missing, key=lambda r: (experience.get(r, 0), -askable.index(r)), default=None)
+
+
+class Notebook:
+    def __init__(self, path, policy):
+        if str(path) != ":memory:":
+            os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
+        self.policy = policy
+        self.db = sqlite3.connect(path, timeout=2)
+        try:
+            app = self.db.execute("pragma application_id").fetchone()[0]
+            if app != APPLICATION and (app or self.db.execute("select 1 from sqlite_master").fetchone()):
+                raise ValueError("not a Mavka memory notebook")
+            if not 0 <= self.db.execute("pragma user_version").fetchone()[0] <= VERSION:
+                raise ValueError("unsupported memory version")
+            self.db.executescript("begin immediate;\n" + SCHEMA +
+                                  f"pragma application_id={APPLICATION}; pragma user_version={VERSION}; commit;")
+        except BaseException:
+            self.db.close()
+            raise
+
+    def close(self):
+        self.db.close()
+
+    def memory(self, user):
+        return Memory(self, owner(user))
+
+    def owners(self):
+        return [Memory(self, o) for o, in self.db.execute("select distinct owner from trace order by owner")]
+
+
+class Memory:
+    def __init__(self, notebook, owner):
+        self.policy = notebook.policy
+        self.db = notebook.db
+        self.owner = owner
+
+    def _live(self, relation, subject):
+        row = self.db.execute(f"select {FIELDS} from trace where owner=? and relation=? and subject=? "
+                              "and retired is null", (self.owner, relation, subject)).fetchone()
+        return Trace(*row) if row else None
+
+    def _refresh(self, trace, now, column):
+        # A trace recalled while still strong gains little. Spaced use gains most.
+        span = trace.span * (1 + self.policy.gain * (1 - trace.strength(now)))
+        self.db.execute(f"update trace set last=?, span=?, {column}={column}+1 where id=?",
+                        (max(now, trace.last), span, trace.id))
+
+    def known(self, subject):
+        """Has this person ever spoken of the subject, even in a retired trace?"""
+        return self.db.execute("select 1 from trace where owner=? and subject=? limit 1",
+                               (self.owner, subject)).fetchone() is not None
+
+    def learn(self, relation, subject, value, said, mentions, now):
+        """Keep one saying -> new, repeated or revised. The old value is retired, never erased."""
+        with self.db:
+            before = self._live(relation, subject)
+            self.db.execute("delete from wonder where owner=? and subject=? and relation=?",
+                            (self.owner, subject, relation))
+            if before and before.value == value:
+                self._refresh(before, now, "told")
+                return "repeated"
+            if before:
+                self.db.execute("update trace set retired=?, reason='revised' where id=?", (now, before.id))
+            self.db.execute("insert into trace(owner,relation,subject,value,said,mentions,first,last,span) "
+                            "values(?,?,?,?,?,?,?,?,?)", (self.owner, relation, subject, value, said,
+                                                          json.dumps(mentions, ensure_ascii=False),
+                                                          now, now, self.policy.span))
+            return "revised" if before else "new"
+
+    def deny(self, relation, subject, value, now):
+        with self.db:
+            return bool(self.db.execute(
+                "update trace set retired=?, reason='denied' where owner=? and relation=? and subject=? "
+                "and value=? and retired is null", (now, self.owner, relation, subject, value)).rowcount)
+
+    def about(self, subjects):
+        """Live traces of these subjects, oldest first."""
+        subjects = list(dict.fromkeys(subjects))
+        if not subjects:
+            return []
+        marks = ",".join("?" * len(subjects))
+        return [Trace(*row) for row in self.db.execute(
+            f"select {FIELDS} from trace where owner=? and retired is null and subject in ({marks}) "
+            "order by id", (self.owner, *subjects))]
+
+    def all(self):
+        return [Trace(*row) for row in self.db.execute(
+            f"select {FIELDS} from trace where owner=? and retired is null order by id", (self.owner,))]
+
+    def recall(self, trace, now):
+        with self.db:
+            self._refresh(trace, now, "recalled")
+
+    def experience(self, apart=None):
+        """How often each property is known, apart from one subject."""
+        return Counter(r for r, in self.db.execute(
+            "select relation from trace where owner=? and retired is null and subject is not ?",
+            (self.owner, apart)))
+
+    def wonder(self, subject, relation, now):
+        with self.db:
+            self.db.execute("insert or ignore into wonder(owner,subject,relation,since) values(?,?,?,?)",
+                            (self.owner, subject, relation, now))
+
+    def wondering(self, subjects):
+        """The oldest open question not yet asked about one of these subjects."""
+        subjects = list(dict.fromkeys(subjects))
+        if not subjects:
+            return None
+        marks = ",".join("?" * len(subjects))
+        return self.db.execute(
+            f"select subject, relation from wonder where owner=? and asked is null and subject in ({marks}) "
+            "order by since, subject, relation limit 1", (self.owner, *subjects)).fetchone()
+
+    def asked(self, subject, relation, now):
+        with self.db:
+            self.db.execute("insert into wonder(owner,subject,relation,since,asked) values(?,?,?,?,?) "
+                            "on conflict(owner,subject,relation) do update set asked=excluded.asked",
+                            (self.owner, subject, relation, now, now))
+
+    def check(self, trace, verdict):
+        with self.db:
+            self.db.execute("update trace set checked=? where id=?", (verdict, trace.id))
+
+    def talk(self):
+        """The personal facts of the earlier talks, as the talk itself saved them."""
+        row = self.db.execute("select state from talk where owner=?", (self.owner,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_talk(self, state, events, now):
+        """Replace the saved facts. Every event keeps the time it was first heard."""
+        with self.db:
+            self.db.execute("insert into talk(owner,state,at) values(?,?,?) on conflict(owner) "
+                            "do update set state=excluded.state, at=excluded.at",
+                            (self.owner, json.dumps(state, ensure_ascii=False), now))
+            self.db.executemany("insert or ignore into heard(owner,event,at) values(?,?,?)",
+                                [(self.owner, e, now) for e in events])
+
+    def heard(self):
+        return dict(self.db.execute("select event, at from heard where owner=?", (self.owner,)))
+
+    def forget(self):
+        with self.db:
+            for table in ("trace", "wonder", "talk", "heard"):
+                self.db.execute(f"delete from {table} where owner=?", (self.owner,))
+
+    def inspect(self, now):
+        history = [dict(zip(("relation", "subject", "value", "said", "first", "retired", "reason"), row))
+                   for row in self.db.execute(
+                       "select relation,subject,value,said,first,retired,reason from trace "
+                       "where owner=? and retired is not null order by id", (self.owner,))]
+        live = [dict(t._asdict(), strength=round(t.strength(now), 4),
+                     firm=t.strength(now) >= self.policy.firm) for t in self.all()]
+        for row in live:
+            del row["mentions"]
+        questions = [dict(subject=s, relation=r, asked=a is not None) for s, r, a in self.db.execute(
+            "select subject, relation, asked from wonder where owner=? order by since, subject, relation",
+            (self.owner,))]
+        return dict(traces=live, retired=history, questions=questions)
+
+
+def rest(memory, askable, now, verify=None, usual=None):
+    """Work done while nobody talks: note the gaps and compare with the references.
+
+    A verdict of the references is kept beside the trace. It changes neither
+    the trace nor any shared knowledge.
+    """
+    traces = memory.all()
+    known = {}
+    for t in traces:
+        known.setdefault(t.subject, set()).add(t.relation)
+    queued = 0
+    for subject, relations in known.items():
+        relation = gap(relations, askable, memory.experience(subject) + (usual or Counter()))
+        if relation and not memory.db.execute(
+                "select 1 from wonder where owner=? and subject=? and relation=?",
+                (memory.owner, subject, relation)).fetchone():
+            memory.wonder(subject, relation, now)
+            queued += 1
+    verdicts = Counter()
+    if verify:
+        for t in traces:
+            verdict = verify(t)
+            if verdict != t.checked:
+                memory.check(t, verdict)
+            verdicts[verdict] += 1
+    return dict(traces=len(traces), subjects=len(known), questions=queued,
+                weak=sum(t.strength(now) < memory.policy.firm for t in traces),
+                verdicts={k: v for k, v in verdicts.items() if k})
