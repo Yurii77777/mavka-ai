@@ -3,5 +3,6 @@
   "gain": 2,
   "firm": 0.5,
   "voices": 2,
-  "idle_seconds": 60
+  "idle_seconds": 60,
+  "examples": 2
 }

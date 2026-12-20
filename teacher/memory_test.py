@@ -297,6 +297,43 @@ class Lasting(unittest.TestCase):
         self.assertEqual([t.value for t in later.memory.values("ability", T["subject"])], T["abilities"][:1])
         self.assertEqual(later.hear(T["fly_short"])["status"], "unread")        # no open question any more
 
+    def test_she_proposes_an_ability_that_the_things_alike_have(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        talk = self.talk("teacher", course)
+        for turn in T["alike"]:
+            self.assertEqual(talk.hear(turn)["status"], "noted", turn)
+        # Two things of the same kind fly: of a third one she asks whether it flies, at once.
+        asked = talk.hear(T["bird"])
+        self.assertTrue(asked["text"].endswith(T["does_fly_guess"]), asked["text"])
+        self.assertEqual(asked["asks"], {"subject": T["subject"], "relation": "ability"})
+        self.assertEqual(talk.memory.guess("ability", T["alike_subject"]), None)   # nothing new for a thing that has it
+        self.assertEqual(talk.hear(T["yes"])["text"], T["kept"])
+        self.assertEqual([t.value for t in talk.memory.values("ability", T["subject"])], T["abilities"][:1])
+        self.assertEqual(talk.memory.guess("ability", T["subject"]), None)
+        # One thing alike is not enough: the question stays open-ended or is about another property.
+        other = self.talk("single", course)
+        for turn in T["alike"][:2]:
+            other.hear(turn)
+        self.assertFalse(other.hear(T["bird"])["text"].endswith(T["does_fly_guess"]))
+        self.assertEqual(other.memory.guess("ability", T["subject"]), None)
+
+    def test_a_no_to_her_proposal_is_kept_and_not_proposed_again(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        talk = self.talk("teacher", course)
+        for turn in T["alike"]:
+            talk.hear(turn)
+        self.assertTrue(talk.hear(T["bird"])["text"].endswith(T["does_fly_guess"]))
+        self.assertEqual(talk.hear(T["no"])["memory"], ["denied"])
+        self.assertEqual(talk.memory.values("ability", T["subject"]), [])
+        self.assertEqual(talk.memory.guess("ability", T["subject"]), None)
+        self.assertEqual(talk.hear(T["does_fly"])["text"], T["no"])
+        clock.now += DAY
+        self.assertEqual(self.talk("teacher", course).hear(T["does_fly"])["text"], T["no"])
+
     def test_every_ability_has_its_own_voices(self):
         path = Path(self.directory.name) / "abilities.sqlite"
         course = learner.Course(memory=path, clock=Clock())

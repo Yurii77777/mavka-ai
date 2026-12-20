@@ -180,7 +180,8 @@ class Voice:
                 if pos == "NOUN":
                     shown = self.noun(value, case)
                 elif pos == "VERB":
-                    shown = self.verb(value, event[1])
+                    # A verb shown in the infinitive stays in the infinitive.
+                    shown = self.verb(value, event[1]) if case else value
                 else:
                     shown = value
             else:

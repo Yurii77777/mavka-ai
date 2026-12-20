@@ -44,16 +44,17 @@ class Policy(NamedTuple):
     firm: float   # the least strength recalled without doubt
     voices: int = 2   # how many people must say the same before it is told to another person
     idle: float = 60.  # seconds of quiet after which the memory is worked on
+    examples: int = 2  # how many things alike must have a value before she proposes it for another
 
     @classmethod
     def read(cls, path):
         with open(path, encoding="utf-8") as source:
             row = json.load(source)
         policy = cls(float(row["half_life_hours"]) * 3600, float(row["gain"]), float(row["firm"]), row["voices"],
-                     float(row["idle_seconds"]))
+                     float(row["idle_seconds"]), row["examples"])
         if not (policy.span > 0 and policy.gain >= 0 and 0 < policy.firm < 1
                 and type(policy.voices) is int and policy.voices >= 2
-                and policy.idle > 0):
+                and policy.idle > 0 and type(policy.examples) is int and policy.examples >= 1):
             raise ValueError("invalid memory policy")
         return policy
 
@@ -325,6 +326,32 @@ class Memory:
         return [Trace(*row) for row in self.db.execute(
             f"select {FIELDS} from trace where owner=? and relation=? and subject=? and retired is null order by id",
             (self.owner, relation, subject))]
+
+    def guess(self, relation, subject):
+        """A value of the property that the things alike have -> the value, or None.
+
+        Things are alike when they share a told property with the subject.
+        A value is proposed when enough of them have it, and more than half
+        of those whose values of the property are known. Only what this
+        person told, and what people told alike, is counted.
+        """
+        def told(thing):
+            return ({(t.relation, t.value) for t in self.about([thing])}
+                    | {(c.relation, c.value) for c in self.common([thing])})
+        mine = told(subject)
+        have = {v for r, v in mine if r == relation}
+        best = None
+        for shared in sorted(p for p in mine if p[0] != relation):
+            values = [{v for r, v in told(other) if r == relation}
+                      for other in self.holders(*shared) if other != subject]
+            values = [v for v in values if v]
+            for value in sorted(set().union(*values) - have):
+                support = sum(value in v for v in values)
+                if (support >= self.policy.examples and 2 * support > len(values)
+                        and not self.refused(relation, subject, value)):
+                    rank = (-support, -support / len(values), value)
+                    best = min(best, rank) if best else rank
+        return best[2] if best else None
 
     def holders(self, relation, value):
         """The things that have this value: by the owner's live sayings, then by what people told alike."""

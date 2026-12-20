@@ -216,9 +216,17 @@ class Keeper:
         """Ask one question of her own. The reply fills the open fact as any answer does."""
         self.memory.asked(subject, relation, now)
         if relation in self.course.many:
-            question = self.course.asides.express((relation, subject, "?"), ask=True)
+            course, value = self.course, self.memory.guess(relation, subject)
+            shown = min(course.checks.forms(("check",), (relation, subject, value)), key=lambda p: p[0],
+                        default=None) if value else None
+            if shown:
+                # The things alike have this value: she proposes it and waits for a yes or a no.
+                question, self.awaiting = course.asides.surface(*shown, (relation, subject, value)), (relation, subject, value)
+            else:
+                question = course.asides.express((relation, subject, "?"), ask=True)
+                self.awaiting = relation, subject
             question = question[:1].upper() + question[1:] + "?"
-            self.awaiting = relation, subject
+            self.claim = ()             # the reply answers her question, not her last answer
         else:
             reply = stage.game.play([("seek", relation, subject, "?")])
             if reply.status != "ask":
@@ -352,10 +360,24 @@ class Keeper:
         awaiting, self.awaiting = self.awaiting, ()
         if not awaiting:
             return None
+        relation, subject, *proposed = awaiting
         frames = self.aside(text)
-        if len(frames) != 1 or next(iter(frames))[:2] != ("fill", awaiting[0]):
-            return None
-        return self.told(awaiting[0], awaiting[1], next(iter(frames))[2], text)
+        if len(frames) == 1 and next(iter(frames))[:2] == ("fill", relation):
+            return self.told(relation, subject, next(iter(frames))[2], text)
+        heads = self.heads(text) if proposed else set()
+        if heads == {"agree"}:
+            return self.told(relation, subject, proposed[0], text)
+        if heads == {"refuse"}:
+            self.memory.deny(relation, subject, proposed[0], self.course.clock())
+            return {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
+                    "text": recall.NOTED["new"], "evidence": [], "memory": ["denied"]}
+        return None
+
+    def heads(self, text):
+        try:
+            return {m.frame[0] for m in self.course.verdicts.read(self.course.uk.encode(text))}
+        except (ValueError, Ambiguity):
+            return set()
 
     def aside(self, text):
         try:
