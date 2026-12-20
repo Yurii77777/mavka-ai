@@ -10,6 +10,9 @@ PARTLY = " Частину репліки я не зрозуміла."
 CONFIRMED = "Добре. Тепер я певна."
 DENIED = "Зрозуміла, це не так."
 PEOPLE = "розмови з людьми"
+YES = "Так."
+NO = "Ні."
+UNSURE = "Цього я ще не знаю."
 
 
 def day(at, now):
@@ -39,6 +42,11 @@ def faint(answer, at, now, question):
 
 def common(voices):
     return f"Так мені казали різні люди: {voices}."
+
+
+def other(answer):
+    """She knows another value of the property. It does not rule the asked one out."""
+    return f"{UNSURE} Знаю інше: {answer[:1].lower() + answer[1:]}"
 
 
 def disputed(question):

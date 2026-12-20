@@ -127,31 +127,37 @@ class Conversation(session.Session):
         keeper = self.keeper
         if keeper is None or self.stage.imagined:
             return self.listen(text)
-        judged = keeper.verdict(self.stage, text)
-        if judged:
-            return judged
+        return keeper.judge(lambda: self.stage, text, self.attend) or self.attend(text)
+
+    def attend(self, text):
+        keeper = self.keeper
         reminded = keeper.remind(self.stage, text)
         before = len(self.stage.game.context.scene.history)       # what was recollected is not told anew
         result = self.listen(text)
         stage, now = self.stage, keeper.course.clock()
-        if not result or stage.imagined:
+        if stage.imagined:
             return result
-        if result.get("from") == "play":
+        seen = result or {}
+        sure = seen.get("status") != "unread" if seen.get("from") == "play" else seen.get("level") == "sure"
+        ask = lambda: {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
+                       "text": "", "evidence": []}
+        if not sure:
+            # No reader gave a sure answer: a yes-or-no question about a thing she was told of is answered from that.
+            checked = keeper.check(stage, text)
+            if checked:
+                return checked
+        if seen.get("from") == "play":
             keeper.study(stage, text, result, before, reminded)
-        elif result.get("from") == "talk":
-            target = keeper.unfamiliar(stage, text) if "told" in result and not result["told"] else None
-        if result.get("from") != "play" and result.get("level") != "sure" and not stage.game.context.pending:
+            return result
+        if not sure and not stage.game.context.pending:
             # The store has no sure answer, and people told of the thing differently: their dispute comes first.
-            out = {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
-                   "text": "", "evidence": []}
+            out = ask()
             if keeper.dispute(stage, out, reminded):
                 return out
-        if result.get("from") == "talk":
-            if target:
-                out = {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
-                       "text": "", "evidence": []}
-                if keeper.wonder(stage, out, *target, now, recall.unknown):
-                    return out
+        if seen.get("from") == "talk" and "told" in seen and not seen["told"]:
+            target, out = keeper.unfamiliar(stage, text), ask()
+            if target and keeper.wonder(stage, out, *target, now, recall.unknown):
+                return out
         return result
 
     @turn.scoped

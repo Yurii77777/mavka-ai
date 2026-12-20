@@ -214,6 +214,14 @@ class Memory:
                 "update trace set retired=?, reason='denied' where owner=? and relation=? and subject=? "
                 "and value=? and retired is null", (now, self.owner, relation, subject, value)).rowcount)
 
+    def refused(self, relation, subject, value):
+        """Did the owner take this value back, and not say it again since?"""
+        row = self.db.execute(
+            "select max(case when retired is null then 1 else 0 end), max(case when reason='denied' then 1 else 0 end) "
+            "from trace where owner=? and relation=? and subject=? and value=?",
+            (self.owner, relation, subject, value)).fetchone()
+        return bool(row[1]) and not row[0]
+
     def about(self, subjects):
         """Live traces of these subjects, oldest first."""
         subjects = list(dict.fromkeys(subjects))

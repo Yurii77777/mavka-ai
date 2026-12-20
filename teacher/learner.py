@@ -23,6 +23,11 @@ from lang.uk import recall
 
 class Course(playroom.Course):
     def __init__(self, *, memory, clock=time.time, layer=None, **options):
+        if "paths" not in options:
+            # The lessons of the plain game and the lessons of this course. The plain game reads only the first.
+            options["paths"] = [LESSONS / "uk.jsonl", LESSONS / "learn-uk.jsonl"]
+            options.setdefault("demonstrations", json.loads((LESSONS / "follow.json").read_text(encoding="utf-8")))
+        self.asked = ()
         super().__init__(**options)
         self.clock = clock
         # The agreed sayings are written beside a notebook on disk as a file of events.
@@ -40,14 +45,39 @@ class Course(playroom.Course):
         frames = [f for _, f in self.parser.lessons]
         grouping = {f[1] for f in frames if f[0] == "group"}
         asked = dict.fromkeys(f[1] for f in frames if f[0] == "get" and f[-1] == "?")
-        self.askable = tuple(r for r in asked if r in grouping and r not in self.changing
-                             and self.voice.alignment.forms(("get",), (r, "_", "?")))
+        # A question can be put about any thing when a lesson of it leaves the thing open.
+        open_ = {p.frame[1] for bucket in self.voice.alignment.patterns.values() for _, p in bucket
+                 if p.frame[0] == "get" and len(p.frame) == 4 and p.frame[3] == "?" and 2 in p.slots}
+        self.askable = tuple(r for r in asked if r in grouping and r not in self.changing and r in open_)
         # What the references usually tell of a thing guides the first question.
         self.usual = Counter(rel for _, rel in self.reference.cells) if self.reference else Counter()
+        # A question that proposes a value and asks whether it holds is read apart from the game.
+        self.checks = playroom.speech([LESSONS / "check-uk.jsonl"], "check:uk", self.uk.encode)[0]
         # How a person agrees with an answer or refuses it is a lesson of its own.
         self.verdicts = playroom.speech([LESSONS / "verdict-uk.jsonl"], "verdict:uk", self.uk.encode)[0]
         self.verify = verifier(self)
         self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"))
+
+    def attempt(self, game, text, modes=None):
+        self.asked = game.context.pending
+        try:
+            return super().attempt(game, text, modes)
+        finally:
+            self.asked = ()
+
+    def interpret(self, view, part, options=(), assertion=None):
+        try:
+            return super().interpret(view, part, options, assertion)
+        except Ambiguity as exc:
+            # A short answer that names the asked property is more exact than a bare word.
+            asked, frames = self.asked, getattr(exc, "frames", ())
+            if not asked or not frames or any(f[0] != "fill" for f in frames):
+                raise
+            exact = [m for m in self.parser.read(self.uk.encode(part)) if m.frame[1] == asked[1]]
+            if len(exact) != 1:
+                raise
+            frame, note = self.bind(view, part, exact[0], [])
+            return (frame,), note
 
     def close(self):
         try:
@@ -237,20 +267,27 @@ class Keeper:
         return bool(weak)
 
     def verdict(self, stage, text):
-        """A yes or a no to the answer just given from memory -> her reply, or None for any other turn.
+        """A yes or a no to the answer just given from memory -> (her reply, the rest of the turn, a question), or None.
 
-        Agreement makes the trace firmer. A refusal retires it, and she asks
-        what is right. When the answer rested on several traces, a bare no
-        does not say which of them is wrong, and nothing is retired.
+        Agreement makes the trace firmer. A refusal retires it. What follows
+        the verdict after a comma is the rest of the turn: the caller hears it
+        as any turn. The question asks what is right: the caller puts it when
+        the rest did not say. When the answer rested on several traces, a bare
+        no does not say which of them is wrong, and nothing is retired.
         """
         claim, self.claim = self.claim, ()
         if not claim:
             return None
         course, memory, context = self.course, self.memory, stage.game.context
-        try:
-            heads = {m.frame[0] for m in course.verdicts.read(course.uk.encode(text))}
-        except (ValueError, Ambiguity):
-            return None
+        def read(words):
+            try:
+                return {m.frame[0] for m in course.verdicts.read(course.uk.encode(words))}
+            except (ValueError, Ambiguity):
+                return set()
+        heads, rest = read(text), ""
+        if len(heads) != 1 and "," in text:
+            head, _, rest = text.partition(",")
+            heads, rest = read(head), rest.strip()
         if len(heads) != 1:
             return None
         now = course.clock()
@@ -263,7 +300,7 @@ class Keeper:
                 memory.confirm(trace, now)
             context.pending = ()
             out["text"], out["memory"] = recall.CONFIRMED, ["confirmed"]
-            return out
+            return out, rest, None
         if heads != {"refuse"} or len(claim) != 1:
             return None
         trace, = claim
@@ -272,8 +309,61 @@ class Keeper:
             return None
         self.keep(stage, text, before, now)
         out["text"], out["memory"] = recall.DENIED, ["denied"]
-        self.wonder(stage, out, trace.subject, trace.relation, now, recall.denied)
+        return out, rest, (trace.subject, trace.relation)
+
+    def judge(self, stage, text, hear):
+        """The whole turn after an answer from memory -> her reply, or None when the turn is no verdict."""
+        judged = self.verdict(stage(), text)
+        if not judged:
+            return None
+        out, rest, ask = judged
+        if rest:
+            result = hear(rest)
+            if result and result.get("from") == "play" and result.get("status") == "noted":
+                return result
+        if ask:
+            self.wonder(stage(), out, *ask, self.course.clock(), recall.denied)
         return out
+
+    def check(self, stage, text):
+        """Does a proposed value hold in what she knows of the thing -> her reply, or None.
+
+        Yes needs the very fact. No needs a refusal of the very value. Another
+        known value rules nothing out: a thing can be of several kinds.
+        """
+        course, memory = self.course, self.memory
+        try:
+            frames = {m.frame for m in course.checks.read(course.uk.encode(text))}
+        except (ValueError, Ambiguity):
+            return None
+        if len(frames) != 1:
+            return None
+        (_, relation, subject, value), = frames
+        scene = stage.game.context.scene
+        self.recollect(stage, (subject,))
+        out = {"from": "play", "status": "answer", "values": (), "by": (), "incomplete": False,
+               "text": "", "evidence": []}
+        known = scene.facts.get((relation, subject))
+        if known == value:
+            out["by"] = (max(i for i, step in enumerate(scene.history) if step.event == (relation, subject, value)),)
+            out["text"], out["values"] = recall.YES, (value,)
+            self.cite(stage, out, course.clock())
+            return out
+        if (any(step.event == ("deny", relation, subject, value) for step in scene.history)
+                or memory.refused(relation, subject, value)):
+            out["text"] = recall.NO
+            return out
+        out["status"] = "missing"
+        if known is not None:
+            reply = stage.game.play([("get", relation, subject, "?")])
+            if reply.status != "answer":
+                return None
+            out["text"] = recall.other(course.voice.render(reply, scene))
+            return out
+        if scene.known(subject) or memory.known(subject):
+            out["text"] = recall.UNSURE
+            return out
+        return None
 
     def dispute(self, stage, out, subjects):
         """People told it differently and nobody is right yet: she asks this person too, once in a talk."""
@@ -361,13 +451,18 @@ class Learner(playroom.PlaySession):
     def hear(self, text, modes=None):
         if self.keeper is None or self.game.context.parent is not None:
             return super().hear(text, modes)
-        judged = self.keeper.verdict(self, text)
-        if judged:
-            return judged
+        judged = self.keeper.judge(lambda: self, text, lambda rest: self.attend(rest, modes))
+        return judged or self.attend(text, modes)
+
+    def attend(self, text, modes=None):
         reminded = self.keeper.remind(self, text)
         before = len(self.game.context.scene.history)      # what was recollected is not told anew
         out = super().hear(text, modes)
         if out.get("from") == "play" and self.game.context.parent is None:
+            if out.get("status") == "unread":
+                checked = self.keeper.check(self, text)
+                if checked:
+                    return checked
             self.keeper.study(self, text, out, before, reminded)
         return out
 

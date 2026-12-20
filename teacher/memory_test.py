@@ -197,6 +197,63 @@ class Lasting(unittest.TestCase):
         self.addCleanup(course.close)
         self.assertIn(T["cat_cited"], self.talk("restart", course).hear(T["what_cat"])["text"])
 
+    def test_the_lessons_of_this_course_change_no_reading_of_the_plain_game(self):
+        import pour
+        rows = pour.practice([playroom.LESSONS / "uk.jsonl"])
+        self.assertGreater(len(rows), 90)
+        for _, row in rows:
+            text = row["question"]
+            frames = lambda course: sorted(map(repr, (m.frame for m in course.parser.read(course.uk.encode(text)))))
+            self.assertEqual(frames(self.course), frames(self.plain), text)
+            plain = playroom.PlaySession(self.plain).hear(text)
+            mine = learner.Learner(self.course).hear(text)
+            self.assertEqual((mine["status"], mine["text"]), (plain["status"], plain["text"]), text)
+
+    def test_a_short_answer_with_an_adjective_keeps_the_adjective(self):
+        for user, answer, value in (("blue", "blue", "blue_value"), ("green", "green", "green_value")):
+            talk = self.talk(user)
+            self.assertEqual(talk.hear(T["bird"])["asks"]["relation"], "quality")
+            self.assertEqual(talk.hear(T[answer])["text"], T["kept"])
+            kept = {t.relation: t.value for t in talk.memory.about([T["subject"]])}
+            self.assertEqual(kept["quality"], T[value])
+            self.assertEqual(talk.hear(T["which"])["text"], T[answer])
+
+    def test_a_yes_or_no_question_is_answered_from_what_she_was_told(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        first = self.talk("asker", course)
+        first.hear(T["bird"])
+        self.assertEqual(first.hear(T["is_bird"])["text"], T["yes"])
+        other = first.hear(T["is_fish"])
+        self.assertEqual((other["status"], other["text"]), ("missing", T["other_bird"]))
+        self.assertEqual(first.hear(T["is_top"])["status"], "unread")       # a thing she was told nothing of
+        self.assertEqual(self.talk("stranger", course).hear(T["is_bird"])["status"], "unread")
+        clock.now += DAY
+        later = self.talk("asker", course)
+        self.assertTrue(later.hear(T["is_bird"])["text"].startswith(T["yes_cited_start"]))
+        # A no to that answer takes the value back, and the same question is then answered no.
+        self.assertEqual(later.hear(T["no"])["text"], T["denied_ask"])
+        self.assertEqual(later.hear(T["is_bird"])["text"], T["no"])
+        clock.now += DAY
+        self.assertEqual(self.talk("asker", course).hear(T["is_bird"])["text"], T["no"])
+
+    def test_a_refusal_with_the_right_value_in_one_turn(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        self.talk("fixer", course).hear(T["bird"])
+        clock.now += DAY
+        later = self.talk("fixer", course)
+        later.hear(T["what"])
+        fixed = later.hear(T["no_fish"])
+        self.assertEqual((fixed["status"], fixed["text"]), ("noted", T["kept"]))
+        self.assertEqual([t.value for t in later.memory.about([T["subject"]]) if t.relation == "kind"],
+                         [T["fish_value"]])
+        retired, = later.memory.inspect(clock.now)["retired"]
+        self.assertEqual((retired["value"], retired["reason"]), (T["bird_value"], "denied"))
+        self.assertTrue(later.hear(T["what"])["text"].startswith(T["fish_plain"]))
+
     def test_agreement_makes_a_recalled_trace_firmer(self):
         clock = Clock()
         course = learner.Course(memory=":memory:", clock=clock)
@@ -464,6 +521,22 @@ class Chat(unittest.TestCase):
         say("one", "bear")
         say("two", "bear")
         self.assertEqual(say("late", "what_bear"), T["bear_reference"])
+
+    def test_the_chat_answers_yes_or_no_and_takes_a_correction_in_one_turn(self):
+        clock = Clock()
+        hub = self.hub(remember=":memory:", clock=clock)
+        say = lambda text, talk: self.hear.words(hub.hear("checker", T[text], session_id=talk))
+        say("bird", "one")
+        self.assertEqual(say("blue", "one"), T["kept"])
+        self.assertEqual(say("is_bird", "one"), T["yes"])
+        self.assertEqual(say("is_fish", "one"), T["other_bird"])
+        clock.now += DAY
+        self.assertTrue(say("what", "two").startswith(T["firm_start"]))
+        self.assertEqual(say("no_fish", "two"), T["kept"])
+        self.assertEqual(say("is_bird", "two"), T["no"])
+        self.assertEqual(say("is_fish", "two"), T["yes"])
+        # The references keep the first word on a thing they know.
+        self.assertTrue(say("is_bear_bird", "two").startswith(T["no"]))
 
     def test_the_references_stay_above_a_repeated_saying(self):
         hub = self.hub(remember=":memory:")
