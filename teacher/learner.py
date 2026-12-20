@@ -14,6 +14,7 @@ import time
 
 import playroom
 from playroom import LESSONS, RELATIONS, ROOT
+import forms
 import own
 import remember
 import session
@@ -152,6 +153,9 @@ def sleep(course, now=None):
     now = course.clock() if now is None else now
     report = {m.owner: remember.rest(m, course.askable, now, course.verify, course.usual)
               for m in course.notebook.owners()}
+    # 4. The ways of saying that people taught are judged. None is given to a reader.
+    old = [words for reader in (course.parser, course.checks, course.verdicts) for words, _ in reader.lessons]
+    course.notebook.forms.judge(course.notebook.policy.voices, old)
     if course.layer:
         rows = [json.dumps(e, ensure_ascii=False, separators=(",", ":")) for e in events(course.notebook.agreed(), now)]
         if rows:
@@ -174,6 +178,10 @@ class Keeper:
         self.common = {}        # the facts of the scene that several other people told alike
         self.raised = set()     # the disputes she already asked about in this talk
         self.awaiting = ()      # (relation, subject) of her open question about a property of several values
+        self.lost = ""          # the last sentence that no reader took
+        self.heard = ""         # that sentence, for the turn that follows it
+        self.offer = None       # a way of saying that waits for the person's yes
+        self.kept = []          # the facts this turn told
         self.began = course.clock()
 
     def recollect(self, stage, keys):
@@ -260,6 +268,7 @@ class Keeper:
             said = " ".join(dict.fromkeys(n.said for n in step.source if n.said)) or text
             statuses.append(memory.learn(*event, said, mentions, now))
             self.recollected.pop(event, None)       # told anew in this talk
+            self.kept.append(event)
             self.common.pop(event, None)
             learned.append(event[1])
         return statuses, fresh, learned
@@ -355,6 +364,48 @@ class Keeper:
             self.wonder(stage(), out, *ask, self.course.clock(), recall.denied)
         return out
 
+    def begin(self):
+        self.heard, self.lost, self.kept = self.lost, "", []
+
+    def end(self, text, result):
+        """Remember a sentence that no reader took: the next turn may say the same in a way she reads."""
+        r = result or {}
+        unread = (result is None or r.get("status") == "unread" and r.get("from") in ("play", "reference")
+                  or r.get("from") == "talk" and "told" in r and not r["told"] and not r.get("key"))
+        self.lost = text if unread else ""
+        return result
+
+    def same(self, out):
+        """This turn told one fact right after an unread sentence that holds the same words: is it the same thought?"""
+        heard, self.heard = self.heard, ""
+        if not heard or len(self.kept) != 1 or any(t[:1].isupper() for t in heard.split()[1:]):
+            return False        # a capital inside the sentence may be the name of someone
+        try:
+            words = self.course.uk.encode(heard)
+        except (ValueError, Ambiguity):
+            return False
+        pattern = forms.pair(words, ("fact", *self.kept[0]))
+        if not pattern:
+            return False
+        self.offer, self.claim, self.awaiting = pattern, (), ()
+        out["text"] += " " + recall.SAME
+        out["asks"] = {"form": True}
+        return True
+
+    def sameness(self, text):
+        """Her question whether two sentences say the same got a reply -> her reply, or None."""
+        offer, self.offer = self.offer, None
+        if not offer:
+            return None
+        heads = self.heads(text)
+        out = {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
+               "text": recall.OK, "evidence": []}
+        if heads == {"agree"}:
+            if self.memory.book.forms.vote(self.memory.owner, offer, self.course.clock()):
+                out["text"], out["form"] = recall.LEARNED, True
+            return out
+        return out if heads == {"refuse"} else None
+
     def answer(self, stage, text):
         """Her short answer to an open question about a property of several values -> her reply, or None."""
         awaiting, self.awaiting = self.awaiting, ()
@@ -387,8 +438,11 @@ class Keeper:
 
     def told(self, relation, subject, value, text):
         status = self.memory.learn(relation, subject, value, text, [], self.course.clock())
-        return {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
-                "text": recall.noted([status]), "evidence": [], "memory": [status]}
+        out = {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
+               "text": recall.noted([status]), "evidence": [], "memory": [status]}
+        self.kept.append((relation, subject, value))
+        self.same(out)
+        return out
 
     def several(self, frame, text):
         """A sentence about a property of several values. It is kept in the memory and never in the scene."""
@@ -519,6 +573,8 @@ class Keeper:
         if statuses and out["status"] == "noted":
             out["text"] = recall.noted(statuses) + (recall.PARTLY if out["incomplete"] else "")
             out["memory"] = statuses
+            if self.same(out):
+                return
         if out["status"] == "answer" and self.cite(stage, out, now):
             return
         if context.pending or context.question is not None:
@@ -577,20 +633,27 @@ class Learner(playroom.PlaySession):
     def hear(self, text, modes=None):
         if self.keeper is None or self.game.context.parent is not None:
             return super().hear(text, modes)
-        judged = self.keeper.judge(lambda: self, text, lambda rest: self.attend(rest, modes))
-        return judged or self.keeper.answer(self, text) or self.attend(text, modes)
+        keeper = self.keeper
+        out = (keeper.sameness(text) or keeper.judge(lambda: self, text, lambda rest: self.attend(rest, modes))
+               or keeper.answer(self, text))
+        if out:
+            keeper.lost = ""
+            return out
+        return self.attend(text, modes)
 
     def attend(self, text, modes=None):
-        reminded = self.keeper.remind(self, text)
+        keeper = self.keeper
+        keeper.begin()
+        reminded = keeper.remind(self, text)
         before = len(self.game.context.scene.history)      # what was recollected is not told anew
         out = super().hear(text, modes)
         if out.get("from") == "play" and self.game.context.parent is None:
             if out.get("status") == "unread":
-                checked = self.keeper.check(self, text)
+                checked = keeper.check(self, text)
                 if checked:
-                    return checked
-            self.keeper.study(self, text, out, before, reminded)
-        return out
+                    return keeper.end(text, checked)
+            keeper.study(self, text, out, before, reminded)
+        return keeper.end(text, out)
 
 
 def hub(*, memory, reference=playroom.REFERENCE):

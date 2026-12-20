@@ -127,9 +127,18 @@ class Conversation(session.Session):
         keeper = self.keeper
         if keeper is None or self.stage.imagined:
             return self.listen(text)
-        return keeper.judge(lambda: self.stage, text, self.attend) or keeper.answer(self.stage, text) or self.attend(text)
+        out = (keeper.sameness(text) or keeper.judge(lambda: self.stage, text, self.attend)
+               or keeper.answer(self.stage, text))
+        if out:
+            keeper.lost = ""
+            return out
+        return self.attend(text)
 
     def attend(self, text):
+        self.keeper.begin()
+        return self.keeper.end(text, self.attended(text))
+
+    def attended(self, text):
         keeper = self.keeper
         reminded = keeper.remind(self.stage, text)
         before = len(self.stage.game.context.scene.history)       # what was recollected is not told anew

@@ -75,6 +75,28 @@ class Notebook(unittest.TestCase):
         self.assertEqual((trace.confirmed, trace.told, trace.recalled), (1, 1, 0))
         self.assertAlmostEqual(trace.span, 2 * DAY)
 
+    def test_a_construction_with_two_meanings_or_an_old_sentence_is_not_ready(self):
+        import forms
+        word = lambda key, pos: ((key, (pos, "nomn", ""), 0),)
+        sentence = lambda a, b: (word(a, "NOUN"), (("x", ("PRCL", "", ""), 0),), word(b, "NOUN"))
+        book = self.book.forms
+        p, q, r = map(remember.owner, "pqr")
+        for owner, (a, b) in zip((p, q), (("a", "b"), ("c", "d"))):
+            self.assertTrue(book.vote(owner, forms.pair(sentence(a, b), ("fact", "kind", a, b)), 0))
+        self.assertEqual(forms.pair(sentence("a", "a"), ("fact", "kind", "a", "a")), None)     # two places for one part
+        self.assertEqual(forms.pair(sentence("a", "b"), ("fact", "kind", "a", "z")), None)     # a part is not said
+        book.judge(2, [])
+        self.assertEqual([(f["people"], f["fillings"], f["status"]) for f in book.all()], [(2, 2, "ready")])
+        book.vote(r, forms.pair(sentence("a", "b"), ("fact", "quality", "a", "b")), 0)
+        book.judge(2, [])
+        self.assertEqual([f["status"] for f in book.all()], ["conflict", "conflict"])
+        self.book.memory("r").forget()
+        book.judge(2, [])
+        self.assertEqual([f["status"] for f in book.all()], ["ready"])
+        book.vote(p, forms.pair(sentence("e", "f"), ("fact", "kind", "e", "f")), 1)
+        book.judge(2, [sentence("g", "h")])
+        self.assertEqual([f["status"] for f in book.all()], ["overlaps"])
+
     def test_a_hub_lets_its_state_rest_once_when_nobody_talks(self):
         import threading
         import session
@@ -338,6 +360,39 @@ class Lasting(unittest.TestCase):
         self.assertEqual(talk.hear(T["does_fly"])["text"], T["no"])
         clock.now += DAY
         self.assertEqual(self.talk("teacher", course).hear(T["does_fly"])["text"], T["no"])
+
+    def test_a_new_way_of_saying_is_gathered_and_waits_in_quarantine(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        book = course.notebook.forms
+        def teach(user, lost, known, reply="yes"):
+            talk = self.talk(user, course)
+            self.assertEqual(talk.hear(T[lost])["status"], "unread", lost)
+            asked = talk.hear(T[known])
+            self.assertTrue(asked["text"].endswith(T["same_ask"]), asked["text"])
+            return talk.hear(T[reply])["text"]
+        state = lambda: [(f["people"], f["fillings"], f["status"]) for f in book.all()]
+        self.assertEqual(teach("one", "able_fly", "can_fly"), T["learned"])
+        sleep.sleep(course)
+        self.assertEqual(state(), [(1, 1, "waiting")])
+        self.assertEqual(teach("two", "able_fly", "can_fly"), T["learned"])
+        sleep.sleep(course)
+        self.assertEqual(state(), [(2, 1, "waiting")])           # the same words twice show no rule
+        self.assertEqual(teach("three", "murka_able_swim", "murka_can_swim"), T["learned"])
+        self.assertEqual(teach("four", "able_fly", "can_fly", "no"), T["ok"])
+        sleep.sleep(course)
+        self.assertEqual(state(), [(3, 2, "ready")])
+        # A ready way of saying is given to no reader, and no words of a person are kept with it.
+        self.assertEqual(self.talk("five", course).hear(T["able_run"])["status"], "unread")
+        dump = "\n".join(course.notebook.db.iterdump())
+        self.assertNotIn(T["able_fly"], dump.replace(T["can_fly"], ""))
+        # A capital inside the sentence may name someone: such a sentence is not taken.
+        named = self.talk("six", course)
+        named.hear(T["able_named"])
+        self.assertFalse(named.hear(T["can_fly"])["text"].endswith(T["same_ask"]))
+        self.talk("three", course).memory.forget()
+        sleep.sleep(course)
+        self.assertEqual(state(), [(2, 1, "waiting")])
 
     def test_every_ability_has_its_own_voices(self):
         path = Path(self.directory.name) / "abilities.sqlite"

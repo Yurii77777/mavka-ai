@@ -12,7 +12,9 @@ import sqlite3
 from collections import Counter
 from typing import NamedTuple
 
-VERSION = 4
+import forms
+
+VERSION = 5
 APPLICATION = 0x4d564b52
 
 SCHEMA = """
@@ -127,7 +129,7 @@ class Notebook:
             if self.db.execute("pragma user_version").fetchone()[0] == 1:
                 # A notebook of the first version has no count of confirmations.
                 self.db.execute("alter table trace add column confirmed integer not null default 0")
-            self.db.executescript("begin immediate;\n" + SCHEMA +
+            self.db.executescript("begin immediate;\n" + SCHEMA + forms.SCHEMA +
                                   f"pragma application_id={APPLICATION}; pragma user_version={VERSION}; commit;")
         except BaseException:
             self.db.close()
@@ -135,6 +137,10 @@ class Notebook:
 
     def close(self):
         self.db.close()
+
+    @property
+    def forms(self):
+        return forms.Forms(self.db)
 
     def memory(self, user):
         return Memory(self, owner(user))
@@ -368,6 +374,7 @@ class Memory:
         with self.db:
             for table in ("trace", "wonder"):
                 self.db.execute(f"delete from {table} where owner=?", (self.owner,))
+        self.book.forms.forget(self.owner)
 
     def inspect(self, now):
         history = [dict(zip(("relation", "subject", "value", "said", "first", "retired", "reason"), row))
