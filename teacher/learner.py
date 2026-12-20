@@ -526,8 +526,11 @@ class Keeper:
         if out["status"] in ("noted", "answer"):
             target = None
             for subject in fresh:
-                relation = remember.gap({r for r, s in scene.facts if s == subject}, course.askable,
-                                        memory.experience(subject) + course.usual)
+                # A value she has grounds to propose comes before an open question.
+                relation = next((r for r in course.askable if r in course.many
+                                 and not memory.values(r, subject) and memory.guess(r, subject)), None)
+                relation = relation or remember.gap({r for r, s in scene.facts if s == subject}, course.askable,
+                                                    memory.experience(subject) + course.usual)
                 if relation:
                     target = subject, relation
                     break

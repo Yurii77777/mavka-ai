@@ -318,6 +318,11 @@ class Lasting(unittest.TestCase):
             other.hear(turn)
         self.assertFalse(other.hear(T["bird"])["text"].endswith(T["does_fly_guess"]))
         self.assertEqual(other.memory.guess("ability", T["subject"]), None)
+        # A proposal with grounds comes before an open question about another property.
+        keen = self.talk("keen", course)
+        for turn in T["alike_coloured"]:
+            keen.hear(turn)
+        self.assertTrue(keen.hear(T["bird"])["text"].endswith(T["does_fly_guess"]))
 
     def test_a_no_to_her_proposal_is_kept_and_not_proposed_again(self):
         clock = Clock()
