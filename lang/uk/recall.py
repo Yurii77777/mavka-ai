@@ -36,6 +36,10 @@ def faint(answer, at, now, question):
     return f"Здається, {body} Я чула це від тебе ({day(at, now)}), але вже не певна. {question}"
 
 
+def common(voices):
+    return f"Так мені казали різні люди: {voices}."
+
+
 def denied(question):
     return f"{DENIED} {question}"
 

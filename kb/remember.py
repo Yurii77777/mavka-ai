@@ -12,7 +12,7 @@ import sqlite3
 from collections import Counter
 from typing import NamedTuple
 
-VERSION = 2
+VERSION = 3
 APPLICATION = 0x4d564b52
 
 SCHEMA = """
@@ -25,9 +25,9 @@ create table if not exists trace(
     checked text, retired real, reason text, confirmed integer not null default 0);
 create unique index if not exists live_trace on trace(owner, relation, subject) where retired is null;
 create index if not exists subject_trace on trace(owner, subject);
-create table if not exists talk(owner text primary key, state text not null, at real not null);
-create table if not exists heard(owner text not null, event text not null, at real not null,
-    primary key(owner, event));
+create index if not exists said_trace on trace(subject, relation) where retired is null;
+drop table if exists talk;
+drop table if exists heard;
 create table if not exists wonder(
     owner text not null, subject text not null, relation text not null,
     since real not null, asked real, primary key(owner, subject, relation));
@@ -41,15 +41,26 @@ class Policy(NamedTuple):
     span: float   # the time after which an unrepeated trace is half as strong
     gain: float   # how much a fully forgotten trace grows when it is refreshed
     firm: float   # the least strength recalled without doubt
+    voices: int = 2   # how many people must say the same before it is told to another person
 
     @classmethod
     def read(cls, path):
         with open(path, encoding="utf-8") as source:
             row = json.load(source)
-        policy = cls(float(row["half_life_hours"]) * 3600, float(row["gain"]), float(row["firm"]))
-        if not (policy.span > 0 and policy.gain >= 0 and 0 < policy.firm < 1):
+        policy = cls(float(row["half_life_hours"]) * 3600, float(row["gain"]), float(row["firm"]), row["voices"])
+        if not (policy.span > 0 and policy.gain >= 0 and 0 < policy.firm < 1
+                and type(policy.voices) is int and policy.voices >= 2):
             raise ValueError("invalid memory policy")
         return policy
+
+
+class Common(NamedTuple):
+    """What several people told alike. It has no single owner and no words of one person."""
+    relation: str
+    subject: str
+    value: str
+    voices: int
+    first: float
 
 
 class Trace(NamedTuple):
@@ -219,26 +230,38 @@ class Memory:
         with self.db:
             self.db.execute("update trace set checked=? where id=?", (verdict, trace.id))
 
-    def talk(self):
-        """The personal facts of the earlier talks, as the talk itself saved them."""
-        row = self.db.execute("select state from talk where owner=?", (self.owner,)).fetchone()
-        return json.loads(row[0]) if row else None
+    def common(self, subjects):
+        """What enough other people told alike about these subjects.
 
-    def save_talk(self, state, events, now):
-        """Replace the saved facts. Every event keeps the time it was first heard."""
-        with self.db:
-            self.db.execute("insert into talk(owner,state,at) values(?,?,?) on conflict(owner) "
-                            "do update set state=excluded.state, at=excluded.at",
-                            (self.owner, json.dumps(state, ensure_ascii=False), now))
-            self.db.executemany("insert or ignore into heard(owner,event,at) values(?,?,?)",
-                                [(self.owner, e, now) for e in events])
-
-    def heard(self):
-        return dict(self.db.execute("select event, at from heard where owner=?", (self.owner,)))
+        One voice is one person, however often that person repeats. A value
+        counts when no other value of the same property has as many voices.
+        A saying that the references contradict is no voice. The owner's own
+        live or retired saying of the property comes first: it is not replaced.
+        """
+        subjects = list(dict.fromkeys(subjects))
+        if not subjects:
+            return []
+        marks = ",".join("?" * len(subjects))
+        mine = set(self.db.execute(
+            f"select relation, subject from trace where owner=? and subject in ({marks})", (self.owner, *subjects)))
+        votes = {}
+        for relation, subject, value, voices, first in self.db.execute(
+                "select relation, subject, value, count(distinct owner), min(first) from trace "
+                f"where retired is null and owner<>? and subject in ({marks}) "
+                "and (checked is null or checked<>'differs') group by relation, subject, value "
+                "order by relation, subject, value", (self.owner, *subjects)):
+            if (relation, subject) not in mine:
+                votes.setdefault((relation, subject), []).append(Common(relation, subject, value, voices, first))
+        found = []
+        for rivals in votes.values():
+            rivals.sort(key=lambda c: -c.voices)
+            if rivals[0].voices >= self.policy.voices and (len(rivals) == 1 or rivals[1].voices < rivals[0].voices):
+                found.append(rivals[0])
+        return found
 
     def forget(self):
         with self.db:
-            for table in ("trace", "wonder", "talk", "heard"):
+            for table in ("trace", "wonder"):
                 self.db.execute(f"delete from {table} where owner=?", (self.owner,))
 
     def inspect(self, now):

@@ -54,6 +54,7 @@ class Keeper:
         self.course, self.memory = course, memory
         self.recollected, self.cited = {}, set()
         self.claim = ()         # the traces behind the last answer: the next turn may judge them
+        self.common = {}        # the facts of the scene that several other people told alike
 
     def recollect(self, stage, keys):
         """Put the remembered sayings about these subjects into the scene."""
@@ -65,6 +66,12 @@ class Keeper:
             mentions = tuple((k, m) for k, m in json.loads(trace.mentions))
             scene.record(row, (row,), source=(Note(trace.said, None, mentions),))
             self.recollected[row] = trace
+        for shared in self.memory.common(keys):
+            row = shared[:3]
+            if row[:2] in scene.facts or len(scene.history) >= stage.game.limit:
+                continue
+            scene.record(row, (row,), source=(Note("", None, ()),))
+            self.common[row] = shared
         return tuple(keys)
 
     def remind(self, stage, text):
@@ -100,7 +107,8 @@ class Keeper:
                 memory.deny(*event[1:], now)
                 self.recollected.pop(event[1:], None)
                 continue
-            if (len(event) != 3 or not step.source or event[0] in course.changing or event[1] == "@self"
+            # A participant of the talk is no thing of the world: who the person is stays in the talk.
+            if (len(event) != 3 or not step.source or event[0] in course.changing or event[1].startswith("@")
                     or type(event[2]) is not str or scene.facts.get(event[:2]) != event[2]):
                 continue
             mentions = [[k, m] for n in step.source for k, m in n.mentions if k in event[1:]]
@@ -108,11 +116,12 @@ class Keeper:
                 json.dumps(mentions)
             except TypeError:
                 mentions = []
-            if not memory.known(event[1]) and not event[1].startswith("@"):
+            if not memory.known(event[1]):
                 fresh.append(event[1])
             said = " ".join(dict.fromkeys(n.said for n in step.source if n.said)) or text
             statuses.append(memory.learn(*event, said, mentions, now))
             self.recollected.pop(event, None)       # told anew in this talk
+            self.common.pop(event, None)
             learned.append(event[1])
         return statuses, fresh, learned
 
@@ -123,6 +132,11 @@ class Keeper:
         traces = [self.recollected[history[i].event] for i in out["by"]
                   if i < len(history) and history[i].event in self.recollected]
         self.claim = tuple(traces)
+        shared = [self.common[history[i].event] for i in out["by"]
+                  if i < len(history) and history[i].event in self.common]
+        if shared and not traces:
+            out["text"] += " " + recall.common(min(c.voices for c in shared))
+            out["common"] = [{"voices": c.voices, "first": c.first} for c in shared]
         traces = [t for t in traces if t.id not in self.cited]
         if not traces:
             return False
@@ -233,9 +247,8 @@ class Learner(playroom.PlaySession):
         return self.keeper.memory if self.keeper else None
 
     def bind(self, user):
-        """Attach the lasting memory of one person. A new talk starts with their name."""
+        """Attach the lasting memory of one person."""
         self.keeper = Keeper(self.course, self.course.notebook.memory(user))
-        self.keeper.recollect(self, ("@player",))
         return self
 
     def fresh(self):

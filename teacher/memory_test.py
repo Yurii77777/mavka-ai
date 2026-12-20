@@ -263,9 +263,42 @@ class Lasting(unittest.TestCase):
         self.assertEqual(self.talk("curious").hear(T["top"])["status"], "unread")
         self.assertIn(T["toy"], self.talk("curious").hear(T["what_top"])["text"])
 
-    def test_the_name_of_the_person_is_remembered(self):
-        self.talk("named").hear(T["name"])
-        self.assertIn(T["name_plain"], self.talk("named").hear(T["my_name"])["text"])
+    def test_who_the_person_is_stays_in_the_talk(self):
+        talk = self.talk("named")
+        talk.hear(T["name"])
+        self.assertIn(T["name_plain"], talk.hear(T["my_name"])["text"])
+        self.assertEqual(talk.memory.all(), [])
+        self.assertNotIn(T["name_plain"], self.talk("named").hear(T["my_name"])["text"])
+
+    def test_what_several_people_tell_alike_is_told_to_another_person(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        self.talk("one", course).hear(T["bird"])
+        self.talk("one", course).hear(T["bird"])        # one person is one voice, however often
+        self.assertEqual(self.talk("guest", course).hear(T["what"])["status"], "missing")
+        self.talk("two", course).hear(T["bird"])
+        answer = self.talk("guest", course).hear(T["what"])
+        self.assertEqual(answer["text"], T["bird_common"])
+        self.assertEqual(answer["common"][0]["voices"], 2)
+        self.assertEqual(self.talk("guest", course).memory.all(), [])
+        # Two against two is no agreement. A person's own saying comes first.
+        for user in ("three", "four"):
+            self.talk(user, course).hear(T["fish"])
+        self.assertEqual(self.talk("guest", course).hear(T["what"])["status"], "missing")
+        self.assertTrue(self.talk("three", course).hear(T["what"])["text"].startswith(T["fish_plain"]))
+        # A person who takes the words back is no voice any more.
+        self.talk("four", course).memory.forget()
+        self.assertEqual(self.talk("guest", course).hear(T["what"])["text"], T["bird_common"])
+
+    def test_a_saying_against_the_references_is_no_voice(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        for user in ("one", "two"):
+            self.talk(user, course).hear(T["bear"])
+        guest = self.talk("guest", course).memory
+        self.assertEqual([c.voices for c in guest.common([T["bear_subject"]])], [2])
+        sleep.sleep(course)
+        self.assertEqual(guest.common([T["bear_subject"]]), [])
 
     def test_replay_and_inner_games_do_not_write(self):
         talk = self.talk("replayer")
@@ -329,10 +362,9 @@ class Chat(unittest.TestCase):
         self.assertEqual(say(second, "a", "what"), T["bird_cited"])
         self.assertEqual(say(second, "a", "which"), T["green_cited"])
         self.assertEqual(say(second, "a", "what_top"), T["toy_cited"])
-        name = second.hear("a", T["my_name"])
-        self.assertEqual((name["key"], name["from"]), (T["name_value"], "talk"))
-        self.assertIn(T["from_you"], name["recalled"]["text"])
-        self.assertEqual(second.hear("a", T["dog_name"])["key"], T["dog_value"])
+        # Who the person is and what the person owns is not kept between the talks.
+        self.assertEqual(say(second, "a", "my_name"), T["not_told"])
+        self.assertEqual(say(second, "a", "dog_name"), T["not_told"])
         self.assertTrue(say(second, "a", "author").startswith(T["author_start"]))
         self.assertEqual(say(second, "b", "dog_name"), T["not_told"])
         self.assertNotIn(T["from_you"], say(second, "b", "what"))

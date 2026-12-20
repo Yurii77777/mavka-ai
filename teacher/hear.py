@@ -30,7 +30,6 @@ class Conversation(session.Session):
     handling = None
     seed = ()
     keeper = None                                    # the lasting memory of the user, when the course has a notebook (teacher/learner.py)
-    earlier = {}                                     # the personal facts of earlier talks: the id of an event -> when it was first heard
 
     @property
     def memory(self):
@@ -42,17 +41,13 @@ class Conversation(session.Session):
             book.close()
 
     def bind(self, user):
-        """A new talk of this user begins with what the user told in the earlier ones."""
+        """Attach what this user and other people told of the world. Who the user is stays in the talk."""
         book = getattr(self.stage.course, "notebook", None)
         if book is None:
             return self
         from learner import Keeper
         memory = book.memory(user)
         self.keeper = Keeper(self.stage.course, memory)
-        saved = memory.talk()
-        if saved:
-            session.Session.restore(self, {"v": 1, "frames": [], **saved})
-        self.earlier = memory.heard()
         return self
 
     @property
@@ -63,7 +58,7 @@ class Conversation(session.Session):
         state = super().fresh()
         state.topic = state.handling = None
         state.seed = ()
-        state.keeper, state.earlier = None, {}
+        state.keeper = None
         state.stage = Stage(self.stage.course)
         return state
 
@@ -129,7 +124,6 @@ class Conversation(session.Session):
             return judged
         reminded = keeper.remind(self.stage, text)
         before = len(self.stage.game.context.scene.history)       # what was recollected is not told anew
-        events = len(self.own.log)
         result = self.listen(text)
         stage, now = self.stage, keeper.course.clock()
         if not result or stage.imagined:
@@ -137,12 +131,6 @@ class Conversation(session.Session):
         if result.get("from") == "play":
             keeper.study(stage, text, result, before, reminded)
         elif result.get("from") == "talk":
-            if len(self.own.log) > events:
-                state = {"own": self.own.state(), "talk": self.talk.state()}
-                keeper.memory.save_talk(state, [e["id"] for e in state["own"]["events"]], now)
-            old = [self.earlier[i] for i in result.get("by") or () if i in self.earlier]
-            if result.get("key") and old:
-                result["recalled"] = {"first": min(old), "text": recall.source(min(old), now)}
             target = keeper.unfamiliar(stage, text) if "told" in result and not result["told"] else None
             if target:
                 out = {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
@@ -283,7 +271,7 @@ def words(r):                                        # what the model did -> a l
     if "told" in r: return ("Запам'ятала." if r["told"] else "Не зрозуміла, що запам'ятати.") + (f" (не прочитала речень: {r['unread']})" if r["told"] and r.get("unread") else "")
     if r.get("cannot"): return "На це не відповім: у базі немає часу."
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
-    return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]") + (" " + r["recalled"]["text"] if r.get("recalled") else "")
+    return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
