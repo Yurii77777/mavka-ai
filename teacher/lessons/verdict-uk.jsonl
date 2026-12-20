@@ -1,0 +1,8 @@
+{"id":"verdict:uk:1","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Так.","key":"agree -","stage":"verdict:uk"}}
+{"id":"verdict:uk:2","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Ага.","key":"agree -","stage":"verdict:uk"}}
+{"id":"verdict:uk:3","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Правильно.","key":"agree -","stage":"verdict:uk"}}
+{"id":"verdict:uk:4","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Саме так.","key":"agree -","stage":"verdict:uk"}}
+{"id":"verdict:uk:5","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Ні.","key":"refuse -","stage":"verdict:uk"}}
+{"id":"verdict:uk:6","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Неправильно.","key":"refuse -","stage":"verdict:uk"}}
+{"id":"verdict:uk:7","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Неправда.","key":"refuse -","stage":"verdict:uk"}}
+{"id":"verdict:uk:8","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Це не так.","key":"refuse -","stage":"verdict:uk"}}

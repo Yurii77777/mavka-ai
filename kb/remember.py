@@ -12,7 +12,7 @@ import sqlite3
 from collections import Counter
 from typing import NamedTuple
 
-VERSION = 1
+VERSION = 2
 APPLICATION = 0x4d564b52
 
 SCHEMA = """
@@ -22,7 +22,7 @@ create table if not exists trace(
     said text not null, mentions text not null,
     first real not null, last real not null, span real not null,
     told integer not null default 1, recalled integer not null default 0,
-    checked text, retired real, reason text);
+    checked text, retired real, reason text, confirmed integer not null default 0);
 create unique index if not exists live_trace on trace(owner, relation, subject) where retired is null;
 create index if not exists subject_trace on trace(owner, subject);
 create table if not exists talk(owner text primary key, state text not null, at real not null);
@@ -33,7 +33,7 @@ create table if not exists wonder(
     since real not null, asked real, primary key(owner, subject, relation));
 """
 
-FIELDS = "id,relation,subject,value,said,mentions,first,last,span,told,recalled,checked"
+FIELDS = "id,relation,subject,value,said,mentions,first,last,span,told,recalled,checked,confirmed"
 
 
 class Policy(NamedTuple):
@@ -65,6 +65,7 @@ class Trace(NamedTuple):
     told: int
     recalled: int
     checked: str | None
+    confirmed: int
 
     def strength(self, now):
         return 2. ** (-max(0., now - self.last) / self.span)
@@ -100,6 +101,9 @@ class Notebook:
                 raise ValueError("not a Mavka memory notebook")
             if not 0 <= self.db.execute("pragma user_version").fetchone()[0] <= VERSION:
                 raise ValueError("unsupported memory version")
+            if self.db.execute("pragma user_version").fetchone()[0] == 1:
+                # A notebook of the first version has no count of confirmations.
+                self.db.execute("alter table trace add column confirmed integer not null default 0")
             self.db.executescript("begin immediate;\n" + SCHEMA +
                                   f"pragma application_id={APPLICATION}; pragma user_version={VERSION}; commit;")
         except BaseException:
@@ -178,6 +182,11 @@ class Memory:
     def recall(self, trace, now):
         with self.db:
             self._refresh(trace, now, "recalled")
+
+    def confirm(self, trace, now):
+        """The owner agreed with an answer that used the trace."""
+        with self.db:
+            self._refresh(trace, now, "confirmed")
 
     def experience(self, apart=None):
         """How often each property is known, apart from one subject."""

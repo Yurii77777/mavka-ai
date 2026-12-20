@@ -39,6 +39,8 @@ class Course(playroom.Course):
                              and self.voice.alignment.forms(("get",), (r, "_", "?")))
         # What the references usually tell of a thing guides the first question.
         self.usual = Counter(rel for _, rel in self.reference.cells) if self.reference else Counter()
+        # How a person agrees with an answer or refuses it is a lesson of its own.
+        self.verdicts = playroom.speech([LESSONS / "verdict-uk.jsonl"], "verdict:uk", self.uk.encode)[0]
         self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"))
 
     def close(self):
@@ -51,6 +53,7 @@ class Keeper:
     def __init__(self, course, memory):
         self.course, self.memory = course, memory
         self.recollected, self.cited = {}, set()
+        self.claim = ()         # the traces behind the last answer: the next turn may judge them
 
     def recollect(self, stage, keys):
         """Put the remembered sayings about these subjects into the scene."""
@@ -119,6 +122,7 @@ class Keeper:
         history = context.scene.history
         traces = [self.recollected[history[i].event] for i in out["by"]
                   if i < len(history) and history[i].event in self.recollected]
+        self.claim = tuple(traces)
         traces = [t for t in traces if t.id not in self.cited]
         if not traces:
             return False
@@ -138,6 +142,45 @@ class Keeper:
         out["recalled"] = [{"said": t.said, "first": t.first, "strength": round(t.strength(now), 4)}
                            for t in traces]
         return bool(weak)
+
+    def verdict(self, stage, text):
+        """A yes or a no to the answer just given from memory -> her reply, or None for any other turn.
+
+        Agreement makes the trace firmer. A refusal retires it, and she asks
+        what is right. When the answer rested on several traces, a bare no
+        does not say which of them is wrong, and nothing is retired.
+        """
+        claim, self.claim = self.claim, ()
+        if not claim:
+            return None
+        course, memory, context = self.course, self.memory, stage.game.context
+        try:
+            heads = {m.frame[0] for m in course.verdicts.read(course.uk.encode(text))}
+        except (ValueError, Ambiguity):
+            return None
+        if len(heads) != 1:
+            return None
+        now = course.clock()
+        current = {t.id: t for t in memory.about([t.subject for t in claim])}
+        claim = [current[t.id] for t in claim if t.id in current]
+        out = {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
+               "text": "", "evidence": []}
+        if heads == {"agree"} and claim:
+            for trace in claim:
+                memory.confirm(trace, now)
+            context.pending = ()
+            out["text"], out["memory"] = recall.CONFIRMED, ["confirmed"]
+            return out
+        if heads != {"refuse"} or len(claim) != 1:
+            return None
+        trace, = claim
+        before = len(context.scene.history)
+        if stage.game.play([("deny", trace.relation, trace.subject, trace.value)]).status != "noted":
+            return None
+        self.keep(stage, text, before, now)
+        out["text"], out["memory"] = recall.DENIED, ["denied"]
+        self.wonder(stage, out, trace.subject, trace.relation, now, recall.denied)
+        return out
 
     def unfamiliar(self, stage, text):
         """One common noun, unknown to the scene, the memory and the references, in an unread turn."""
@@ -208,6 +251,9 @@ class Learner(playroom.PlaySession):
     def hear(self, text, modes=None):
         if self.keeper is None or self.game.context.parent is not None:
             return super().hear(text, modes)
+        judged = self.keeper.verdict(self, text)
+        if judged:
+            return judged
         reminded = self.keeper.remind(self, text)
         before = len(self.game.context.scene.history)      # what was recollected is not told anew
         out = super().hear(text, modes)

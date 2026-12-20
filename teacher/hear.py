@@ -124,6 +124,9 @@ class Conversation(session.Session):
         keeper = self.keeper
         if keeper is None or self.stage.imagined:
             return self.listen(text)
+        judged = keeper.verdict(self.stage, text)
+        if judged:
+            return judged
         reminded = keeper.remind(self.stage, text)
         before = len(self.stage.game.context.scene.history)       # what was recollected is not told anew
         events = len(self.own.log)

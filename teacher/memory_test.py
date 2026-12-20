@@ -53,6 +53,28 @@ class Notebook(unittest.TestCase):
         self.assertAlmostEqual(recalled.span, 2 * DAY * (1 + 2 * .5))
         self.assertEqual((recalled.told, recalled.recalled, recalled.said), (3, 1, "said"))
 
+    def test_a_notebook_of_the_first_version_gains_the_count_of_confirmations(self):
+        import sqlite3
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "old.sqlite"
+        db = sqlite3.connect(path)
+        db.executescript(remember.SCHEMA.replace(", confirmed integer not null default 0", "") +
+                         f"pragma application_id={remember.APPLICATION}; pragma user_version=1;")
+        db.execute("insert into trace(owner,relation,subject,value,said,mentions,first,last,span) "
+                   "values(?,'kind','x','bird','said','[]',0,0,?)", (remember.owner("a"), DAY))
+        db.commit()
+        db.close()
+        notebook = remember.Notebook(path, POLICY)
+        self.addCleanup(notebook.close)
+        memory = notebook.memory("a")
+        trace, = memory.all()
+        self.assertEqual(trace.confirmed, 0)
+        memory.confirm(trace, DAY)
+        trace, = memory.all()
+        self.assertEqual((trace.confirmed, trace.told, trace.recalled), (1, 1, 0))
+        self.assertAlmostEqual(trace.span, 2 * DAY)
+
     def test_a_correction_retires_the_old_value_and_keeps_its_history(self):
         self.memory.learn("kind", "x", "bird", "first", [], 0)
         self.assertEqual(self.memory.learn("kind", "x", "fish", "second", [], 5), "revised")
@@ -156,6 +178,40 @@ class Lasting(unittest.TestCase):
         course = learner.Course(memory=self.path, clock=self.clock)
         self.addCleanup(course.close)
         self.assertIn(T["cat_cited"], self.talk("restart", course).hear(T["what_cat"])["text"])
+
+    def test_agreement_makes_a_recalled_trace_firmer(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        self.talk("sure", course).hear(T["bird"])
+        clock.now += 3 * DAY
+        later = self.talk("sure", course)
+        self.assertTrue(later.hear(T["what"])["text"].startswith(T["faint_start"]))
+        self.assertEqual(later.hear(T["yes"])["text"], T["confirmed"])
+        trace, = later.memory.about([T["subject"]])
+        self.assertEqual((trace.told, trace.recalled, trace.confirmed), (1, 0, 1))
+        self.assertGreater(trace.span, 2 * DAY)
+        self.assertEqual(later.hear(T["what"])["text"], T["bird_plain"])
+        self.assertEqual(later.hear(T["yes"])["text"], T["confirmed"])
+        # A yes that follows no answer from memory is no verdict.
+        self.assertEqual(later.hear(T["yes"])["text"], T["unread"])
+        self.assertEqual(later.memory.about([T["subject"]])[0].confirmed, 2)
+
+    def test_a_refusal_retires_the_trace_and_asks_what_is_right(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        self.talk("wrong", course).hear(T["bird"])
+        clock.now += DAY
+        later = self.talk("wrong", course)
+        self.assertTrue(later.hear(T["what"])["text"].startswith(T["firm_start"]))
+        self.assertEqual(later.hear(T["no"])["text"], T["denied_ask"])
+        self.assertEqual(later.memory.about([T["subject"]]), [])
+        retired, = later.memory.inspect(clock.now)["retired"]
+        self.assertEqual((retired["value"], retired["reason"]), (T["bird_value"], "denied"))
+        self.assertEqual(later.hear(T["fish_short"])["text"], T["kept"])
+        clock.now += DAY
+        self.assertTrue(self.talk("wrong", course).hear(T["what"])["text"].startswith(T["fish_plain"]))
 
     def test_a_weak_trace_is_an_uncertain_answer_and_a_request_to_repeat(self):
         clock = Clock()
@@ -283,6 +339,21 @@ class Chat(unittest.TestCase):
         second.forget("a")
         self.assertEqual(say(second, "a", "dog_name"), T["not_told"])
         self.assertNotIn(T["from_you"], say(second, "a", "what"))
+
+    def test_the_chat_takes_a_yes_and_a_no_to_what_it_recalled(self):
+        clock = Clock()
+        hub = self.hub(remember=":memory:", clock=clock)
+        say = lambda text, talk: self.hear.words(hub.hear("judge", T[text], session_id=talk))
+        say("bird", "one")
+        clock.now += 3 * DAY
+        self.assertTrue(say("what", "two").startswith(T["faint_start"]))
+        self.assertEqual(say("yes", "two"), T["confirmed"])
+        clock.now += DAY
+        self.assertTrue(say("what", "three").startswith(T["firm_start"]))
+        self.assertEqual(say("no", "three"), T["denied_ask"])
+        self.assertEqual(say("fish_short", "three"), T["kept"])
+        clock.now += DAY
+        self.assertTrue(say("what", "four").startswith(T["fish_plain"]))
 
     def test_the_references_stay_above_a_repeated_saying(self):
         hub = self.hub(remember=":memory:")

@@ -7,6 +7,8 @@ NOTED = {"new": "Запам’ятала.", "repeated": "Так, я це пам�
          "revised": "Запам’ятала по-новому. Як було раніше, теж пам’ятаю."}
 ORDER = ("revised", "new", "repeated")
 PARTLY = " Частину репліки я не зрозуміла."
+CONFIRMED = "Добре. Тепер я певна."
+DENIED = "Зрозуміла, це не так."
 
 
 def day(at, now):
@@ -32,6 +34,10 @@ def faint(answer, at, now, question):
     """A weak trace is an uncertain answer and a request to say it again."""
     body = answer[:1].lower() + answer[1:]
     return f"Здається, {body} Я чула це від тебе ({day(at, now)}), але вже не певна. {question}"
+
+
+def denied(question):
+    return f"{DENIED} {question}"
 
 
 def unknown(question):
