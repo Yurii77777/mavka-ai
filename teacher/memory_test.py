@@ -167,7 +167,7 @@ class Lasting(unittest.TestCase):
     def test_policy_and_relations_come_from_the_lessons(self):
         self.assertEqual(self.course.notebook.policy, POLICY)
         self.assertLessEqual({"at", "doing", "age"}, self.course.changing)
-        self.assertEqual(set(self.course.askable), {"kind", "quality"})
+        self.assertEqual(self.course.askable, ("quality", "kind", "ability"))
         self.assertFalse(hasattr(self.plain, "notebook"))
 
     def test_a_new_thing_is_kept_cited_and_asked_about(self):
@@ -253,6 +253,70 @@ class Lasting(unittest.TestCase):
         retired, = later.memory.inspect(clock.now)["retired"]
         self.assertEqual((retired["value"], retired["reason"]), (T["bird_value"], "denied"))
         self.assertTrue(later.hear(T["what"])["text"].startswith(T["fish_plain"]))
+
+    def test_a_thing_keeps_every_ability_it_was_told_of(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        self.assertEqual(course.many, {"ability"})
+        talk = self.talk("able", course)
+        self.assertEqual(talk.hear(T["can_fly"])["text"], T["kept"])
+        self.assertEqual(talk.hear(T["can_swim"])["text"], T["kept"])
+        self.assertEqual(talk.hear(T["can_fly"])["text"], T["again"])
+        self.assertEqual(talk.hear(T["what_can"])["text"], T["fly_swim"])
+        self.assertEqual(talk.hear(T["does_fly"])["text"], T["yes"])
+        self.assertEqual(talk.hear(T["does_run"])["text"], T["other_fly_swim"])
+        self.assertEqual(talk.hear(T["cannot_run"])["status"], "noted")
+        self.assertEqual(talk.hear(T["does_run"])["text"], T["no"])
+        self.assertEqual(talk.hear(T["who_flies"])["text"], T["subject_named"])
+        self.assertNotIn("ability", {r for r, _ in talk.game.context.scene.facts})   # an ability is no fact of the scene
+        self.assertEqual(talk.hear(T["i_can_swim"])["status"], "unread")   # a participant is no thing of the world
+        talk.hear(T["flies_now"])                                          # doing now is no ability
+        self.assertEqual(len(talk.memory.values("ability", T["subject"])), 2)
+        self.assertEqual(talk.game.context.scene.facts.get(("doing", T["subject"])), T["abilities"][0])
+        clock.now += DAY
+        later = self.talk("able", course)
+        self.assertTrue(later.hear(T["what_can"])["text"].startswith(T["fly_swim"] + " " + T["from_you_start"]))
+        self.assertEqual(later.hear(T["does_run"])["text"], T["no"])
+        self.assertEqual(sorted(t.value for t in later.memory.values("ability", T["subject"])), sorted(T["abilities"]))
+
+    def test_she_asks_what_a_thing_can_do_and_takes_the_short_answer(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        talk = self.talk("curious", course)
+        talk.hear(T["bird"])
+        talk.hear(T["blue"])
+        sleep.sleep(course)
+        clock.now += DAY
+        later = self.talk("curious", course)
+        asked = later.hear(T["what"])
+        self.assertTrue(asked["text"].endswith(T["what_can"]), asked["text"])
+        self.assertEqual(asked["asks"], {"subject": T["subject"], "relation": "ability"})
+        self.assertEqual(later.hear(T["fly_short"])["text"], T["kept"])
+        self.assertEqual([t.value for t in later.memory.values("ability", T["subject"])], T["abilities"][:1])
+        self.assertEqual(later.hear(T["fly_short"])["status"], "unread")        # no open question any more
+
+    def test_every_ability_has_its_own_voices(self):
+        path = Path(self.directory.name) / "abilities.sqlite"
+        course = learner.Course(memory=path, clock=Clock())
+        self.addCleanup(course.close)
+        for user in ("one", "two"):
+            self.talk(user, course).hear(T["can_fly"])
+        self.talk("one", course).hear(T["can_swim"])
+        guest = self.talk("guest", course)
+        self.assertEqual(guest.hear(T["what_can"])["text"], T["fly_common"])
+        self.assertEqual(guest.hear(T["does_fly"])["text"], T["yes_common"])
+        self.assertEqual(guest.hear(T["who_flies"])["text"], T["subject_named"])
+        self.assertEqual(guest.memory.disputed([T["subject"]]), [])     # two abilities are no dispute
+        # A person's own refusal of the value comes first for that person.
+        guest.hear(T["cannot_fly"])
+        self.assertEqual(guest.hear(T["does_fly"])["text"], T["no"])
+        sleep.sleep(course)
+        rows = [json.loads(line) for line in Path(course.layer).read_text(encoding="utf-8").splitlines()]
+        claims = [(r["record"]["concept"], r["record"]["key"], r["origin"]["rev"]) for r in rows
+                  if r["record"]["type"] == "claim"]
+        self.assertEqual(claims, [("ability", T["abilities"][0], "2")])
 
     def test_agreement_makes_a_recalled_trace_firmer(self):
         clock = Clock()
@@ -480,7 +544,8 @@ class Chat(unittest.TestCase):
         first.close()
 
         second = self.hub(remember=self.path)
-        self.assertEqual(say(second, "a", "what"), T["bird_cited"])
+        # While the chat was closed she slept, and now asks what she does not know of the thing yet.
+        self.assertEqual(say(second, "a", "what"), T["bird_cited"] + " " + T["what_can"])
         self.assertEqual(say(second, "a", "which"), T["green_cited"])
         self.assertEqual(say(second, "a", "what_top"), T["toy_cited"])
         # Who the person is and what the person owns is not kept between the talks.

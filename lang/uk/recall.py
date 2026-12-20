@@ -44,6 +44,12 @@ def common(voices):
     return f"Так мені казали різні люди: {voices}."
 
 
+def listing(values):
+    """Several values said in a row, as one short answer."""
+    text = ", ".join(values)
+    return text[:1].upper() + text[1:] + "."
+
+
 def other(answer):
     """She knows another value of the property. It does not rule the asked one out."""
     return f"{UNSURE} Знаю інше: {answer[:1].lower() + answer[1:]}"

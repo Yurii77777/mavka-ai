@@ -19,6 +19,7 @@ import remember
 import session
 from grounding import Ambiguity, Note
 from lang.uk import recall
+from lang.uk.voice import Voice
 
 
 class Course(playroom.Course):
@@ -52,11 +53,21 @@ class Course(playroom.Course):
         # What the references usually tell of a thing guides the first question.
         self.usual = Counter(rel for _, rel in self.reference.cells) if self.reference else Counter()
         # A question that proposes a value and asks whether it holds is read apart from the game.
-        self.checks = playroom.speech([LESSONS / "check-uk.jsonl"], "check:uk", self.uk.encode)[0]
+        # So are the sentences about a property of several values, as an ability is.
+        self.checks, shown, _ = playroom.speech([LESSONS / "check-uk.jsonl", LESSONS / "ability-uk.jsonl"],
+                                                "check:uk", self.uk.encode)
+        self.asides = Voice(self.uk, self.checks, shown, {})
+        declared = json.loads((LESSONS / "relations.json").read_text(encoding="utf-8"))
+        self.many = frozenset(r for r, traits in declared.items() if traits.get("many"))
+        # She may ask about such a property when a lesson leaves the thing open in a question of it.
+        self.askable += tuple(dict.fromkeys(
+            p.frame[1] for bucket in self.checks.patterns.values() for _, p in bucket
+            if p.frame[0] == "get" and len(p.frame) == 4 and p.frame[3] == "?" and 2 in p.slots
+            and p.frame[1] in self.many and p.frame[1] not in self.askable))
         # How a person agrees with an answer or refuses it is a lesson of its own.
         self.verdicts = playroom.speech([LESSONS / "verdict-uk.jsonl"], "verdict:uk", self.uk.encode)[0]
         self.verify = verifier(self)
-        self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"))
+        self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"), self.many)
 
     def attempt(self, game, text, modes=None):
         self.asked = game.context.pending
@@ -92,7 +103,7 @@ def verifier(course):
     def lemmas(text):
         return {lemma for word in text.split() for lemma, *_ in reader.word(word, False)} | {text.casefold()}
     def verify(trace):
-        if book is None or trace.subject.startswith("@"):
+        if book is None or trace.subject.startswith("@") or trace.relation in course.many:
             return None
         question = course.voice.express((trace.relation, trace.subject, "?"), ask=True)
         reading = book.read(question + "?")
@@ -125,7 +136,7 @@ def events(agreed, now):
         yield event(f"thing/{name}", {"type": "thing", "thing": f"talk:{name}", "title": name})
         yield event(f"names/{name}", {"type": "names", "thing": f"talk:{name}", "names": {name: max(voices, 1)}})
     for c in agreed:
-        yield event(f"claim/{c.subject}/{c.relation}", {
+        yield event(f"claim/{c.subject}/{c.relation}/{c.value}", {
             "type": "claim", "stage": "talk", "witness": "talk", "thing": f"talk:{c.subject}",
             "concept": c.relation, "way": "voices", "value": {"thing": f"talk:{c.value}"}, "key": c.value}, c.voices)
 
@@ -162,12 +173,16 @@ class Keeper:
         self.claim = ()         # the traces behind the last answer: the next turn may judge them
         self.common = {}        # the facts of the scene that several other people told alike
         self.raised = set()     # the disputes she already asked about in this talk
+        self.awaiting = ()      # (relation, subject) of her open question about a property of several values
+        self.began = course.clock()
 
     def recollect(self, stage, keys):
         """Put the remembered sayings about these subjects into the scene."""
         scene = stage.game.context.scene
         for trace in self.memory.about(keys):
             row = trace.relation, trace.subject, trace.value
+            if trace.relation in self.course.many:      # the scene holds one value of a property
+                continue
             if row[:2] in scene.facts or len(scene.history) >= stage.game.limit:
                 continue
             mentions = tuple((k, m) for k, m in json.loads(trace.mentions))
@@ -175,6 +190,8 @@ class Keeper:
             self.recollected[row] = trace
         for shared in self.memory.common(keys):
             row = shared[:3]
+            if shared.relation in self.course.many:
+                continue
             # The references are asked at once: sleep may not have compared the voices yet.
             if (row[:2] in scene.facts or len(scene.history) >= stage.game.limit
                     or self.course.verify(shared) == "differs"):
@@ -198,10 +215,15 @@ class Keeper:
     def wonder(self, stage, out, subject, relation, now, text=None):
         """Ask one question of her own. The reply fills the open fact as any answer does."""
         self.memory.asked(subject, relation, now)
-        reply = stage.game.play([("seek", relation, subject, "?")])
-        if reply.status != "ask":
-            return False
-        question = self.question(stage, reply.frame)
+        if relation in self.course.many:
+            question = self.course.asides.express((relation, subject, "?"), ask=True)
+            question = question[:1].upper() + question[1:] + "?"
+            self.awaiting = relation, subject
+        else:
+            reply = stage.game.play([("seek", relation, subject, "?")])
+            if reply.status != "ask":
+                return False
+            question = self.question(stage, reply.frame)
         out["text"] = text(question) if text else out["text"] + " " + question
         out["asks"] = {"subject": subject, "relation": relation}
         return True
@@ -325,18 +347,97 @@ class Keeper:
             self.wonder(stage(), out, *ask, self.course.clock(), recall.denied)
         return out
 
-    def check(self, stage, text):
-        """Does a proposed value hold in what she knows of the thing -> her reply, or None.
+    def answer(self, stage, text):
+        """Her short answer to an open question about a property of several values -> her reply, or None."""
+        awaiting, self.awaiting = self.awaiting, ()
+        if not awaiting:
+            return None
+        frames = self.aside(text)
+        if len(frames) != 1 or next(iter(frames))[:2] != ("fill", awaiting[0]):
+            return None
+        return self.told(awaiting[0], awaiting[1], next(iter(frames))[2], text)
 
-        Yes needs the very fact. No needs a refusal of the very value. Another
-        known value rules nothing out: a thing can be of several kinds.
+    def aside(self, text):
+        try:
+            return {m.frame for m in self.course.checks.read(self.course.uk.encode(text))}
+        except (ValueError, Ambiguity):
+            return set()
+
+    def told(self, relation, subject, value, text):
+        status = self.memory.learn(relation, subject, value, text, [], self.course.clock())
+        return {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
+                "text": recall.noted([status]), "evidence": [], "memory": [status]}
+
+    def several(self, frame, text):
+        """A sentence about a property of several values. It is kept in the memory and never in the scene."""
+        course, memory, now = self.course, self.memory, self.course.clock()
+        mode, relation, *rest = frame
+        out = {"from": "play", "status": "answer", "values": (), "by": (), "incomplete": False,
+               "text": "", "evidence": []}
+        if any(x.startswith("@") for x in rest):        # a participant of the talk is no thing of the world
+            return None
+        if mode == "fact":
+            return self.told(relation, rest[0], rest[1], text)
+        if mode == "deny":
+            memory.deny(relation, rest[0], rest[1], now)
+            return dict(out, status="noted", text=recall.NOTED["new"], memory=["denied"])
+        if mode == "all":
+            holders = memory.holders(relation, rest[1])
+            return dict(out, text=recall.listing(holders), values=tuple(holders)) if holders else None
+        subject = rest[0]
+        mine = memory.values(relation, subject)
+        told = memory.common([subject])
+        told = [c for c in told if c.relation == relation]
+        values = list(dict.fromkeys([t.value for t in mine] + [c.value for c in told]))
+        if mode == "get":
+            if not values:
+                return dict(out, status="missing", text=recall.UNSURE) if memory.known(subject) else None
+            out["text"], out["values"] = recall.listing(values), tuple(values)
+            self.source(out, mine, told, now)
+            return out
+        if mode != "check":
+            return None
+        value = rest[1]
+        if value in values:
+            out["text"], out["values"] = recall.YES, (value,)
+            self.source(out, [t for t in mine if t.value == value], [c for c in told if c.value == value], now)
+            return out
+        if memory.refused(relation, subject, value):
+            return dict(out, text=recall.NO)
+        if values:
+            return dict(out, status="missing", text=recall.other(recall.listing(values)))
+        return dict(out, status="missing", text=recall.UNSURE) if memory.known(subject) else None
+
+    def source(self, out, mine, told, now):
+        """Say where an answer from the memory comes from. The next turn may judge the person's own sayings."""
+        earlier = [t for t in mine if t.first < self.began]
+        self.claim = tuple(mine)
+        if earlier:
+            out["text"] += " " + recall.source(min(t.first for t in earlier), now)
+            for trace in earlier:
+                if trace.strength(now) >= self.memory.policy.firm:
+                    self.memory.recall(trace, now)
+            out["recalled"] = [{"said": t.said, "first": t.first, "strength": round(t.strength(now), 4)}
+                               for t in earlier]
+        elif told and not mine:
+            out["text"] += " " + recall.common(min(c.voices for c in told))
+            out["common"] = [{"voices": c.voices, "first": c.first} for c in told]
+
+    def check(self, stage, text):
+        """A sentence that only the lessons apart from the game read -> her reply, or None.
+
+        A question that proposes a value: yes needs the very fact, no needs a
+        refusal of the very value. Another known value rules nothing out: a
+        thing can be of several kinds.
         """
         course, memory = self.course, self.memory
-        try:
-            frames = {m.frame for m in course.checks.read(course.uk.encode(text))}
-        except (ValueError, Ambiguity):
-            return None
+        frames = self.aside(text)
         if len(frames) != 1:
+            return None
+        frame, = frames
+        if frame[1] in course.many:
+            return self.several(frame, text)
+        if frame[0] != "check":
             return None
         (_, relation, subject, value), = frames
         scene = stage.game.context.scene
@@ -452,7 +553,7 @@ class Learner(playroom.PlaySession):
         if self.keeper is None or self.game.context.parent is not None:
             return super().hear(text, modes)
         judged = self.keeper.judge(lambda: self, text, lambda rest: self.attend(rest, modes))
-        return judged or self.attend(text, modes)
+        return judged or self.keeper.answer(self, text) or self.attend(text, modes)
 
     def attend(self, text, modes=None):
         reminded = self.keeper.remind(self, text)

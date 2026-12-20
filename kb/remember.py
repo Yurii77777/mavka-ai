@@ -12,7 +12,7 @@ import sqlite3
 from collections import Counter
 from typing import NamedTuple
 
-VERSION = 3
+VERSION = 4
 APPLICATION = 0x4d564b52
 
 SCHEMA = """
@@ -23,7 +23,8 @@ create table if not exists trace(
     first real not null, last real not null, span real not null,
     told integer not null default 1, recalled integer not null default 0,
     checked text, retired real, reason text, confirmed integer not null default 0);
-create unique index if not exists live_trace on trace(owner, relation, subject) where retired is null;
+drop index if exists live_trace;
+create unique index if not exists live_value on trace(owner, relation, subject, value) where retired is null;
 create index if not exists subject_trace on trace(owner, subject);
 create index if not exists said_trace on trace(subject, relation) where retired is null;
 drop table if exists talk;
@@ -109,7 +110,9 @@ def agreed(rivals, voices):
 
 
 class Notebook:
-    def __init__(self, path, policy):
+    def __init__(self, path, policy, many=()):
+        # A relation of several values: a thing keeps every told value of it, and each value has its own voices.
+        self.many = frozenset(many)
         if str(path) != ":memory:":
             os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
         self.policy = policy
@@ -160,9 +163,15 @@ class Notebook:
             found.setdefault((relation, subject), []).append(Common(relation, subject, value, voices, first))
         return found
 
+    def settled(self, rivals):
+        """The values of one property that count as told by people."""
+        if rivals[0].relation in self.many:
+            return [c for c in rivals if c.voices >= self.policy.voices]
+        return rivals[:1] if agreed(rivals, self.policy.voices) else []
+
     def agreed(self):
         """What enough people told alike, of everything told."""
-        return [rivals[0] for rivals in self.votes().values() if agreed(rivals, self.policy.voices)]
+        return [c for rivals in self.votes().values() for c in self.settled(rivals)]
 
     def owners(self):
         return [Memory(self, o) for o, in self.db.execute("select distinct owner from trace order by owner")]
@@ -194,7 +203,9 @@ class Memory:
     def learn(self, relation, subject, value, said, mentions, now):
         """Keep one saying -> new, repeated or revised. The old value is retired, never erased."""
         with self.db:
-            before = self._live(relation, subject)
+            several = relation in self.book.many
+            before = (next((t for t in self.values(relation, subject) if t.value == value), None) if several
+                      else self._live(relation, subject))
             self.db.execute("delete from wonder where owner=? and subject=? and relation=?",
                             (self.owner, subject, relation))
             if before and before.value == value:
@@ -209,10 +220,16 @@ class Memory:
             return "revised" if before else "new"
 
     def deny(self, relation, subject, value, now):
+        """Take a value back -> was a live saying retired. A refusal of a value never said is kept too."""
         with self.db:
-            return bool(self.db.execute(
+            retired = bool(self.db.execute(
                 "update trace set retired=?, reason='denied' where owner=? and relation=? and subject=? "
                 "and value=? and retired is null", (now, self.owner, relation, subject, value)).rowcount)
+            if not retired and not self.refused(relation, subject, value):
+                self.db.execute("insert into trace(owner,relation,subject,value,said,mentions,first,last,span,told,"
+                                "retired,reason) values(?,?,?,?,'','[]',?,?,?,0,?,'denied')",
+                                (self.owner, relation, subject, value, now, now, self.policy.span, now))
+            return retired
 
     def refused(self, relation, subject, value):
         """Did the owner take this value back, and not say it again since?"""
@@ -279,24 +296,46 @@ class Memory:
     def common(self, subjects):
         """What enough other people told alike about these subjects.
 
-        The owner's own live or retired saying of the property comes first:
-        it is not replaced.
+        The owner's own live or retired saying comes first and is not
+        replaced: of the property, or of the very value when the property
+        takes several.
         """
         mine = self._mine(subjects)
-        return [rivals[0] for key, rivals in self.book.votes(subjects, self.owner).items()
-                if key not in mine and agreed(rivals, self.policy.voices)]
+        pairs = {row[:2] for row in mine}
+        return [c for key, rivals in self.book.votes(subjects, self.owner).items()
+                for c in self.book.settled(rivals)
+                if (tuple(c[:3]) not in mine if key[0] in self.book.many else key not in pairs)]
 
     def disputed(self, subjects):
         """The properties of these subjects that other people told differently, with no agreement."""
-        mine = self._mine(subjects)
+        pairs = {row[:2] for row in self._mine(subjects)}
         return [key for key, rivals in self.book.votes(subjects, self.owner).items()
-                if key not in mine and len(rivals) > 1 and not agreed(rivals, self.policy.voices)]
+                if key not in pairs and key[0] not in self.book.many
+                and len(rivals) > 1 and not agreed(rivals, self.policy.voices)]
 
     def _mine(self, subjects):
         subjects = list(dict.fromkeys(subjects))
         marks = ",".join("?" * len(subjects))
         return set(self.db.execute(
-            f"select relation, subject from trace where owner=? and subject in ({marks})", (self.owner, *subjects)))
+            f"select relation, subject, value from trace where owner=? and subject in ({marks})",
+            (self.owner, *subjects)))
+
+    def values(self, relation, subject):
+        """The owner's live sayings of one property of a thing, oldest first."""
+        return [Trace(*row) for row in self.db.execute(
+            f"select {FIELDS} from trace where owner=? and relation=? and subject=? and retired is null order by id",
+            (self.owner, relation, subject))]
+
+    def holders(self, relation, value):
+        """The things that have this value: by the owner's live sayings, then by what people told alike."""
+        own = [s for s, in self.db.execute(
+            "select subject from trace where owner=? and relation=? and value=? and retired is null order by id",
+            (self.owner, relation, value))]
+        others = [s for s, in self.db.execute(
+            "select distinct subject from trace where owner<>? and relation=? and value=? and retired is null "
+            "order by subject", (self.owner, relation, value))]
+        told = [c.subject for c in self.common(others) if c.relation == relation and c.value == value]
+        return list(dict.fromkeys(own + told))
 
     def forget(self):
         with self.db:

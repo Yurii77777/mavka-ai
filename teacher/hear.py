@@ -127,7 +127,7 @@ class Conversation(session.Session):
         keeper = self.keeper
         if keeper is None or self.stage.imagined:
             return self.listen(text)
-        return keeper.judge(lambda: self.stage, text, self.attend) or self.attend(text)
+        return keeper.judge(lambda: self.stage, text, self.attend) or keeper.answer(self.stage, text) or self.attend(text)
 
     def attend(self, text):
         keeper = self.keeper
