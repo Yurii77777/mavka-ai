@@ -107,13 +107,17 @@ def verifier(course):
     def lemmas(text):
         return {lemma for word in text.split() for lemma, *_ in reader.word(word, False)} | {text.casefold()}
     def verify(trace):
+        """differs: the references prove the value wrong. agrees: they name it. Anything else is no verdict:
+        another value in the references adds to hers and takes nothing from it."""
         if book is None or trace.subject.startswith("@") or trace.relation in course.many:
             return None
+        if refuted(trace):
+            return "differs"
         question = course.voice.express((trace.relation, trace.subject, "?"), ask=True)
         reading = book.read(question + "?")
         if reading is None or reading.status != "answer" or not reading.values:
             return None
-        return "agrees" if any(lemmas(trace.value) & lemmas(v) for v in reading.values) else "differs"
+        return "agrees" if any(lemmas(trace.value) & lemmas(v) for v in reading.values) else None
     def refuted(trace):
         """Do the references hold a proof against this value -> what they say the thing is, or ().
 
@@ -171,7 +175,8 @@ def sleep(course, now=None):
        The file is made anew every time: a voice taken back takes its saying out.
     """
     now = course.clock() if now is None else now
-    report = {m.owner: remember.rest(m, course.askable, now, course.verify, course.usual)
+    verify = course.verify if course.reference is not None else None       # nothing to compare with
+    report = {m.owner: remember.rest(m, course.askable, now, verify, course.usual)
               for m in course.notebook.owners()}
     # 4. The ways of saying that people taught are judged. None is given to a reader.
     old = [words for reader in (course.parser, course.checks, course.verdicts) for words, _ in reader.lessons]
@@ -204,7 +209,8 @@ class Keeper:
         self.kept = []          # the facts this turn told
         self.contest = None     # a saying against a proof that waits for its world
         self.against = ()       # what the references say of it
-        self.grounds = ()       # the traces her last answer rested on
+        self.grounds = ()       # what her last answer rested on: traces of the person, or sayings of several people
+        self.proposal = ""      # her own question that proposed a value
         self.began = course.clock()
 
     def recollect(self, stage, keys):
@@ -233,7 +239,27 @@ class Keeper:
             self.common[row] = shared
         return tuple(keys)
 
+    def review(self, stage):
+        """A ground that left the notebook since the last turn takes its fact out of the scene.
+
+        A person may take a voice back, or sleep may find a proof, while this talk goes on.
+        """
+        scene = stage.game.context.scene
+        subjects = [row[1] for row in (*self.common, *self.recollected)]
+        if not subjects:
+            return
+        shared = {tuple(c[:3]) for c in self.memory.common(subjects)}
+        live = {t.id for t in self.memory.about(subjects) if t.real}
+        for row in ([r for r in self.common if r not in shared]
+                    + [r for r, t in self.recollected.items() if t.id not in live]):
+            self.common.pop(row, None)
+            self.recollected.pop(row, None)
+            if scene.facts.get(row[:2]) == row[2]:
+                del scene.facts[row[:2]]
+                scene.sources.pop(row[:2], None)
+
     def remind(self, stage, text):
+        self.review(stage)
         view, keys = self.course.view(stage.game), []
         for mention in self.course.uk.reader.spoken(text):
             try:
@@ -259,6 +285,7 @@ class Keeper:
                 question = course.asides.express((relation, subject, "?"), ask=True)
                 self.awaiting = relation, subject
             question = question[:1].upper() + question[1:] + "?"
+            self.proposal = question
             self.claim = ()             # the reply answers her question, not her last answer
         else:
             reply = stage.game.play([("seek", relation, subject, "?")])
@@ -322,6 +349,7 @@ class Keeper:
         shared = [self.common[history[i].event] for i in out["by"]
                   if i < len(history) and history[i].event in self.common]
         if shared and not traces:
+            self.grounds = tuple(shared)
             out["text"] += " " + recall.common(min(c.voices for c in shared))
             out["common"] = [{"voices": c.voices, "first": c.first} for c in shared]
         traces = [t for t in traces if t.id not in self.cited]
@@ -428,8 +456,10 @@ class Keeper:
         if not grounds or not inquiry.asks_why(text):
             return None
         now = self.course.clock()
+        shown = dict.fromkeys(recall.because(g.said, g.first, now) if isinstance(g, remember.Trace)
+                              else recall.common(g.voices) for g in grounds)
         return {"from": "play", "status": "proof", "values": (), "by": (), "incomplete": False, "evidence": [],
-                "text": " ".join(recall.because(t.said, t.first, now) for t in grounds)}
+                "text": " ".join(shown)}
 
     def beside(self, result, keys):
         """An answer of the references about a thing she was told otherwise of names those words too."""
@@ -490,7 +520,8 @@ class Keeper:
             return self.told(relation, subject, next(iter(frames))[2], text)
         heads = self.heads(text) if proposed else set()
         if heads == {"agree"}:
-            return self.told(relation, subject, proposed[0], text)
+            # The value was her thought. The yes is kept with her question and is no voice for other people.
+            return self.told(relation, subject, proposed[0], recall.agreed(self.proposal, text), "agreed")
         if heads == {"refuse"}:
             self.memory.deny(relation, subject, proposed[0], self.course.clock())
             return {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
@@ -509,8 +540,8 @@ class Keeper:
         except (ValueError, Ambiguity):
             return set()
 
-    def told(self, relation, subject, value, text):
-        status = self.memory.learn(relation, subject, value, text, [], self.course.clock())
+    def told(self, relation, subject, value, text, origin=None):
+        status = self.memory.learn(relation, subject, value, text, [], self.course.clock(), origin)
         out = {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
                "text": recall.noted([status]), "evidence": [], "memory": [status]}
         self.kept.append((relation, subject, value))
@@ -561,6 +592,7 @@ class Keeper:
         """Say where an answer from the memory comes from. The next turn may judge the person's own sayings."""
         earlier = [t for t in mine if t.first < self.began]
         self.claim = tuple(mine)
+        self.grounds = tuple(mine) or tuple(told)
         if earlier:
             out["text"] += " " + recall.source(min(t.first for t in earlier), now)
             for trace in earlier:

@@ -42,7 +42,7 @@ NO = "Ні"
 def reference(reading, proof, local=None):
     statement = ""
     if local:
-        statement = f" Для гри я запам’ятала «{reading.term} — {local}»."
+        statement = f" Від тебе я чула «{reading.term} — {local}»."
     if reading.status == "unverified" and not proof:
         return "Маю лише непідтверджені записи. Можу показати джерело." + statement
     if reading.counter:

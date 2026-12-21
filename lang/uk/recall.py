@@ -89,3 +89,8 @@ def yousaid(value):
 
 def because(said, at, now):
     return f"{source(at, now)} Твої слова: «{said}»"
+
+
+def agreed(question, answer):
+    """Her proposal and the person's reply to it, as the words a trace is kept with."""
+    return f"{question} — {answer}"

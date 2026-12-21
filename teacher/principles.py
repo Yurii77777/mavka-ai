@@ -48,8 +48,9 @@ def run(hub, case, words, clock, render):
     users, session, replies, said_yes = set(), 0, [], False
     verdict, failed = "pass", []
     for n, turn in enumerate(case["talk"]):
-        if "days" in turn:
-            clock[0] += turn["days"] * DAY
+        if "days" in turn or turn.get("sleep"):
+            hub.rest()                      # the night: the memory is worked on as after a quiet hour
+            clock[0] += turn.get("days", 0) * DAY
             session += 1
             continue
         user = turn["user"]
@@ -101,7 +102,7 @@ def main(argv):
         Path(rest[rest.index("--json") + 1]).write_text(json.dumps(
             {"principles": table, "cases": [{k: r[k] for k in ("id", "principle", "verdict")} for r in rows]},
             ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return 0
+    return int(any(t["fail"] or t["invalid"] for t in table.values()))      # a failed or an uncounted case fails the run
 
 
 if __name__ == "__main__":

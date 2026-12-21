@@ -155,6 +155,25 @@ class Notebook(unittest.TestCase):
         self.memory.asked("x", "q", DAY)
         self.assertIsNone(self.memory.wondering(["x"]))
 
+    def test_a_saying_of_a_game_and_a_yes_to_her_proposal_are_no_voices(self):
+        for user in ("a", "b"):
+            memory = self.book.memory(user)
+            memory.learn("kind", "x", "bird", "said", [], 0)
+            memory.learn("can", "x", "fly", "her question, yes", [], 0, "agreed")
+            memory.world(memory.about(["x"])[0], "play")
+        guest = self.book.memory("guest")
+        self.assertEqual((self.book.agreed(), guest.common(["x"]), guest.holders("kind", "bird")), ([], [], []))
+        # Sleep without the references compares nothing and keeps the world and the verdict.
+        self.memory.check(self.memory.about(["x"])[0], "differs")
+        remember.rest(self.memory, (), DAY)
+        self.assertEqual([(t.checked, t.world, t.origin) for t in self.memory.about(["x"])],
+                         [("differs", "play", None), (None, None, "agreed")])
+        # Said unasked later, the yes becomes a saying of the person, with the person's words.
+        for user in ("a", "b"):
+            self.assertEqual(self.book.memory(user).learn("can", "x", "fly", "own words", [], DAY), "repeated")
+        self.assertEqual([(c.relation, c.value, c.voices) for c in guest.common(["x"])], [("can", "fly", 2)])
+        self.assertEqual(self.memory.about(["x"])[1].said, "own words")
+
     def test_a_foreign_file_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "other.sqlite"
@@ -432,6 +451,81 @@ class Lasting(unittest.TestCase):
         why = later.hear(T["why"])
         self.assertEqual(why["status"], "proof")
         self.assertIn(T["bird"], why["text"])
+
+    def test_a_why_after_an_ability_shows_the_words_and_the_voices(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        self.talk("one", course).hear(T["can_fly"])
+        later = self.talk("one", course)
+        later.hear(T["what_can"])
+        why = later.hear(T["why"])
+        self.assertEqual(why["status"], "proof")
+        self.assertIn(T["can_fly"], why["text"])
+        self.talk("two", course).hear(T["can_fly"])
+        guest = self.talk("guest", course)
+        guest.hear(T["what_can"])
+        self.assertEqual(guest.hear(T["why"])["text"], T["people_two"])
+
+    def test_another_value_in_the_references_is_no_proof_after_sleep(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        talk = self.talk("one", course)
+        talk.hear(T["bear_animal"])
+        sleep.sleep(course)
+        self.assertIsNone(talk.memory.about([T["bear_subject"]])[0].checked)
+        self.assertTrue(self.talk("one", course).hear(T["is_bear_animal"])["text"].startswith(T["yes_start"]))
+
+    def test_a_saying_of_a_game_stays_out_of_what_people_tell_alike(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "game.sqlite"
+        course = learner.Course(memory=path, clock=Clock())
+        for user in ("one", "two"):
+            talk = self.talk(user, course)
+            talk.hear(T["bear"])
+            self.assertEqual(talk.hear(T["in_play"])["world"], "play")
+        course.close()
+        # The same notebook without the references: sleep has nothing to compare with.
+        blind = learner.Course(memory=path, clock=Clock(), reference=None)
+        self.addCleanup(blind.close)
+        sleep.sleep(blind)
+        self.assertEqual(blind.notebook.agreed(), [])
+        self.assertFalse(Path(blind.layer).exists())
+        self.assertEqual(self.talk("guest", blind).memory.common([T["bear_subject"]]), [])
+        self.assertEqual({t.checked for m in blind.notebook.owners() for t in m.all()}, {"differs"})
+
+    def test_a_yes_to_her_own_proposal_is_no_voice_for_other_people(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        for user in ("one", "two"):
+            talk = self.talk(user, course)
+            for turn in T["alike"]:
+                talk.hear(turn)
+            self.assertTrue(talk.hear(T["bird"])["text"].endswith(T["does_fly_guess"]))
+            talk.hear(T["yes"])
+            trace, = talk.memory.values("ability", T["subject"])
+            self.assertEqual(trace.origin, "agreed")
+            self.assertIn(T["does_fly_guess"], trace.said)          # the grounds name her question
+        guest = self.talk("guest", course)
+        self.assertEqual([c for c in guest.memory.common([T["subject"]]) if c.relation == "ability"], [])
+        self.assertEqual(self.talk("one", course).hear(T["does_fly"])["values"], (T["abilities"][0],))   # it is theirs
+        # Said unasked by both, it is told to another person.
+        for user in ("one", "two"):
+            self.talk(user, course).hear(T["can_fly"])
+        self.assertEqual(self.talk("guest", course).hear(T["what_can"])["text"], T["fly_common"])
+
+    def test_a_voice_taken_back_leaves_the_talk_that_goes_on(self):
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        for user in ("one", "two"):
+            self.talk(user, course).hear(T["bird"])
+        guest = self.talk("guest", course)
+        self.assertEqual(guest.hear(T["what"])["text"], T["bird_common"])
+        self.talk("two", course).memory.forget()
+        self.assertNotIn(T["bird_plain"], guest.hear(T["what"])["text"])       # the same talk, one witness left
+        self.assertFalse(guest.hear(T["is_bird"])["text"].startswith(T["yes_start"]))
+        self.talk("two", course).hear(T["bird"])
+        self.assertEqual(guest.hear(T["what"])["text"], T["bird_common"])
 
     def test_every_ability_has_its_own_voices(self):
         path = Path(self.directory.name) / "abilities.sqlite"

@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 import forms
 
-VERSION = 6
+VERSION = 7
 APPLICATION = 0x4d564b52
 
 SCHEMA = """
@@ -24,7 +24,7 @@ create table if not exists trace(
     said text not null, mentions text not null,
     first real not null, last real not null, span real not null,
     told integer not null default 1, recalled integer not null default 0,
-    checked text, retired real, reason text, confirmed integer not null default 0, world text);
+    checked text, retired real, reason text, confirmed integer not null default 0, world text, origin text);
 drop index if exists live_trace;
 create unique index if not exists live_value on trace(owner, relation, subject, value) where retired is null;
 create index if not exists subject_trace on trace(owner, subject);
@@ -36,7 +36,13 @@ create table if not exists wonder(
     since real not null, asked real, primary key(owner, subject, relation));
 """
 
-FIELDS = "id,relation,subject,value,said,mentions,first,last,span,told,recalled,checked,confirmed,world"
+FIELDS = "id,relation,subject,value,said,mentions,first,last,span,told,recalled,checked,confirmed,world,origin"
+
+# The one rule of what counts. A saying is of the real world when it is live, when no proof of the
+# references stands against it and when it was not said of a game. It is a voice for other people
+# when, besides, the person said it unasked: a yes to her own proposal is her thought, not a witness.
+REAL = "retired is null and (checked is null or checked<>'differs') and world is null"
+VOICE = REAL + " and origin is null"
 
 
 class Policy(NamedTuple):
@@ -85,6 +91,12 @@ class Trace(NamedTuple):
     checked: str | None
     confirmed: int
     world: str | None = None     # play: said of an imagined world; real: said of the real one against a proof
+    origin: str | None = None    # agreed: the person said yes to a value that she proposed
+
+    @property
+    def real(self):
+        """Is it a saying of the real world with no proof against it? The same rule as REAL."""
+        return self.checked != "differs" and not self.world
 
     def strength(self, now):
         return 2. ** (-max(0., now - self.last) / self.span)
@@ -130,7 +142,7 @@ class Notebook:
             columns = {row[1] for row in self.db.execute("pragma table_info(trace)")}
             # A notebook of the first version has no count of confirmations,
             # and older ones do not tell the imagined world from the real one.
-            for column, kind in (("confirmed", "integer not null default 0"), ("world", "text")):
+            for column, kind in (("confirmed", "integer not null default 0"), ("world", "text"), ("origin", "text")):
                 if columns and column not in columns:
                     self.db.execute(f"alter table trace add column {column} {kind}")
             self.db.executescript("begin immediate;\n" + SCHEMA + forms.SCHEMA +
@@ -153,7 +165,8 @@ class Notebook:
         """(relation, subject) -> the told values, the most voices first.
 
         One voice is one person, however often that person repeats. A saying
-        that the references contradict is no voice.
+        that the references contradict, a saying of a game and a yes to her
+        own proposal are no voices.
         """
         where, values = "", []
         if subjects is not None:
@@ -168,7 +181,7 @@ class Notebook:
         found = {}
         for relation, subject, value, voices, first in self.db.execute(
                 "select relation, subject, value, count(distinct owner), min(first) from trace "
-                "where retired is null and (checked is null or checked<>'differs')" + where +
+                f"where {VOICE}" + where +
                 " group by relation, subject, value order by relation, subject, count(distinct owner) desc, value",
                 values):
             found.setdefault((relation, subject), []).append(Common(relation, subject, value, voices, first))
@@ -211,8 +224,12 @@ class Memory:
         return self.db.execute("select 1 from trace where owner=? and subject=? limit 1",
                                (self.owner, subject)).fetchone() is not None
 
-    def learn(self, relation, subject, value, said, mentions, now):
-        """Keep one saying -> new, repeated or revised. The old value is retired, never erased."""
+    def learn(self, relation, subject, value, said, mentions, now, origin=None):
+        """Keep one saying -> new, repeated or revised. The old value is retired, never erased.
+
+        The origin tells a yes to her own proposal from a saying of the person.
+        A person who later says the same unasked makes it a saying of their own.
+        """
         with self.db:
             several = relation in self.book.many
             before = (next((t for t in self.values(relation, subject) if t.value == value), None) if several
@@ -221,13 +238,16 @@ class Memory:
                             (self.owner, subject, relation))
             if before and before.value == value:
                 self._refresh(before, now, "told")
+                if before.origin and not origin:
+                    self.db.execute("update trace set origin=null, said=?, mentions=? where id=?",
+                                    (said, json.dumps(mentions, ensure_ascii=False), before.id))
                 return "repeated"
             if before:
                 self.db.execute("update trace set retired=?, reason='revised' where id=?", (now, before.id))
-            self.db.execute("insert into trace(owner,relation,subject,value,said,mentions,first,last,span) "
-                            "values(?,?,?,?,?,?,?,?,?)", (self.owner, relation, subject, value, said,
-                                                          json.dumps(mentions, ensure_ascii=False),
-                                                          now, now, self.policy.span))
+            self.db.execute("insert into trace(owner,relation,subject,value,said,mentions,first,last,span,origin) "
+                            "values(?,?,?,?,?,?,?,?,?,?)", (self.owner, relation, subject, value, said,
+                                                            json.dumps(mentions, ensure_ascii=False),
+                                                            now, now, self.policy.span, origin))
             return "revised" if before else "new"
 
     def deny(self, relation, subject, value, now):
@@ -347,10 +367,10 @@ class Memory:
         Things are alike when they share a told property with the subject.
         A value is proposed when enough of them have it, and more than half
         of those whose values of the property are known. Only what this
-        person told, and what people told alike, is counted.
+        person told of the real world, and what people told alike, is counted.
         """
         def told(thing):
-            return ({(t.relation, t.value) for t in self.about([thing])}
+            return ({(t.relation, t.value) for t in self.about([thing]) if t.real}
                     | {(c.relation, c.value) for c in self.common([thing])})
         mine = told(subject)
         have = {v for r, v in mine if r == relation}
@@ -370,10 +390,10 @@ class Memory:
     def holders(self, relation, value):
         """The things that have this value: by the owner's live sayings, then by what people told alike."""
         own = [s for s, in self.db.execute(
-            "select subject from trace where owner=? and relation=? and value=? and retired is null order by id",
+            f"select subject from trace where owner=? and relation=? and value=? and {REAL} order by id",
             (self.owner, relation, value))]
         others = [s for s, in self.db.execute(
-            "select distinct subject from trace where owner<>? and relation=? and value=? and retired is null "
+            f"select distinct subject from trace where owner<>? and relation=? and value=? and {VOICE} "
             "order by subject", (self.owner, relation, value))]
         told = [c.subject for c in self.common(others) if c.relation == relation and c.value == value]
         return list(dict.fromkeys(own + told))
@@ -403,7 +423,8 @@ def rest(memory, askable, now, verify=None, usual=None):
     """Work done while nobody talks: note the gaps and compare with the references.
 
     A verdict of the references is kept beside the trace. It changes neither
-    the trace nor any shared knowledge.
+    the trace nor any shared knowledge. Without the references nothing is
+    compared, and the verdicts of an earlier comparison stay as they are.
     """
     traces = memory.all()
     known = {}

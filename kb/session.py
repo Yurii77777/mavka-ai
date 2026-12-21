@@ -470,6 +470,7 @@ class Hub:                                           # many users, one model: a 
                 elif what == "state": done["r"] = S.state()
                 elif what == "restore": S.restore(arg)
                 elif what == "knowledge": done["r"] = S.investigator.memory.inspect() if persistent else None
+                elif what == "rest": done["r"] = first.rest() if rests else None     # the work of a quiet hour, done now
                 elif what == "forget":
                     if persistent: S.investigator.memory.forget()
                     if getattr(S, "memory", None) is not None: S.memory.forget()
@@ -516,6 +517,7 @@ class Hub:                                           # many users, one model: a 
     def knowledge(s, user, *, session_id=None): return s.call(user, "knowledge", session_id=session_id)
     def restore(s, user, st, *, session_id=None): return s.call(user, "restore", st, session_id=session_id)
     def forget(s, user, *, session_id=None): return s.call(user, "forget", session_id=session_id)
+    def rest(s): return s.call("", "rest")           # work on the lasting memory now, between the talks
     def close(s):                                    # the jobs put before are answered, then the thread ends; a call after it fails at once
         with s.lock:
             if not s.closed: s.closed = True; s.q.put(None)
