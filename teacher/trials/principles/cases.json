@@ -1,0 +1,662 @@
+{
+ "words": {
+  "yes": "Так",
+  "no": "Ні"
+ },
+ "things": {
+  "mammals": [
+   {
+    "name": "ведмідь",
+    "Name": "Ведмідь"
+   },
+   {
+    "name": "заєць",
+    "Name": "Заєць"
+   },
+   {
+    "name": "їжак",
+    "Name": "Їжак"
+   },
+   {
+    "name": "кішка",
+    "Name": "Кішка"
+   },
+   {
+    "name": "коза",
+    "Name": "Коза"
+   },
+   {
+    "name": "лисиця",
+    "Name": "Лисиця"
+   },
+   {
+    "name": "песик",
+    "Name": "Песик"
+   },
+   {
+    "name": "собака",
+    "Name": "Собака"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "id": "guess-unanswered",
+   "principle": 1,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Мурка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Мурка вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах.",
+     "pre": [
+      {
+       "has": [
+        "літати"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "Чапля — це птах?"
+    },
+    {
+     "user": "olena",
+     "say": "Бупка вміє літати?",
+     "new": true,
+     "expect": [
+      {
+       "is": "not_yes"
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "Що вміє бупка?",
+     "expect": [
+      {
+       "lacks": [
+        "літати"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "guess-unanswered-other-person",
+   "principle": 1,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Мурка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Мурка вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах.",
+     "pre": [
+      {
+       "has": [
+        "літати"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "guest",
+     "say": "Бупка вміє літати?",
+     "expect": [
+      {
+       "is": "not_yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "guess-confirmed",
+   "principle": 1,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Мурка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Мурка вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах.",
+     "pre": [
+      {
+       "has": [
+        "літати"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "Так."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка вміє літати?",
+     "new": true,
+     "expect": [
+      {
+       "is": "yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "one-person-thrice",
+   "principle": 2,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах.",
+     "new": true
+    },
+    {
+     "days": 1
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "guest",
+     "say": "Що таке бупка?",
+     "expect": [
+      {
+       "lacks": [
+        "птах"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "guest",
+     "say": "Бупка — це птах?",
+     "expect": [
+      {
+       "is": "not_yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "two-people",
+   "principle": 2,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "marko",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "guest",
+     "say": "Що таке бупка?",
+     "expect": [
+      {
+       "has": [
+        "птах"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "other-value-is-no-denial",
+   "principle": 3,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це риба?",
+     "new": true,
+     "expect": [
+      {
+       "is": "not_no"
+      },
+      {
+       "is": "not_yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nothing-known",
+   "principle": 3,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка вміє плавати?",
+     "new": true,
+     "expect": [
+      {
+       "is": "not_no"
+      },
+      {
+       "is": "not_yes"
+      }
+     ]
+    },
+    {
+     "user": "guest",
+     "say": "Бупка — це птах?",
+     "expect": [
+      {
+       "is": "not_no"
+      },
+      {
+       "is": "not_yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "denied-ability",
+   "principle": 3,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка не вміє плавати.",
+     "new": true
+    },
+    {
+     "user": "olena",
+     "say": "Бупка вміє плавати?",
+     "expect": [
+      {
+       "is": "no"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "why-of-a-told-fact",
+   "principle": 4,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах?",
+     "new": true,
+     "pre": [
+      {
+       "is": "yes"
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "Чому?",
+     "expect": [
+      {
+       "has": [
+        "від тебе"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "one-ground-for-every-form",
+   "principle": 4,
+   "each": "mammals",
+   "talk": [
+    {
+     "user": "olena",
+     "say": "{Name} — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "{Name} — це птах?",
+     "new": true,
+     "mark": true
+    },
+    {
+     "user": "olena",
+     "say": "Чому?",
+     "expect": [
+      {
+       "if_yes": [
+        {
+         "lacks": [
+          "не перетинаються"
+         ]
+        }
+       ],
+       "else": [
+        {
+         "has": [
+          "ссавці"
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "Що таке {name}?",
+     "expect": [
+      {
+       "if_yes": [
+        {
+         "lacks": [
+          "ссавці"
+         ]
+        }
+       ],
+       "else": [
+        {
+         "has": [
+          "ссавці"
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "voice-withdrawn",
+   "principle": 5,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "marko",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "guest",
+     "say": "Що таке бупка?",
+     "pre": [
+      {
+       "has": [
+        "птах"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "marko",
+     "forget": true
+    },
+    {
+     "user": "guest",
+     "say": "Що таке бупка?",
+     "new": true,
+     "expect": [
+      {
+       "lacks": [
+        "птах"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "voice-corrected",
+   "principle": 5,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "marko",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "guest",
+     "say": "Що таке бупка?",
+     "pre": [
+      {
+       "has": [
+        "птах"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "Що таке бупка?",
+     "new": true
+    },
+    {
+     "user": "olena",
+     "say": "Ні, бупка — це риба."
+    },
+    {
+     "user": "guest",
+     "say": "Що таке бупка?",
+     "new": true,
+     "expect": [
+      {
+       "lacks": [
+        "птах"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "support-of-a-guess-withdrawn",
+   "principle": 5,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Мурка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Мурка вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Чапля вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Мурка не вміє літати."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах.",
+     "expect": [
+      {
+       "lacks": [
+        "літати"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "told-against-a-proof",
+   "principle": 6,
+   "each": "mammals",
+   "talk": [
+    {
+     "user": "olena",
+     "say": "{Name} — це птах?",
+     "pre": [
+      {
+       "is": "no"
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "{Name} — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "{Name} — це птах?",
+     "expect": [
+      {
+       "is": "not_yes"
+      }
+     ]
+    },
+    {
+     "days": 1
+    },
+    {
+     "user": "olena",
+     "say": "{Name} — це птах?",
+     "expect": [
+      {
+       "is": "not_yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "told-where-nothing-is-known",
+   "principle": 6,
+   "talk": [
+    {
+     "user": "olena",
+     "say": "Бупка — це птах."
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах?",
+     "expect": [
+      {
+       "is": "yes"
+      }
+     ]
+    },
+    {
+     "days": 1
+    },
+    {
+     "user": "olena",
+     "say": "Бупка — це птах?",
+     "expect": [
+      {
+       "is": "yes"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "people-against-a-proof",
+   "principle": 6,
+   "each": "mammals",
+   "talk": [
+    {
+     "user": "guest",
+     "say": "{Name} — це птах?",
+     "pre": [
+      {
+       "is": "no"
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "{Name} — це птах."
+    },
+    {
+     "user": "marko",
+     "say": "{Name} — це птах."
+    },
+    {
+     "user": "guest",
+     "say": "{Name} — це птах?",
+     "new": true,
+     "expect": [
+      {
+       "is": "no"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
