@@ -16,6 +16,7 @@ import playroom
 from playroom import LESSONS, RELATIONS, ROOT
 import forms
 import own
+from lang.uk import inquiry
 import remember
 import session
 from grounding import Ambiguity, Note
@@ -67,6 +68,8 @@ class Course(playroom.Course):
             and p.frame[1] in self.many and p.frame[1] not in self.askable))
         # How a person agrees with an answer or refuses it is a lesson of its own.
         self.verdicts = playroom.speech([LESSONS / "verdict-uk.jsonl"], "verdict:uk", self.uk.encode)[0]
+        # Whether a saying is about the real world or an imagined one is a lesson too.
+        self.worlds = playroom.speech([LESSONS / "world-uk.jsonl"], "world:uk", self.uk.encode)[0]
         self.verify = verifier(self)
         self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"), self.many)
 
@@ -111,6 +114,23 @@ def verifier(course):
         if reading is None or reading.status != "answer" or not reading.values:
             return None
         return "agrees" if any(lemmas(trace.value) & lemmas(v) for v in reading.values) else "differs"
+    def refuted(trace):
+        """Do the references hold a proof against this value -> what they say the thing is, or ().
+
+        Another value in the references is no proof: only their own no to her yes-or-no question is.
+        """
+        if book is None or trace.subject.startswith("@") or trace.relation in course.many:
+            return ()
+        row = trace.relation, trace.subject, trace.value
+        shown = min(course.checks.forms(("check",), row), key=lambda p: p[0], default=None)
+        if shown is None:
+            return ()
+        reading = book.read(course.asides.surface(*shown, row) + "?")
+        if reading is None or reading.status != "answer" or reading.claims or getattr(reading, "counter", None) is None:
+            return ()
+        told = book.read(course.voice.express((trace.relation, trace.subject, "?"), ask=True) + "?")
+        return tuple(told.values) if told is not None and told.status == "answer" and told.values else ()
+    verify.refuted = refuted
     return verify
 
 
@@ -182,6 +202,9 @@ class Keeper:
         self.heard = ""         # that sentence, for the turn that follows it
         self.offer = None       # a way of saying that waits for the person's yes
         self.kept = []          # the facts this turn told
+        self.contest = None     # a saying against a proof that waits for its world
+        self.against = ()       # what the references say of it
+        self.grounds = ()       # the traces her last answer rested on
         self.began = course.clock()
 
     def recollect(self, stage, keys):
@@ -190,6 +213,8 @@ class Keeper:
         for trace in self.memory.about(keys):
             row = trace.relation, trace.subject, trace.value
             if trace.relation in self.course.many:      # the scene holds one value of a property
+                continue
+            if trace.checked == "differs" or trace.world:       # her words against a proof are no fact of the scene
                 continue
             if row[:2] in scene.facts or len(scene.history) >= stage.game.limit:
                 continue
@@ -247,7 +272,7 @@ class Keeper:
     def keep(self, stage, text, before, now):
         """Write the lasting facts of this turn -> statuses, new subjects, all subjects."""
         course, memory, scene = self.course, self.memory, stage.game.context.scene
-        statuses, fresh, learned = [], [], []
+        statuses, fresh, learned, refused = [], [], [], 0
         for step in scene.history[before:]:
             event = step.event
             if event[0] == "deny" and len(event) == 4:
@@ -267,10 +292,24 @@ class Keeper:
                 fresh.append(event[1])
             said = " ".join(dict.fromkeys(n.said for n in step.source if n.said)) or text
             statuses.append(memory.learn(*event, said, mentions, now))
+            trace = next((t for t in memory.about([event[1]]) if (t.relation, t.value) == (event[0], event[2])), None)
+            against = course.verify.refuted(trace) if trace else ()
+            if against:
+                # The references hold a proof against it: it stays the words of the person, not a fact.
+                memory.check(trace, "differs")
+                scene.facts.pop(event[:2], None)
+                scene.sources.pop(event[:2], None)
+                refused += 1
+                if not trace.world:
+                    self.contest, self.against = trace, against
+                continue
             self.recollected.pop(event, None)       # told anew in this talk
             self.kept.append(event)
             self.common.pop(event, None)
             learned.append(event[1])
+        if refused and refused == len(scene.history) - before:
+            # Nothing else was told in this turn: the scene is as if it had not been said.
+            del scene.history[before:]
         return statuses, fresh, learned
 
     def cite(self, stage, out, now):
@@ -279,7 +318,7 @@ class Keeper:
         history = context.scene.history
         traces = [self.recollected[history[i].event] for i in out["by"]
                   if i < len(history) and history[i].event in self.recollected]
-        self.claim = tuple(traces)
+        self.claim = self.grounds = tuple(traces)
         shared = [self.common[history[i].event] for i in out["by"]
                   if i < len(history) and history[i].event in self.common]
         if shared and not traces:
@@ -366,6 +405,40 @@ class Keeper:
 
     def begin(self):
         self.heard, self.lost, self.kept = self.lost, "", []
+
+    def worldly(self, text):
+        """Her question about the world of a saying got a reply -> her reply, or None."""
+        trace, self.contest = self.contest, None
+        if trace is None:
+            return None
+        try:
+            heads = {m.frame[0] for m in self.course.worlds.read(self.course.uk.encode(text))}
+        except (ValueError, Ambiguity):
+            return None
+        if len(heads) != 1:
+            return None
+        world = next(iter(heads))
+        self.memory.world(trace, world)
+        return {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
+                "text": recall.PLAY if world == "play" else recall.REAL, "evidence": [], "world": world}
+
+    def why(self, text):
+        """A why after an answer from memory shows the words it rested on."""
+        grounds, self.grounds = self.grounds, ()
+        if not grounds or not inquiry.asks_why(text):
+            return None
+        now = self.course.clock()
+        return {"from": "play", "status": "proof", "values": (), "by": (), "incomplete": False, "evidence": [],
+                "text": " ".join(recall.because(t.said, t.first, now) for t in grounds)}
+
+    def beside(self, result, keys):
+        """An answer of the references about a thing she was told otherwise of names those words too."""
+        if not result or result.get("from") != "reference" or not result.get("text"):
+            return result
+        for trace in self.memory.about(keys):
+            if trace.checked == "differs" and trace.relation not in self.course.many:
+                result["text"] += " " + (recall.inplay if trace.world == "play" else recall.yousaid)(trace.value)
+        return result
 
     def end(self, text, result):
         """Remember a sentence that no reader took: the next turn may say the same in a way she reads."""
@@ -573,6 +646,10 @@ class Keeper:
         if statuses and out["status"] == "noted":
             out["text"] = recall.noted(statuses) + (recall.PARTLY if out["incomplete"] else "")
             out["memory"] = statuses
+            if self.contest:
+                out["text"], out["asks"] = recall.contested(self.against), {"world": True}
+                stage.game.context.pending = None
+                return
             if self.same(out):
                 return
         if out["status"] == "answer" and self.cite(stage, out, now):
@@ -634,8 +711,8 @@ class Learner(playroom.PlaySession):
         if self.keeper is None or self.game.context.parent is not None:
             return super().hear(text, modes)
         keeper = self.keeper
-        out = (keeper.sameness(text) or keeper.judge(lambda: self, text, lambda rest: self.attend(rest, modes))
-               or keeper.answer(self, text))
+        out = (keeper.worldly(text) or keeper.why(text) or keeper.sameness(text)
+               or keeper.judge(lambda: self, text, lambda rest: self.attend(rest, modes)) or keeper.answer(self, text))
         if out:
             keeper.lost = ""
             return out
@@ -653,7 +730,7 @@ class Learner(playroom.PlaySession):
                 if checked:
                     return keeper.end(text, checked)
             keeper.study(self, text, out, before, reminded)
-        return keeper.end(text, out)
+        return keeper.end(text, keeper.beside(out, reminded))
 
 
 def hub(*, memory, reference=playroom.REFERENCE):

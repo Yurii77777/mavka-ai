@@ -127,27 +127,29 @@ class Conversation(session.Session):
         keeper = self.keeper
         if keeper is None or self.stage.imagined:
             return self.listen(text)
-        out = (keeper.sameness(text) or keeper.judge(lambda: self.stage, text, self.attend)
-               or keeper.answer(self.stage, text))
+        out = (keeper.worldly(text) or keeper.why(text) or keeper.sameness(text)
+               or keeper.judge(lambda: self.stage, text, self.attend) or keeper.answer(self.stage, text))
         if out:
             keeper.lost = ""
             return out
         return self.attend(text)
 
     def attend(self, text):
-        self.keeper.begin()
-        return self.keeper.end(text, self.attended(text))
-
-    def attended(self, text):
         keeper = self.keeper
+        keeper.begin()
         reminded = keeper.remind(self.stage, text)
+        return keeper.end(text, keeper.beside(self.attended(text, reminded), reminded))
+
+    def attended(self, text, reminded):
+        keeper = self.keeper
         before = len(self.stage.game.context.scene.history)       # what was recollected is not told anew
         result = self.listen(text)
         stage, now = self.stage, keeper.course.clock()
         if stage.imagined:
             return result
         seen = result or {}
-        sure = seen.get("status") != "unread" if seen.get("from") == "play" else seen.get("level") == "sure"
+        sure = (seen.get("status") != "unread" if seen.get("from") == "play"
+                else seen.get("level") == "sure" or seen.get("from") == "reference" and seen.get("status") == "answer")
         ask = lambda: {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
                        "text": "", "evidence": []}
         if not sure:

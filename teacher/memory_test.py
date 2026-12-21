@@ -394,6 +394,45 @@ class Lasting(unittest.TestCase):
         sleep.sleep(course)
         self.assertEqual(state(), [(2, 1, "waiting")])
 
+    def test_words_against_a_proof_stay_words_and_ask_for_their_world(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        talk = self.talk("teacher", course)
+        asked = talk.hear(T["bear"])
+        self.assertEqual(asked["asks"], {"world": True})
+        self.assertIn(T["mammals"], asked["text"])
+        self.assertNotIn(("kind", T["bear_subject"]), talk.game.context.scene.facts)
+        self.assertEqual(talk.hear(T["in_play"])["world"], "play")
+        trace = talk.memory.about([T["bear_subject"]])[0]
+        self.assertEqual((trace.value, trace.checked, trace.world), (T["bird_value"], "differs", "play"))
+        clock.now += DAY
+        later = self.talk("teacher", course)
+        self.assertNotIn(("kind", T["bear_subject"]), later.game.context.scene.facts)
+        self.assertEqual(later.hear(T["bear"])["text"], T["remembered"])      # its world is known: no question again
+        # Another value in the references is no proof against the words of a person.
+        other = self.talk("other", course)
+        self.assertNotIn("world", other.hear(T["bear_animal"]).get("asks", {}))
+        # The reply may be about something else: the saying then stays without a world.
+        third = self.talk("third", course)
+        third.hear(T["bear"])
+        third.hear(T["what"])
+        self.assertEqual(third.memory.about([T["bear_subject"]])[0].world, None)
+        self.assertEqual(third.hear(T["really"]).get("world"), None)
+
+    def test_a_why_after_an_answer_from_memory_shows_the_words(self):
+        clock = Clock()
+        course = learner.Course(memory=":memory:", clock=clock)
+        self.addCleanup(course.close)
+        talk = self.talk("teacher", course)
+        talk.hear(T["bird"])
+        clock.now += DAY
+        later = self.talk("teacher", course)
+        later.hear(T["what"])
+        why = later.hear(T["why"])
+        self.assertEqual(why["status"], "proof")
+        self.assertIn(T["bird"], why["text"])
+
     def test_every_ability_has_its_own_voices(self):
         path = Path(self.directory.name) / "abilities.sqlite"
         course = learner.Course(memory=path, clock=Clock())
@@ -479,8 +518,9 @@ class Lasting(unittest.TestCase):
         self.assertTrue(answer["text"].startswith(T["bear_reference"]), answer["text"])
         self.assertEqual(self.talk("other troll").hear(T["what_bear"])["text"],
                          playroom.PlaySession(self.plain).hear(T["what_bear"])["text"])
-        report = sleep.sleep(self.course)[talk.memory.owner]
-        self.assertEqual(report["verdicts"].get("differs"), 1)
+        # The proof of the references is asked at once, and sleep changes nothing about it.
+        self.assertEqual(talk.memory.about([T["bear_subject"]])[0].checked, "differs")
+        sleep.sleep(self.course)
         self.assertEqual(talk.memory.about([T["bear_subject"]])[0].checked, "differs")
 
     def test_a_correction_and_a_denial_reach_the_notebook(self):
@@ -578,7 +618,7 @@ class Lasting(unittest.TestCase):
         for user in ("one", "two"):
             self.talk(user, course).hear(T["bear"])
         guest = self.talk("guest", course).memory
-        self.assertEqual([c.voices for c in guest.common([T["bear_subject"]])], [2])
+        self.assertEqual(guest.common([T["bear_subject"]]), [])          # at once, before any sleep
         sleep.sleep(course)
         self.assertEqual(guest.common([T["bear_subject"]]), [])
 

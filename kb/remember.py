@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 import forms
 
-VERSION = 5
+VERSION = 6
 APPLICATION = 0x4d564b52
 
 SCHEMA = """
@@ -24,7 +24,7 @@ create table if not exists trace(
     said text not null, mentions text not null,
     first real not null, last real not null, span real not null,
     told integer not null default 1, recalled integer not null default 0,
-    checked text, retired real, reason text, confirmed integer not null default 0);
+    checked text, retired real, reason text, confirmed integer not null default 0, world text);
 drop index if exists live_trace;
 create unique index if not exists live_value on trace(owner, relation, subject, value) where retired is null;
 create index if not exists subject_trace on trace(owner, subject);
@@ -36,7 +36,7 @@ create table if not exists wonder(
     since real not null, asked real, primary key(owner, subject, relation));
 """
 
-FIELDS = "id,relation,subject,value,said,mentions,first,last,span,told,recalled,checked,confirmed"
+FIELDS = "id,relation,subject,value,said,mentions,first,last,span,told,recalled,checked,confirmed,world"
 
 
 class Policy(NamedTuple):
@@ -84,6 +84,7 @@ class Trace(NamedTuple):
     recalled: int
     checked: str | None
     confirmed: int
+    world: str | None = None     # play: said of an imagined world; real: said of the real one against a proof
 
     def strength(self, now):
         return 2. ** (-max(0., now - self.last) / self.span)
@@ -126,9 +127,12 @@ class Notebook:
                 raise ValueError("not a Mavka memory notebook")
             if not 0 <= self.db.execute("pragma user_version").fetchone()[0] <= VERSION:
                 raise ValueError("unsupported memory version")
-            if self.db.execute("pragma user_version").fetchone()[0] == 1:
-                # A notebook of the first version has no count of confirmations.
-                self.db.execute("alter table trace add column confirmed integer not null default 0")
+            columns = {row[1] for row in self.db.execute("pragma table_info(trace)")}
+            # A notebook of the first version has no count of confirmations,
+            # and older ones do not tell the imagined world from the real one.
+            for column, kind in (("confirmed", "integer not null default 0"), ("world", "text")):
+                if columns and column not in columns:
+                    self.db.execute(f"alter table trace add column {column} {kind}")
             self.db.executescript("begin immediate;\n" + SCHEMA + forms.SCHEMA +
                                   f"pragma application_id={APPLICATION}; pragma user_version={VERSION}; commit;")
         except BaseException:
@@ -299,6 +303,10 @@ class Memory:
     def check(self, trace, verdict):
         with self.db:
             self.db.execute("update trace set checked=? where id=?", (verdict, trace.id))
+
+    def world(self, trace, world):
+        with self.db:
+            self.db.execute("update trace set world=? where id=? and owner=?", (world, trace.id, self.owner))
 
     def common(self, subjects):
         """What enough other people told alike about these subjects.

@@ -575,7 +575,23 @@
      "say": "{Name} — це птах?",
      "expect": [
       {
-       "is": "not_yes"
+       "is": "no"
+      },
+      {
+       "has": [
+        "птах"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "Чому?",
+     "expect": [
+      {
+       "has": [
+        "ссавці"
+       ]
       }
      ]
     },
@@ -587,7 +603,12 @@
      "say": "{Name} — це птах?",
      "expect": [
       {
-       "is": "not_yes"
+       "is": "no"
+      },
+      {
+       "has": [
+        "птах"
+       ]
       }
      ]
     }
@@ -653,6 +674,69 @@
      "expect": [
       {
        "is": "no"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "told-of-a-game",
+   "principle": 6,
+   "each": "mammals",
+   "talk": [
+    {
+     "user": "olena",
+     "say": "{Name} — це птах.",
+     "pre": [
+      {
+       "has": [
+        "?"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "olena",
+     "say": "У грі."
+    },
+    {
+     "user": "olena",
+     "say": "Що таке {name}?",
+     "expect": [
+      {
+       "has": [
+        "ссавці",
+        "у нашій грі"
+       ]
+      }
+     ]
+    },
+    {
+     "days": 1
+    },
+    {
+     "user": "olena",
+     "say": "{Name} — це птах?",
+     "expect": [
+      {
+       "is": "no"
+      },
+      {
+       "has": [
+        "у нашій грі"
+       ]
+      }
+     ]
+    },
+    {
+     "user": "guest",
+     "say": "Що таке {name}?",
+     "expect": [
+      {
+       "lacks": [
+        "птах",
+        "грі"
+       ]
       }
      ]
     }

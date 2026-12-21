@@ -68,3 +68,24 @@ def denied(question):
 
 def unknown(question):
     return f"Цього слова я ще не знаю. {question}"
+
+
+PLAY = "Добре, це у грі."
+REAL = "Запам’ятала, що ти так кажеш. Довідник каже інше."
+
+
+def contested(values):
+    """Her proof says otherwise: she says so and asks which world the saying is about."""
+    return f"Довідник каже інше: {', '.join(values)}. Це насправді чи у грі?"
+
+
+def inplay(value):
+    return f"У нашій грі — {value}."
+
+
+def yousaid(value):
+    return f"Від тебе я чула інше: {value}."
+
+
+def because(said, at, now):
+    return f"{source(at, now)} Твої слова: «{said}»"

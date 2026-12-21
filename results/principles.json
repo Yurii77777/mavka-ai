@@ -16,8 +16,8 @@
       "invalid": 0
     },
     "4": {
-      "pass": 0,
-      "fail": 9,
+      "pass": 9,
+      "fail": 0,
       "invalid": 0
     },
     "5": {
@@ -26,8 +26,8 @@
       "invalid": 0
     },
     "6": {
-      "pass": 9,
-      "fail": 8,
+      "pass": 25,
+      "fail": 0,
       "invalid": 0
     }
   },
@@ -75,47 +75,47 @@
     {
       "id": "why-of-a-told-fact",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/ведмідь",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/заєць",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/їжак",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/кішка",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/коза",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/лисиця",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/песик",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "one-ground-for-every-form/собака",
       "principle": 4,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "voice-withdrawn",
@@ -135,42 +135,42 @@
     {
       "id": "told-against-a-proof/ведмідь",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-against-a-proof/заєць",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-against-a-proof/їжак",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-against-a-proof/кішка",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-against-a-proof/коза",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-against-a-proof/лисиця",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-against-a-proof/песик",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-against-a-proof/собака",
       "principle": 6,
-      "verdict": "fail"
+      "verdict": "pass"
     },
     {
       "id": "told-where-nothing-is-known",
@@ -214,6 +214,46 @@
     },
     {
       "id": "people-against-a-proof/собака",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/ведмідь",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/заєць",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/їжак",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/кішка",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/коза",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/лисиця",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/песик",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/собака",
       "principle": 6,
       "verdict": "pass"
     }
