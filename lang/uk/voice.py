@@ -1,6 +1,7 @@
 """Ukrainian realisation of the text game. Invert the bindings for prompts and actions."""
 from itertools import groupby
 
+from episode import kind
 from lang.uk import utter
 
 
@@ -10,20 +11,23 @@ def sentence(text, end="."):
 
 PRONOUN = {"@self": "я", "@player": "ти"}
 REVERSE = {"@self": "@player", "@player": "@self"}
+FEMININE = {2: "дві"}  # the only numeral above one that agrees in gender
+
 MESSAGES = {
     "missing": "Ще не знаю.",
     "outside": "Таку кількість я ще не вмію назвати.",
     "mismatch": "Знаю про предмет, але не знаю, про кого йдеться.",
-    "empty": "У нашій грі поки нічого.",
-    "closed": "Гру завершено. Повертаюся до того, що було до неї.",
-    "locked": "Моє ім’я в цій грі вже визначене.",
+    "empty": "Поки нічого.",
+    "closed": "Добре, повертаюся до того, що було раніше.",
+    "locked": "Моє ім’я вже визначене.",
     "blocked": "Зараз я не можу цього зробити.",
     "partial": "Щось змінилося, але я ще не знаю, що саме.",
     "rollback": "Не змогла виконати все разом. Нічого не змінила.",
     "cycle": "Виходить замкнене коло. Перевірмо, що де лежить.",
     "conflict": "Мої уроки суперечать один одному.",
     "ambiguous": "Є кілька можливих тлумачень. Скажи інакше, будь ласка.",
-    "full": "У цій грі вже забагато ходів.",
+    "full": "Ця розмова вже задовга для мене. Почнімо нову.",
+    "unable": "Цього я ще не вмію.",
     "unread": "Я ще не зрозуміла. Скажи інакше, будь ласка.",
 }
 
@@ -90,6 +94,12 @@ def reference(reading, proof, local=None):
     return " ".join(lines) + statement
 
 
+def partly(sentences):
+    """Name what was not read. A count of sentences would leave the person guessing."""
+    said = ", ".join("«" + s.strip().rstrip(" .!…") + "»" for s in sentences)
+    return f" А цього не зрозуміла: {said}." if said else " Частину репліки я не зрозуміла."
+
+
 class Voice:
     def __init__(self, language, alignment, examples, numbers):
         self.uk = language
@@ -104,7 +114,21 @@ class Voice:
         return (not forms or not self.who.issuperset(forms)
                 or all(self.uk.possible_agent(self.noun(v)) for v in values))
 
+    def counted(self, key, size):
+        """So many of a thing: a part of a group is said by what it is now, not by the old words."""
+        key = kind(key)
+        if size == 1:
+            return self.noun(key)
+        few = size is None or size % 10 in (2, 3, 4) and size % 100 not in (12, 13, 14)
+        noun = self.reader.shape(key, "NOUN", {"plur", "nomn" if few else "gent"})
+        if size is None:
+            return noun
+        number = next((w for w, n in self.reader.num.items() if n == size), str(size))
+        feminine = any("femn" in tags for base, pos, tags, _ in self.reader.word(key, False) if pos == "NOUN" and base == key)
+        return f"{FEMININE.get(size, number) if feminine else number} {noun}"
+
     def noun(self, key, case="nomn"):
+        key = kind(key)
         if key in PRONOUN:
             return self.reader.shape(PRONOUN[key], "NPRO", {case})
         if " " in key and case != "nomn":
@@ -278,16 +302,22 @@ class Voice:
         prefix = "у" if prep == "в" else prep
         return " ".join(filter(None, (prefix, self.noun(value, case))))
 
-    def answer(self, result, notes, example=None):
+    def answer(self, result, notes, example=None, scene=None):
         mode = result.frame[0]
         value = result.values[0]
         if mode == "count":
             return self.numbers[value]
         if mode == "all":
             phrases = {n.quantity[0]: n.quantity[2] for n in notes if n.quantity}
+            told = {n.quantity[0]: n.quantity[1] for n in notes if n.quantity}
+            for v in result.values if scene else ():
+                size = scene.units.get((result.frame[1], v), 1)
+                if kind(v) != v or v in told and told[v] != size:
+                    phrases[v] = self.counted(v, size)
             return ", ".join(phrases.get(v) or self.noun(v) for v in result.values)
         if mode == "root":
-            return self.place(value, notes)
+            return " і ".join(dict.fromkeys(p if i == 0 else p[:1].lower() + p[1:] for i, p in
+                                           enumerate(self.place(v, notes) for v in result.values)))
         return self.short(result.frame, value, notes, example)
 
     def assessment(self, check, scene, explain):
@@ -320,10 +350,14 @@ class Voice:
                 return "Це моє ім’я на початку гри."
             quotes = (q for q, _ in groupby(n.said.rstrip(".") for n in notes))
             return "Спираюся на ці репліки — " + " → ".join("«" + q + "»" for q in quotes) + "."
+        if status == "unsure":
+            name = self.reader.shape(values[0], "NOUN", {"plur", "ablt"})
+            hard = name[0] in "сзшжчщ" and name[1:2] not in tuple("аеєиіїоуюя")
+            return f"Не зрозуміла, що сталося {'зі' if hard else 'з'} {name}. Скільки їх тепер і де?"
         if status == "ask":
             return sentence(self.express(frame[1:], ask=True), "?")
         if status == "answer":
-            return sentence(self.answer(result, notes, example))
+            return sentence(self.answer(result, notes, example, scene))
         if status == "done":
             ids = [s.source[-1].example for s in steps if s.source and s.event in values]
             return " ".join(sentence(self.express(event, past=True, prefer=i))
@@ -343,5 +377,5 @@ class Voice:
                 return prompt + (" Повтори дію з повною назвою." if frame[:1] == ("do",) else "")
             return "Про кого або про що йдеться?"
         if status == "noted":
-            return "Запам’ятала для цієї гри."
+            return "Запам’ятала."
         return "Ще не знаю."

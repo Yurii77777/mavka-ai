@@ -16,7 +16,8 @@ from alignment import Alignment
 from contextual import Follow, NOW
 from dispatch import Attempt
 from dynamics import Dynamics, Example
-from episode import Reply, Scale
+from episode import Reply, Scale, kind
+import stories
 from game import Game, VIEW
 from grounding import Grounding, Ambiguity, Note
 from reference import Reference
@@ -24,7 +25,7 @@ from reflect import Questions
 from units import Learner
 from lang.uk import inquiry, voice
 from lang.uk.play import Ukrainian, RELATIONS
-from lang.uk.scope import plural
+from lang.uk.scope import plural, single
 from lang.uk.voice import Voice
 
 LESSONS = ROOT / "teacher" / "lessons"
@@ -93,17 +94,22 @@ class Course:
         self.allowed = tuple(dict.fromkeys(
             tuple(v if i == 0 or v.startswith("@") else None for i, v in enumerate(frame[1:]))
             for _, frame in self.parser.lessons if frame[0] == "do"))
-        self.follow = None
+        self.follow = self.stories = None
         self.intro = introduce.Introduction(self.uk.reader, self.weights, "game",
                                             grammar=self.uk.weights)
         self.reference = (Reference(reference, self.uk.terms, "objects:uk", self.uk.questions(self.intro.examples))
                           if reference else None)
         self.intro.questions = Questions(self.uk, self.parser, self.intro)
+        aloud = {**names, **quantities.get("aloud", {})}
+        # The lessons show which amount is smaller. The smallest one is no amount to say.
+        less = [b for _, b in self.scale.order]
+        self.intro.questions.row = tuple(aloud[label] for label in sorted(set(less), key=less.count))
         if demonstrations is None:
             # A custom set of alignment lessons need not contain the base
             # questions used to ground the bundled follow-up demonstrations.
             demonstrations = () if paths else json.loads((LESSONS / "follow.json").read_text(encoding="utf-8"))
         self.follow = Follow(self.parser, VIEW, self.demonstrate(demonstrations))
+        self.stories = stories.Stories(self, stories.load(LESSONS / "stories.json")) if not paths or LESSONS / "uk.jsonl" in paths else None
         self.intro.verify(lambda: PlaySession(self))
 
     def demonstrate(self, episodes):
@@ -136,7 +142,25 @@ class Course:
         frame, reads = view.refer(match.frame)
         labels = view.labels(frame, (*self.uk.reader.spoken(text), *phrases))
         amount = plural(self.uk.reader, frame[2], labels) if frame[0] == "fact" else ()
-        return frame, Note(text, match.lesson, labels, reads, amount)
+        counts = (tuple((x, 1) for x in dict.fromkeys(frame[2:]) if single(self.uk.reader, x, labels))
+                  if frame[0] in ("seen", "do") else ())
+        return frame, Note(text, match.lesson, labels, reads, amount, counts)
+
+    def counted(self, view, text, parts):
+        """An event over so many things is the same event over the thing, with the number kept beside it."""
+        if len(parts) != 1 or parts[0].sign < 0 or not parts[0].units:
+            return None
+        part, = parts
+        choices = self.parser.read(self.uk.encode(part.text))
+        if len(choices) != 1 or choices[0].frame[0] not in ("seen", "do"):
+            return None
+        roles = [i for i, x in enumerate(choices[0].frame) if i > 1 and x in part.names]
+        if len(roles) != 1:
+            return None
+        frame, note = self.bind(view, part.text, choices[0], [])
+        thing = frame[roles[0]]
+        others = tuple((x, n) for x, n in note.counts if x != thing)
+        return (frame,), note._replace(said=text, counts=(*others, (thing, part.units)))
 
     def confirms(self, text, reading):
         """Deny a predicate with a verb only if the lessons independently
@@ -231,6 +255,52 @@ class Course:
         return Attempt(result, tuple(("probe", *f[1:]) for f in frames), True)
 
     def attempt(self, game, text, modes=None):
+        if self.stories and (modes is None or "count" in modes) and self.stories.first(text):
+            told = self.stories.tell(game, text)
+            if told:
+                return told
+        before = game.context
+        result = self.understand(game, text, modes)
+        if self.stories and modes is None and (
+                result.reply.status == "noted" and not result.aligned and self.stories.counts(text)
+                or self.stories.mistaken(text, result)):
+            after, game.context = game.context, before
+            told = self.stories.tell(game, text)
+            if told:
+                return told
+            game.context = after
+        if (self.stories and (modes is None or "count" in modes)
+                and (result.reply.status in ("unread", "ambiguous", "missing", "rollback") or result.reply.incomplete)):
+            told = self.stories.tell(game, text)
+            if told and (modes is None or all(f[0] in modes for f in told.frames)):
+                return told
+        if modes is None and result.reply.status in ("unread", "ambiguous"):
+            return self.doubt(game, text) or result
+        return result
+
+    def doubt(self, game, text):
+        """Something was done to a counted thing, and what it was is not clear. The old number is not claimed any more."""
+        tokens = [t for t in utter.words(text) if t[0].isalpha()]
+        if "?" in text or any(t.lower() in self.uk.reader.g["deny"] for t in tokens):
+            return None
+        words = self.uk.encode(text)
+        if not any(tag[:2] == ("VERB", "past") for word in words for _, tag, _ in word):
+            return None
+        scene = game.context.scene
+        named = {k for word in words for k, tag, _ in word if tag[0] == "NOUN"}
+        if self.stories:
+            spoken = {k for i, t in enumerate(tokens) for k, pos, _, _ in self.uk.reader.word(t, i == 0) if pos == "NOUN"}
+            named |= {k for k, names in self.stories.called(scene).items() if names & spoken}
+        groups = [(r, x) for r, x in scene.facts if kind(x) in named and scene.grouped(r, kind(x))]
+        things = tuple(dict.fromkeys(kind(x) for _, x in groups))
+        if len(things) != 1:
+            return None
+        game.context = game.context.copy()
+        game.context.scene.doubt(things[0])
+        game.context.focus = things
+        return Attempt(Reply("unsure", things, scene.evidence(groups)), (("seen", "-", *things),), True)
+
+    def understand(self, game, text, modes=None):
         # Keep the intended operation even when execution requests a missing fact.
         if modes is None or "get" in modes:
             q = self.intro.questions.in_context(text, game.context)
@@ -246,7 +316,7 @@ class Course:
                 return Attempt(result, (question.goal,), True)
         options = question.live if question and not question.resolved else ()
         frames, notes = [], []
-        incomplete = False
+        incomplete, missed = False, []
         parts = tuple(self.uk.reader.sentences(text))
         moment = NOW
         try:
@@ -254,13 +324,16 @@ class Course:
                 part = part.strip()
                 members = self.uk.reader.observations(part)
                 if members is not None:
-                    batch, sources = self.assertions(view, part, members)
-                    incomplete |= not batch
+                    event = self.counted(view, part, members)
+                    batch, sources = (event[0], [event[1]]) if event else self.assertions(view, part, members)
+                    if not batch:
+                        incomplete, missed = True, [*missed, part]
                     frames.extend(batch)
                     notes.extend(sources)
                     continue
                 batch, note = self.interpret(view, part, options)
-                incomplete |= not batch
+                if not batch:
+                    incomplete, missed = True, [*missed, part]
                 frames.extend(batch)
                 notes.extend([note] * len(batch))
             # A shorter reading can recover a single query. It must never
@@ -290,7 +363,8 @@ class Course:
         if incomplete and any(f[0] not in VIEW and f[0] not in ("fact", "deny", "seen", "again") for f in frames):
             return Attempt(game.reject(Reply("rollback")), tuple(frames))
         waiting = game.context.preview
-        reply = game.play(frames, notes, moment=moment)._replace(incomplete=incomplete and bool(frames))
+        reply = game.play(frames, notes, moment=moment)._replace(incomplete=incomplete and bool(frames),
+                                                                      unheard=tuple(missed) if frames else ())
         if waiting and len(frames) == 1 and waiting.answered(reply):
             reply = preview(game, waiting.goal, waiting.source, self.parser)
         aligned = reading is not None or bool(notes) and all(n.example is not None for n in notes)
@@ -418,7 +492,7 @@ class PlaySession:
                     words = utter.contrast(pair)
             words = utter.clarification(question.issue) + words
         if result.incomplete:
-            words += " Частину репліки я не зрозуміла."
+            words += voice.partly(result.unheard)
         evidence = []
         for i in result.by:
             step = scene.history[i]
@@ -429,7 +503,7 @@ class PlaySession:
         observed = {"goal": check.goal, "result": check.result.status} if check else None
         return {"from": "play", "status": result.status, "values": result.values,
                 **({"observed": observed} if observed else {}),
-                "by": result.by, "incomplete": result.incomplete, "text": words, "evidence": evidence}
+                "by": result.by, "incomplete": result.incomplete, "unheard": result.unheard, "text": words, "evidence": evidence}
 
 
 def hub(*, reference=REFERENCE):

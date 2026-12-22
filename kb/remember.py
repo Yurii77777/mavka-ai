@@ -13,8 +13,9 @@ from collections import Counter
 from typing import NamedTuple
 
 import forms
+import spelling
 
-VERSION = 7
+VERSION = 8
 APPLICATION = 0x4d564b52
 
 SCHEMA = """
@@ -53,16 +54,18 @@ class Policy(NamedTuple):
     voices: int = 2   # how many people must say the same before it is told to another person
     idle: float = 60.  # seconds of quiet after which the memory is worked on
     examples: int = 2  # how many things alike must have a value before she proposes it for another
+    trials: int = 3    # how many of her readings of a new form a person confirms before she stops asking
 
     @classmethod
     def read(cls, path):
         with open(path, encoding="utf-8") as source:
             row = json.load(source)
         policy = cls(float(row["half_life_hours"]) * 3600, float(row["gain"]), float(row["firm"]), row["voices"],
-                     float(row["idle_seconds"]), row["examples"])
+                     float(row["idle_seconds"]), row["examples"], row["trials"])
         if not (policy.span > 0 and policy.gain >= 0 and 0 < policy.firm < 1
                 and type(policy.voices) is int and policy.voices >= 2
-                and policy.idle > 0 and type(policy.examples) is int and policy.examples >= 1):
+                and policy.idle > 0 and type(policy.examples) is int and policy.examples >= 1
+                and type(policy.trials) is int and policy.trials >= 1):
             raise ValueError("invalid memory policy")
         return policy
 
@@ -145,7 +148,7 @@ class Notebook:
             for column, kind in (("confirmed", "integer not null default 0"), ("world", "text"), ("origin", "text")):
                 if columns and column not in columns:
                     self.db.execute(f"alter table trace add column {column} {kind}")
-            self.db.executescript("begin immediate;\n" + SCHEMA + forms.SCHEMA +
+            self.db.executescript("begin immediate;\n" + SCHEMA + forms.SCHEMA + spelling.SCHEMA +
                                   f"pragma application_id={APPLICATION}; pragma user_version={VERSION}; commit;")
         except BaseException:
             self.db.close()
@@ -398,9 +401,17 @@ class Memory:
         told = [c.subject for c in self.common(others) if c.relation == relation and c.value == value]
         return list(dict.fromkeys(own + told))
 
+    @property
+    def spelling(self):
+        return spelling.Spelling(self.db, self.owner)
+
+    def words(self):
+        """The names of the things this person ever told of."""
+        return {s for s, in self.db.execute("select distinct subject from trace where owner=?", (self.owner,))}
+
     def forget(self):
         with self.db:
-            for table in ("trace", "wonder"):
+            for table in ("trace", "wonder", "spelling"):
                 self.db.execute(f"delete from {table} where owner=?", (self.owner,))
         self.book.forms.forget(self.owner)
 

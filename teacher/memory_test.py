@@ -397,12 +397,11 @@ class Lasting(unittest.TestCase):
         self.assertEqual(teach("two", "able_fly", "can_fly"), T["learned"])
         sleep.sleep(course)
         self.assertEqual(state(), [(2, 1, "waiting")])           # the same words twice show no rule
-        self.assertEqual(teach("three", "murka_able_swim", "murka_can_swim"), T["learned"])
         self.assertEqual(teach("four", "able_fly", "can_fly", "no"), T["ok"])
+        self.assertEqual(teach("three", "murka_able_swim", "murka_can_swim"), T["learned"])
         sleep.sleep(course)
         self.assertEqual(state(), [(3, 2, "ready")])
-        # A ready way of saying is given to no reader, and no words of a person are kept with it.
-        self.assertEqual(self.talk("five", course).hear(T["able_run"])["status"], "unread")
+        # No words of a person are kept with a way of saying.
         dump = "\n".join(course.notebook.db.iterdump())
         self.assertNotIn(T["able_fly"], dump.replace(T["can_fly"], ""))
         # A capital inside the sentence may name someone: such a sentence is not taken.
@@ -412,6 +411,65 @@ class Lasting(unittest.TestCase):
         self.talk("three", course).memory.forget()
         sleep.sleep(course)
         self.assertEqual(state(), [(2, 1, "waiting")])
+
+    def taught(self):
+        """A course where two people taught one new way of saying."""
+        course = learner.Course(memory=":memory:", clock=Clock())
+        self.addCleanup(course.close)
+        for user, lost, known in (("one", "able_fly", "can_fly"), ("two", "murka_able_swim", "murka_can_swim")):
+            talk = self.talk(user, course)
+            for text in (lost, known, "yes"):
+                talk.hear(T[text])
+        self.assertEqual([f["status"] for f in course.notebook.forms.all()], ["ready"])
+        return course
+
+    def test_a_new_way_of_saying_is_tried_with_a_question(self):
+        course = self.taught()
+        talk = self.talk("five", course)
+        for text in ("able_question", "unable"):        # a question and a denial are not taken for the fact
+            self.assertEqual(talk.hear(T[text])["status"], "unread")
+        self.assertEqual(talk.hear(T["able_run"])["text"], T["able_run_ask"])
+        self.assertEqual(talk.memory.all(), [])         # nothing is kept before the yes
+        self.assertTrue(talk.hear(T["yes"])["text"].startswith(T["kept"]))
+        self.assertEqual(talk.hear(T["chaplia_can"])["text"], T["run_short"])
+        # The fact is kept with the words the person said, and her own reading is no voice for the form.
+        self.assertEqual([(t.said, t.origin) for t in talk.memory.all()], [(T["able_run"], None)])
+        self.assertEqual([f["people"] for f in course.notebook.forms.all()], [2])
+        # The same sentence again is no new trial. After three different ones she asks this person no more.
+        for text in (T["able_run"], *T["able_more"]):
+            self.assertEqual(talk.hear(text)["status"], "ask", text)
+            talk.hear(T["yes"])
+        self.assertTrue(talk.hear(T["able_sure"])["text"].startswith(T["kept"]))
+        self.assertEqual(talk.hear(T["what_cow"])["text"], T["run_short"])
+        self.assertEqual(self.talk("six", course).hear(T["able_sure"])["status"], "ask")
+
+    def test_a_no_to_her_reading_keeps_nothing_and_weakens_the_form(self):
+        course = self.taught()
+        talk = self.talk("five", course)
+        talk.hear(T["able_run"])
+        self.assertEqual(talk.hear(T["no"])["text"], T["misread"])
+        self.assertEqual(talk.memory.all(), [])
+        self.assertEqual(talk.hear(T["able_run"])["status"], "unread")
+        # Two voices less one refusal: only those who taught it are still asked.
+        self.assertEqual([f["status"] for f in course.notebook.forms.all()], ["waiting"])
+        self.assertEqual(self.talk("six", course).hear(T["able_run"])["status"], "unread")
+        self.assertEqual(self.talk("one", course).hear(T["able_run"])["status"], "ask")
+        # The person's memory erased takes the refusal with it.
+        talk.memory.forget()
+        sleep.sleep(course)
+        self.assertEqual([f["status"] for f in course.notebook.forms.all()], ["ready"])
+        # A refusal and the right words may come in one turn. Another turn drops the question.
+        other = self.talk("seven", course)
+        other.hear(T["able_run"])
+        self.assertTrue(other.hear(T["able_run_no"])["text"].startswith(T["kept"]))
+        self.assertEqual(other.hear(T["chaplia_can"])["text"], T["swim_short"])
+
+    def test_another_turn_drops_her_question_about_a_reading(self):
+        talk = self.talk("five", self.taught())
+        talk.hear(T["able_run"])
+        talk.hear(T["what_can"])
+        talk.hear(T["yes"])
+        self.assertEqual(talk.memory.all(), [])
 
     def test_words_against_a_proof_stay_words_and_ask_for_their_world(self):
         clock = Clock()
@@ -833,6 +891,17 @@ class Chat(unittest.TestCase):
         self.assertEqual(say("is_fish", "two"), T["yes"])
         # The references keep the first word on a thing they know.
         self.assertTrue(say("is_bear_bird", "two").startswith(T["no"]))
+
+    def test_the_chat_tries_a_new_way_of_saying_with_a_question(self):
+        hub = self.hub(remember=":memory:")
+        say = lambda user, text: self.hear.words(hub.hear(user, T[text]))
+        for user, lost, known in (("one", "able_fly", "can_fly"), ("two", "murka_able_swim", "murka_can_swim")):
+            say(user, lost)
+            self.assertTrue(say(user, known).endswith(T["same_ask"]))
+            self.assertEqual(say(user, "yes"), T["learned"])
+        self.assertEqual(say("guest", "able_run"), T["able_run_ask"])
+        self.assertTrue(say("guest", "yes").startswith(T["kept"]))
+        self.assertEqual(say("guest", "chaplia_can"), T["run_short"])
 
     def test_the_references_stay_above_a_repeated_saying(self):
         hub = self.hub(remember=":memory:")

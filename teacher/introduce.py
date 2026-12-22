@@ -268,6 +268,8 @@ class Introduction:
         question = self.questions and self.questions.in_context(text, context)
         if question and question[0] == "retry":
             return None  # A concrete open goal takes precedence over a general topic.
+        if question and question[0] == "recite":
+            return self.recite(question[1][0])
         match = self.topics.classify(reading or self.topics.words(text))
         if not match:
             if question and question[0] in {"skill", "unknown"}:
@@ -332,6 +334,19 @@ class Introduction:
                 "evidence": evidence, "observed": measurements, "lesson": lesson,
                 "status": status, "values": (self.profile.one("name").casefold(),) if topic == "name" else (),
                 "by": tuple(by), "incomplete": False}
+
+    def recite(self, match):
+        """Show a skill as far as the trials of this start proved it, never further."""
+        out = self.assess(match)
+        skill = next((s for s in self.skills if s.name == match.frame[1]), None)
+        row = self.questions.row[:skill.limit] if skill else ()
+        if row:
+            target = out["observed"]["target"]
+            short = target is not None and target > len(row)
+            shown = row[:target] if target else row
+            text = uk.recited(self.reader, skill, shown, short)
+            out.update(text=text, key=text, level="sure", status="answer")
+        return out
 
     def assess(self, match, *, explain=None):
         name = match.frame[1] if match else "unknown"

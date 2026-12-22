@@ -26,7 +26,7 @@ from working import Question
 ME = "own:me"; TAU = 0.5; SURE = 0.9                 # a reading is kept when it is likelier right than wrong; an answer is said as sure when the fact it stands on is at least SURE
 class Talk:
     def __init__(s, own, me=ME, w=None):              # me: how the speaker is called in a state (the word of the reader of the language; with none, the id); w: the fitted weights of the marks {"b": .., "w": {mark: ..}}
-        s.question = None
+        s.question = None; s.unheard = []
         s.own = own; s.me = me; s.w = w; s.things = {}; s.k = 0; s.n = 0; s.t = 0; s.e = 0; s.last = None; s.focus = None
         # things: id -> {"label", "names", "mods", "agree", "mine", "place": was it a place, "seen": when it was spoken of last}
     def suits(s, M, T):                              # may the pronoun mean the thing? what is not known does not forbid
@@ -144,7 +144,7 @@ class Talk:
     def mark(s): return (s.own.keep(), json.dumps([s.things, s.k, s.n, s.last, s.focus, s.e]))                  # the talk as it is now, to come back to
     def back(s, keep): s.own.back(keep[0]); s.things, s.k, s.n, s.last, s.focus, s.e = json.loads(keep[1])
     def hear(s, clauses, keep=None):                            # the readings of a turn -> {"did": "told" | "noted" | "answer" | "unknown" | "ask back" | "lost", "told": how many facts were kept, "unread": how many sentences were not read}
-        s.question = None
+        s.question = None; s.unheard = []
         if not clauses: return {"did": "lost", "why": "nothing was said"}
         t0 = s.t; s.t += 1; keep = keep or s.mark(); out = None; told = 0; unread = 0
         try:
@@ -153,7 +153,7 @@ class Talk:
                 if got is None and c.get("joint"):
                     s.back(keep)
                     return {"did": "lost", "why": "incomplete assertion", "told": 0, "unread": 1}
-                if got is None: s.unread(c); unread += 1; continue
+                if got is None: s.unread(c); s.unheard.append(c["said"]); unread += 1; continue
                 r = s.one(c, *got, single=len(clauses) == 1)
                 if r["did"] in ("lost", "ask back") and got[0]["act"] != "ask": s.back(keep); return r        # a mention has no thing, or two fit: nothing of the turn is kept; the turn was one turn all the same
                 told += r["did"] == "told"

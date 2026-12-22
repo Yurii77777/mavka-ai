@@ -1,12 +1,14 @@
 """How Mavka speaks of what a person told her earlier."""
+import re
 import time
+
+LETTERS = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя'"
 
 MONTHS = ("січня", "лютого", "березня", "квітня", "травня", "червня",
           "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
 NOTED = {"new": "Запам’ятала.", "repeated": "Так, я це пам’ятаю.",
          "revised": "Запам’ятала по-новому. Як було раніше, теж пам’ятаю."}
 ORDER = ("revised", "new", "repeated")
-PARTLY = " Частину репліки я не зрозуміла."
 CONFIRMED = "Добре. Тепер я певна."
 DENIED = "Зрозуміла, це не так."
 PEOPLE = "розмови з людьми"
@@ -14,8 +16,17 @@ YES = "Так."
 SAME = "Це те саме, що й перед цим?"
 LEARNED = "Добре. Запам’ятала, що так теж кажуть."
 OK = "Добре."
+MISREAD = "Зрозуміла, це не так. Скажи інакше, будь ласка."
 NO = "Ні."
 UNSURE = "Цього я ще не знаю."
+
+
+def respelled(text, fix):
+    """The sentence with its words put right. A capital letter stays."""
+    def right(match):
+        meant = fix.get(re.sub("[’ʼ`]", "'", match[0].lower()))
+        return match[0] if meant is None else meant[:1].upper() + meant[1:] if match[0][0].isupper() else meant
+    return re.sub(r"[^\W\d_]+(?:['’ʼ`][^\W\d_]+)*", right, text)
 
 
 def day(at, now):
@@ -66,21 +77,36 @@ def denied(question):
     return f"{DENIED} {question}"
 
 
+def meant(statement):
+    """Her reading of a new way of saying, in the words she knows."""
+    return f"{statement.rstrip('.')}, так?"
+
+
+def misspelled(choices):
+    """She thinks a word was misspelled and asks. Two likely words are both named."""
+    first, *others = choices
+    if others:
+        text = ", ".join(f"«{w}» — це " + " чи ".join(dict.fromkeys(f"«{f[w]}»" for f in choices if w in f))
+                         for w in dict.fromkeys(w for f in choices for w in f))
+        return text + "?"
+    return ", ".join(f"«{wrong}» — це «{meant}»" for wrong, meant in first.items()) + ", так?"
+
+
 def unknown(question):
     return f"Цього слова я ще не знаю. {question}"
 
 
-PLAY = "Добре, це у грі."
+PLAY = "Добре, це вигадка."
 REAL = "Запам’ятала, що ти так кажеш. Довідник каже інше."
 
 
 def contested(values):
     """Her proof says otherwise: she says so and asks which world the saying is about."""
-    return f"Довідник каже інше: {', '.join(values)}. Це насправді чи у грі?"
+    return f"Довідник каже інше: {', '.join(values)}. Це насправді чи ти вигадуєш?"
 
 
 def inplay(value):
-    return f"У нашій грі — {value}."
+    return f"У нашій вигадці — {value}."
 
 
 def yousaid(value):

@@ -43,6 +43,13 @@ class Questions:
             frame = tuple(str(language.reader.num.get(k, k)) for k in key.split())
             lessons.append((uk.numerals(language.reader, language.sequence(body)), frame))
         self.skills = Alignment(lessons, reorder=True)
+        # A request to show the skill itself, with or without a bound.
+        self.shows = Alignment(((self.requested(question), ("recite", *(str(language.reader.num.get(k, k)) for k in key.split())))
+                                for question, key in data["recite"]), transfer=False)
+        self.row = ()           # the names of the amounts in the order the lessons showed
+
+    def requested(self, text):
+        return uk.numerals(self.uk.reader, self.uk.encode(uk.figures(text)))
 
     def project(self, body, mode, *, mentions=None):
         if mode == "query":
@@ -71,6 +78,9 @@ class Questions:
 
     @turn.reuse(clone=lambda x: x)
     def read(self, text):
+        shown = self.shows.read(self.requested(text))
+        if shown:
+            return "recite", shown
         parts = uk.separate(self.uk, text, self.speaker)
         if not parts:
             return

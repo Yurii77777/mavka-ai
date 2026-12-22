@@ -18,10 +18,11 @@ import forms
 import own
 from lang.uk import inquiry
 import remember
+import spelling
 import session
 from grounding import Ambiguity, Note
-from lang.uk import recall
-from lang.uk.voice import Voice
+from lang.uk import recall, utter
+from lang.uk.voice import Voice, partly
 
 
 class Course(playroom.Course):
@@ -72,6 +73,25 @@ class Course(playroom.Course):
         self.worlds = playroom.speech([LESSONS / "world-uk.jsonl"], "world:uk", self.uk.encode)[0]
         self.verify = verifier(self)
         self.notebook = remember.Notebook(memory, remember.Policy.read(LESSONS / "memory.json"), self.many)
+
+    def judge(self):
+        """Look at the gathered ways of saying against every lesson."""
+        old = [words for reader in (self.parser, self.checks, self.verdicts) for words, _ in reader.lessons]
+        self.notebook.forms.judge(self.notebook.policy.voices, old)
+
+    def state(self, frame):
+        """A fact said the way the lessons say it, when they read it back as the same fact -> a sentence, or None."""
+        for voice in (self.asides, self.voice):
+            shown = min(voice.alignment.forms(("fact",), frame[1:]), key=lambda p: p[0], default=None)
+            if shown:
+                text = voice.surface(*shown, frame[1:])
+                text = text[:1].upper() + text[1:] + "."
+                try:
+                    if {m.frame for m in voice.alignment.read(self.uk.encode(text))} == {frame}:
+                        return text
+                except (ValueError, Ambiguity):
+                    pass
+        return None
 
     def attempt(self, game, text, modes=None):
         self.asked = game.context.pending
@@ -178,9 +198,8 @@ def sleep(course, now=None):
     verify = course.verify if course.reference is not None else None       # nothing to compare with
     report = {m.owner: remember.rest(m, course.askable, now, verify, course.usual)
               for m in course.notebook.owners()}
-    # 4. The ways of saying that people taught are judged. None is given to a reader.
-    old = [words for reader in (course.parser, course.checks, course.verdicts) for words, _ in reader.lessons]
-    course.notebook.forms.judge(course.notebook.policy.voices, old)
+    # 4. The ways of saying that people taught are judged. None is added to a reader of the lessons.
+    course.judge()
     if course.layer:
         rows = [json.dumps(e, ensure_ascii=False, separators=(",", ":")) for e in events(course.notebook.agreed(), now)]
         if rows:
@@ -206,6 +225,9 @@ class Keeper:
         self.lost = ""          # the last sentence that no reader took
         self.heard = ""         # that sentence, for the turn that follows it
         self.offer = None       # a way of saying that waits for the person's yes
+        self.tried = None       # (form, frame, the person's words, the known way): her reading that waits for a yes
+        self.typo = None        # (what may be meant for what was written, the sentence): waits for a yes or for the word
+        self.wording = ""       # the person's words while their meaning is heard in the known way
         self.kept = []          # the facts this turn told
         self.contest = None     # a saying against a proof that waits for its world
         self.against = ()       # what the references say of it
@@ -318,6 +340,7 @@ class Keeper:
             if not memory.known(event[1]):
                 fresh.append(event[1])
             said = " ".join(dict.fromkeys(n.said for n in step.source if n.said)) or text
+            said = self.wording or said
             statuses.append(memory.learn(*event, said, mentions, now))
             trace = next((t for t in memory.about([event[1]]) if (t.relation, t.value) == (event[0], event[2])), None)
             against = course.verify.refuted(trace) if trace else ()
@@ -472,11 +495,135 @@ class Keeper:
 
     def end(self, text, result):
         """Remember a sentence that no reader took: the next turn may say the same in a way she reads."""
-        r = result or {}
-        unread = (result is None or r.get("status") == "unread" and r.get("from") in ("play", "reference")
-                  or r.get("from") == "talk" and "told" in r and not r["told"] and not r.get("key"))
-        self.lost = text if unread else ""
+        self.lost = text if self.unread(result) else ""
         return result
+
+    @staticmethod
+    def unread(result):
+        r = result or {}
+        return (result is None or r.get("unfamiliar")
+                or r.get("status") == "unread" and r.get("from") in ("play", "reference")
+                or r.get("from") == "talk" and "told" in r and not r["told"] and not r.get("key"))
+
+    def attempt(self, text, hear):
+        """A sentence that no reader took, tried with the ways of saying that people taught -> her reply, or None.
+
+        She says the meaning in the way she knows and asks. When this person
+        confirmed enough of her readings of the form, she takes it at once.
+        """
+        course, book = self.course, self.memory.book.forms
+        try:
+            found = book.read(self.memory.owner, course.uk.encode(text))
+        except (ValueError, Ambiguity):
+            return None
+        if not found or any(str(v).startswith("@") for v in found[1][2:]):
+            return None
+        form, frame = found
+        known = course.state(frame)
+        if not known:
+            return None
+        if book.trials(self.memory.owner, form) >= self.memory.policy.trials:
+            return self.meaning(text, known, hear)
+        self.tried, self.claim, self.awaiting, self.grounds = (form, frame, text, known), (), (), ()
+        return {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
+                "text": recall.meant(known), "evidence": [], "asks": {"meaning": True}}
+
+    def meaning(self, said, known, hear):
+        """Hear the known way as a turn, with every check of one, and keep the words that the person said."""
+        self.lost, self.wording = "", said
+        try:
+            return hear(known)
+        finally:
+            self.wording = ""
+
+    def verdict_on(self, text):
+        """A yes or a no to her question -> (heads, the rest of the turn after a comma)."""
+        heads, rest = self.heads(text), ""
+        if len(heads) != 1 and "," in text:
+            head, _, rest = text.partition(",")
+            heads, rest = self.heads(head), rest.strip()
+        return heads, rest
+
+    def refusal(self, rest, hear):
+        """Her thought was wrong: what follows the no is heard, or she asks to say it another way."""
+        self.lost = ""
+        if rest:
+            result = hear(rest)
+            if result and not self.unread(result):
+                return result
+        return {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
+                "text": recall.MISREAD, "evidence": []}
+
+    def respell(self, text):
+        """Put right the words whose mistake this person confirmed before."""
+        book, fix = self.memory.spelling, {}
+        for word in {w.lower() for w in utter.words(text)}:
+            meant = book.meant(word)
+            if meant and not self.memory.known(word):
+                fix[word] = meant
+        return recall.respelled(text, fix) if fix else text
+
+    def misspelled(self, stage, text, understood, rank):
+        """A sentence without sense that holds an unknown word -> her question what was meant, or None."""
+        dictionary, memory = self.course.uk.reader.m, self.memory
+        scene = stage.game.context.scene
+        own = memory.words() | {s for _, s in scene.facts if type(s) is str and not s.startswith("@")}
+        odd = [w for w in dict.fromkeys(t.lower() for t in utter.words(text))
+               if len(w) >= spelling.SHORT and w.replace("'", "").isalpha() and w not in own and not dictionary.word_is_known(w)]
+        if not 0 < len(odd) <= 3:
+            return None
+        def levels(word):
+            refused = memory.spelling.refused(word)
+            # The words of this person come first: a thing they told of is what they most likely mean.
+            for near in spelling.neighbours(word, recall.LETTERS, lambda w: w in own or dictionary.word_is_known(w),
+                                            lambda w: (w not in own, rank(w))):
+                yield [w for w in near if w not in refused]
+        lemmas = lambda w: {k for k, *_ in self.course.uk.reader.word(w, False)}
+        choices = spelling.repair(odd, levels, lambda fix: any(w in own for w in fix.values())
+                              or understood(recall.respelled(text, fix)), lambda a, b: bool(lemmas(a) & lemmas(b)))
+        if not choices:
+            return None
+        self.typo, self.claim, self.awaiting, self.grounds = (choices, text), (), (), ()
+        return {"from": "play", "status": "ask", "values": (), "by": (), "incomplete": False,
+                "text": recall.misspelled(choices), "evidence": [], "asks": {"spelling": list(choices)}}
+
+    def spelled(self, text, hear):
+        """Her question about a misspelled word got a reply -> her reply, or None."""
+        typo, self.typo = self.typo, None
+        if not typo:
+            return None
+        choices, wrong = typo
+        heads, rest = self.verdict_on(text)
+        named = {w.lower() for w in utter.words(text)}
+        chosen = [f for f in choices if named == set(f.values())]       # the reply is the very word
+        if heads == {"agree"} and not rest and len(choices) == 1:
+            chosen = choices
+        if len(chosen) == 1:
+            self.memory.spelling.keep(chosen[0], True)
+            self.lost = ""
+            return hear(recall.respelled(wrong, chosen[0]))
+        if heads != {"refuse"}:
+            return None
+        for fix in choices:
+            self.memory.spelling.keep(fix, False)
+        return self.refusal(rest, hear)
+
+    def meant(self, text, hear):
+        """Her question whether she read a new way of saying right got a reply -> her reply, or None."""
+        tried, self.tried = self.tried, None
+        if not tried:
+            return None
+        form, frame, said, known = tried
+        book, owner, now = self.memory.book.forms, self.memory.owner, self.course.clock()
+        heads, rest = self.verdict_on(text)
+        if heads == {"agree"} and not rest:
+            book.confirm(owner, form, frame, now)
+            return self.meaning(said, known, hear)
+        if heads != {"refuse"}:
+            return None
+        book.refuse(owner, form, now)
+        self.course.judge()
+        return self.refusal(rest, hear)
 
     def same(self, out):
         """This turn told one fact right after an unread sentence that holds the same words: is it the same thought?"""
@@ -506,6 +653,7 @@ class Keeper:
         if heads == {"agree"}:
             if self.memory.book.forms.vote(self.memory.owner, offer, self.course.clock()):
                 out["text"], out["form"] = recall.LEARNED, True
+                self.course.judge()         # she may try it in the very next turn
             return out
         return out if heads == {"refuse"} else None
 
@@ -541,7 +689,7 @@ class Keeper:
             return set()
 
     def told(self, relation, subject, value, text, origin=None):
-        status = self.memory.learn(relation, subject, value, text, [], self.course.clock(), origin)
+        status = self.memory.learn(relation, subject, value, self.wording or text, [], self.course.clock(), origin)
         out = {"from": "play", "status": "noted", "values": (), "by": (), "incomplete": False,
                "text": recall.noted([status]), "evidence": [], "memory": [status]}
         self.kept.append((relation, subject, value))
@@ -676,7 +824,7 @@ class Keeper:
         scene = context.scene
         statuses, fresh, learned = self.keep(stage, text, before, now)
         if statuses and out["status"] == "noted":
-            out["text"] = recall.noted(statuses) + (recall.PARTLY if out["incomplete"] else "")
+            out["text"] = recall.noted(statuses) + (partly(out.get("unheard", ())) if out["incomplete"] else "")
             out["memory"] = statuses
             if self.contest:
                 out["text"], out["asks"] = recall.contested(self.against), {"world": True}
@@ -744,6 +892,7 @@ class Learner(playroom.PlaySession):
             return super().hear(text, modes)
         keeper = self.keeper
         out = (keeper.worldly(text) or keeper.why(text) or keeper.sameness(text)
+               or keeper.meant(text, lambda known: self.attend(known, modes))
                or keeper.judge(lambda: self, text, lambda rest: self.attend(rest, modes)) or keeper.answer(self, text))
         if out:
             keeper.lost = ""
@@ -759,6 +908,7 @@ class Learner(playroom.PlaySession):
         if out.get("from") == "play" and self.game.context.parent is None:
             if out.get("status") == "unread":
                 checked = keeper.check(self, text)
+                checked = checked or keeper.attempt(text, lambda known: self.attend(known, modes))
                 if checked:
                     return keeper.end(text, checked)
             keeper.study(self, text, out, before, reminded)

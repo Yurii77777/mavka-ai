@@ -11,6 +11,12 @@ class Reply(NamedTuple):
     by: tuple = ()
     frame: tuple = ()
     incomplete: bool = False
+    unheard: tuple = ()  # the sentences of the turn that were not read
+
+
+def kind(key):
+    """A part taken from a counted group has a key of its own. What it is stays before the mark."""
+    return key.partition("#")[0] if type(key) is str else key
 
 
 class Scale:
@@ -72,10 +78,58 @@ class Scene:
     def deny(self, row, reads=(), source=None):
         """Exclude a particular value. No alternative value follows from this."""
         relation, subject, value = row
-        key = relation, subject
-        lost = (key,) if self.facts.get(key) == value else ()
+        lost = tuple((relation, x) for x in self.members(relation, subject) if self.facts[relation, x] == value)
         proof = self.record(("deny", *row), (), reads, lost, source)
         self.departed.setdefault((relation, value, subject), proof)
+        return proof
+
+    def members(self, relation, subject):
+        """The things of one name that are held apart: a counted group and the parts taken from it."""
+        return [x for r, x in self.facts if r == relation and kind(x) == subject]
+
+    def grouped(self, relation, subject):
+        found = self.members(relation, subject)
+        return bool(found) and (found != [subject] or (relation, subject) in self.units)
+
+    def doubt(self, subject):
+        """Something was said of a counted thing and not understood: how many there are is not known any more."""
+        for relation, x in list(self.facts):
+            if kind(x) == subject and self.grouped(relation, subject):
+                self.units[relation, x] = None
+
+    def observe(self, event, size, reads=(), source=None):
+        """So many of a thing are seen at a place, when a group of them is known already."""
+        relation, subject, value = event
+        found = self.members(relation, subject)
+        here = next((x for x in found if self.facts[relation, x] == value), None)
+        moved = here is None and (size is None or [self.units.get((relation, x), 1) for x in found] == [size])
+        others = [x for x in found if x != here]
+        key = here or (subject if moved else f"{subject}#{len(self.history)}")
+        lost = tuple((relation, x) for x in others if x != key) if moved else ()
+        proof = self.record(event, ((relation, key, value),), reads, lost, source, size=size)
+        if here is None and not moved:
+            # They may have come from the group or not: how many are left there was not said.
+            for x in others:
+                self.units[relation, x] = None
+        return proof
+
+    def part(self, event, relation, whole, value, count, reads=(), source=None):
+        """Move so many of a group to another place. The rest stays, and equal things met there join."""
+        size = self.units.get((relation, whole), 1)
+        rest = None if size is None else size - count
+        there = next((x for x in self.members(relation, kind(whole)) if x != whole and self.facts[relation, x] == value), None)
+        moved = there or (whole if rest == 0 else f"{kind(whole)}#{len(self.history)}")
+        joined = self.units.get((relation, there), 1) if there else 0
+        total = None if joined is None else joined + count
+        writes, sizes = [(relation, moved, value)], {moved: total}
+        if moved != whole and rest != 0:
+            writes.append((relation, whole, self.facts[relation, whole]))
+            sizes[whole] = rest
+        gone = ((relation, whole),) if moved != whole and rest == 0 else ()
+        proof = self.record(event, writes, (*reads, (relation, whole), (relation, moved)), gone, source)
+        for x, n in sizes.items():
+            if n != 1:
+                self.units[relation, x] = n
         return proof
 
     def known(self, value):
@@ -105,6 +159,16 @@ class Scene:
 
     def walk(self, relation, entity):
         """Follow a functional relation until an endpoint, a gap, or a cycle."""
+        found = self.members(relation, entity)
+        if len(found) > 1 or found and found != [entity]:
+            ends = [self.walk(relation, x) if x != entity else self._walk(relation, x) for x in found]
+            by = tuple(sorted({i for r in ends for i in r.by}))
+            if any(r.status != "answer" for r in ends):
+                return next(r for r in ends if r.status != "answer")
+            return Reply("answer", tuple(dict.fromkeys(v for r in ends for v in r.values)), by)
+        return self._walk(relation, entity)
+
+    def _walk(self, relation, entity):
         seen, by = set(), set()
         while (relation, entity) in self.facts:
             if entity in seen:
@@ -129,7 +193,7 @@ class Scene:
                 ((s.event[1:], s.by) for s in reversed(self.history) if s.event[0] == rel))
         hits, proof = [], set()
         for values, by in rows:
-            if len(values) == len(args) and all(a in ("?", "_") or a == b
+            if len(values) == len(args) and all(a in ("?", "_") or a in (b, kind(b))
                                                 for a, b in zip(args, values)):
                 if values[index] == "?":
                     return Reply("missing", by=by)
@@ -153,11 +217,11 @@ class Scene:
     def inventory(self, relation, group, which="?"):
         members, by = [], set()
         for (x, value), proof in self.rows(relation):
-            if value == group and which in ("?", x):
+            if value == group and which in ("?", x, kind(x)):
                 members.append(x)
                 by.update(proof)
         for (rel, old, x), proof in self.departed.items():
-            if (rel, old) == (relation, group) and which in ("?", x):
+            if (rel, old) == (relation, group) and which in ("?", x, kind(x)):
                 by.update(proof)
         # Excluding one member does not establish an empty container.
         # It supports a question restricted to that member alone.

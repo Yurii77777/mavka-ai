@@ -5,7 +5,8 @@
 #
 # usage: python3 -I teacher/hear.py data/kb data/tok.json "Оля дала Ірі ключ." "Іра поклала його в шухляду." "Де ключ?"
 #        python3 -I teacher/hear.py data/kb data/tok.json            lines from the keyboard, an empty line ends
-#        python3 -I teacher/hear.py --play                            isolated text game, no store
+#        What --user told of the world lasts between the talks, in memory.sqlite beside the store. --no-remember turns it off.
+#        python3 -I teacher/hear.py --play                            the lessons alone, no store
 import argparse
 import sys, os
 from pathlib import Path
@@ -20,7 +21,9 @@ from learning import Journal
 from interaction import Stage, evaluate, restore_context
 from episode import Reply
 from game import VIEW
-from playroom import Course, REFERENCE
+from grounding import Ambiguity
+from lang.uk.voice import MESSAGES, partly
+from playroom import Course, REFERENCE, REJECTED
 
 DEFAULT = object()
 
@@ -57,6 +60,25 @@ class Conversation(session.Session):
         memory = book.memory(user)
         self.keeper = Keeper(self.stage.course, memory)
         return self
+
+    def settle(self):
+        """After a replay the lasting facts come from the notebook alone: it knows what was taken back since."""
+        if not self.keeper:
+            return
+        changing, context = self.keeper.course.changing, self.stage.game.context
+        while context is not None:
+            for row in [r for r in context.scene.facts if r[0] not in changing and not str(r[1]).startswith("@")]:
+                del context.scene.facts[row]
+                context.scene.sources.pop(row, None)
+            context = context.parent
+
+    def requests(self, text):
+        """Does the turn ask her to do something -> an unread request is a thing she cannot do, not a fact."""
+        try:
+            words = self.stage.course.uk.encode(text)
+        except (ValueError, Ambiguity):
+            return False
+        return bool(words and words[0]) and words[0][0][1][:2] == ("VERB", "impr") and not text.rstrip().endswith("?")
 
     @property
     def b(self):
@@ -124,10 +146,20 @@ class Conversation(session.Session):
 
     @turn.scoped
     def hear(self, text):
+        result = self.converse(text)
+        if result and self.requests(text):
+            if result.get("from") == "talk" and "told" in result and not result["told"]:
+                result["request"] = True
+            elif result.get("from") == "play" and result.get("status") == "unread":
+                result["text"] = MESSAGES["unable"]
+        return result
+
+    def converse(self, text):
         keeper = self.keeper
         if keeper is None or self.stage.imagined:
             return self.listen(text)
         out = (keeper.worldly(text) or keeper.why(text) or keeper.sameness(text)
+               or keeper.meant(text, self.attend) or keeper.spelled(text, self.attend)
                or keeper.judge(lambda: self.stage, text, self.attend) or keeper.answer(self.stage, text))
         if out:
             keeper.lost = ""
@@ -137,12 +169,36 @@ class Conversation(session.Session):
     def attend(self, text):
         keeper = self.keeper
         keeper.begin()
+        text = keeper.respell(text)
         reminded = keeper.remind(self.stage, text)
         return keeper.end(text, keeper.beside(self.attended(text, reminded), reminded))
+
+    @staticmethod
+    def grounded(result):
+        """Was the sentence read, and not only guessed at?"""
+        r = result or {}
+        if r.get("from") == "play":
+            return r.get("status") not in {"unread", "missing", *REJECTED}
+        if r.get("from") == "reference":
+            return r.get("status") in ("answer", "tentative", "proof")
+        return bool(r.get("level") == "sure" or r.get("bond") or r.get("told") or r.get("research"))
+
+    def understands(self, text):
+        """Would the sentence be read? A talk of its own tries it and leaves nothing behind."""
+        if self.keeper and self.keeper.aside(text):
+            return True
+        return self.grounded(self.fresh().hear(text))
+
+    def usage(self, word):
+        """The place of a word among the words of the store, the most used first."""
+        vectors = self.kb.vec()
+        place = vectors.id.get(word) if vectors else None
+        return float("inf") if place is None else place
 
     def attended(self, text, reminded):
         keeper = self.keeper
         before = len(self.stage.game.context.scene.history)       # what was recollected is not told anew
+        before_turn = self.stage
         result = self.listen(text)
         stage, now = self.stage, keeper.course.clock()
         if stage.imagined:
@@ -155,8 +211,15 @@ class Conversation(session.Session):
         if not sure:
             # No reader gave a sure answer: a yes-or-no question about a thing she was told of is answered from that.
             checked = keeper.check(stage, text)
+            if not checked and keeper.unread(result):
+                checked = keeper.attempt(text, self.attend)
             if checked:
                 return checked
+        if not self.grounded(result):
+            asked = keeper.misspelled(stage, text, self.understands, self.usage)
+            if asked:
+                self.stage = before_turn        # nothing has happened yet: the word was only misspelled
+                return asked
         if seen.get("from") == "play":
             keeper.study(stage, text, result, before, reminded)
             return result
@@ -166,8 +229,9 @@ class Conversation(session.Session):
             if keeper.dispute(stage, out, reminded):
                 return out
         if seen.get("from") == "talk" and "told" in seen and not seen["told"]:
-            target, out = keeper.unfamiliar(stage, text), ask()
+            target, out = None if self.requests(text) else keeper.unfamiliar(stage, text), ask()
             if target and keeper.wonder(stage, out, *target, now, recall.unknown):
+                out["unfamiliar"] = True        # the sentence itself is still unread
                 return out
         return result
 
@@ -212,6 +276,13 @@ class Conversation(session.Session):
             if reply:
                 return reply
             self.topic = None
+        stories = self.stage.course.stories
+        if stories and stories.private(q, {*stories.things(self.stage.game.context.scene),
+                                                 *stories.places(self.stage.game.context.scene),
+                                                 *(n.lower() for t in self.talk.things.values() for n in t["names"])}):
+            self.talk.question = None
+            self.explanation = None
+            return self.stage.render(Reply("missing"))
         # At this point neither the profile nor the current conversation
         # resolved the question. A public namesake is not a substitute.
         if introduce.uk.personal(q, reading, self.reader, self.intro.topics.terms):
@@ -288,6 +359,9 @@ def hub(d, tokp, research=True, memory=DEFAULT, families=None, *, reference=REFE
                                   else Critical(language, Journal(memory, families), reader))
         return state
     return session.Hub(lambda: KB(d, tokp), start)
+def notebook(store):
+    """Where the chat keeps what people told, unless another file is named."""
+    return Path(store).resolve().with_name("memory.sqlite")
 def words(r):                                        # what the model did -> a line for the one who talks to it
     if r is None: return "Не знаю."
     if r.get("from") in ("play", "profile", "reference"): return r["text"]
@@ -300,10 +374,10 @@ def words(r):                                        # what the model did -> a l
         prefix = utter.clarification(r.get("issue"))
         if r.get("contrast"): return prefix + utter.contrast(r["contrast"])
         return prefix + "Про що саме: " + (" чи ".join(r["of"]) + "?" if r.get("of") else "уточни, будь ласка.")
-    if "told" in r: return ("Запам'ятала." if r["told"] else "Не зрозуміла, що запам'ятати.") + (f" (не прочитала речень: {r['unread']})" if r["told"] and r.get("unread") else "")
+    if "told" in r: return ("Запам'ятала." if r["told"] else MESSAGES["unable" if r.get("request") else "unread"]) + (partly(r.get("unheard", ())) if r["told"] and r.get("unread") else "")
     if r.get("cannot"): return "На це не відповім: у базі немає часу."
     if not r.get("key"): return "Цього ти мені не казав." if r.get("from") == "talk" else "Не знаю."
-    return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + ("  [з розмови]" if r.get("from") == "talk" else "  [з бази]")
+    return r["key"] + ("" if r.get("level") == "sure" else " (не певна)") + "." + (partly(r["unheard"]) if r.get("unheard") else "")
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--play", action="store_true", help="play in a private text scene without a store")
@@ -321,7 +395,9 @@ if __name__ == "__main__":
         group = parser.add_mutually_exclusive_group()
         group.add_argument("--memory", default=DEFAULT)
         group.add_argument("--no-memory", dest="memory", action="store_const", const=None)
-        parser.add_argument("--remember", default=None, help="keep what --user told between the talks in this file, in plain text")
+        lasting = parser.add_mutually_exclusive_group()
+        lasting.add_argument("--remember", default=DEFAULT, help="keep what --user told between the talks in this file, in plain text (memory.sqlite beside the store)")
+        lasting.add_argument("--no-remember", dest="remember", action="store_const", const=None)
     parser.add_argument("lines", nargs="*")
     args = parser.parse_intermixed_args()
     reference = REFERENCE if args.reference is None else args.reference
@@ -334,7 +410,7 @@ if __name__ == "__main__":
             H = playroom.hub(reference=reference)
     else:
         H = hub(args.store, args.tokenizer, research=not args.no_research, memory=args.memory,
-                reference=reference, remember=args.remember)
+                reference=reference, remember=notebook(args.store) if args.remember is DEFAULT else args.remember)
     try:
         for line in args.lines or sys.stdin:
             line = line.strip()

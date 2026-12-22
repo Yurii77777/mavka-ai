@@ -1,4 +1,6 @@
 """Read the operator separately from the task it scopes over."""
+import re
+
 from .. import QUOTED
 from . import utter
 
@@ -60,6 +62,11 @@ def numerals(reader, words):
         if isinstance(k, str) and k.isdecimal():
             return k, ("NUMR", "", prep), cost
     return tuple(tuple(n for v in w if (n := number(*v))) or w for w in words)
+
+
+def figures(text):
+    """A number written in figures with its ending is the number itself: 10-ти."""
+    return re.sub(r"(\d+)-[а-яіїєґ]{1,3}\b", r"\1", text)
 
 
 def task_words(uk, text):

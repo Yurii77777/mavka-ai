@@ -4,5 +4,6 @@
   "firm": 0.5,
   "voices": 2,
   "idle_seconds": 60,
-  "examples": 2
+  "examples": 2,
+  "trials": 3
 }

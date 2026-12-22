@@ -28,6 +28,17 @@ def plural(reader, subject, mentions):
     return ()
 
 
+def single(reader, subject, mentions):
+    """A noun said in the singular names one, whatever its case."""
+    for key, mention in mentions:
+        if key == subject and mention.get("said"):
+            forms = [tags for base, pos, tags, _ in reader.word(mention["said"], True)
+                     if pos == "NOUN" and base in mention["names"]]
+            if forms and all("plur" not in t for t in forms):
+                return True
+    return False
+
+
 class Span(NamedTuple):
     first: int
     head: int

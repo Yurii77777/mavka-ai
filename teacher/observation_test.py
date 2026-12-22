@@ -115,7 +115,45 @@ class Observations(unittest.TestCase):
             self.assertEqual(self.s.hear("Скільки речей у кошику?")["values"], (size,))
         self.s.hear("У кошику 999999999 груш.")
         self.assertEqual(self.s.hear("Скільки речей у кошику?")["status"], "outside")
-        self.assertNotEqual(self.s.hear("Візьми грушу.")["status"], "done")
+        # One pear is taken out of the group. The rest stays, however many.
+        self.assertEqual(self.s.hear("Візьми грушу.")["status"], "done")
+        self.assertEqual(self.s.hear("Скільки груш у тебе?")["values"], ("one",))
+        self.assertEqual(self.s.hear("Скільки груш у кошику?")["status"], "outside")
+
+    def tale(self, *turns):
+        s = self.s.fresh()
+        for text, expected in turns:
+            r = s.hear(text)
+            if type(expected) is tuple:
+                self.assertEqual(r["values"], expected, text)
+            else:
+                self.assertEqual(r["status"], expected, text)
+        return s
+
+    def test_a_part_of_a_group_moves_and_the_rest_stays(self):
+        s = self.tale(("На столі три ґудзики.", "noted"), ("Я поклав один ґудзик у кошик.", "noted"),
+                      ("Скільки ґудзиків на столі?", ("two",)), ("Скільки ґудзиків у кошику?", ("one",)),
+                      ("Де ґудзики?", ("стіл", "кошик")), ("Я поклала ґудзик у кошик.", "noted"),
+                      ("Скільки ґудзиків на столі?", ("one",)), ("Скільки ґудзиків у кошику?", ("two",)))
+        self.assertEqual(s.hear("Що у кошику?")["text"], "Два ґудзики.")
+        # The history of words alone rebuilds the same scene.
+        again = s.fresh().restore(s.state())
+        self.assertEqual(again.hear("Скільки ґудзиків у кошику?")["values"], ("two",))
+        self.tale(("У тебе п'ять ложок.", "noted"), ("Віддай дві ложки Софії.", "done"),
+                  ("Скільки ложок у тебе?", ("three",)), ("Скільки ложок у Софії?", ("two",)))
+
+    def test_what_happened_to_a_group_is_not_guessed(self):
+        ate = "Марко сховав одну сливу."
+        self.tale(("На столі три сливи.", "noted"), (ate, "unsure"), ("Скільки слив на столі?", "missing"),
+                  ("На столі дві сливи.", "noted"), ("Скільки слив на столі?", ("two",)))
+        self.tale(("На столі три сливи.", "noted"), ("Марко не сховав сливу.", "unread"),
+                  ("Скільки слив на столі?", ("three",)))
+        # Seen elsewhere: they can be the same ones or others.
+        self.tale(("На столі три сливи.", "noted"), ("Дві сливи у кошику.", "noted"),
+                  ("Скільки слив у кошику?", ("two",)), ("Скільки слив на столі?", "missing"))
+        # More than there are cannot be taken.
+        self.tale(("У тебе дві сливи.", "noted"), ("Віддай три сливи Софії.", "ambiguous"),
+                  ("Скільки слив у тебе?", ("two",)))
 
     def test_counted_objects_and_ages_compete_for_different_roles(self):
         self.both("Дівчинці три роки.")

@@ -6,3 +6,8 @@
 {"id":"world:uk:6","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Справді.","key":"real -","stage":"world:uk"}}
 {"id":"world:uk:7","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"По-справжньому.","key":"real -","stage":"world:uk"}}
 {"id":"world:uk:8","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Це правда.","key":"real -","stage":"world:uk"}}
+{"id":"world:uk:9","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Вигадую.","key":"play -","stage":"world:uk"}}
+{"id":"world:uk:10","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Це вигадка.","key":"play -","stage":"world:uk"}}
+{"id":"world:uk:11","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Я вигадую.","key":"play -","stage":"world:uk"}}
+{"id":"world:uk:12","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Жартую.","key":"play -","stage":"world:uk"}}
+{"id":"world:uk:13","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Це жарт.","key":"play -","stage":"world:uk"}}

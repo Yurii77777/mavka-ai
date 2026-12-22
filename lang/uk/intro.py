@@ -93,8 +93,8 @@ def skill_name(reader, skill):
 def skills(reader, measured):
     names = [skill_name(reader, s) for s in measured if s.limit]
     if not names:
-        return "Поки не можу підтвердити свої вміння в грі."
-    return "У словесній грі я вмію " + joined(names, "і") + "."
+        return "Поки не можу підтвердити свої вміння."
+    return "Я вмію " + joined(names, "і") + "."
 
 
 def assessment(reader, skill, target, explain):
@@ -114,6 +114,13 @@ def assessment(reader, skill, target, explain):
         return "Так. " + statement
     tested = any(c.level == target and c.observed != c.expected for c in skill.checks)
     return ("Поки не виходить. " if tested else "Цього ще не можу підтвердити. ") + statement
+
+
+def recited(reader, skill, shown, short):
+    line = ", ".join(shown)
+    if short:
+        return "Я вмію " + skill_name(reader, skill) + ": " + line + "."
+    return line[:1].upper() + line[1:] + "."
 
 
 def cardinal(n, *forms):

@@ -2,13 +2,13 @@
 from copy import copy
 from dataclasses import dataclass, field, replace
 from itertools import product
-from episode import Scene, Reply
+from episode import Scene, Reply, kind
 from working import Question
 from contextual import Scope, NOW
 from ability import Preview
 
 COMPLETED = frozenset({"noted", "closed", "answer", "groups", "comparison",
-                       "proof", "plans", "empty", "partial", "done"})
+                       "proof", "plans", "empty", "partial", "done", "unsure"})
 
 VIEW = {
     "get": lambda s, scale, r, *args: s.project(r, args),
@@ -119,9 +119,16 @@ class Game:
             return Reply("noted", by=proof, frame=frame)
         if mode != "fact":
             # A command referring to a group does not identify one member.
-            affected = [k for k in scene.units if k[1] in event[1:]]
+            # A count does: so many of its equal members, whichever they are.
+            affected = [k for k in scene.units if kind(k[1]) != k[1] and k[1] in event[1:]]
             if affected:
                 return Reply("ambiguous", by=scene.evidence(affected), frame=frame)
+            groups = dict.fromkeys((r, kind(x)) for r, x in scene.facts if kind(x) in event[1:] and scene.grouped(r, kind(x)))
+            if groups:
+                split = self.split(scene, mode, frame, tuple(groups), source, refs)
+                if split.status in COMPLETED:
+                    c.focus = tuple(dict.fromkeys(x for _, x, _ in split.values))
+                return split
         if mode == "plan":
             pool = self.options(parts[2:])
             plans = self.model.plans(scene.facts, event, pool)
@@ -152,9 +159,47 @@ class Game:
         if len(scene.history) >= self.limit:
             return Reply("full")
         quantity = mode == "fact" and source and getattr(source[-1], "quantity", ())
-        proof = scene.record(event, writes, (*reads, *refs), lost, source, size=quantity[1] if quantity else 1)
+        size = quantity[1] if quantity else 1
+        elsewhere = quantity and any(scene.facts[event[0], x] != event[2] and scene.units.get((event[0], x), 1) != size
+                                     for x in scene.members(*event[:2]))
+        if mode == "fact" and len(event) == 3 and (elsewhere or scene.grouped(*event[:2])):
+            proof = scene.observe(event, size, refs, source)
+        else:
+            proof = scene.record(event, writes, (*reads, *refs), lost, source, size=size)
         c.focus = tuple(dict.fromkeys(x for _, x, _ in writes))
         return Reply("ask" if c.pending else status, writes, proof, frame)
+
+    def split(self, scene, mode, frame, groups, source, refs):
+        """An event over so many members of one counted group. The learned rule of the event is the same."""
+        event = frame[1:]
+        unclear = Reply("ambiguous", by=scene.evidence([(r, x) for r, k in groups for x in scene.members(r, k)]), frame=frame)
+        counts = dict(getattr(source[-1], "counts", ())) if source else {}
+        if len(groups) != 1 or mode == "plan" or "?" in event or counts.get(groups[0][1]) is None:
+            return unclear
+        (relation, thing), = groups
+        count, fits, refusals = counts[thing], [], []
+        others = {k: v for k, v in scene.facts.items() if k[0] != relation or kind(k[1]) != thing}
+        for x in scene.members(relation, thing):
+            p = self.model.predict({**others, (relation, thing): scene.facts[relation, x]}, event, check=mode == "do")
+            if p.status != "ok":
+                refusals.append(p)
+            elif len(p.writes) != 1 or p.writes[0][:2] != (relation, thing):
+                return unclear
+            elif p.writes[0][2] != scene.facts[relation, x]:
+                size = scene.units.get((relation, x), 1)
+                if size is None or size >= count:
+                    fits.append((x, p))
+        if not fits and refusals and len(refusals) == len(scene.members(relation, thing)):
+            p = refusals[0]
+            return Reply(p.status, p.missing, scene.evidence(p.reads), frame)
+        if len(fits) != 1:
+            return unclear
+        if len(scene.history) >= self.limit:
+            return Reply("full")
+        (x, p), = fits
+        reads = tuple(k for k in p.reads if k != (relation, thing))
+        proof = scene.part(event, relation, x, p.writes[0][2], count, (*reads, *refs), source)
+        return Reply("done" if mode == "do" else "noted", p.writes, proof, frame)
 
     def accepts(self, c, pending, reply):
         if not pending or pending[0] not in ("fact", "seen") or pending.count("?") != 1:

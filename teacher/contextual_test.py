@@ -176,7 +176,7 @@ class Contextual(unittest.TestCase):
         self.assertEqual(self.say("А тепер скільки?")["status"], "clarify")
         self.say("У тебе яблуко.", "У тебе груша.", "Ключ у сумці.")
         before = self.s.game.context.scene.copy()
-        for q in ("Скільки яблук залишилося?", "Скільки зараз було?", "Візьми зараз ключ.",
+        for q in ("Скільки яблук зіпсувалося?", "Скільки зараз було?", "Візьми зараз ключ.",
                   "Скільки залишиться завтра?", "А тепер скільки коштує?"):
             self.say("Скільки в тебе речей?")
             self.assertNotIn(self.say(q)["status"], ("answer", "done", "noted"), q)
