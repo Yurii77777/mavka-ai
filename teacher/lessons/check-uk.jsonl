@@ -1,0 +1,6 @@
+{"id":"check:uk:1","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Качка — це птах?","key":"check kind качка птах","stage":"check:uk"}}
+{"id":"check:uk:2","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Качка — птах?","key":"check kind качка птах","stage":"check:uk"}}
+{"id":"check:uk:3","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чи качка — це птах?","key":"check kind качка птах","stage":"check:uk"}}
+{"id":"check:uk:4","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Груша солодка?","key":"check quality груша солодкий","stage":"check:uk"}}
+{"id":"check:uk:5","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чи груша солодка?","key":"check quality груша солодкий","stage":"check:uk"}}
+{"id":"check:uk:6","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чи качка — птах?","key":"check kind качка птах","stage":"check:uk"}}

@@ -1,0 +1,13 @@
+{"id":"ability:uk:1","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Качка вміє плавати.","key":"fact ability качка плавати","stage":"check:uk"}}
+{"id":"ability:uk:2","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Кінь уміє бігати.","key":"fact ability кінь бігати","stage":"check:uk"}}
+{"id":"ability:uk:3","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що вміє качка?","key":"get ability качка ?","stage":"check:uk"}}
+{"id":"ability:uk:4","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Що уміє кінь?","key":"get ability кінь ?","stage":"check:uk"}}
+{"id":"ability:uk:5","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чи вміє качка плавати?","key":"check ability качка плавати","stage":"check:uk"}}
+{"id":"ability:uk:6","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Качка вміє плавати?","key":"check ability качка плавати","stage":"check:uk"}}
+{"id":"ability:uk:7","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чи качка вміє плавати?","key":"check ability качка плавати","stage":"check:uk"}}
+{"id":"ability:uk:8","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Чи уміє кінь бігати?","key":"check ability кінь бігати","stage":"check:uk"}}
+{"id":"ability:uk:9","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Качка не вміє літати.","key":"deny ability качка літати","stage":"check:uk"}}
+{"id":"ability:uk:10","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Кінь не уміє літати.","key":"deny ability кінь літати","stage":"check:uk"}}
+{"id":"ability:uk:11","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто вміє плавати?","key":"all ability ? плавати","stage":"check:uk"}}
+{"id":"ability:uk:12","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Хто уміє бігати?","key":"all ability ? бігати","stage":"check:uk"}}
+{"id":"ability:uk:13","op":"assert","origin":{"source":"Mavka play lab","rev":"1"},"record":{"type":"lesson","question":"Плавати.","key":"fill ability плавати","stage":"check:uk"}}

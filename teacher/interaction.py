@@ -2,7 +2,7 @@
 from copy import copy
 from typing import NamedTuple
 
-from dispatch import Attempt, Bid, connected, dialogue
+from dispatch import Attempt, Bid, Dialogue, connected, dialogue
 from episode import Reply
 from game import VIEW
 from lang.uk import inquiry
@@ -117,8 +117,13 @@ class Stage(PlaySession):
 def evaluate(talk, clauses, profile, stage, text, modes, pending, independent=None):
     """Only literal, neutral observations can keep both interpretations open."""
     chat = dialogue(talk, clauses, bool(profile), started=bool(stage.turns), active=stage.current)
+    stories = stage.course.stories
+    # "Я з'їв одне" speaks of the speaker, but one of what: that is in the counted scene.
+    left_out = bool(stories and stories.left_out(text))
     if chat is None:
-        return None, ()
+        if not left_out:
+            return None, ()
+        chat = Dialogue(Bid(False, False, False, False, 0.), frozenset(), False)
     first = stage.offer(text, modes)
     if not first:
         return None, ()
@@ -133,7 +138,14 @@ def evaluate(talk, clauses, profile, stage, text, modes, pending, independent=No
     # Recover a fresh scene from the connected neutral statements only.
     # Personal state, public answers and unrelated remarks have no input here.
     offers = [first]
-    if pending and not profile and a.reply.status != "noted":
+    # One of several things was moved: how many are left needs the scene
+    # where they were counted, even if the sentence can be read without it.
+    event = a.reply.status == "noted" and a.kinds == {"seen"}
+    # "Зайчик з'їв одну": one of what was counted in the last statement.
+    left_out = left_out and bool(pending)
+    if pending and not profile and (event or left_out or a.reply.status != "noted"):
+        if left_out:
+            roles = roles | pending[-1][1]
         if not roles or any(x.startswith("@back:") for x in roles):
             roles = roles | pending[-1][1]
         keep = connected([args for _, args in pending], roles)
@@ -146,7 +158,13 @@ def evaluate(talk, clauses, profile, stage, text, modes, pending, independent=No
                 if not prior.literal:
                     break
             else:
-                offers.append(local.offer(text, modes, tentative=True))
+                scene = local.game.context.scene
+                if not event and not left_out:
+                    offers.append(local.offer(text, modes, tentative=True))
+                elif left_out or any(scene.grouped(r, x) for r, x in scene.facts if x in roles):
+                    told = local.offer(text, modes, tentative=True)
+                    if told.bid:
+                        offers.append(told._replace(bid=told.bid._replace(current=True)))
     valid = (o for o in offers if o.bid and o.bid > chat.bid)
     best = max(valid, key=lambda o: o.bid, default=None)
     if best and "probe" in best.attempt.kinds and not best.bid.grounded:

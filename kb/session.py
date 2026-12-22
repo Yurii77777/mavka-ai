@@ -208,13 +208,13 @@ class Session:
                 s.explanation = {"quotes": [s.own.event(i)["record"].get("said") for i in by]}
             return {"key": "; ".join(s.reader.say(r["concept"], v["label"], v["way"]) for v in r["values"]),
                     "level": "sure" if r["sure"] else "doubt", "from": "talk", "of": r["of"],
-                    "by": by, "conflict": r["conflict"], "unread": r.get("unread", 0)}
+                    "by": by, "conflict": r["conflict"], "unread": r.get("unread", 0), "unheard": list(s.talk.unheard)}
         if did == "ask back":
             result = {"clarify": True, "key": "", "level": "none", "from": "talk", "of": r["of"]}
             if s.talk.question and s.talk.question.issue:
                 result["issue"] = s.talk.question.issue
             return result
-        if did in ("told", "noted"): return {"told": r["told"], "unread": r.get("unread", 0), "from": "talk"}
+        if did in ("told", "noted"): return {"told": r["told"], "unread": r.get("unread", 0), "unheard": list(s.talk.unheard), "from": "talk"}
         if asks and (did == "lost" or r.get("proper")):
             if len(clauses) == 1 and hasattr(s.reader, "needs_speaker"):
                 import compose
@@ -431,44 +431,64 @@ class Hub:                                           # many users, one model: a 
         agent = getattr(first, "investigator", None)
         persistent = hasattr(agent, "bind")
         s.ready.set()
+        rests, rested = getattr(first, "rests", None), False        # a state with a lasting memory works on it while nobody talks
         while True:
-            job = s.q.get()
+            try: job = s.q.get(timeout=rests) if rests and not rested else s.q.get()
+            except queue.Empty:
+                rested = True
+                try: first.rest()
+                except Exception as e: sys.stderr.write(f"rest: {e}\n")
+                continue
+            rested = False
             if job is None:
                 if persistent: agent.close()
+                if hasattr(first, "close"): first.close()        # what the first state opened beside the model: the notebook of a lasting memory
                 if hasattr(kb, "close"): kb.close()
                 return
             user, what, arg, done = job; now = time.monotonic()
+            def before(S, line):                     # what the agent of the sources does ahead of a turn
+                if persistent and S.investigator.before_turn(kb, line):
+                    S.explanation = None
+                    S.frames = []
+                    if S.talk.question and S.talk.question.goal[0] == "public":
+                        S.talk.question = None
             try:
                 size = lambda S: getattr(S, "b", getattr(getattr(S, "own", None), "b", 0))
                 drop = lambda u: setattr(s, "held", s.held - size(s.users.pop(u)[0]))
                 for u in [u for u, (_, at) in s.users.items() if now - at > s.idle]: drop(u)             # a talk left alone is forgotten
+                if what == "replay" and user in s.users: drop(user)
                 present = user in s.users
                 if present:
                     S = s.users[user][0]
                 else:
                     S = first.fresh()
+                    if hasattr(S, "bind") and what != "replay": S.bind(user)          # a state that keeps something of its user between talks (teacher/playroom.py)
                     if persistent: S.investigator = agent.bind(user)
                 was = size(S) if present else 0
-                if persistent and what != "forget" and S.investigator.before_turn(kb, arg if what == "hear" else None):
-                    S.explanation = None
-                    S.frames = []
-                    if S.talk.question and S.talk.question.goal[0] == "public":
-                        S.talk.question = None
+                if what not in ("forget", "replay"): before(S, arg if what == "hear" else None)
                 if what == "ask": done["r"] = S.ask(arg)
                 elif what == "hear": done["r"] = S.hear(arg)
                 elif what == "tell": done["r"] = S.tell(arg)
                 elif what == "holds": done["r"] = S.holds(*arg)
                 elif what == "state": done["r"] = S.state()
                 elif what == "restore": S.restore(arg)
+                elif what == "replay":               # the talk is these lines: its scene is made anew, and the lasting memory neither hears them again nor loses anything
+                    if persistent: S.investigator.memory.forget()
+                    for line in arg:
+                        before(S, line); S.hear(line)
+                    if hasattr(S, "bind"): S.bind(user)
+                    if hasattr(S, "settle"): S.settle()
                 elif what == "knowledge": done["r"] = S.investigator.memory.inspect() if persistent else None
+                elif what == "rest": done["r"] = first.rest() if rests else None     # the work of a quiet hour, done now
                 elif what == "forget":
                     if persistent: S.investigator.memory.forget()
+                    if getattr(S, "memory", None) is not None and type(user) is not tuple: S.memory.forget()     # the end of one talk is not the wish of the person to be forgotten
                     if present: drop(user)
                 else: raise ValueError("unknown conversation operation")
                 # Admit a new conversation only after a successful turn or
                 # restore. An absent owner's read, forget or failed restore
                 # must never evict a different conversation.
-                if what != "forget" and (present or what in ("ask", "hear", "tell", "restore")):
+                if what != "forget" and (present or what in ("ask", "hear", "tell", "restore", "replay")):
                     s.users[user] = (S, time.monotonic())
                     s.users.move_to_end(user)
                     s.held += size(S) - was
@@ -505,7 +525,9 @@ class Hub:                                           # many users, one model: a 
     def state(s, user, *, session_id=None): return s.call(user, "state", session_id=session_id)
     def knowledge(s, user, *, session_id=None): return s.call(user, "knowledge", session_id=session_id)
     def restore(s, user, st, *, session_id=None): return s.call(user, "restore", st, session_id=session_id)
+    def replay(s, user, lines, *, session_id=None): return s.call(user, "replay", list(lines), session_id=session_id)   # after a restart: the talk so far, without its last line
     def forget(s, user, *, session_id=None): return s.call(user, "forget", session_id=session_id)
+    def rest(s): return s.call("", "rest")           # work on the lasting memory now, between the talks
     def close(s):                                    # the jobs put before are answered, then the thread ends; a call after it fails at once
         with s.lock:
             if not s.closed: s.closed = True; s.q.put(None)

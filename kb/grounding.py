@@ -9,6 +9,7 @@ class Note(NamedTuple):
     mentions: tuple = ()
     reads: tuple = ()
     quantity: tuple = ()  # subject, cardinality and original phrase
+    counts: tuple = ()    # (participant, how many of it take part in the event)
 
 
 class Ambiguity(Exception):

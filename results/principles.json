@@ -1,0 +1,376 @@
+{
+  "principles": {
+    "1": {
+      "pass": 5,
+      "fail": 0,
+      "invalid": 0
+    },
+    "2": {
+      "pass": 2,
+      "fail": 0,
+      "invalid": 0
+    },
+    "3": {
+      "pass": 11,
+      "fail": 0,
+      "invalid": 0
+    },
+    "4": {
+      "pass": 12,
+      "fail": 0,
+      "invalid": 0
+    },
+    "5": {
+      "pass": 4,
+      "fail": 0,
+      "invalid": 0
+    },
+    "6": {
+      "pass": 34,
+      "fail": 0,
+      "invalid": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "guess-unanswered",
+      "principle": 1,
+      "verdict": "pass"
+    },
+    {
+      "id": "guess-unanswered-other-person",
+      "principle": 1,
+      "verdict": "pass"
+    },
+    {
+      "id": "guess-confirmed",
+      "principle": 1,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-person-thrice",
+      "principle": 2,
+      "verdict": "pass"
+    },
+    {
+      "id": "two-people",
+      "principle": 2,
+      "verdict": "pass"
+    },
+    {
+      "id": "other-value-is-no-denial",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "nothing-known",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "denied-ability",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "why-of-a-told-fact",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/ведмідь",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/заєць",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/їжак",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/кішка",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/коза",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/лисиця",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/песик",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "one-ground-for-every-form/собака",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "voice-withdrawn",
+      "principle": 5,
+      "verdict": "pass"
+    },
+    {
+      "id": "voice-corrected",
+      "principle": 5,
+      "verdict": "pass"
+    },
+    {
+      "id": "support-of-a-guess-withdrawn",
+      "principle": 5,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/ведмідь",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/заєць",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/їжак",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/кішка",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/коза",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/лисиця",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/песик",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-against-a-proof/собака",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-where-nothing-is-known",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/ведмідь",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/заєць",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/їжак",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/кішка",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/коза",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/лисиця",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/песик",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "people-against-a-proof/собака",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/ведмідь",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/заєць",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/їжак",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/кішка",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/коза",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/лисиця",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/песик",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "told-of-a-game/собака",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "agreed-guess-is-no-voice",
+      "principle": 1,
+      "verdict": "pass"
+    },
+    {
+      "id": "agreed-guess-said-unasked",
+      "principle": 1,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/ведмідь",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/заєць",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/їжак",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/кішка",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/коза",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/лисиця",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/песик",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "another-true-value-survives-sleep/собака",
+      "principle": 3,
+      "verdict": "pass"
+    },
+    {
+      "id": "why-of-an-ability",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "why-of-what-people-tell",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "why-of-an-agreed-guess",
+      "principle": 4,
+      "verdict": "pass"
+    },
+    {
+      "id": "voice-withdrawn-in-the-same-talk",
+      "principle": 5,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-gives-no-grounds-for-a-guess",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/ведмідь",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/заєць",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/їжак",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/кішка",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/коза",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/лисиця",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/песик",
+      "principle": 6,
+      "verdict": "pass"
+    },
+    {
+      "id": "a-game-of-two-people-after-sleep/собака",
+      "principle": 6,
+      "verdict": "pass"
+    }
+  ]
+}
