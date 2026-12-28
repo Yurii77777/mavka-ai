@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!Makefile
+!kb
+!lang
+!teacher
+!serve
+!results
+**/__pycache__
+**/.DS_Store

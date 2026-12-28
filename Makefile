@@ -15,6 +15,7 @@ check: check-kernels build/libvs.dylib
 	    $(PYTHON) -I "$$test"; \
 	done
 	$(PYTHON) -I -m unittest discover -s teacher -p '*_test.py'
+	$(PYTHON) -I serve/serve_test.py
 check-kernels: build/libmavka.dylib
 	@set -e; for mode in python c check; do \
 	    echo "MAVKA_KERNELS=$$mode"; \

@@ -1,0 +1,58 @@
+# Мавка on any machine with Docker: the store is brought once, then the API and the Telegram bot start.
+# The settings are in .env, see .env.example and docs/deploy.md.
+name: mavka
+
+x-app: &app
+  build: .
+  image: mavka
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {options: {max-size: 10m, max-file: "3"}}
+
+services:
+  store:
+    <<: *app
+    command: ["python", "-I", "serve/store.py", "/data"]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes: ["store:/data"]
+    restart: "no"
+
+  mavka:
+    <<: *app
+    environment:
+      MAVKA_API_KEY: ${MAVKA_API_KEY:?run openssl rand -hex 32 and put it into .env}
+    volumes: ["store:/data", "state:/state"]
+    ports: ["127.0.0.1:${MAVKA_PORT:-8080}:8080"]
+    depends_on:
+      store: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 180s
+      start_interval: 3s
+    stop_grace_period: 30s
+    mem_limit: ${MAVKA_MEMORY:-2g}
+    restart: unless-stopped
+
+  bot:
+    <<: *app
+    command: ["python", "-I", "serve/telegram.py"]
+    environment:
+      MAVKA_API_KEY: ${MAVKA_API_KEY:?}
+      MAVKA_API_URL: http://mavka:8080
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-https://api.telegram.org}
+      MAVKA_TG_ALLOW: ${MAVKA_TG_ALLOW:-}
+    depends_on:
+      mavka: {condition: service_healthy}
+    mem_limit: 128m
+    restart: on-failure
+
+volumes:
+  store:        # 39 GB, can be downloaded again
+  state:        # what people told her: the only thing to back up
