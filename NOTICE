@@ -1,0 +1,40 @@
+Мавка (Mavka)
+Copyright 2026 Yurii (https://github.com/Yurii77777)
+
+Код, документація, уроки й вправи автора: Apache License 2.0, дивись LICENSE.
+Чужі дані зберігають власні ліцензії. Apache License 2.0 на них не поширюється.
+
+The code, documentation, lessons and exercises by the author are under the
+Apache License 2.0. Data of others keep their own licenses, listed below.
+
+НЕКОМЕРЦІЙНІ ДАНІ / NON-COMMERCIAL DATA (CC BY-NC-SA 4.0)
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+* lang/uk/government.json
+  Керування дієслів, виведене з ВЕСУМ (dict_corp_vis.txt).
+  Андрій Рисін, Василь Старко, команда БрУК, https://github.com/brown-uk/dict_uk
+* results/play-cases.json
+  Ваги, навчені на UD Ukrainian-IU r2.17.
+  Institute for Ukrainian (mova.institute) та укладачі,
+  https://github.com/UniversalDependencies/UD_Ukrainian-IU
+* Залежність pymorphy3-dicts-uk (у репозиторії її немає, встановлюється окремо)
+  Містить дані ВЕСУМ. Без неї Мавка не розбирає українських форм.
+
+Тому Мавка в теперішньому складі не призначена для комерційного використання.
+Для нього треба замінити ці дані або домовитися з їхніми авторами.
+As it stands, Mavka as a whole is not for commercial use: these data would
+have to be replaced or licensed from their authors.
+
+ІНШІ ДАНІ / OTHER DATA
+Кожен запис уроків називає своє джерело в полі "origin".
+
+* Wikidata: CC0. teacher/lessons/objects.jsonl, object-evidence.jsonl, object-taxa.jsonl
+* Українська Вікіпедія та Вікісловник: CC BY-SA. Окремі відомості
+  в teacher/lessons/object-handbook.jsonl
+* Окремі короткі відомості зі словників СУМ-11 і СУМ-20, NCBI Taxonomy
+  та Princeton WordNet: teacher/lessons/object-*.jsonl
+* teacher/lessons/en.jsonl складено за конструкціями bAbI (Weston et al.), CC BY 3.0,
+  імена, предмети та місця змінено
+
+База знань поширюється окремо: https://huggingface.co/datasets/Yurets777/mavka-kb
+Її ліцензія CC BY-SA 4.0, джерела названо в описі датасету.

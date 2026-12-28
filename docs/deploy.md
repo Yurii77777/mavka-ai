@@ -19,9 +19,7 @@
 ## Запуск
 
 1. Створи бота в [@BotFather](https://t.me/BotFather) командою `/newbot` і візьми токен.
-2. На [Hugging Face](https://huggingface.co/settings/tokens) створи токен із правом
-   читання датасету. Він потрібен, поки датасет приватний, і лише для першого запуску.
-3. На сервері:
+2. На сервері:
 
 ```sh
 git clone https://github.com/Yurii77777/mavka-ai.git && cd mavka-ai
@@ -34,7 +32,7 @@ docker compose up -d --build
 Хід завантаження показує `docker compose logs -f store` в іншому вікні.
 Обірване завантаження продовжить та сама команда `docker compose up -d`.
 
-4. Напиши боту.
+3. Напиши боту.
 
 Бот відкритий для всіх. Щоб закрити його, впиши в `MAVKA_TG_ALLOW` номери людей
 у Telegram через кому й повтори `docker compose up -d`. Незнайомцеві бот назве його номер.

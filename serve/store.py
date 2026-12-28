@@ -3,7 +3,7 @@
 An archive is downloaded (a broken download goes on from its place), checked, unpacked and removed before the
 next one. The dates of the files are kept: the store compares them. A finished store is not touched again.
 
-usage: HF_TOKEN=... python3 -I serve/store.py FOLDER       makes FOLDER/kb and FOLDER/tok.json
+usage: python3 -I serve/store.py FOLDER       makes FOLDER/kb and FOLDER/tok.json; HF_TOKEN is for a private copy only
 """
 from pathlib import Path
 import hashlib
@@ -64,7 +64,7 @@ def download(name, path, tries=20):
             if e.code == 416:                       # everything is here already
                 return
             if e.code in (401, 403, 404):
-                sys.exit(f"Hugging Face refused ({e.code}): the dataset {REPO} is private, HF_TOKEN must be able to read it")
+                sys.exit(f"Hugging Face refused ({e.code}): the dataset {REPO} is not open to you")
             why = e.code
         except OSError as e:
             why = type(e).__name__
